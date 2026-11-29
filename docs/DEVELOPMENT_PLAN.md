@@ -4,7 +4,7 @@
 
 ## 原生校园登录与录播、图书馆重登
 
-2026-11-28 阶段 1（基线 `57bb8f6`）、阶段 2（基线 `60a87e7`）与**阶段 3（基线 `9d25abe`）**均已获用户审核通过，现已在 `zhihaorao8-web/research-login-session-auth` 保存阶段 3 全部代码、测试与审核进度。2026-11-29 用户确认继续阶段 4，阶段 3 设备和真实校方待验项单列：
+2026-11-28 阶段 1（基线 `57bb8f6`）、阶段 2（基线 `60a87e7`）、阶段 3（基线 `9d25abe`）与 2026-11-29 **阶段 4（基线 `e6b4730`）**均已获用户审核通过，现已在 `zhihaorao8-web/research-login-session-auth` 进入**阶段 5（真机联调与自然跨天验收）**，阶段 2/3/4 的设备与真实校方待验项归口在阶段 5 核验：
 - 阶段 3 分项 1（`1765358`）：扩展 `AndroidManifest.xml`（`WRITE_EXTERNAL_STORAGE` `maxSdkVersion=28` 及 `com.tencent.wework`/`com.tencent.mm` 包可见性）、新增 [CampusLoginActions.java](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/CampusLoginActions.java) 与 [MainActivity.java](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/MainActivity.java) `cn.bucm.campus/login_actions` 通道（PNG 头与尺寸校验、`MediaStore` / legacy 相册导出、白名单客户端查询与唤起）、登记 [runtime_config.dart](../mobile/lib/config/runtime_config.dart) `AppChannels.loginActions` 并扩展 [campus_native_login.dart](../mobile/lib/platform/campus_native_login.dart) 的二维码/手机登录探测及受限 JS 动作。
 - 阶段 3 分项 2（`14515fb`）：在 [campus_login_forms.dart](../mobile/lib/ui/campus_login_forms.dart) 新增 `CampusQrForm` 与 `CampusMobileForm`，并在 [campus_login_forms_test.dart](../mobile/test/campus_login_forms_test.dart) 扩充至 13 项组件合成测试。
 - 阶段 3 分项 3（`ed23b3f`）：在 [campus_login_page.dart](../mobile/lib/ui/campus_login_page.dart) 接入原生扫码与手机号登录流程（保持 WebView 存活与生命周期回查、显式点击保存二维码与刷新/切换/取消/完成清理、手机图形验证码刷新/短信状态/多账号回退官方页、不保存手机号登录账密，与密码 `#PM1` 短信二次验证完全隔离），同步在 [campus_native_login.dart](../mobile/lib/platform/campus_native_login.dart) 改用 `getElementById` 选择标签并扩充 [campus_login_native_test.dart](../mobile/test/campus_login_native_test.dart)。
@@ -14,7 +14,7 @@ App 内原生校园登录页提供「账号密码」「企业微信扫码」「�
 
 **已确认范围。** 首版为 Android，一台设备保存一组账密。自动登录由前台查看录播课程或图书馆座位触发，课表入口读取已保存账密的次数须为零。三种方式对应学校直连 CAS，WebVPN 走独立扫码流程。保留现有会话、TLS 和域名校验规则。 [项目需求](PROJECT_BRIEF.md) · [学校统一身份认证页](https://cas.bucm.edu.cn/cas/login)
 
-**阶段 4 已实现，等待审核。** 凭据桥接、登录页接续、录播与图书馆只读恢复、课表手动刷新均已完成。受影响的 13 套 Flutter 测试、直取专项和隔离 Android 方法通道及禁网 WebView 验证通过。真实学校回跳与阶段 5 自然跨天另行验收。[阶段 4 验证记录](STATUS.md#2026-11-29-原生校园登录阶段-4)
+**阶段 4（基线 `e6b4730`）已于 2026-11-29 获用户审核通过，现进入阶段 5。** 凭据桥接、登录页接续、录播与图书馆只读恢复、课表手动刷新均已完成，受影响的 13 套 Flutter 测试、直取专项和隔离 Android 方法通道及禁网 WebView 验证通过。真实学校回跳、真机相册/客户端唤起与自然跨天失效恢复随阶段 5 验收。[阶段 4 验证记录](STATUS.md#2026-11-29-原生校园登录阶段-4已审核通过)
 
 ### 页面与交互
 
@@ -32,8 +32,8 @@ App 内原生校园登录页提供「账号密码」「企业微信扫码」「�
 | 1．合成验证与现状核对 | 复用 `CampusLoginPage` 的导航和就绪判定，验证原生输入到官方表单、账号密码后的短信验证和业务回跳。先用合成页面确认认证状态和页面切换，再在获授权的本人会话中核对学校实际出现的二次验证状态、二维码的刷新和扫码回跳。 | 有效会话读取账密 0 次。仅当前认证请求对应的直连 CAS 顶层 HTTPS 页面可接收凭据，校验来源、服务目标和表单提交目的地。覆盖子框架、其他来源、导航竞态、切换方式、退后台和取消。未知认证页面回到官方 WebView，由本人继续认证。 |
 | 2．账号密码、短信验证和本机保存<br>**（已审核通过）** | 交付原生账号密码、独立短信验证页与 `PrivacyDataPage` 独立清理入口。采用 Android `noBackupFilesDir` + Keystore `AES/GCM/NoPadding` 存储（`allowBackup="false"`）。本人勾选、完整认证成功且匹配服务票据后才成组加密保存。短信验证码只用于当前验证，退出页面后清空。 | 宿主合成测试与 Java 编译通过，2026-11-28 已获用户审核通过（`60a87e7`）；Android 设备 Keystore 运行时与本人授权校方页面实测继续作为设备实测边界单独待验。 |
 | 3．扫码和手机号登录<br>**（已审核通过）** | 交付 `CampusQrForm`、`CampusMobileForm`、Android `cn.bucm.campus/login_actions`（显式导出系统相册、企业微信/微信包查询与唤起）及 `CampusLoginPage` 接入。二维码和图形验证码均从当前直连 CAS 网页读取并采用纯白底呈现，切换/取消/完成清理内存二维码，手机号多账号弹出退回官方页且与 `#PM1` 短信二次验证隔离。 | 宿主合成测试（`tooling`、`ui`、`adapter`、`auth-recovery`）与 Java 编译全部通过，2026-11-28 已获用户审核通过并保存进度（`9d25abe`）；真机微信识别二维码、直达扫一扫或仅拉起客户端行为、真机相册写入、自然过期与真实 CAS 手机号登录继续作为设备/本人实测边界单独待验。 |
-| 4．录播与图书馆前台自动登录 | 已启用保存的用户查看录播课程或图书馆座位时，确需重登才读取账密。识别到官方密码表单后回填并提交一次；校方要求短信时展示二次验证页，验证通过后恢复原查询。课表继续采用手动刷新流程。 | 同一认证请求最多自动提交 1 次和恢复原查询 1 次。密码错误停止自动提交，提示本人更新。录播点播重新核验原课时和播放权限，图书馆只恢复查询，预约或取消中断先查本人记录，自动重发写入为 0。课表打开、刷新和认证回跳读取已保存账密 0 次，登录回跳自动刷新 0 次。使用 `python scripts/check.py --flow auth-recovery` 和 Android 模拟器验证实际入口。 |
-| 5．自然跨天验收 | 在经授权的本人真机上，分别从录播课程和图书馆座位入口验证自然失效后的自动登录及短信接续，另核对课表手动刷新。 | 每个入口记录实际出现的验证要求、自动提交次数、人工操作和回到原查询的结果。有短信挑战的样本需由本人完成后才能计为成功。共享会话已由另一业务恢复时，该次计为会话复用。 |
+| 4．录播与图书馆前台自动登录<br>**（已审核通过）** | 已启用保存的用户查看录播课程或图书馆座位时，确需重登才读取账密。识别到官方密码表单后回填并提交一次；校方要求短信时展示二次验证页，验证通过后恢复原查询。课表继续采用手动刷新流程。 | 同一认证请求最多自动提交 1 次和恢复原查询 1 次。密码错误停止自动提交，提示本人更新。录播点播重新核验原课时和播放权限，图书馆只恢复查询，预约或取消中断先查本人记录，自动重发写入为 0。课表打开、刷新和认证回跳读取已保存账密 0 次，登录回跳自动刷新 0 次。使用 `python scripts/check.py --flow auth-recovery` 和 Android 模拟器验证实际入口。 2026-11-29 已获用户审核通过（基线 `e6b4730`）；真实校方回跳与物理真机表现随阶段 5 验收。 |
+| 5．自然跨天验收<br>**（进行中）** | 在经授权的本人真机上，分别从录播课程和图书馆座位入口验证自然失效后的自动登录及短信接续，另核对课表手动刷新。 | 每个入口记录实际出现的验证要求、自动提交次数、人工操作和回到原查询的结果。有短信挑战的样本需由本人完成后才能计为成功。共享会话已由另一业务恢复时，该次计为会话复用。 |
 
 ### 真机验收记录方法
 
