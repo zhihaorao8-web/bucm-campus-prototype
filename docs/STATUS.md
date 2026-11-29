@@ -1,6 +1,11 @@
 # 当前验证概览
 
-更新：2026-11-28。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2026-11-29。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+
+## 2026-11-29 原生校园登录阶段 4
+
+- 凭据桥接在 Android 前台只接受官方直连 CAS 及指定录播或图书馆服务，清除或离开前台后丢弃迟到结果。Flutter 在提交前复核请求状态，沿用既有顶层文档和表单同调用校验。真实账号、短信及校园会话均未用于检查。
+- 在新建隔离 Android API 36.1 模拟器执行 `flutter test --no-pub integration_test/school_adapter_test.dart -d emulator-5554`。3 项通过，覆盖合成账密的 Keystore 保存、限定读取、清除后不可读、跨目标及无权地址拒绝、禁网 Android WebView 单次表单提交和既有合成课表解析。
 
 ## 2026-11-28 原生校园登录阶段 3（已审核通过）
 

@@ -19,7 +19,7 @@
 - 所有后续开发必须遵守`docs/PROJECT_MANAGEMENT.md`的长期流程，不限于本轮工程优化。开工先读该规范及`docs/PROJECT_BRIEF.md`（生效需求）、`docs/DEVELOPMENT_PLAN.md`（当前进度）、`docs/STATUS.md`（实际证据）；修改UI同时读`DESIGN.md`，实现前检索`docs/ARCHITECTURE.md`及已有代码。
 - UI修改遵循DESIGN.md的组件/状态/验收表；固定配色及公共尺寸、动效从mobile/lib/design读取，材质降级复用AppVisualPolicy，不在页面复制主题或交互算法。新增变体先扩展公共组件并更新规范。
 - 使用 Stitch MCP / `stitch-skills` 辅助视觉原型或独立 Web 展示页时，遵守 `DESIGN.md` 中的「Stitch 辅助设计与原型边界」：严禁覆盖根目录 `DESIGN.md`（Stitch 语义文档与临时产物隔离在本地 `.stitch/`），严禁上传真实课表、学校会话、凭据或设备截图，主线 Flutter 工程不直接合入 React/RN 生成代码。
-- 原始Markdown提示词完整保存在`docs/requirements/ORIGINAL_PROMPT.md`，作为历史需求来源。与后续用户确认冲突的内容按`docs/PROJECT_BRIEF.md`中的决策表执行，阶段 2 仅启用经本人显式勾选且完成全部验证后的本机 Keystore 加密保存与独立/退出清理，阶段 3 仅启用直连原生扫码与手机号登录及显式点击保存二维码至系统相册，仍不得启用保存密码默认勾选、阶段 4 自动登录、后台静默重登、后台保活、明文HTTP或第一版以外模块。
+- 原始Markdown提示词完整保存在`docs/requirements/ORIGINAL_PROMPT.md`，作为历史需求来源。与后续用户确认冲突的内容按`docs/PROJECT_BRIEF.md`中的决策表执行。保存密码须由本人勾选并通过全部验证。阶段 4 仅在本人前台查看录播课程或图书馆座位、有效会话不可用且官方直连密码表单就绪时，允许读取本机已保存账密并自动提交一次。课表刷新由本人点击，登录回跳后须再次点击。仍不得启用保存密码默认勾选、后台静默重登、后台保活、明文HTTP或第一版以外模块。
 - 项目长期目标是校园生活聚合应用；当前仅推进已确认的Flutter Android课表、录播与图书馆座位预约。图书馆其他服务、实际直播、提醒、社区以及iOS/Windows交付均不得因原始提示词提及而自动进入开发范围。
 - 后续任务按docs/PROJECT_MANAGEMENT.md拆成可验证阶段；每阶段完成检查、文档更新、提交推送后必须停止供用户审核，通过后再推进。已确认阶段内常规工作继续执行，不重复索取确认；docs/MAINTENANCE_PLAN.md仅作本轮A–F台账，不限制长期流程适用范围。
 - 日常测试必须按docs/TESTING.md分层，优先受影响模块/具名调试场景，跨模块先看--changed --dry-run；只在相应集成/发布或影响不确定时扩大，不能每次小改默认全量。新增公共能力登记复用入口，配置与视觉参数归公共层；清理前核对源码/构建/资产/测试/文档引用，修正过时文档，不堆叠重复说明。

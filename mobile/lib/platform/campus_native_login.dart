@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
+import '../config/network_policy.dart';
 import '../config/runtime_config.dart';
 import 'campus_login_navigation.dart';
 
@@ -29,6 +30,8 @@ class CampusCredentials {
 }
 
 enum CampusNativeForm { password, sms, mobile, qr }
+
+enum CampusRecoverySubmission { unavailable, submitted, unconfirmed }
 
 enum CampusQrState { loading, ready, expired }
 
@@ -157,6 +160,62 @@ class CampusNativeLogin {
       final result = await channel.invokeMethod<bool>('hasSaved');
       return expected == _revision && result == true;
     });
+  }
+
+  static Future<CampusRecoverySubmission> submitSavedRecovery(
+    InAppWebViewController web, {
+    required String address,
+    required CampusLoginTarget target,
+    required bool Function() isCurrent,
+    required void Function(String service) beforeSubmit,
+  }) async {
+    const unavailable = CampusRecoverySubmission.unavailable;
+    if (target != CampusLoginTarget.classroom &&
+        target != CampusLoginTarget.library) {
+      return unavailable;
+    }
+    final service = serviceFor(address, target);
+    if (service == null || !isCurrent()) return unavailable;
+
+    final expected = _revision;
+    Map<Object?, Object?>? saved;
+    try {
+      saved = await _enqueue(() {
+        if (expected != _revision || !isCurrent()) {
+          return Future<Map<Object?, Object?>?>.value();
+        }
+        return channel.invokeMapMethod<Object?, Object?>('takeForRecovery', {
+          'address': address,
+          'target': target.name,
+        });
+      }).timeout(CampusLoginPolicy.asyncReadinessTimeout);
+    } on Exception {
+      return unavailable;
+    }
+    final account = saved?['account'];
+    final password = saved?['password'];
+    if (account is! String ||
+        account.trim().isEmpty ||
+        password is! String ||
+        password.isEmpty ||
+        expected != _revision ||
+        !isCurrent()) {
+      return unavailable;
+    }
+
+    beforeSubmit(service);
+    try {
+      final sent = await perform(
+        web,
+        address: address,
+        service: service,
+        credentials: CampusCredentials(account: account, password: password),
+      ).timeout(CampusLoginPolicy.readinessPoll);
+      if (sent == true) return CampusRecoverySubmission.submitted;
+    } on Exception {
+      // Navigation can interrupt the reply after the official button was clicked.
+    }
+    return CampusRecoverySubmission.unconfirmed;
   }
 
   static bool _hasPngSignature(Uint8List bytes) {

@@ -1,10 +1,10 @@
 # 当前开发进度与下一步
 
-更新：2026-11-28。本页只维护当前状态，历史分项证据见[STATUS](STATUS.md)及 Git 历史。生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+更新：2026-11-29。本页只维护当前状态，历史分项证据见[STATUS](STATUS.md)及 Git 历史。生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
 ## 原生校园登录与录播、图书馆重登
 
-2026-11-28 阶段 1（基线 `57bb8f6`）、阶段 2（基线 `60a87e7`）与**阶段 3（基线 `9d25abe`）**均已获用户审核通过，现已在 `zhihaorao8-web/research-login-session-auth` 保存阶段 3 全部代码、测试与审核进度，**暂停于阶段 4 启动前**（等待继续推进阶段 4 或 Android 设备联调指令）：
+2026-11-28 阶段 1（基线 `57bb8f6`）、阶段 2（基线 `60a87e7`）与**阶段 3（基线 `9d25abe`）**均已获用户审核通过，现已在 `zhihaorao8-web/research-login-session-auth` 保存阶段 3 全部代码、测试与审核进度。2026-11-29 用户确认继续阶段 4，阶段 3 设备和真实校方待验项单列：
 - 阶段 3 分项 1（`1765358`）：扩展 `AndroidManifest.xml`（`WRITE_EXTERNAL_STORAGE` `maxSdkVersion=28` 及 `com.tencent.wework`/`com.tencent.mm` 包可见性）、新增 [CampusLoginActions.java](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/CampusLoginActions.java) 与 [MainActivity.java](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/MainActivity.java) `cn.bucm.campus/login_actions` 通道（PNG 头与尺寸校验、`MediaStore` / legacy 相册导出、白名单客户端查询与唤起）、登记 [runtime_config.dart](../mobile/lib/config/runtime_config.dart) `AppChannels.loginActions` 并扩展 [campus_native_login.dart](../mobile/lib/platform/campus_native_login.dart) 的二维码/手机登录探测及受限 JS 动作。
 - 阶段 3 分项 2（`14515fb`）：在 [campus_login_forms.dart](../mobile/lib/ui/campus_login_forms.dart) 新增 `CampusQrForm` 与 `CampusMobileForm`，并在 [campus_login_forms_test.dart](../mobile/test/campus_login_forms_test.dart) 扩充至 13 项组件合成测试。
 - 阶段 3 分项 3（`ed23b3f`）：在 [campus_login_page.dart](../mobile/lib/ui/campus_login_page.dart) 接入原生扫码与手机号登录流程（保持 WebView 存活与生命周期回查、显式点击保存二维码与刷新/切换/取消/完成清理、手机图形验证码刷新/短信状态/多账号回退官方页、不保存手机号登录账密，与密码 `#PM1` 短信二次验证完全隔离），同步在 [campus_native_login.dart](../mobile/lib/platform/campus_native_login.dart) 改用 `getElementById` 选择标签并扩充 [campus_login_native_test.dart](../mobile/test/campus_login_native_test.dart)。
@@ -12,7 +12,9 @@
 
 App 内原生校园登录页提供「账号密码」「企业微信扫码」「手机号」三种方式，默认选中账号密码。用户可勾选「保存账号密码」，默认不勾选。完成学校要求的全部验证后，App 才在本机加密保存账密。以后用户查看录播课程或图书馆座位，App 优先复用有效会话，确需登录且官方直连密码表单就绪时，自动回填并提交一次保存的账密。学校要求短信二次验证时，由本人在 App 内验证页继续完成。打开课表时显示本机已有课表，联网刷新由用户主动发起。课表刷新如因登录中断，登录成功后由用户重新点击刷新。
 
-**待审范围。** 首版为 Android，一台设备保存一组账密。自动登录由前台查看录播课程或图书馆座位触发，课表入口读取已保存账密的次数须为零。三种方式对应学校直连 CAS，WebVPN 走独立扫码流程。批准实现后同步修订根 AGENTS.md 和需求决策表，明确账密使用、短信验证和主动保存二维码的边界，沿用现有的会话凭据、TLS 和域名校验规则。 [项目需求](PROJECT_BRIEF.md) · [学校统一身份认证页](https://cas.bucm.edu.cn/cas/login)
+**已确认范围。** 首版为 Android，一台设备保存一组账密。自动登录由前台查看录播课程或图书馆座位触发，课表入口读取已保存账密的次数须为零。三种方式对应学校直连 CAS，WebVPN 走独立扫码流程。保留现有会话、TLS 和域名校验规则。 [项目需求](PROJECT_BRIEF.md) · [学校统一身份认证页](https://cas.bucm.edu.cn/cas/login)
+
+阶段 4 按凭据桥接、登录页接续、录播与图书馆恢复、课表手动刷新验证。检查覆盖 auth-recovery、受影响业务入口合成用例与隔离 Android 方法通道。Android 验证使用合成账密，真实学校回跳与自然跨天另行验收。
 
 ### 页面与交互
 
@@ -133,7 +135,7 @@ Codex 负责认证策略、存储、Android/WebView 接口和业务恢复，Anti
 2. **设置入口与切换账号**：设置页仅提供无状态的「登录校园账号」入口，不读取、保存或展示学号/姓名或持久化登录状态；会话有效时跳过重登，切换账号统一经确认执行 `SchoolAdapter.clearSession()` 后重登（保留离线课表）。
 3. **企业微信扫码**：仅在页面内展示官方二维码并提示使用另一台设备扫码，不放开外部应用唤起与保存相册，保持现有 WebView 协议与权限白名单收紧。
 4. **图书馆访问路径**：图书馆保持仅直连 `kjyy.bucm.edu.cn` 与 `cas.bucm.edu.cn`，不扩展 WebVPN；直连与 WebVPN 双路径验证与支持聚焦门户、教务课表与轻新课堂录播。
-5. **课表导入页上下文**：不新增原生学期选择器，沿用教务页/导出 XLS 识别学期；认证往返保留当前所选学校入口与已发起的自动导入/页面读取状态，恢复可访问后继续。
+5. **课表导入页上下文**：不新增原生学期选择器，沿用教务页/导出 XLS 识别学期；认证往返保留当前所选学校入口。自原生校园登录阶段 4 起，返回后仍由本人再次点击自动导入或页面读取。
 6. **四项直连合并与 WebVPN 分离**：门户、教务、录播、图书馆四项直连合并共用独立「校园账号登录」页与 `cas.bucm.edu.cn` 会话复用，各业务保留独立回跳目标与恢复校验；WebVPN 作为校外独立扫码通道。
 
 ### 实施与验收
@@ -222,7 +224,7 @@ Codex 负责认证策略、存储、Android/WebView 接口和业务恢复，Anti
 | 项目 | 剩余事项 |
 |---|---|
 | 课表 | 修复版已通过本学期独立官方 XLS 对照和模拟器 DOM 切换保护测试。「无课表课程」独立列表待产品确认。[课表验收](STATUS.md#2026-11-23-课表读取修复) |
-| 学校认证与 WebVPN | 模拟器已验证 WebVPN 扫码后恢复课表自动导入，以及 WebVPN 录播原任务认证回跳、权限重验与短时开播。待补门户直连回跳、上游故障及真实会话失效恢复；按业务与登录方式自然跨天验证至少 7 天的会话复用。[课表恢复记录](STATUS.md#2026-11-23-课表完整学期与-webvpn-恢复验收) · [录播恢复证据](STATUS.md#2026-11-23-录播-webvpn-回跳验收) · [会话采样方法](research/SESSION_LONGEVITY_TEST.md) |
+| 学校认证与 WebVPN | 模拟器已有 WebVPN 扫码后教务回跳样本，原生校园登录阶段 4 调整为回跳后手动再次发起导入。WebVPN 录播已有原任务认证回跳、权限重验与短时开播。待补门户直连回跳、上游故障及真实会话失效恢复；按业务与登录方式自然跨天验证至少 7 天的会话复用。[课表恢复记录](STATUS.md#2026-11-23-课表完整学期与-webvpn-恢复验收) · [录播恢复证据](STATUS.md#2026-11-23-录播-webvpn-回跳验收) · [会话采样方法](research/SESSION_LONGEVITY_TEST.md) |
 | 录播 | 人工实际听音质量与完整课时播放已获用户真机验证通过（无需再次验证）。剩余待验：启用水印的画面组合、不同媒体节点/网络组合及真实中断后的同步恢复。[播放器验收表](research/PLAYER_ACCEPTANCE.md) |
 | 图书馆 | 物理真机上的真实提交、查单与取消，按学校回执核对。模拟器已有真实端到端样本。[真实验收记录](STATUS.md#2026-11-20-图书馆座位预约真实验收) |
 | Android 真机与无障碍 | 设置页整页目检、性能与功耗、完整 TalkBack、预测返回的预览与取消、物理键盘反向遍历。[UI 验证记录](research/UI_VALIDATION.md) |

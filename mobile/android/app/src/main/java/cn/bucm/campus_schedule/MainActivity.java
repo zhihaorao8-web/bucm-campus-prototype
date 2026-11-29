@@ -2,6 +2,7 @@ package cn.bucm.campus_schedule;
 
 import android.Manifest;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.webkit.CookieManager;
 import android.webkit.WebStorage;
@@ -21,6 +22,8 @@ public class MainActivity extends FlutterActivity {
     private static final int REQUEST_CODE_SAVE_QR = 4102;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final AtomicLong credentialGeneration=new AtomicLong(0);
+    private volatile long recoveryForegroundGeneration;
+    private boolean recoveryResumed;
     private ClassroomPlayback playback;
     private byte[] pendingQrBytes;
     private MethodChannel.Result pendingQrReply;
@@ -97,6 +100,37 @@ public class MainActivity extends FlutterActivity {
                         boolean saved = credentials.hasSaved();
                         runOnUiThread(() -> reply.success(saved));
                     });
+                    case "takeForRecovery" -> {
+                        final Object address = call.argument("address");
+                        final Object target = call.argument("target");
+                        if (!recoveryResumed || !allowsCredentialRecovery(address, target)) {
+                            reply.success(null);
+                            return;
+                        }
+                        final long generation = credentialGeneration.get();
+                        final long foregroundGeneration = recoveryForegroundGeneration;
+                        worker.execute(() -> {
+                            CampusCredentialStore.Credentials saved = null;
+                            if (generation == credentialGeneration.get()
+                                    && foregroundGeneration == recoveryForegroundGeneration) {
+                                try {
+                                    saved = credentials.read();
+                                } catch (Exception ignored) {
+                                    // Leave the official login form available on storage failure.
+                                }
+                            }
+                            CampusCredentialStore.Credentials result = saved;
+                            runOnUiThread(() -> {
+                                if (result == null || !recoveryResumed
+                                        || foregroundGeneration != recoveryForegroundGeneration
+                                        || generation != credentialGeneration.get()) {
+                                    reply.success(null);
+                                    return;
+                                }
+                                reply.success(Map.of("account", result.account, "password", result.password));
+                            });
+                        });
+                    }
                     default -> reply.notImplemented();
                 }
             });
@@ -277,6 +311,40 @@ public class MainActivity extends FlutterActivity {
         }
         saveQrToGallery(bytes, reply);
     }
-    @Override protected void onPause(){if(playback!=null)playback.pause();super.onPause();}
+    private static boolean allowsCredentialRecovery(Object address, Object target) {
+        final String serviceHost;
+        if ("classroom".equals(target)) {
+            serviceHost = "qhz.bucm.edu.cn";
+        } else if ("library".equals(target)) {
+            serviceHost = "kjyy.bucm.edu.cn";
+        } else {
+            return false;
+        }
+        if (!(address instanceof String)) return false;
+        Uri cas = Uri.parse((String) address);
+        if (!isExactHttpsHost(cas, "cas.bucm.edu.cn")) return false;
+        String path = cas.getPath();
+        if (path == null || !path.matches("^/+cas/+login/?$")) return false;
+        List<String> services = cas.getQueryParameters("service");
+        return services.size() == 1 && isExactHttpsHost(Uri.parse(services.get(0)), serviceHost);
+    }
+
+    private static boolean isExactHttpsHost(Uri uri, String host) {
+        String authority = uri.getEncodedAuthority();
+        return "https".equals(uri.getScheme()) && authority != null
+                && (host.equalsIgnoreCase(authority) || (host + ":443").equalsIgnoreCase(authority));
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        recoveryResumed = true;
+    }
+
+    @Override protected void onPause() {
+        recoveryResumed = false;
+        recoveryForegroundGeneration++;
+        if (playback != null) playback.pause();
+        super.onPause();
+    }
     @Override protected void onDestroy(){pendingQrBytes=null;pendingQrReply=null;if(playback!=null)playback.destroy();worker.shutdown();super.onDestroy();}
 }
