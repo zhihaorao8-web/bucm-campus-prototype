@@ -22,6 +22,7 @@ import '../data/classroom_playback_progress.dart';
 import '../domain/classroom.dart';
 import '../domain/schedule.dart';
 import '../platform/campus_login_navigation.dart';
+import '../platform/campus_native_login.dart';
 import '../platform/classroom_access.dart';
 import '../platform/classroom_api_reader.dart';
 import '../platform/classroom_page_scripts.dart';
@@ -61,7 +62,7 @@ class _SchoolTab {
 }
 
 /// Course UI reuses the official WebView session for bounded entry navigation
-/// and metadata. Authentication stays visible; no automated credential entry.
+/// and metadata. Direct recovery uses the scoped campus login route.
 class ClassroomCoursePage extends StatefulWidget {
   const ClassroomCoursePage({
     super.key,
@@ -119,7 +120,8 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   int get libraryRevision => importCoordinator.revision;
   ClassroomArchive? archive;
   ClassroomRecording? queuedPlayback;
-  bool playbackLoginAttempted = false, playbackLoginOpen = false;
+  bool playbackLoginAttempted = false, campusLoginOpen = false;
+  bool directoryLoginAttempted = false;
   int playbackSession = 0;
   GlobalKey? playbackButton;
   bool playbackReducedMotion = false;
@@ -625,6 +627,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   Future<void> connect([
     ClassroomAccess mode = ClassroomAccess.automatic,
   ]) async {
+    directoryLoginAttempted = false;
     fetchedAt = null;
     readProgress.reset();
     livePage = null;
@@ -732,6 +735,81 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     });
     readProgress.advance(ClassroomReadStage.authentication);
     scheduleRead(tab);
+    if (!hasPendingPlayback && !bulk && !stayOnService) {
+      unawaited(recoverDirectoryLogin(tab));
+    }
+  }
+
+  Future<void> recoverDirectoryLogin(_SchoolTab tab) async {
+    final web = tab.controller;
+    if (web == null ||
+        directoryLoginAttempted ||
+        campusLoginOpen ||
+        Uri.tryParse(entry ?? '')?.host != SchoolEndpoints.classroomHost) {
+      return;
+    }
+    final ticket = generation;
+    final revision = SchoolAdapter.sessionChanges.value;
+    bool current({bool returned = false}) =>
+        mounted &&
+        foreground &&
+        (returned || generation == ticket) &&
+        revision == SchoolAdapter.sessionChanges.value &&
+        tabs.isNotEmpty &&
+        tabs[active] == tab &&
+        connectionPhase == ClassroomConnectionPhase.authentication &&
+        ModalRoute.of(context)?.isCurrent == true;
+
+    if (!current()) return;
+    try {
+      final address = (await web.getUrl())?.toString();
+      if (address == null ||
+          !current() ||
+          directoryLoginAttempted ||
+          campusLoginOpen ||
+          CampusNativeLogin.serviceFor(address, CampusLoginTarget.classroom) ==
+              null) {
+        return;
+      }
+      directoryLoginAttempted = true;
+      if (!await CampusNativeLogin.hasSavedForRecovery() ||
+          (await web.getUrl())?.toString() != address ||
+          !current() ||
+          campusLoginOpen) {
+        return;
+      }
+    } on Exception {
+      return;
+    }
+
+    if (!mounted) return;
+    campusLoginOpen = true;
+    connection.cancelPoll();
+    bool available;
+    try {
+      available = await openCampusLogin(
+        context,
+        target: CampusLoginTarget.classroom,
+        reason: '重新认证后继续获取录播',
+        recoverSavedCredentials: true,
+      );
+    } on Exception {
+      available = false;
+    } finally {
+      campusLoginOpen = false;
+    }
+    if (!current(returned: true)) return;
+    if (available) {
+      try {
+        await web.loadUrl(
+          urlRequest: URLRequest(url: WebUri(SchoolEndpoints.classroomCourses)),
+        );
+      } on Exception {
+        if (current(returned: true)) scheduleRead(tab);
+      }
+    } else {
+      scheduleRead(tab);
+    }
   }
 
   void stopPlaybackRecovery(ClassroomConnectionPhase phase, String detail) {
@@ -765,7 +843,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
 
   Future<void> recoverQueuedPlayback() async {
     final record = queuedPlayback;
-    if (record == null || playbackLoginOpen) return;
+    if (record == null || campusLoginOpen) return;
     if (playbackLoginAttempted) {
       stopPlaybackRecovery(
         ClassroomConnectionPhase.authentication,
@@ -776,7 +854,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     final route = Uri.tryParse(entry ?? '')?.host == SchoolEndpoints.vpnHost
         ? ClassroomAccess.vpn
         : ClassroomAccess.direct;
-    playbackLoginAttempted = playbackLoginOpen = true;
+    playbackLoginAttempted = campusLoginOpen = true;
     connection.advance();
     connection.cancelPoll();
     TestDiagnostics.shared.record(TestEvent.authenticationNeeded);
@@ -795,8 +873,9 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
           ? CampusLoginTarget.vpn
           : CampusLoginTarget.classroom,
       reason: '重新认证后继续观看当前回放',
+      recoverSavedCredentials: !bulk && route == ClassroomAccess.direct,
     );
-    playbackLoginOpen = false;
+    campusLoginOpen = false;
     if (!mounted ||
         !identical(queuedPlayback, record) ||
         playbackSession != SchoolAdapter.sessionChanges.value) {
@@ -850,7 +929,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     }
     if (!mounted ||
         !foreground ||
-        playbackLoginOpen ||
+        campusLoginOpen ||
         tab.loadTimedOut ||
         tab.purpose == _Purpose.playback) {
       return;
@@ -1092,7 +1171,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   Future<void> inspect(_SchoolTab tab, {Map<String, dynamic>? snapshot}) async {
     if (!mounted ||
         !foreground ||
-        playbackLoginOpen ||
+        campusLoginOpen ||
         !tabs.contains(tab) ||
         tabs[active] != tab ||
         tab.controller == null) {

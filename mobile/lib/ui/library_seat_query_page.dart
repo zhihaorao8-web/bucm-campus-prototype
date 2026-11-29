@@ -8,6 +8,7 @@ import '../design/app_tokens.dart';
 import '../domain/library_seats.dart';
 import '../domain/schedule.dart';
 import '../platform/campus_login_navigation.dart';
+import '../platform/campus_native_login.dart';
 import '../platform/library_seat_reader.dart';
 import '../platform/school_adapter.dart';
 import 'acrylic_surface.dart';
@@ -236,9 +237,14 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     unawaited(_queries.clearSession());
   }
 
-  Future<void> _loadAreas() async {
+  Future<void> _loadAreas({bool recover = true}) async {
+    final revision = SchoolAdapter.sessionChanges.value;
     await _queries.loadAreas();
     if (!mounted || _showBookings || _openingOfficial) return;
+    if (_queries.needsLogin) {
+      if (recover) await _recoverRead(revision);
+      return;
+    }
     final floors = groupLibraryFloors(_queries.areas ?? const []);
     if (_selectedFloor != null &&
         !floors.any((group) => group.floor == _selectedFloor)) {
@@ -254,10 +260,10 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     }
   }
 
-  Future<void> _loadSeats() async {
+  Future<void> _loadSeats({bool recover = true}) async {
     final targetArea = _area;
     if (targetArea == null) {
-      await _loadAreas();
+      await _loadAreas(recover: recover);
       return;
     }
     if (mounted && _selected != null) {
@@ -266,6 +272,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
       _selected = null;
     }
     final date = _date;
+    final revision = SchoolAdapter.sessionChanges.value;
     final selectedArea = await _queries.loadAreaSeats(
       preferredAreaId: targetArea.id,
       date: date,
@@ -278,11 +285,12 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
         _date != date) {
       return;
     }
-    if (selectedArea == null) return;
+    if (selectedArea == null) {
+      if (recover && _queries.needsLogin) await _recoverRead(revision);
+      return;
+    }
     final hadArea = _area?.id == selectedArea.id;
-    final opening = _queries.seats
-        ?.expand((seat) => seat.hours)
-        .firstOrNull;
+    final opening = _queries.seats?.expand((seat) => seat.hours).firstOrNull;
     setState(() {
       _area = selectedArea;
       if (!hadArea || _start == null || _end == null) {
@@ -403,42 +411,72 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     }
   }
 
-  Future<void> _authenticate({String reason = '登录后自动获取座位状态'}) async {
+  bool get _canRecoverRead {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    return mounted &&
+        widget.active &&
+        !widget.demo &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        ModalRoute.of(context)?.isCurrent == true &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed);
+  }
+
+  Future<void> _recoverRead(int revision) async {
+    if (!_canRecoverRead || revision != SchoolAdapter.sessionChanges.value) {
+      return;
+    }
+    if (!await CampusNativeLogin.hasSavedForRecovery() ||
+        !_canRecoverRead ||
+        !_queries.needsLogin ||
+        revision != SchoolAdapter.sessionChanges.value) {
+      return;
+    }
+    await _authenticate(automatic: true);
+  }
+
+  Future<void> _authenticate({
+    String reason = '登录后自动获取座位状态',
+    bool automatic = false,
+  }) async {
     if (_busy || _queries.loading) return;
     final revision = SchoolAdapter.sessionChanges.value;
     final interrupted = _queries.needsLogin ? _queries.submission : null;
+    bool current() =>
+        mounted &&
+        revision == SchoolAdapter.sessionChanges.value &&
+        (!automatic || _canRecoverRead);
+
     setState(() {
       _openingOfficial = true;
       _selected = null;
     });
-    await _queries.resetReaderForAuthentication();
-    if (!mounted || revision != SchoolAdapter.sessionChanges.value) {
-      if (mounted) setState(() => _openingOfficial = false);
+    var signedIn = false;
+    try {
+      await _queries.resetReaderForAuthentication();
+      if (!current()) return;
+      signedIn = await _queries.tryReuseCampusSession();
+      if (!mounted || !current()) return;
+      if (!signedIn) {
+        signedIn =
+            await (widget.loginOpener?.call(context, reason) ??
+                openCampusLogin(
+                  context,
+                  target: CampusLoginTarget.library,
+                  reason: reason,
+                  recoverSavedCredentials: true,
+                ));
+      }
+    } on Exception {
       return;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _openingOfficial = false;
+          if (signedIn && current()) _started = true;
+        });
+      }
     }
-    var signedIn = await _queries.tryReuseCampusSession();
-    if (!mounted || revision != SchoolAdapter.sessionChanges.value) {
-      if (mounted) setState(() => _openingOfficial = false);
-      return;
-    }
-    if (!signedIn) {
-      signedIn =
-          await (widget.loginOpener?.call(context, reason) ??
-              openCampusLogin(
-                context,
-                target: CampusLoginTarget.library,
-                reason: reason,
-              ));
-    }
-    if (!mounted || revision != SchoolAdapter.sessionChanges.value) {
-      if (mounted) setState(() => _openingOfficial = false);
-      return;
-    }
-    setState(() {
-      _openingOfficial = false;
-      if (signedIn) _started = true;
-    });
-    if (!signedIn) return;
+    if (!mounted || !signedIn || !current()) return;
     showAppNotice(
       context,
       interrupted != null || _showBookings
@@ -464,8 +502,8 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
       return;
     }
     await (_level == LibrarySelectionLevel.areaSeats && _area != null
-        ? _loadSeats()
-        : _loadAreas());
+        ? _loadSeats(recover: false)
+        : _loadAreas(recover: false));
   }
 
   Future<void> _official() async {

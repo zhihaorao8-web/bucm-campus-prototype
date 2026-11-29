@@ -162,6 +162,19 @@ class CampusNativeLogin {
     });
   }
 
+  /// A metadata check cannot hold up credential submission or clearing.
+  static Future<bool> hasSavedForRecovery() async {
+    final expected = _revision;
+    try {
+      final saved = await channel
+          .invokeMethod<bool>('hasSaved')
+          .timeout(CampusLoginPolicy.asyncReadinessTimeout);
+      return saved == true && expected == _revision;
+    } on Exception {
+      return false;
+    }
+  }
+
   static Future<CampusRecoverySubmission> submitSavedRecovery(
     InAppWebViewController web, {
     required String address,
@@ -184,10 +197,12 @@ class CampusNativeLogin {
         if (expected != _revision || !isCurrent()) {
           return Future<Map<Object?, Object?>?>.value();
         }
-        return channel.invokeMapMethod<Object?, Object?>('takeForRecovery', {
-          'address': address,
-          'target': target.name,
-        });
+        return channel
+            .invokeMapMethod<Object?, Object?>('takeForRecovery', {
+              'address': address,
+              'target': target.name,
+            })
+            .timeout(CampusLoginPolicy.asyncReadinessTimeout);
       }).timeout(CampusLoginPolicy.asyncReadinessTimeout);
     } on Exception {
       return unavailable;

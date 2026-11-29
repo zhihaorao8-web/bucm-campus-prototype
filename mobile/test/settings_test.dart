@@ -273,7 +273,7 @@ void main() {
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
   for (final pageRead in [false, true]) {
     testWidgets(
-      'course import resumes once after login (page read: $pageRead)',
+      'course import waits for another click after login (page read: $pageRead)',
       (tester) async {
         final platform = CampusLoginTestPlatform();
         final previous = InAppWebViewPlatform.instance;
@@ -324,6 +324,11 @@ void main() {
         expect(login.controller.scripts, hasLength(1));
         expect(controller.loads, [teaching.entry, teaching.entry]);
         expect(controller.scripts, isEmpty);
+        importer.visit(teaching.entry);
+        importer.visit(teaching.entry);
+        await tester.pumpAndSettle();
+        expect(controller.scripts, isEmpty);
+        expect(repo.value.courses, [course]);
         await tester.runAsync(() async {
           final operation = Completer<void>();
           controller.execute = (_) {
@@ -332,8 +337,7 @@ void main() {
                 ? {'full': false, 'refreshing': true}
                 : {'state': 'waiting'};
           };
-          importer.visit(teaching.entry);
-          importer.visit(teaching.entry);
+          await tester.tap(action);
           await operation.future.timeout(const Duration(seconds: 5));
         });
         await tester.pump();
@@ -341,11 +345,6 @@ void main() {
         expect(repo.value.courses, [course]);
         if (pageRead) {
           expect(find.textContaining('学校课表仍在刷新'), findsOneWidget);
-        } else {
-          importer.visit(cas);
-          await tester.pumpAndSettle();
-          expect(find.byType(CampusLoginPage), findsNothing);
-          expect(find.textContaining('学校页面仍需登录'), findsOneWidget);
         }
         await tester.pumpWidget(const SizedBox());
       },
@@ -374,7 +373,7 @@ void main() {
     await tester.pump();
     platform.views.last.visit('https://webvpn.bucm.edu.cn/login');
     await tester.pumpAndSettle();
-    expect(find.text('登录后继续读取课表页面'), findsOneWidget);
+    expect(find.text('登录后返回课表导入'), findsOneWidget);
     expect(view.controller.scripts, [campusVpnLoginScript]);
     await tester.pumpWidget(const SizedBox());
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
@@ -446,7 +445,7 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
   testWidgets(
-    'course import waits for loadStop before resuming pending action after login',
+    'course import waits for loadStop before returning to manual controls',
     (tester) async {
       final platform = CampusLoginTestPlatform();
       final previous = InAppWebViewPlatform.instance;
@@ -482,17 +481,10 @@ void main() {
       expect(controller.scripts, isEmpty);
       expect(find.text('校园账号登录成功，正在返回教务系统。'), findsOneWidget);
 
-      await tester.runAsync(() async {
-        final operation = Completer<void>();
-        controller.execute = (_) {
-          if (!operation.isCompleted) operation.complete();
-          return {'full': false};
-        };
-        importer.params.onLoadStop?.call(importer.web, WebUri(teaching.entry));
-        await operation.future.timeout(const Duration(seconds: 5));
-      });
+      importer.params.onLoadStop?.call(importer.web, WebUri(teaching.entry));
       await tester.pumpAndSettle();
-      expect(controller.scripts, hasLength(1));
+      expect(find.text('已返回学校页面。'), findsOneWidget);
+      expect(controller.scripts, isEmpty);
       await tester.pumpWidget(const SizedBox());
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),

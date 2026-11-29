@@ -7,6 +7,7 @@ import 'package:campus_schedule/config/network_policy.dart';
 import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/domain/library_seats.dart';
 import 'package:campus_schedule/domain/schedule.dart';
+import 'package:campus_schedule/platform/campus_native_login.dart';
 import 'package:campus_schedule/platform/library_seat_reader.dart';
 import 'package:campus_schedule/platform/school_adapter.dart';
 import 'package:campus_schedule/ui/acrylic_surface.dart';
@@ -335,6 +336,17 @@ void expectLibraryLiquidSurface(
 
 void main() {
   final androidOnly = TargetPlatformVariant.only(TargetPlatform.android);
+  final messenger = TestWidgetsFlutterBinding.ensureInitialized()
+      .defaultBinaryMessenger;
+  setUp(() {
+    messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (call) async {
+      return call.method == 'hasSaved' ? false : null;
+    });
+  });
+  tearDown(() {
+    messenger.setMockMethodCallHandler(CampusNativeLogin.channel, null);
+  });
+
   test(
     'one pending cancellation refreshes the same page and blocks a repeated tap',
     () async {
@@ -3021,6 +3033,60 @@ void main() {
       expect(find.byType(CampusLoginPage), findsNothing);
       expect(find.text('校园账号登录成功，正在获取座位状态'), findsOneWidget);
       expect(find.text('二层'), findsOneWidget);
+      expect(reader.reserveCalls, 0);
+      expect(reader.cancelCalls, 0);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'expired library read opens saved recovery and reissues only the read',
+    variant: androidOnly,
+    (tester) async {
+      final platform = CampusLoginTestPlatform();
+      final previous = InAppWebViewPlatform.instance;
+      InAppWebViewPlatform.instance = platform;
+      if (previous != null) {
+        addTearDown(() => InAppWebViewPlatform.instance = previous);
+      }
+      final messenger = TestDefaultBinaryMessengerBinding.instance
+          .defaultBinaryMessenger;
+      final credentialCalls = <String>[];
+      messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (call) async {
+        credentialCalls.add(call.method);
+        return call.method == 'hasSaved' ? true : null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(CampusNativeLogin.channel, null),
+      );
+
+      var reads = 0;
+      final reader = FakeLibrarySeatReader()
+        ..onAreas = (() async {
+          reads++;
+          throw LibraryReadFailure.login;
+        });
+      await tester.pumpWidget(
+        wrapLibraryPage(reader, now: () => DateTime(2026, 10, 10, 9)),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(reader.reuseCalls, 1);
+      expect(reads, 1);
+      expect(
+        tester.widget<CampusLoginPage>(find.byType(CampusLoginPage))
+            .recoverSavedCredentials,
+        isTrue,
+      );
+      final view = platform.views.single;
+      view.controller.ready = true;
+      view.visit(SchoolEndpoints.librarySeatHome);
+      await tester.pumpAndSettle();
+      expect(reads, 2);
+      expect(credentialCalls, ['hasSaved']);
+      expect(find.byType(CampusLoginPage), findsNothing);
+      expect(find.text('需要登录学校账号'), findsOneWidget);
       expect(reader.reserveCalls, 0);
       expect(reader.cancelCalls, 0);
       await tester.pumpWidget(const SizedBox());

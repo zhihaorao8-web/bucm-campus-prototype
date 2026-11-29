@@ -18,8 +18,6 @@ import '../platform/webview_identity.dart';
 import 'app_controls.dart';
 import 'campus_login_page.dart';
 
-enum _ImportAction { automatic, pageRead }
-
 class ImportPage extends ConsumerStatefulWidget {
   const ImportPage({super.key, this.recoverUnreadable = false});
   final bool recoverUnreadable;
@@ -37,9 +35,8 @@ class _ImportPageState extends ConsumerState<ImportPage> {
   Timer? timer;
   CampusLoginTarget _entry = CampusLoginTarget.vpn;
   CampusLoginTarget? _authTarget;
-  (CampusLoginTarget, _ImportAction?)? _waitingForSchool;
+  CampusLoginTarget? _waitingForSchool;
   bool _loginOpen = false;
-  bool _resumedImport = false;
   int _document = 0;
 
   bool get _connecting => _loginOpen || _waitingForSchool != null;
@@ -91,10 +88,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     await controller?.loadUrl(urlRequest: URLRequest(url: WebUri(entry.entry)));
   }
 
-  Future<void> _authenticate(
-    CampusLoginTarget target, [
-    _ImportAction? action,
-  ]) async {
+  Future<void> _authenticate(CampusLoginTarget target) async {
     if (!mounted ||
         busy ||
         _connecting ||
@@ -111,11 +105,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       final available = await openCampusLogin(
         context,
         target: target,
-        reason: switch (action) {
-          _ImportAction.automatic => '登录后继续自动导入课表',
-          _ImportAction.pageRead => '登录后继续读取课表页面',
-          null => '登录后返回课表导入',
-        },
+        reason: '登录后返回课表导入',
       );
       if (!mounted ||
           revision != SchoolAdapter.sessionChanges.value ||
@@ -126,12 +116,8 @@ class _ImportPageState extends ConsumerState<ImportPage> {
         update('已取消登录，离线课表保留。');
         return;
       }
-      _waitingForSchool = (target, action);
-      showAppNotice(
-        context,
-        '校园账号登录成功，正在返回${target.label}',
-        success: true,
-      );
+      _waitingForSchool = target;
+      showAppNotice(context, '校园账号登录成功，正在返回${target.label}', success: true);
       update('校园账号登录成功，正在返回${target.label}。');
       timer = Timer(CampusLoginPolicy.pageTimeout, () {
         _waitingForSchool = null;
@@ -153,11 +139,8 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     _authTarget = target;
     if (!running || waitingFile) {
       update('需要登录校园账号后继续。');
-    } else if (_resumedImport) {
-      unawaited(stop());
-      update('学校页面仍需登录，请重新选择入口或重试。离线课表保留。');
     } else {
-      unawaited(_authenticate(target, _ImportAction.automatic));
+      unawaited(_authenticate(target));
     }
   }
 
@@ -195,19 +178,11 @@ class _ImportPageState extends ConsumerState<ImportPage> {
         _waitingForSchool = null;
         _authTarget = campusLoginTargetFor(address, _entry);
         update('学校页面仍需登录，请重试。离线课表保留。');
-      } else if (complete && queued.$1.isDestination(address)) {
+      } else if (complete && queued.isDestination(address)) {
         timer?.cancel();
         _waitingForSchool = null;
         _authTarget = null;
         update('已返回学校页面。');
-        switch (queued.$2) {
-          case _ImportAction.automatic:
-            unawaited(start(resumed: true));
-          case _ImportAction.pageRead:
-            unawaited(extract());
-          case null:
-            break;
-        }
       }
     } else if (authentication && !_loginOpen) {
       _authenticationNeeded(campusLoginTargetFor(address, _entry));
@@ -235,11 +210,11 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     return Map<String, dynamic>.from(result as Map);
   }
 
-  Future<void> start({bool resumed = false}) async {
+  Future<void> start() async {
     if (busy || controller == null) return;
     final target = _authTarget;
-    if (!resumed && target != null) {
-      await _authenticate(target, _ImportAction.automatic);
+    if (target != null) {
+      await _authenticate(target);
       return;
     }
     final stopped = stop();
@@ -247,7 +222,6 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     await stopped;
     if (!mounted || session != generation) return;
     running = true;
-    _resumedImport = resumed;
     steps = 0;
     semester = '';
     await controller!.setSettings(
@@ -357,7 +331,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     if (busy || controller == null) return;
     final target = _authTarget;
     if (target != null) {
-      await _authenticate(target, _ImportAction.pageRead);
+      await _authenticate(target);
       return;
     }
     busy = true;
@@ -371,10 +345,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       if (!mounted || revision != SchoolAdapter.sessionChanges.value) return;
       if (authentication) {
         busy = false;
-        await _authenticate(
-          campusLoginTargetFor(url, _entry),
-          _ImportAction.pageRead,
-        );
+        await _authenticate(campusLoginTargetFor(url, _entry));
         return;
       }
       if (!schoolUrl(url)) {
