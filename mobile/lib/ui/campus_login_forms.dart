@@ -6,6 +6,7 @@ import '../platform/campus_native_login.dart';
 import 'app_controls.dart';
 import 'app_icons.dart';
 import 'app_theme.dart';
+import 'school_loading_view.dart';
 
 /// Text controller that hides entered credentials or verification codes from
 /// widget and element diagnostic dumps.
@@ -1191,12 +1192,18 @@ class CampusLoginContent extends StatelessWidget {
     required this.webView,
     this.nativeForm,
     required this.waitingForSchool,
+    this.waitingTitle,
+    this.waitingSubtitle,
+    this.waitingBadge,
     this.onOpenOfficialPage,
   });
 
   final Widget webView;
   final Widget? nativeForm;
   final bool waitingForSchool;
+  final String? waitingTitle;
+  final String? waitingSubtitle;
+  final String? waitingBadge;
   final VoidCallback? onOpenOfficialPage;
 
   @override
@@ -1253,54 +1260,17 @@ class CampusLoginContent extends StatelessWidget {
                         ],
                       ],
                     )
-                  : Center(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(AppSpace.lg),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 480),
-                          child: Semantics(
-                            liveRegion: true,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const SizedBox(
-                                  width: 28,
-                                  height: 28,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.5,
-                                  ),
-                                ),
-                                const SizedBox(height: AppSpace.md),
-                                Text(
-                                  '正在连接学校统一身份认证…',
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.titleMedium,
-                                ),
-                                const SizedBox(height: AppSpace.xs),
-                                Text(
-                                  '页面就绪后将显示登录表单，如需也可直接打开学校官方页面。',
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
-                                if (onOpenOfficialPage != null) ...[
-                                  const SizedBox(height: AppSpace.lg),
-                                  AppActionButton(
-                                    key: const ValueKey(
-                                      'campus-login-open-official',
-                                    ),
-                                    label: '打开学校官方页面',
-                                    icon: AppIcons.globe,
-                                    outlined: true,
-                                    onPressed: onOpenOfficialPage,
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
+                  : SchoolPageLoadingView(
+                      title: waitingTitle ?? '正在连接学校统一身份认证…',
+                      subtitle:
+                          waitingSubtitle ?? '页面就绪后将自动进入登录界面，如需也可直接打开学校页面。',
+                      badge: waitingBadge,
+                      icon: AppIcons.globe,
+                      openSchoolLabel: '打开学校页面',
+                      openSchoolButtonKey: const ValueKey(
+                        'campus-login-open-official',
                       ),
+                      onOpenSchoolPage: onOpenOfficialPage,
                     ),
             ),
           ),

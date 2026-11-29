@@ -197,8 +197,12 @@ void main() {
       expect(view.controller.scripts, hasLength(scriptsBeforeRedirect));
 
       view.visit(upgraded);
-      await tester.pumpAndSettle();
+      await tester.pump();
       expect(find.text('校园账号登录'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('campus-login-open-official')),
+        findsOneWidget,
+      );
       view.controller.ready = true;
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
@@ -288,13 +292,21 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('tab-3')));
         await tester.pumpAndSettle();
         await tester.tap(find.text('导入或刷新课表'));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.text('导入课表'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('import-open-school-page')),
+          findsOneWidget,
+        );
         final importer = platform.views.single;
         final controller = importer.controller;
         await tester.tap(find.byTooltip('学校入口'));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
         await tester.tap(find.text('教务系统（校内）'));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
         const teaching = CampusLoginTarget.teaching;
         const cas =
             'https://cas.bucm.edu.cn/cas/login'
@@ -319,7 +331,8 @@ void main() {
         final login = platform.views.last;
         login.controller.ready = true;
         login.visit(teaching.entry);
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
         expect(find.byType(CampusLoginPage), findsNothing);
         expect(login.controller.scripts, hasLength(1));
         expect(controller.loads, [teaching.entry, teaching.entry]);
@@ -363,7 +376,8 @@ void main() {
     await tester.pumpWidget(app(MemoryRepository(const ScheduleData())));
     await tester.pumpAndSettle();
     await tester.tap(find.text('从学校导入课表'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     final view = platform.views.single;
     view.controller.execute = (source) => source == campusVpnLoginScript;
     view.visit(CampusLoginTarget.vpn.entry, loaded: false);
@@ -456,13 +470,16 @@ void main() {
       await tester.pumpWidget(app(MemoryRepository(const ScheduleData())));
       await tester.pumpAndSettle();
       await tester.tap(find.text('从学校导入课表'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       final importer = platform.views.single;
       final controller = importer.controller;
       await tester.tap(find.byTooltip('学校入口'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       await tester.tap(find.text('教务系统（校内）'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       const teaching = CampusLoginTarget.teaching;
       importer.visit('https://cas.bucm.edu.cn/cas/login');
       await tester.pumpAndSettle();
@@ -471,7 +488,8 @@ void main() {
       final login = platform.views.last;
       login.controller.ready = true;
       login.visit(teaching.entry);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       expect(find.byType(CampusLoginPage), findsNothing);
       expect(find.text('校园账号登录成功，正在返回教务系统'), findsOneWidget);
       expect(find.text('校园账号登录成功，正在返回教务系统。'), findsOneWidget);

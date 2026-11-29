@@ -2511,4 +2511,72 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
+
+  testWidgets(
+    'CampusLoginPage hides WebView behind SchoolPageLoadingView on initial load and post-login inspection until opened manually',
+    (tester) async {
+      final platform = _installWebPlatform();
+      _installChannelMocks();
+      final outcomes = <bool>[];
+      final view = await _openPage(
+        tester,
+        platform,
+        outcomes,
+        target: CampusLoginTarget.teaching,
+      );
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.text('正在连接学校统一身份认证…'), findsOneWidget);
+      final initialIgnore = tester.widget<IgnorePointer>(
+        find
+            .ancestor(
+              of: find.byType(InAppWebView),
+              matching: find.byType(IgnorePointer),
+            )
+            .first,
+      );
+      expect(initialIgnore.ignoring, isTrue);
+      expect(
+        find.byKey(const ValueKey('campus-login-open-official')),
+        findsOneWidget,
+      );
+
+      view.controller.executeAsync = (_, _) => null;
+      view.visit(_teachingReturn);
+      await tester.pump();
+      expect(find.text('正在确认学校登录状态'), findsOneWidget);
+      final redirectIgnore = tester.widget<IgnorePointer>(
+        find
+            .ancestor(
+              of: find.byType(InAppWebView),
+              matching: find.byType(IgnorePointer),
+            )
+            .first,
+      );
+      expect(redirectIgnore.ignoring, isTrue);
+
+      await tester.tap(
+        find.byKey(const ValueKey('campus-login-open-official')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('campus-login-open-official')),
+        findsNothing,
+      );
+      final manualIgnore = tester.widget<IgnorePointer>(
+        find
+            .ancestor(
+              of: find.byType(InAppWebView),
+              matching: find.byType(IgnorePointer),
+            )
+            .first,
+      );
+      expect(manualIgnore.ignoring, isFalse);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(outcomes, [false]);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 }

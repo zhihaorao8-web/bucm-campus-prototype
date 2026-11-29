@@ -37,7 +37,8 @@ class ClassroomConnectionCard extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final hasActions = onRefresh != null || onRematch != null;
     final recovery =
-        status.needsRecovery && (onRetry != null || onOpenSchool != null);
+        (status.needsRecovery || busy) &&
+        (onRetry != null || onOpenSchool != null);
     final badgeBg = status.needsRecovery
         ? colors.errorContainer.withValues(alpha: .72)
         : colors.primaryContainer.withValues(alpha: .78);
@@ -151,7 +152,7 @@ class ClassroomConnectionCard extends StatelessWidget {
                 spacing: 10,
                 runSpacing: 10,
                 children: [
-                  if (onRetry != null)
+                  if (status.needsRecovery && onRetry != null)
                     AppActionButton(
                       label: '重试连接',
                       icon: AppIcons.refresh,

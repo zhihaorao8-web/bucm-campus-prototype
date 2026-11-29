@@ -65,12 +65,25 @@ void main() {
         probes,
         directAvailable ? [classroomProbe] : [classroomProbe, vpnEntry],
       );
+      expect(find.text('学校官方页面'), findsNothing);
+      expect(
+        find.text(directAvailable ? '合成学校登录界面' : '合成 WebVPN 登录界面'),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('classroom-import-loading-open-school')),
+        findsOneWidget,
+      );
+      expect(find.text('打开学校页面'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('classroom-import-loading-open-school')),
+      );
+      await tester.pump();
       expect(find.text('学校官方页面'), findsOneWidget);
       expect(
         find.text(directAvailable ? '合成学校登录界面' : '合成 WebVPN 登录界面'),
         findsOneWidget,
       );
-      expect(find.text('打开学校页面'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
       expect(tester.takeException(), isNull);

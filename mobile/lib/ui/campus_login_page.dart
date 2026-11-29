@@ -98,6 +98,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   int _probeSeq = 0;
   int _httpsUpgrades = 0;
   bool _loading = true;
+  bool _inspectingDestination = false;
   bool _switching = false;
   bool _retryDefaultSelect = false;
   bool _completed = false;
@@ -164,14 +165,35 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     return ModalRoute.of(context)?.isCurrent == true;
   }
 
-  bool get _waitingForSchool =>
-      widget.target != CampusLoginTarget.vpn &&
-      !_manualWeb &&
-      _nativeForm == null &&
-      (_probingNative ||
-          _recoveringSaved ||
-          _nativeBusy ||
-          _passwordAttempt != null);
+  bool get _waitingForSchool {
+    if (_manualWeb || _nativeForm != null) return false;
+    if (widget.target == CampusLoginTarget.vpn) {
+      return _loading || _inspectingDestination;
+    }
+    return _loading ||
+        _switching ||
+        _probingNative ||
+        _recoveringSaved ||
+        _nativeBusy ||
+        _passwordAttempt != null ||
+        _inspectingDestination;
+  }
+
+  (String, String) _waitingCopy() {
+    if (_inspectingDestination) {
+      return ('正在确认学校登录状态', '认证已完成，正在核对${widget.target.label}就绪状态，完成后将自动返回。');
+    }
+    if (_recoveringSaved) {
+      return ('正在读取并自动登录', '正在使用本机已保存的校园凭据登录，如需短信验证将继续在本页完成。');
+    }
+    if (_switching) {
+      return ('正在切换登录方式', '正在准备所选校园登录方式，请稍候。');
+    }
+    if (widget.target == CampusLoginTarget.vpn) {
+      return ('正在连接学校 WebVPN', '页面就绪后将显示官方二维码，如需也可直接打开学校页面。');
+    }
+    return ('正在连接学校统一身份认证…', '页面就绪后将自动进入登录界面，如需也可直接打开学校页面。');
+  }
 
   @override
   void initState() {
@@ -291,6 +313,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       _httpsUpgrades = 0;
       _requestedHttpsUpgrades.clear();
       _loading = false;
+      _inspectingDestination = false;
       _method = null;
       _nativeForm = null;
       _passwordAttempt = null;
@@ -384,7 +407,12 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     if (!mounted || !_current(web, document)) return;
     if (vpnLogin) {
       _timeout?.cancel();
-      if (_loading) setState(() => _loading = false);
+      if (_loading || _inspectingDestination) {
+        setState(() {
+          _loading = false;
+          _inspectingDestination = false;
+        });
+      }
     } else if (!ready && timeoutError != null) {
       _fail(web, timeoutError);
       return;
@@ -440,6 +468,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
         _httpsUpgrades = 0;
         _requestedHttpsUpgrades.clear();
         _loading = false;
+        _inspectingDestination = false;
         _method = null;
         _nativeForm = null;
         _nativeBusy = false;
@@ -1190,6 +1219,9 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     if (address == null || !_current(web, document) || _manualWeb) return;
     if (widget.target.isDestination(address)) {
       _observeServiceReturn(address);
+      if (mounted && !_inspectingDestination) {
+        setState(() => _inspectingDestination = true);
+      }
       final nextDocument = ++_document;
       _waitForPage(web, '学校服务暂未就绪，请检查网络后重试。');
       unawaited(_inspectPage(web, nextDocument));
@@ -1542,6 +1574,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     _probeSeq++;
     setState(() {
       _manualWeb = true;
+      _inspectingDestination = false;
       _passwordAttempt = null;
       _nativeForm = null;
       _nativeBusy = false;
@@ -1574,6 +1607,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     _probeSeq++;
     setState(() {
       _switching = true;
+      _inspectingDestination = false;
       _passwordAttempt = null;
       _nativeForm = null;
       _nativeBusy = false;
@@ -1617,8 +1651,12 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   }) {
     if (!_checkDocument(web, url)) return;
     _cancelTimers();
-    setState(() => _loading = false);
     final address = url.toString();
+    final isDestination = widget.target.isDestination(address);
+    setState(() {
+      _loading = false;
+      _inspectingDestination = isDestination;
+    });
     if (widget.target != CampusLoginTarget.vpn && campusCasForm(address)) {
       if (_passwordAttempt != null || _method != null) {
         if (!_manualWeb) {
@@ -1631,7 +1669,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
           unawaited(_select(CampusLoginMethod.password));
         }
       }
-    } else if (widget.target.isDestination(address)) {
+    } else if (isDestination) {
       _observeServiceReturn(address);
       final document = ++_document;
       _waitForPage(web, '学校服务暂未就绪，请检查网络后重试。');
@@ -1773,6 +1811,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
           !widget.target.isDestination(address);
       setState(() {
         _loading = true;
+        _inspectingDestination = widget.target.isDestination(address);
         if (preserveForm) {
           _nativeBusy = true;
           _probingNative = false;
@@ -1881,15 +1920,22 @@ class _CampusLoginPageState extends State<CampusLoginPage>
                 ),
                 Expanded(
                   child: _error == null
-                      ? CampusLoginContent(
-                          webView: _buildWeb(),
-                          nativeForm: _buildNativeForm(),
-                          waitingForSchool: _waitingForSchool,
-                          onOpenOfficialPage:
-                              widget.target == CampusLoginTarget.vpn ||
-                                  _manualWeb
-                              ? null
-                              : _openOfficialForm,
+                      ? Builder(
+                          builder: (context) {
+                            final (waitingTitle, waitingSubtitle) =
+                                _waitingCopy();
+                            return CampusLoginContent(
+                              webView: _buildWeb(),
+                              nativeForm: _buildNativeForm(),
+                              waitingForSchool: _waitingForSchool,
+                              waitingTitle: waitingTitle,
+                              waitingSubtitle: waitingSubtitle,
+                              waitingBadge: widget.target.label,
+                              onOpenOfficialPage: _manualWeb
+                                  ? null
+                                  : _openOfficialForm,
+                            );
+                          },
                         )
                       : Center(
                           child: SingleChildScrollView(
@@ -1912,6 +1958,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
                                     setState(() {
                                       _error = null;
                                       _loading = true;
+                                      _inspectingDestination = false;
                                       _httpsUpgrades = 0;
                                       _retryDefaultSelect = false;
                                       _manualWeb = false;
