@@ -2,6 +2,12 @@
 
 更新：2026-11-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 2026-11-30 阶段 5 真机校园登录与保存
+
+- 在 Android API 37 物理手机复核 `e7bbab13fa436c8ca72cbc3e80e46cf592431c4f` 的 Android `0.42` / `code16` release 预览，设备端 APK SHA-256 与验签文件一致。从设置打开原生校园登录页，显示账号密码、企业微信扫码和手机号选项。
+- 本人在手机上使用账号密码登录，确认遇到并完成校方短信二次验证，主动勾选 App 的「保存账号密码」。在 UTC+8 00:42:09 回读观察到已返回设置，且「隐私与数据」的独立清除已保存账密操作可用，表明 App 已检测到本机保存记录。该时间为验证观察时刻。校方记住选项与系统自动填充状态未核对。
+- 随后打开课表，直接显示已有本地课表及手动刷新入口。此处只记真机首屏观察。联网刷新及其可能出现的登录回跳单独验证。录播和图书馆自然失效后的恢复需各自采样。
+
 ## 2026-11-30 图书馆校园网提示与学校网页加载补验
 
 - 补验范围为图书馆校园网提示 `e10f4b3` 及共用学校网页加载组件和入口 `e7bbab1`。在干净提交 `e7bbab13fa436c8ca72cbc3e80e46cf592431c4f` 运行 `flutter analyze --no-pub`，0 问题。使用 `flutter test --no-pub` 验证 `library_seat_queries_test.dart`、`settings_test.dart`、`classroom_page_test.dart`、`school_loading_view_test.dart`、`campus_login_native_test.dart`、`classroom_connection_test.dart` 和 `classroom_recovery_page_test.dart`，合计 134 项通过。覆盖选座和我的预约的提示、320dp 双倍字与深浅色、减少动画、手动打开网页、加载与原任务恢复。预约和取消使用合成样本。
