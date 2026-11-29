@@ -2,6 +2,14 @@
 
 更新：2026-11-29。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 2026-11-29 原生校园登录阶段 5 验收预览包
+
+- 基于干净提交 `49ae304b2b9a83726639f552de62214edc6116d4`（工作分支 `zhihaorao8-web/research-login-session-auth`）顺序构建 `kind: preview` 双包（Android `0.42` / `code16`，包名 `cn.bucm.campus_schedule`，Flutter SDK `3.47.9` / `c197ca5199e9ee5661e865596c9c07294dfab51c`），并经 `scripts/build_flutter_previews.ps1` 与 `scripts/verify_apks.py` 静态核验通过（输出位于被忽略目录 `build/flutter-previews/49ae304b-aeb0cf55fb3c42ce9df7ba5788cbf7fc/`，含 `build-metadata.json` 与 `SHA256SUMS.txt`）：
+  - `campus-schedule-0.42-android-debug.apk`：`230185076` 字节，SHA-256 `7c5535202bfd6c56e3d5850e400f08038622f6e4dabb7ec8fc861cff12781fbc`（`debuggable: true`，`arm64-v8a` / `armeabi-v7a` / `x86_64`）。
+  - `campus-schedule-0.42-android-release.apk`：`68480712` 字节，SHA-256 `51588650c3ebcfcbda014c7df66d6d3250b01069d9633bc5f5a7d70f7bc13bd2`（`debuggable: false`，`arm64-v8a` / `armeabi-v7a` / `x86_64`）。
+- 静态核验覆盖模式（`kernel_blob.bin` / AOT `libapp.so`）、版本与 `code`、包名、嵌入源码标识（无 `-modified`）、单一有效签名（证书 SHA-256 `4584a62b3daab61954f0842f65c4d7974f9cf9bb84155b150741b7d538faf40c`，与 `0.42` 兼容开发签名一致，支持保留已有离线数据的 `adb install -r` 覆盖安装）、ZIP 完整性、公开脚本/图标/品牌/许可逐字一致性、固定 Flutter 引擎指纹及测试媒体/私人缓存排除。
+- **尚未验证（待阶段 5 真机实测）**：本次预览包尚未安装到物理真机或模拟器；真实校方直连 CAS 登录（账号密码、短信二次验证、企业微信扫码导出相册与客户端唤起、手机号登录）、录播与图书馆前台单次自动登录回跳、课表手动刷新及自然跨天失效采样仍待用户在真机执行并确认。
+
 ## 2026-11-29 原生校园登录阶段 4（已审核通过）
 
 - 凭据桥接在 Android 前台只接受官方直连 CAS 及指定录播或图书馆服务，清除或离开前台后丢弃迟到结果。Flutter 在提交前复核请求状态，沿用既有顶层文档和表单同调用校验。真实账号、短信及校园会话均未用于检查。
