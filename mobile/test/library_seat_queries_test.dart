@@ -167,7 +167,10 @@ Widget wrapLibraryPage(
     currentAppearanceProvider.overrideWithValue(settings),
   ],
   child: MaterialApp(
-    theme: appTheme(dark ? Brightness.dark : Brightness.light, settings: settings),
+    theme: appTheme(
+      dark ? Brightness.dark : Brightness.light,
+      settings: settings,
+    ),
     locale: const Locale('zh', 'CN'),
     supportedLocales: const [Locale('zh', 'CN')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -336,8 +339,8 @@ void expectLibraryLiquidSurface(
 
 void main() {
   final androidOnly = TargetPlatformVariant.only(TargetPlatform.android);
-  final messenger = TestWidgetsFlutterBinding.ensureInitialized()
-      .defaultBinaryMessenger;
+  final messenger =
+      TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
   setUp(() {
     messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (call) async {
       return call.method == 'hasSaved' ? false : null;
@@ -618,16 +621,8 @@ void main() {
       final reader = FakeLibrarySeatReader()
         ..onSeats = (_, _) async => [
           seat(id: '1', label: 'N001'),
-          seat(
-            id: '2',
-            label: 'N002',
-            reservations: [(at(10), at(11))],
-          ),
-          seat(
-            id: '3',
-            label: 'N003',
-            reservations: [(at(8, 30), at(22))],
-          ),
+          seat(id: '2', label: 'N002', reservations: [(at(10), at(11))]),
+          seat(id: '3', label: 'N003', reservations: [(at(8, 30), at(22))]),
           seat(id: '4', label: 'N004', open: false),
           seat(id: '5', label: 'N005', viewOnly: true),
         ];
@@ -653,7 +648,10 @@ void main() {
       expect(find.text('N002 · 半空闲'), findsOneWidget);
       await tester.tap(find.byTooltip('关闭时段选择'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('library-selected-capsule')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('library-selected-capsule')),
+        findsNothing,
+      );
 
       // Tapping available seat selects it and displays bottom floating capsule.
       await reveal(tester, find.text('N001'));
@@ -686,7 +684,10 @@ void main() {
       // Tapping clear deselects it.
       await tester.tap(find.byTooltip('清除选择'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('library-selected-capsule')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('library-selected-capsule')),
+        findsNothing,
+      );
 
       // Filtering only available hides non-available items.
       await reveal(tester, find.text('仅看空闲'));
@@ -845,7 +846,10 @@ void main() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       const paths = MethodChannel('plugins.flutter.io/path_provider');
       messenger.setMockMethodCallHandler(paths, (_) async => folder!.path);
-      messenger.setMockMethodCallHandler(SchoolAdapter.channel, (_) async => null);
+      messenger.setMockMethodCallHandler(
+        SchoolAdapter.channel,
+        (_) async => null,
+      );
       addTearDown(() async {
         messenger.setMockMethodCallHandler(paths, null);
         messenger.setMockMethodCallHandler(SchoolAdapter.channel, null);
@@ -971,21 +975,23 @@ void main() {
     );
   }
 
-  test('seat rules decode limits, check durations, and match confirmed bookings', () {
-    const rule = LibrarySeatRule(
-      minMinutes: 30,
-      maxMinutes: 240,
-      earliestMinutes: 1440,
-      latestMinutes: 0,
-      cancelMinutes: 30,
-      limit: 1 | 8 | 32,
-    );
-    expect(formatLibraryDuration(150), '2 小时 30 分钟');
-    expect(formatLibraryDuration(1440), '1 天');
-    expect(rule.limitLabels, ['需要审核', '增删改预约不发送短信', '预约结束必须操作才能离开']);
-    expect(rule.durationViolation(540, 550), contains('至少 30 分钟'));
-    expect(rule.durationViolation(540, 900), contains('最长 4 小时'));
-    expect(rule.durationViolation(540, 660), isNull);
+  test(
+    'seat rules decode limits, check durations, and match confirmed bookings',
+    () {
+      const rule = LibrarySeatRule(
+        minMinutes: 30,
+        maxMinutes: 240,
+        earliestMinutes: 1440,
+        latestMinutes: 0,
+        cancelMinutes: 30,
+        limit: 1 | 8 | 32,
+      );
+      expect(formatLibraryDuration(150), '2 小时 30 分钟');
+      expect(formatLibraryDuration(1440), '1 天');
+      expect(rule.limitLabels, ['需要审核', '增删改预约不发送短信', '预约结束必须操作才能离开']);
+      expect(rule.durationViolation(540, 550), contains('至少 30 分钟'));
+      expect(rule.durationViolation(540, 900), contains('最长 4 小时'));
+      expect(rule.durationViolation(540, 660), isNull);
 
       final req = LibraryBookingRequest(
         areaId: '32',
@@ -1100,7 +1106,9 @@ void main() {
       );
       var bookings = const <LibraryBooking>[];
       final reader = FakeLibrarySeatReader()
-        ..onSeats = ((_, _) async => [seat(id: '100', label: 'N001', rule: rule)])
+        ..onSeats = ((_, _) async => [
+          seat(id: '100', label: 'N001', rule: rule),
+        ])
         ..onReserve = ((_, _, _, _) async {
           bookings = const [
             LibraryBooking(
@@ -1356,38 +1364,41 @@ void main() {
     },
   );
 
-  test('LibrarySeat.fromJson parses valid coordinates and rejects out-of-range pairs', () {
-    Map<String, dynamic> payload(Object? x, Object? y) => {
-      'id': '1',
-      'label': '2N001',
-      'open': true,
-      'viewOnly': false,
-      'hours': [
-        ['08:30', '22:00'],
-      ],
-      'reservations': const <Object>[],
-      'x': x,
-      'y': y,
-    };
+  test(
+    'LibrarySeat.fromJson parses valid coordinates and rejects out-of-range pairs',
+    () {
+      Map<String, dynamic> payload(Object? x, Object? y) => {
+        'id': '1',
+        'label': '2N001',
+        'open': true,
+        'viewOnly': false,
+        'hours': [
+          ['08:30', '22:00'],
+        ],
+        'reservations': const <Object>[],
+        'x': x,
+        'y': y,
+      };
 
-    final valid = LibrarySeat.fromJson(payload(12.5, 64));
-    expect(valid.hasCoordinates, true);
-    expect(valid.x, 12.5);
-    expect(valid.y, 64.0);
+      final valid = LibrarySeat.fromJson(payload(12.5, 64));
+      expect(valid.hasCoordinates, true);
+      expect(valid.x, 12.5);
+      expect(valid.y, 64.0);
 
-    for (final (x, y) in [
-      (null, 20),
-      (10, null),
-      (-0.1, 20),
-      (10, 100.1),
-      (double.nan, 10),
-    ]) {
-      final invalid = LibrarySeat.fromJson(payload(x, y));
-      expect(invalid.hasCoordinates, false);
-      expect(invalid.x, isNull);
-      expect(invalid.y, isNull);
-    }
-  });
+      for (final (x, y) in [
+        (null, 20),
+        (10, null),
+        (-0.1, 20),
+        (10, 100.1),
+        (double.nan, 10),
+      ]) {
+        final invalid = LibrarySeat.fromJson(payload(x, y));
+        expect(invalid.hasCoordinates, false);
+        expect(invalid.x, isNull);
+        expect(invalid.y, isNull);
+      }
+    },
+  );
 
   testWidgets(
     'embedded library page loads lazily only when active and stays offline in demo mode',
@@ -1456,7 +1467,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(areaCalls, 1);
       expect(seatCalls, 0);
-      expect(find.byKey(const ValueKey('library-floor-card-二层')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('library-floor-card-二层')),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const ValueKey('library-floor-card-二层')));
       await tester.pumpAndSettle();
@@ -1522,7 +1536,10 @@ void main() {
         isTrue,
       );
       expect(seatCalls, 0);
-      expect(find.byKey(const ValueKey('library-floor-card-二层')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('library-floor-card-二层')),
+        findsOneWidget,
+      );
 
       await enterLibraryArea(tester);
       expect(seatCalls, 1);
@@ -1914,7 +1931,8 @@ void main() {
           expect(
             rects[i].overlaps(rects[j]),
             false,
-            reason: 'seat rects $i (${rects[i]}) and $j (${rects[j]}) overlapped',
+            reason:
+                'seat rects $i (${rects[i]}) and $j (${rects[j]}) overlapped',
           );
         }
       }
@@ -1930,59 +1948,62 @@ void main() {
     },
   );
 
-  test('focus classification and countdown hints respect active statuses and 7-day window', () {
-    final now = DateTime(2026, 10, 10, 8, 5);
-    const upcoming = LibraryBooking(
-      '9001',
-      '二层北区',
-      '2N018',
-      '2026-10-10 08:30',
-      '2026-10-10 12:00',
-      2 | 1024,
-    );
-    const inProgress = LibraryBooking(
-      '9002',
-      '二层北区',
-      '2N019',
-      '2026-10-10 07:30',
-      '2026-10-10 10:05',
-      4 | 64,
-    );
-    const farFuture = LibraryBooking(
-      '9003',
-      '二层北区',
-      '2N020',
-      '2026-10-25 09:00',
-      '2026-10-25 12:00',
-      2,
-    );
-    const ended = LibraryBooking(
-      '9004',
-      '三层南区',
-      '3S001',
-      '2026-10-09 14:00',
-      '2026-10-09 18:00',
-      128 | 4096,
-    );
-    const violated = LibraryBooking(
-      '9005',
-      '三层南区',
-      '3S002',
-      '2026-10-08 09:00',
-      '2026-10-08 11:00',
-      16,
-    );
+  test(
+    'focus classification and countdown hints respect active statuses and 7-day window',
+    () {
+      final now = DateTime(2026, 10, 10, 8, 5);
+      const upcoming = LibraryBooking(
+        '9001',
+        '二层北区',
+        '2N018',
+        '2026-10-10 08:30',
+        '2026-10-10 12:00',
+        2 | 1024,
+      );
+      const inProgress = LibraryBooking(
+        '9002',
+        '二层北区',
+        '2N019',
+        '2026-10-10 07:30',
+        '2026-10-10 10:05',
+        4 | 64,
+      );
+      const farFuture = LibraryBooking(
+        '9003',
+        '二层北区',
+        '2N020',
+        '2026-10-25 09:00',
+        '2026-10-25 12:00',
+        2,
+      );
+      const ended = LibraryBooking(
+        '9004',
+        '三层南区',
+        '3S001',
+        '2026-10-09 14:00',
+        '2026-10-09 18:00',
+        128 | 4096,
+      );
+      const violated = LibraryBooking(
+        '9005',
+        '三层南区',
+        '3S002',
+        '2026-10-08 09:00',
+        '2026-10-08 11:00',
+        16,
+      );
 
-    expect(isFocusLibraryBooking(upcoming, now), true);
-    expect(isFocusLibraryBooking(inProgress, now), true);
-    expect(isFocusLibraryBooking(ended, now), false);
-    expect(isFocusLibraryBooking(violated, now), false);
+      expect(isFocusLibraryBooking(upcoming, now), true);
+      expect(isFocusLibraryBooking(inProgress, now), true);
+      expect(isFocusLibraryBooking(ended, now), false);
+      expect(isFocusLibraryBooking(violated, now), false);
 
-    expect(libraryBookingTimeHint(upcoming, now), '25 分钟后开始');
-    expect(libraryBookingTimeHint(inProgress, now), '距结束还剩 2 小时');
-    expect(libraryBookingTimeHint(farFuture, now), isNull);
-    expect(libraryBookingTimeHint(ended, now), isNull);
-  });
+      expect(libraryBookingTimeHint(upcoming, now), '25 分钟后开始');
+      expect(libraryBookingTimeHint(inProgress, now), '距结束还剩 2 小时');
+      expect(libraryBookingTimeHint(farFuture, now), isNull);
+      expect(libraryBookingTimeHint(ended, now), isNull);
+    },
+  );
 
   testWidgets(
     'Stage 7C confirmation QuietSheets show rules, release impact, and send zero writes when closed',
@@ -1995,7 +2016,9 @@ void main() {
         limit: 8,
       );
       final reader = FakeLibrarySeatReader()
-        ..onSeats = ((_, _) async => [seat(id: '100', label: '2N018', rule: rule)])
+        ..onSeats = ((_, _) async => [
+          seat(id: '100', label: '2N018', rule: rule),
+        ])
         ..onBookings = ((_, _, page) async => LibraryBookingPage(
           [cancellationFixture],
           false,
@@ -2037,6 +2060,7 @@ void main() {
       );
       expect(reader.reserveCalls, 0);
 
+      await reveal(tester, find.text('我的预约'), delta: -180);
       await tester.tap(find.text('我的预约'));
       await tester.pumpAndSettle();
       await reveal(tester, find.text('取消预约'));
@@ -2054,10 +2078,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(
-        find.text('学校接受取消后，这笔预约将释放。取消资格由学校平台确认。'),
-        findsOneWidget,
-      );
+      expect(find.text('学校接受取消后，这笔预约将释放。取消资格由学校平台确认。'), findsOneWidget);
 
       await tester.tap(find.byTooltip('关闭取消确认'));
       await tester.pumpAndSettle();
@@ -2077,7 +2098,12 @@ void main() {
         ..onBookings = (begin, end, page) async {
           queriedRanges.add((begin, end));
           if (emptyMode) {
-            return LibraryBookingPage(const [], false, page: page, totalCount: 0);
+            return LibraryBookingPage(
+              const [],
+              false,
+              page: page,
+              totalCount: 0,
+            );
           }
           return const LibraryBookingPage(
             [
@@ -2209,7 +2235,9 @@ void main() {
           cancelMinutes: 30,
         );
         final reader = FakeLibrarySeatReader()
-          ..onSeats = ((_, _) async => [seat(id: '1', label: '2N018', rule: rule)])
+          ..onSeats = ((_, _) async => [
+            seat(id: '1', label: '2N018', rule: rule),
+          ])
           ..onBookings = ((_, _, page) async => const LibraryBookingPage(
             [
               LibraryBooking(
@@ -2286,8 +2314,8 @@ void main() {
         final focusFinder = find.byKey(
           const ValueKey('library-booking-focus-7010'),
         );
-        expect(focusFinder, findsOneWidget);
         await reveal(tester, focusFinder);
+        expect(focusFinder, findsOneWidget);
         expectLibraryLiquidSurface(
           tester,
           surfaceRoot: focusFinder,
@@ -2332,11 +2360,7 @@ void main() {
         LibraryArea('42', '四层阅览室', '图书馆四层'),
       ];
       final groups = groupLibraryFloors(sampleAreas);
-      expect(groups.map((g) => g.floor).toList(), [
-        '图书馆二层',
-        '图书馆三层',
-        '图书馆四层',
-      ]);
+      expect(groups.map((g) => g.floor).toList(), ['图书馆二层', '图书馆三层', '图书馆四层']);
       expect(groups[0].kind, LibraryFloorKind.floor2);
       expect(groups[1].kind, LibraryFloorKind.standard3to5);
       expect(groups[2].kind, LibraryFloorKind.standard3to5);
@@ -2362,14 +2386,16 @@ void main() {
         isNull,
       );
 
-      final resolved2F = resolveFloorZones(const LibraryFloorGroup(
-        floor: '图书馆二层',
-        areas: [
-          LibraryArea('32', '二层北区', '图书馆二层'),
-          LibraryArea('39', '二层南区', '图书馆二层'),
-        ],
-        kind: LibraryFloorKind.floor2,
-      ));
+      final resolved2F = resolveFloorZones(
+        const LibraryFloorGroup(
+          floor: '图书馆二层',
+          areas: [
+            LibraryArea('32', '二层北区', '图书馆二层'),
+            LibraryArea('39', '二层南区', '图书馆二层'),
+          ],
+          kind: LibraryFloorKind.floor2,
+        ),
+      );
       expect(resolved2F.mapped.keys.toList(), [LibraryZoneSlot.north]);
       expect(resolved2F.unmapped.single.id, '39');
 
@@ -2441,16 +2467,31 @@ void main() {
 
       // Level 1 shows floors only; zero seat requests triggered yet.
       expect(seatRequests, isEmpty);
-      expect(find.byKey(const ValueKey('library-floor-card-图书馆二层')), findsOneWidget);
-      expect(find.byKey(const ValueKey('library-floor-card-图书馆三层')), findsOneWidget);
-      expect(find.byKey(const ValueKey('library-floor-card-图书馆四层')), findsOneWidget);
-      expect(find.byKey(const ValueKey('library-floor-schematic-canvas')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('library-floor-card-图书馆二层')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('library-floor-card-图书馆三层')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('library-floor-card-图书馆四层')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('library-floor-schematic-canvas')),
+        findsNothing,
+      );
 
       // 2F uses dedicated schematic: 北区 + 中庭 + ↑ 北 only, no 3F-5F zone labels.
       await tester.tap(find.byKey(const ValueKey('library-floor-card-图书馆二层')));
       await tester.pumpAndSettle();
       expect(seatRequests, isEmpty);
-      expect(find.byKey(const ValueKey('library-floor-schematic-canvas')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('library-floor-schematic-canvas')),
+        findsOneWidget,
+      );
       expect(find.text('北区'), findsOneWidget);
       expect(
         find.descendant(
@@ -2473,8 +2514,14 @@ void main() {
       expect(find.byKey(const ValueKey('library-zone-south')), findsOneWidget);
       expect(find.byKey(const ValueKey('library-zone-westA')), findsOneWidget);
       expect(find.byKey(const ValueKey('library-zone-westB')), findsOneWidget);
-      expect(find.byKey(const ValueKey('library-zone-westC-east')), findsOneWidget);
-      expect(find.byKey(const ValueKey('library-zone-westC-south')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('library-zone-westC-east')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('library-zone-westC-south')),
+        findsOneWidget,
+      );
 
       // Tapping east arm of L-shaped 西C loads 三层西C区 and shows locator pill.
       await tester.tap(find.byKey(const ValueKey('library-zone-westC-east')));
@@ -2486,7 +2533,10 @@ void main() {
       // Tapping locator pill returns to 3F schematic; tapping south arm of 西C also opens 西C.
       await tester.tap(find.byKey(const ValueKey('library-level3-locator')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('library-zone-westC-south')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('library-zone-westC-south')),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const ValueKey('library-zone-westC-south')));
       await tester.pumpAndSettle();
       expect(seatRequests, ['35', '35']);
@@ -2495,7 +2545,10 @@ void main() {
       // 4F shows extra unmapped zone button cleanly beneath schematic.
       await tester.tap(find.byKey(const ValueKey('library-breadcrumb-floors')));
       await tester.pumpAndSettle();
-      await reveal(tester, find.byKey(const ValueKey('library-floor-card-图书馆四层')));
+      await reveal(
+        tester,
+        find.byKey(const ValueKey('library-floor-card-图书馆四层')),
+      );
       await tester.tap(find.byKey(const ValueKey('library-floor-card-图书馆四层')));
       await tester.pumpAndSettle();
       await reveal(tester, find.byKey(const ValueKey('library-zone-extra-42')));
@@ -2535,20 +2588,26 @@ void main() {
       final spatial = find.byType(LibrarySpatialLevelTransition);
       final outgoingFocusBlocker = find.descendant(
         of: spatial,
-        matching: find.byWidgetPredicate((w) => w is ExcludeFocus && w.excluding),
+        matching: find.byWidgetPredicate(
+          (w) => w is ExcludeFocus && w.excluding,
+        ),
       );
       expect(outgoingFocusBlocker, findsOneWidget);
       expect(
         find.descendant(
           of: outgoingFocusBlocker,
-          matching: find.byWidgetPredicate((w) => w is IgnorePointer && w.ignoring),
+          matching: find.byWidgetPredicate(
+            (w) => w is IgnorePointer && w.ignoring,
+          ),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
           of: outgoingFocusBlocker,
-          matching: find.byWidgetPredicate((w) => w is ExcludeSemantics && w.excluding),
+          matching: find.byWidgetPredicate(
+            (w) => w is ExcludeSemantics && w.excluding,
+          ),
         ),
         findsAtLeastNWidgets(1),
       );
@@ -2574,14 +2633,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 90));
       expect(outgoingFocusBlocker, findsOneWidget);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('library-floor-map-viewport')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('library-floor-map-viewport')),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const ValueKey('library-view-grid')));
       await tester.pump(const Duration(milliseconds: 90));
       final modeSwitcher = find.byType(LibrarySeatViewModeTransition);
       final modeOutgoingFocusBlocker = find.descendant(
         of: modeSwitcher,
-        matching: find.byWidgetPredicate((w) => w is ExcludeFocus && w.excluding),
+        matching: find.byWidgetPredicate(
+          (w) => w is ExcludeFocus && w.excluding,
+        ),
       );
       expect(modeOutgoingFocusBlocker, findsOneWidget);
       expect(
@@ -2600,11 +2664,17 @@ void main() {
       );
       await navigator.maybePop();
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('library-floor-schematic-canvas')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('library-floor-schematic-canvas')),
+        findsOneWidget,
+      );
 
       await navigator.maybePop();
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('library-floor-card-图书馆二层')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('library-floor-card-图书馆二层')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
 
@@ -2627,7 +2697,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('library-zone-south')));
       await tester.pump();
       await tester.pump();
-      expect(find.byKey(const ValueKey('library-floor-map-viewport')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('library-floor-map-viewport')),
+        findsOneWidget,
+      );
       expect(outgoingFocusBlocker, findsNothing);
 
       await tester.tap(find.byKey(const ValueKey('library-view-grid')));
@@ -2693,38 +2766,77 @@ void main() {
         await tester.pumpAndSettle();
 
         // Check 2F schematic on narrow 320px + scaled typography.
-        await reveal(tester, find.byKey(const ValueKey('library-floor-card-图书馆二层')));
-        await tester.tap(find.byKey(const ValueKey('library-floor-card-图书馆二层')));
+        await reveal(
+          tester,
+          find.byKey(const ValueKey('library-floor-card-图书馆二层')),
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('library-floor-card-图书馆二层')),
+        );
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('library-zone-north')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('library-zone-north')),
+          findsOneWidget,
+        );
 
         // Return to Level 1 and verify 3F schematic + Level 3 map & grid.
-        await reveal(tester, find.byKey(const ValueKey('library-back-to-floors')));
+        await reveal(
+          tester,
+          find.byKey(const ValueKey('library-back-to-floors')),
+        );
         await tester.tap(find.byKey(const ValueKey('library-back-to-floors')));
         await tester.pumpAndSettle();
 
-        await reveal(tester, find.byKey(const ValueKey('library-floor-card-图书馆三层')));
-        await tester.tap(find.byKey(const ValueKey('library-floor-card-图书馆三层')));
+        await reveal(
+          tester,
+          find.byKey(const ValueKey('library-floor-card-图书馆三层')),
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('library-floor-card-图书馆三层')),
+        );
         await tester.pumpAndSettle();
-        await reveal(tester, find.byKey(const ValueKey('library-zone-westC-east')));
+        await reveal(
+          tester,
+          find.byKey(const ValueKey('library-zone-westC-east')),
+        );
         await tester.tap(find.byKey(const ValueKey('library-zone-westC-east')));
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('library-floor-map-viewport')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('library-floor-map-viewport')),
+          findsOneWidget,
+        );
 
         await reveal(tester, find.byKey(const ValueKey('library-view-grid')));
         await tester.tap(find.byKey(const ValueKey('library-view-grid')));
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('library-seat-search')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('library-seat-search')),
+          findsOneWidget,
+        );
 
-        await reveal(tester, find.byKey(const ValueKey('library-level3-locator')));
+        await reveal(
+          tester,
+          find.byKey(const ValueKey('library-level3-locator')),
+        );
         await tester.tap(find.byKey(const ValueKey('library-level3-locator')));
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('library-floor-schematic-canvas')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('library-floor-schematic-canvas')),
+          findsOneWidget,
+        );
 
-        await reveal(tester, find.byKey(const ValueKey('library-breadcrumb-floors')));
-        await tester.tap(find.byKey(const ValueKey('library-breadcrumb-floors')));
+        await reveal(
+          tester,
+          find.byKey(const ValueKey('library-breadcrumb-floors')),
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('library-breadcrumb-floors')),
+        );
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('library-floor-card-图书馆二层')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('library-floor-card-图书馆二层')),
+          findsOneWidget,
+        );
 
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
@@ -2754,8 +2866,8 @@ void main() {
 
       final westALayout = computeLibraryFloorMapLayout(westASeats, 340);
       expect(westALayout.canvasHeight, lessThan(180.0));
-      final rowGap =
-          (westALayout.positions[1].dy - westALayout.positions[0].dy).abs();
+      final rowGap = (westALayout.positions[1].dy - westALayout.positions[0].dy)
+          .abs();
       expect(rowGap, lessThan(35.0));
       for (final size in westALayout.sizes) {
         expect((size.width - size.height).abs(), lessThan(0.01));
@@ -2890,35 +3002,50 @@ void main() {
       final crumbAllY = tester.getCenter(find.text('全部楼层')).dy;
       final crumbFloorY = tester.getCenter(find.text('图书馆五层')).dy;
       final crumbAreaY = tester.getCenter(find.text('五层西A区')).dy;
-      final barCenterY =
-          tester.getCenter(find.byKey(const ValueKey('library-breadcrumb-area'))).dy;
+      final barCenterY = tester
+          .getCenter(find.byKey(const ValueKey('library-breadcrumb-area')))
+          .dy;
       expect((crumbAllY - crumbFloorY).abs(), lessThanOrEqualTo(1.5));
       expect((crumbFloorY - crumbAreaY).abs(), lessThanOrEqualTo(1.5));
       expect((crumbAllY - barCenterY).abs(), lessThanOrEqualTo(1.5));
 
       // 2. Controls card orders Location -> Date/Time -> Status & Only-Available.
-      final locatorRect =
-          tester.getRect(find.byKey(const ValueKey('library-level3-locator')));
-      final viewToggleRect =
-          tester.getRect(find.byKey(const ValueKey('library-view-grid')));
-      final areaPickerRect =
-          tester.getRect(find.byKey(const ValueKey('library-area-picker')));
+      final locatorRect = tester.getRect(
+        find.byKey(const ValueKey('library-level3-locator')),
+      );
+      final viewToggleRect = tester.getRect(
+        find.byKey(const ValueKey('library-view-grid')),
+      );
+      final areaPickerRect = tester.getRect(
+        find.byKey(const ValueKey('library-area-picker')),
+      );
       final todayCenterY = tester.getCenter(find.text('今天')).dy;
       final tomorrowCenterY = tester.getCenter(find.text('明天')).dy;
-      final datePickerRect =
-          tester.getRect(find.byKey(const ValueKey('library-date-picker')));
-      final timePickerRect =
-          tester.getRect(find.byKey(const ValueKey('library-time-picker')));
+      final datePickerRect = tester.getRect(
+        find.byKey(const ValueKey('library-date-picker')),
+      );
+      final timePickerRect = tester.getRect(
+        find.byKey(const ValueKey('library-time-picker')),
+      );
       final statsRect = tester.getRect(find.text('共 48 席'));
       final onlyAvailRect = tester.getRect(
         find.byKey(const ValueKey('library-only-available-toggle')),
       );
 
-      expect((locatorRect.center.dy - viewToggleRect.center.dy).abs(), lessThan(8.0));
+      expect(
+        (locatorRect.center.dy - viewToggleRect.center.dy).abs(),
+        lessThan(8.0),
+      );
       expect(locatorRect.bottom, lessThanOrEqualTo(areaPickerRect.top));
       expect(areaPickerRect.bottom, lessThan(datePickerRect.top));
-      expect((todayCenterY - datePickerRect.center.dy).abs(), lessThanOrEqualTo(1.5));
-      expect((tomorrowCenterY - datePickerRect.center.dy).abs(), lessThanOrEqualTo(1.5));
+      expect(
+        (todayCenterY - datePickerRect.center.dy).abs(),
+        lessThanOrEqualTo(1.5),
+      );
+      expect(
+        (tomorrowCenterY - datePickerRect.center.dy).abs(),
+        lessThanOrEqualTo(1.5),
+      );
       expect(datePickerRect.bottom, lessThan(timePickerRect.top));
       expect(timePickerRect.bottom, lessThan(statsRect.top));
       expect(timePickerRect.bottom, lessThan(onlyAvailRect.top));
@@ -3010,10 +3137,7 @@ void main() {
         ..onSeats = ((_, _) async => [seat(id: '11', label: '2N011')]);
 
       await tester.pumpWidget(
-        wrapLibraryPage(
-          reader,
-          now: () => DateTime(2026, 10, 10, 9),
-        ),
+        wrapLibraryPage(reader, now: () => DateTime(2026, 10, 10, 9)),
       );
       await tester.pumpAndSettle();
       expect(find.text('需要登录学校账号'), findsOneWidget);
@@ -3049,15 +3173,18 @@ void main() {
       if (previous != null) {
         addTearDown(() => InAppWebViewPlatform.instance = previous);
       }
-      final messenger = TestDefaultBinaryMessengerBinding.instance
-          .defaultBinaryMessenger;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final credentialCalls = <String>[];
-      messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (call) async {
+      messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (
+        call,
+      ) async {
         credentialCalls.add(call.method);
         return call.method == 'hasSaved' ? true : null;
       });
       addTearDown(
-        () => messenger.setMockMethodCallHandler(CampusNativeLogin.channel, null),
+        () =>
+            messenger.setMockMethodCallHandler(CampusNativeLogin.channel, null),
       );
 
       var reads = 0;
@@ -3075,7 +3202,8 @@ void main() {
       expect(reader.reuseCalls, 1);
       expect(reads, 1);
       expect(
-        tester.widget<CampusLoginPage>(find.byType(CampusLoginPage))
+        tester
+            .widget<CampusLoginPage>(find.byType(CampusLoginPage))
             .recoverSavedCredentials,
         isTrue,
       );
@@ -3688,4 +3816,46 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  for (final dark in [false, true]) {
+    testWidgets(
+      'displays campus network notice on both seats and bookings tabs at 320dp 2.0x dark=$dark',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 720);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final reader = FakeLibrarySeatReader();
+        reader.onAreas = () async => const [LibraryArea('32', '二层北区', '二层')];
+        reader.onBookings = (_, _, page) async =>
+            LibraryBookingPage(const [], false, page: page);
+
+        await tester.pumpWidget(
+          wrapLibraryPage(reader, dark: dark, scale: 2.0, highContrast: dark),
+        );
+        await tester.pumpAndSettle();
+
+        final noticeFinder = find.byKey(
+          const ValueKey('library-campus-network-notice'),
+        );
+        expect(noticeFinder, findsOneWidget);
+        expect(find.text('图书馆座位查询功能目前仅在校园网环境下开放'), findsOneWidget);
+        final seatNoticeRect = tester.getRect(noticeFinder);
+        expect(seatNoticeRect.left, greaterThanOrEqualTo(0));
+        expect(seatNoticeRect.right, lessThanOrEqualTo(320));
+
+        await tester.tap(find.text('我的预约'));
+        await tester.pumpAndSettle();
+
+        expect(noticeFinder, findsOneWidget);
+        expect(find.text('图书馆座位查询功能目前仅在校园网环境下开放'), findsOneWidget);
+        final bookingNoticeRect = tester.getRect(noticeFinder);
+        expect(bookingNoticeRect.left, greaterThanOrEqualTo(0));
+        expect(bookingNoticeRect.right, lessThanOrEqualTo(320));
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
 }
