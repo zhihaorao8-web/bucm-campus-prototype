@@ -5,7 +5,7 @@
 ## 2026-11-30 图书馆校园网提示与学校网页加载补验
 
 - 补验范围为图书馆校园网提示 `e10f4b3` 及共用学校网页加载组件和入口 `e7bbab1`。在干净提交 `e7bbab13fa436c8ca72cbc3e80e46cf592431c4f` 运行 `flutter analyze --no-pub`，0 问题。使用 `flutter test --no-pub` 验证 `library_seat_queries_test.dart`、`settings_test.dart`、`classroom_page_test.dart`、`school_loading_view_test.dart`、`campus_login_native_test.dart`、`classroom_connection_test.dart` 和 `classroom_recovery_page_test.dart`，合计 134 项通过。覆盖选座和我的预约的提示、320dp 双倍字与深浅色、减少动画、手动打开网页、加载与原任务恢复。预约和取消使用合成样本。
-- 原工作分支的手动触发被现有分支规则拒绝。在 `codex/verify-school-loading` 对相同 SHA 的 `quality` 检查成功。工作分支的推送检查按配置跳过双包。[精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46283285551)
+- 原工作分支的手动触发被现有分支规则拒绝。在 `codex/verify-school-loading` 上对相同 SHA 的推送检查中，`quality` 成功，双包按配置跳过。随后手动预览的 `quality` 和 `dual-preview` 均成功，已核对 APK、构建日志及检查报告三个远端产物均已上传。[推送检查](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46283285551) · [精确提交的双包 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46283415495)
 - 使用仓库锁定依赖和兼容签名顺序构建 Android `0.42` / `code16` 双预览包，包名 `cn.bucm.campus_schedule`，两包嵌入源码标识为 `e7bbab13fa436c8ca72cbc3e80e46cf592431c4f`。模式、签名、引擎、公开资产和 ZIP 完整性核验通过。本机忽略目录 `build/flutter-previews/e7bbab13-71dad694e51f4e4ab79f8314c5201dda/` 保存 APK、`build-metadata.json` 和 `SHA256SUMS.txt`。debug 摘要为 `86f9e747e365745e0be9c67d2489fac0a380b72e7b307a88b4071c1cb8089f23`，release 摘要为 `88ca05ae29a5521379aa528abd0a8303c7ac74e7586cee47649e27aa5b0ffac1`。
 - Android API 37 物理手机以 `adb install -r` 从 `49ae304` 兼容签名预览覆盖安装 release 预览包，设备端 APK 摘要与本机一致。真机界面抽查通过。图书馆选座与切换我的预约后可见校园网提示，「打开学校预约网页」进入 WebView，「返回应用」回到原页。设置里的原生校园登录提供「打开学校官方页面」，点击后出现 WebView，系统返回回到设置。
 - 设备抽查覆盖提示、打开网页和返回。加载动画和慢加载状态已有合成测试证据，真机未捕捉到等待过程。真实学校认证、录播与图书馆自然失效后的恢复、课表手动刷新及跨天采样仍按阶段 5 验收。
