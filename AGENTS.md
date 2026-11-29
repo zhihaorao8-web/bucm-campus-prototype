@@ -39,3 +39,4 @@
 - release验证使用正常包名与实际压缩包；隔离测试后重建发布包，不并发刷新Flutter插件注册表，不以debug或旧提交CI通过代替发布提交通过。
 - 构建长时间无输出时先查最新详细日志与时间戳；API不能下载运行中日志时尝试网页实时日志。明确区分已确认原因、推测和待验证事项，不能只重复轮询状态、凭耗时断言失败或盲目重启。
 - 发布前核对精确源码SHA、CI、版本、签名、APK摘要及附件。优化缓存或日志时保留退出码和完整性检查，不改写已发布标签或附件。
+- Windows 命令行与脚本执行统一使用 PowerShell 7（`pwsh`），不使用系统默认 Windows PowerShell 5.1（`powershell.exe`）；运行 `.ps1` 构建脚本（如 `scripts/build_flutter_previews.ps1`）时通过 `pwsh -NoProfile -File ...` 调用，避免 5.1 不支持 `$PSNativeCommandUseErrorActionPreference` 而误中断。
