@@ -22,10 +22,15 @@ Future<bool> openCampusLogin(
   BuildContext context, {
   required CampusLoginTarget target,
   required String reason,
+  bool recoverSavedCredentials = false,
 }) async =>
     await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => CampusLoginPage(target: target, reason: reason),
+        builder: (_) => CampusLoginPage(
+          target: target,
+          reason: reason,
+          recoverSavedCredentials: recoverSavedCredentials,
+        ),
       ),
     ) ??
     false;
@@ -35,26 +40,40 @@ class CampusLoginPage extends StatefulWidget {
     super.key,
     required this.target,
     required this.reason,
+    this.recoverSavedCredentials = false,
   });
 
   final CampusLoginTarget target;
   final String reason;
+  final bool recoverSavedCredentials;
 
   @override
   State<CampusLoginPage> createState() => _CampusLoginPageState();
 }
 
 class _PasswordAttempt {
-  _PasswordAttempt(this.service, this.savedCandidate, this.credentialRevision);
+  _PasswordAttempt(
+    this.service,
+    this.savedCandidate,
+    this.credentialRevision, {
+    this.automaticRecovery = false,
+  });
 
   final String service;
   final CampusCredentials? savedCandidate;
   final int credentialRevision;
+  final bool automaticRecovery;
   bool authenticatedReturn = false;
   bool passwordDispatched = false;
   bool challenged = false;
   bool smsDispatched = false;
   int? submittingDocument;
+
+  bool canContinueSmsOn(int document) =>
+      passwordDispatched ||
+      (automaticRecovery &&
+          (challenged ||
+              (submittingDocument != null && submittingDocument != document)));
 
   CampusCredentials? get verifiedCandidate =>
       authenticatedReturn &&
@@ -93,6 +112,11 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   })?
   _nativeForm;
   _PasswordAttempt? _passwordAttempt;
+  bool _savedRecoveryConsumed = false;
+  bool _recoveringSaved = false;
+  int _recoveryToken = 0;
+  int _recoveryCredentialRevision = 0;
+  ({String address, String service})? _pendingRecoveryPasswordForm;
   bool _nativeBusy = false;
   bool _probingNative = false;
   bool _manualWeb = false;
@@ -126,23 +150,59 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       sameWebViewController(web, _web) &&
       document == _document;
 
+  bool get _allowsSavedRecovery =>
+      widget.recoverSavedCredentials &&
+      (widget.target == CampusLoginTarget.classroom ||
+          widget.target == CampusLoginTarget.library);
+
+  bool get _isForegroundAndCurrentRoute {
+    if (!mounted) return false;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
+      return false;
+    }
+    return ModalRoute.of(context)?.isCurrent == true;
+  }
+
   bool get _waitingForSchool =>
       widget.target != CampusLoginTarget.vpn &&
       !_manualWeb &&
       _nativeForm == null &&
-      (_probingNative || _nativeBusy || _passwordAttempt != null);
+      (_probingNative ||
+          _recoveringSaved ||
+          _nativeBusy ||
+          _passwordAttempt != null);
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     SchoolAdapter.sessionChanges.addListener(_sessionCleared);
+    CampusNativeLogin.changes.addListener(_credentialsChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ModalRoute.of(context)?.isCurrent != true) {
+      _interruptSavedRecovery(
+        disableFuture: true,
+        revealPasswordForm: true,
+        notify: false,
+      );
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     SchoolAdapter.sessionChanges.removeListener(_sessionCleared);
+    CampusNativeLogin.changes.removeListener(_credentialsChanged);
+    _interruptSavedRecovery(
+      disableFuture: true,
+      revealPasswordForm: false,
+      notify: false,
+    );
     _cancelTimers();
     _passwordAttempt = null;
     _clearQrState();
@@ -153,20 +213,21 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Lifecycle return must never auto-resubmit credentials or auto-send SMS.
-    if (state == AppLifecycleState.paused) {
-      _qrPoll?.cancel();
-      _mobilePoll?.cancel();
+    if (state != AppLifecycleState.resumed) {
+      _interruptSavedRecovery(disableFuture: true, revealPasswordForm: true);
+      if (state == AppLifecycleState.paused) {
+        _qrPoll?.cancel();
+        _mobilePoll?.cancel();
+      }
       return;
     }
-    if (state == AppLifecycleState.resumed) {
-      final web = _web;
-      if (web != null &&
-          !_completed &&
-          _error == null &&
-          !_manualWeb &&
-          widget.target != CampusLoginTarget.vpn) {
-        unawaited(_recheckAfterResume(web, _document));
-      }
+    final web = _web;
+    if (web != null &&
+        !_completed &&
+        _error == null &&
+        !_manualWeb &&
+        widget.target != CampusLoginTarget.vpn) {
+      unawaited(_recheckAfterResume(web, _document));
     }
   }
 
@@ -202,13 +263,26 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     _mobileWaitPolls = 0;
   }
 
+  void _credentialsChanged() {
+    if (_recoveringSaved &&
+        CampusNativeLogin.revision != _recoveryCredentialRevision) {
+      _interruptSavedRecovery(disableFuture: true, revealPasswordForm: true);
+    }
+  }
+
   void _sessionCleared() {
+    _savedRecoveryConsumed = true;
     final web = _web;
     if (web != null) _fail(web, '学校会话已清除，请重新登录。');
   }
 
   void _fail(InAppWebViewController web, String message) {
     if (!mounted || !sameWebViewController(web, _web) || _completed) return;
+    _interruptSavedRecovery(
+      disableFuture: _recoveringSaved,
+      revealPasswordForm: false,
+      notify: false,
+    );
     _cancelTimers();
     _probeSeq++;
     setState(() {
@@ -331,6 +405,11 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     final attempt = _passwordAttempt;
     final candidate = attempt?.verifiedCandidate;
     _completed = true;
+    _interruptSavedRecovery(
+      disableFuture: true,
+      revealPasswordForm: false,
+      notify: false,
+    );
     _cancelTimers();
     _passwordAttempt = null;
     _clearQrState();
@@ -380,6 +459,11 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   }
 
   void _cancelLogin() {
+    _interruptSavedRecovery(
+      disableFuture: true,
+      revealPasswordForm: false,
+      notify: false,
+    );
     _cancelTimers();
     _passwordAttempt = null;
     _clearQrState();
@@ -405,8 +489,9 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     if (_manualWeb ||
         !_current(web, document) ||
         (!afterSubmit &&
-            _nativeBusy &&
-            _passwordAttempt?.submittingDocument == document)) {
+            (_recoveringSaved ||
+                (_nativeBusy &&
+                    _passwordAttempt?.submittingDocument == document)))) {
       return;
     }
     final seq = ++_probeSeq;
@@ -423,7 +508,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       );
       final service =
           passwordService ??
-          (attempt != null && attempt.passwordDispatched
+          (attempt != null && attempt.canContinueSmsOn(document)
               ? CampusNativeLogin.smsServiceFor(
                   address,
                   widget.target,
@@ -469,6 +554,26 @@ class _CampusLoginPageState extends State<CampusLoginPage>
           return;
         }
         final attemptedHere = attempt != null && attempt.service == service;
+        if (!attemptedHere &&
+            _canStartSavedRecovery(
+              web,
+              document,
+              probe,
+              afterSubmit: afterSubmit,
+            )) {
+          unawaited(
+            _attemptSavedRecovery(
+              web,
+              document,
+              address: address,
+              service: service,
+            ),
+          );
+          return;
+        }
+        if (_allowsSavedRecovery) {
+          _savedRecoveryConsumed = true;
+        }
         if (afterSubmit) _cancelTimers();
         setState(() {
           _probingNative = false;
@@ -705,7 +810,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       // SMS challenge form.
       if (attempt == null ||
           attempt.service != service ||
-          !attempt.passwordDispatched) {
+          !attempt.canContinueSmsOn(document)) {
         if (afterSubmit) {
           _scheduleSubmitCheck(web, document);
           return;
@@ -781,6 +886,215 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     }
   }
 
+  bool _canStartSavedRecovery(
+    InAppWebViewController web,
+    int document,
+    CampusNativeProbe probe, {
+    required bool afterSubmit,
+  }) =>
+      _allowsSavedRecovery &&
+      !_savedRecoveryConsumed &&
+      !_recoveringSaved &&
+      !afterSubmit &&
+      _current(web, document) &&
+      _isForegroundAndCurrentRoute &&
+      _error == null &&
+      !_manualWeb &&
+      !_switching &&
+      !_nativeBusy &&
+      _method == CampusLoginMethod.password &&
+      _nativeForm == null &&
+      _passwordAttempt == null &&
+      _nativeError == null &&
+      probe.form == CampusNativeForm.password &&
+      probe.errorKind == CampusNativeErrorKind.none;
+
+  bool _canCommitSavedRecovery(
+    InAppWebViewController web,
+    int document,
+    int token,
+    int credentialRevision,
+  ) =>
+      _allowsSavedRecovery &&
+      _recoveringSaved &&
+      token == _recoveryToken &&
+      credentialRevision == CampusNativeLogin.revision &&
+      _current(web, document) &&
+      _isForegroundAndCurrentRoute &&
+      _error == null &&
+      !_manualWeb &&
+      !_switching &&
+      !_nativeBusy &&
+      _method == CampusLoginMethod.password &&
+      _nativeForm == null &&
+      _passwordAttempt == null &&
+      _nativeError == null;
+
+  void _interruptSavedRecovery({
+    required bool disableFuture,
+    required bool revealPasswordForm,
+    bool notify = true,
+  }) {
+    final wasRecovering = _recoveringSaved;
+    final pending = _pendingRecoveryPasswordForm;
+    _recoveryToken++;
+    if (disableFuture || wasRecovering) {
+      _savedRecoveryConsumed = true;
+    }
+    _recoveringSaved = false;
+    _pendingRecoveryPasswordForm = null;
+    if (!wasRecovering) return;
+    final showManual =
+        revealPasswordForm &&
+        pending != null &&
+        !_completed &&
+        !_manualWeb &&
+        _error == null &&
+        _method == CampusLoginMethod.password &&
+        _nativeForm == null &&
+        _passwordAttempt == null &&
+        !_switching;
+    void apply() {
+      _probingNative = false;
+      if (showManual) {
+        _nativeBusy = false;
+        _nativeForm = (
+          form: CampusNativeForm.password,
+          address: pending.address,
+          service: pending.service,
+          notice: null,
+          expired: false,
+        );
+      }
+    }
+
+    if (notify && mounted) {
+      setState(apply);
+    } else {
+      apply();
+    }
+  }
+
+  void _completeNativeSubmit(
+    InAppWebViewController web,
+    int document,
+    _PasswordAttempt attempt, {
+    required bool dispatched,
+    required bool isPassword,
+  }) {
+    if (!mounted || !identical(attempt, _passwordAttempt)) return;
+    if (!dispatched) {
+      final confirmedAutoSms =
+          isPassword &&
+          attempt.automaticRecovery &&
+          !_current(web, document) &&
+          attempt.challenged &&
+          _nativeForm?.form == CampusNativeForm.sms &&
+          _nativeForm?.service == attempt.service;
+      if (confirmedAutoSms) {
+        return;
+      }
+      _openOfficialForm();
+      return;
+    }
+    if (isPassword) {
+      attempt.passwordDispatched = true;
+    } else {
+      attempt.smsDispatched = true;
+    }
+    if (_current(web, document)) {
+      _waitForPage(web, '学校暂未确认登录，请重新尝试。');
+      _scheduleSubmitCheck(web, document);
+    }
+  }
+
+  Future<void> _attemptSavedRecovery(
+    InAppWebViewController web,
+    int document, {
+    required String address,
+    required String service,
+  }) async {
+    final token = ++_recoveryToken;
+    final credentialRevision = CampusNativeLogin.revision;
+    _savedRecoveryConsumed = true;
+    _recoveryCredentialRevision = credentialRevision;
+    _pendingRecoveryPasswordForm = (address: address, service: service);
+    setState(() {
+      _recoveringSaved = true;
+      _probingNative = false;
+    });
+
+    _PasswordAttempt? attempt;
+    final submission = await CampusNativeLogin.submitSavedRecovery(
+      web,
+      address: address,
+      target: widget.target,
+      isCurrent: () =>
+          _canCommitSavedRecovery(web, document, token, credentialRevision),
+      beforeSubmit: (resolvedService) {
+        final nextAttempt = _PasswordAttempt(
+          resolvedService,
+          null,
+          credentialRevision,
+          automaticRecovery: true,
+        )..submittingDocument = document;
+        attempt = nextAttempt;
+        _passwordAttempt = nextAttempt;
+        _pendingRecoveryPasswordForm = null;
+        _recoveringSaved = false;
+        if (mounted) {
+          setState(() {
+            _probingNative = false;
+            _nativeBusy = true;
+            _nativeError = null;
+          });
+        }
+      },
+    );
+
+    if (!mounted) return;
+    if (submission == CampusRecoverySubmission.unavailable) {
+      if (token != _recoveryToken) return;
+      _recoveringSaved = false;
+      _pendingRecoveryPasswordForm = null;
+      if (!_current(web, document) ||
+          _manualWeb ||
+          _error != null ||
+          _method != CampusLoginMethod.password ||
+          _nativeForm != null ||
+          _passwordAttempt != null ||
+          _switching) {
+        setState(() {
+          _probingNative = false;
+          _nativeBusy = false;
+        });
+        return;
+      }
+      setState(() {
+        _probingNative = false;
+        _nativeBusy = false;
+        _nativeForm = (
+          form: CampusNativeForm.password,
+          address: address,
+          service: service,
+          notice: null,
+          expired: false,
+        );
+      });
+      return;
+    }
+
+    final submittedAttempt = attempt;
+    if (submittedAttempt == null) return;
+    _completeNativeSubmit(
+      web,
+      document,
+      submittedAttempt,
+      dispatched: submission == CampusRecoverySubmission.submitted,
+      isPassword: true,
+    );
+  }
+
   Future<void> _submitNative({
     CampusCredentials? credentials,
     bool remember = false,
@@ -788,13 +1102,11 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   }) async {
     final web = _web;
     final form = _nativeForm;
-    final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (web == null ||
         form == null ||
         _nativeBusy ||
         _completed ||
-        ModalRoute.of(context)?.isCurrent != true ||
-        (lifecycle != null && lifecycle != AppLifecycleState.resumed)) {
+        !_isForegroundAndCurrentRoute) {
       return;
     }
     if (form.form == CampusNativeForm.sms && form.expired) {
@@ -804,8 +1116,9 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       return;
     }
     final document = _document;
-    final attempt =
-        credentials != null && form.form == CampusNativeForm.password
+    final isPassword =
+        credentials != null && form.form == CampusNativeForm.password;
+    final attempt = isPassword
         ? _PasswordAttempt(
             form.service,
             remember ? credentials : null,
@@ -813,6 +1126,11 @@ class _CampusLoginPageState extends State<CampusLoginPage>
           )
         : _passwordAttempt;
     if (attempt == null) return;
+    _interruptSavedRecovery(
+      disableFuture: true,
+      revealPasswordForm: false,
+      notify: false,
+    );
     attempt.submittingDocument = document;
     _passwordAttempt = attempt;
     setState(() {
@@ -833,20 +1151,13 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     } catch (_) {
       // The official page is the safe recovery path for an unknown result.
     }
-    if (!mounted || !identical(attempt, _passwordAttempt)) return;
-    if (!dispatched) {
-      _openOfficialForm();
-      return;
-    }
-    if (credentials != null) {
-      attempt.passwordDispatched = true;
-    } else {
-      attempt.smsDispatched = true;
-    }
-    if (_current(web, document)) {
-      _waitForPage(web, '学校暂未确认登录，请重新尝试。');
-      _scheduleSubmitCheck(web, document);
-    }
+    _completeNativeSubmit(
+      web,
+      document,
+      attempt,
+      dispatched: dispatched,
+      isPassword: isPassword,
+    );
   }
 
   String _mobileErrorMessage(
@@ -1114,6 +1425,11 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     }
     final document = _document;
     final seq = ++_probeSeq;
+    _interruptSavedRecovery(
+      disableFuture: true,
+      revealPasswordForm: false,
+      notify: false,
+    );
     _mobilePoll?.cancel();
     setState(() {
       _mobileSmsSending = true;
@@ -1173,6 +1489,11 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     }
     final document = _document;
     final seq = ++_probeSeq;
+    _interruptSavedRecovery(
+      disableFuture: true,
+      revealPasswordForm: false,
+      notify: false,
+    );
     _mobilePoll?.cancel();
     _passwordAttempt = null;
     setState(() {
@@ -1212,6 +1533,11 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   }
 
   void _openOfficialForm() {
+    _interruptSavedRecovery(
+      disableFuture: true,
+      revealPasswordForm: false,
+      notify: false,
+    );
     _cancelTimers();
     _probeSeq++;
     setState(() {
@@ -1226,11 +1552,24 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     });
   }
 
-  Future<void> _select(CampusLoginMethod method) async {
+  Future<void> _select(
+    CampusLoginMethod method, {
+    bool userInitiated = false,
+  }) async {
     final web = _web;
     if (web == null || _switching || _completed) return;
-    if (method == _method && (_manualWeb || _nativeForm != null)) return;
+    if (method == _method &&
+        (_manualWeb || _nativeForm != null || _recoveringSaved)) {
+      return;
+    }
     final document = _document;
+    if (userInitiated || _recoveringSaved) {
+      _interruptSavedRecovery(
+        disableFuture: true,
+        revealPasswordForm: false,
+        notify: false,
+      );
+    }
     _cancelTimers();
     _probeSeq++;
     setState(() {
@@ -1418,6 +1757,11 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       if (!_checkDocument(web, url)) return;
       final address = url?.toString();
       _observeServiceReturn(address);
+      _interruptSavedRecovery(
+        disableFuture: _recoveringSaved,
+        revealPasswordForm: false,
+        notify: false,
+      );
       _document++;
       _probeSeq++;
       _poll?.cancel();
@@ -1520,7 +1864,10 @@ class _CampusLoginPageState extends State<CampusLoginPage>
                                           _qrSaving ||
                                           _qrRefreshing
                                       ? null
-                                      : (_) => _select(method),
+                                      : (_) => _select(
+                                          method,
+                                          userInitiated: true,
+                                        ),
                                 ),
                             ],
                           ),
@@ -1555,6 +1902,11 @@ class _CampusLoginPageState extends State<CampusLoginPage>
                                   label: '重试',
                                   icon: AppIcons.refresh,
                                   onPressed: () {
+                                    _interruptSavedRecovery(
+                                      disableFuture: _recoveringSaved,
+                                      revealPasswordForm: false,
+                                      notify: false,
+                                    );
                                     _cancelTimers();
                                     _probeSeq++;
                                     setState(() {
