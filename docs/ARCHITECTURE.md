@@ -68,6 +68,8 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / 图书馆 / 设置）
 
 ## 文件、资产与生成边界
 
+`design/backdrop_styles.dart` 定义主题及各页浅深色参数。`QuietBackdrop` 读取 `AppearanceSettings.backdropTheme`，由 `AppShell` 提供当前目的页，由 `ThemePhonePreview` 提供静帧预览用途。默认主题为柔和弥散，着色器加载中或失败时回落渐变与纸纹。验证入口为 `atmosphere_test.dart` 与 `appearance_test.dart`。
+
 | 内容 | 维护源/生命周期 |
 |---|---|
 | 课表 | `schedule-v1.json`，读取schema 1/2、写schema 2；有效备份、损坏副本及清空规则在`FileScheduleRepository` |
