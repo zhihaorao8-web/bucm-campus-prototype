@@ -1,6 +1,6 @@
 # 课堂连接与目录适配
 
-更新：2026-11-16，按当前源码核对。生效范围见[需求](PROJECT_BRIEF.md)，复用入口见[架构](ARCHITECTURE.md)，实际样本见[STATUS](STATUS.md)。本文替代旧课堂计划、接续和目录探索文档，不授权新的学校访问。
+更新：2026-11-30，补记直播接入调研。生效范围见[需求](PROJECT_BRIEF.md)，复用入口见[架构](ARCHITECTURE.md)，实际样本见[STATUS](STATUS.md)。本文替代旧课堂计划、接续和目录探索文档，不授权新的学校访问。
 
 ## 连接与恢复
 
@@ -38,6 +38,21 @@
 桥接检查精确HTTPS主机/路径、当前角色页签与学期；当前学校构建依赖webpack模块b775.a。能力缺失返回unsupported，不修改官方拦截器。认证头、可选加密及业务失效跳转仍由官方客户端处理，不能用普通fetch或导出Token替换。每轮目录任务共用递增requestId，旧分页/取消不能影响新任务；认证后旧任务不能复活。任务结束清理临时上下文，仅保留拒绝旧任务所需的数值代次。
 
 播放详情API替换未实施：目录直取后仍按原来源恢复官方页面，重新核对发布权限、水印和实际媒体，再交[现有播放器](PLAYER.md)。不抓取通用请求头、不隐藏官方播放器补学校记录、不建立开发者凭据代理。
+
+## 直播接入契约
+
+以下契约来自已登录的官方桌面课程中心和播放器，供 HTTPS 直连首版实施。字段和值域按当前样本限定，未知响应应显示不可用或需要身份验证。真实样本状态见[直播调研记录](STATUS.md#2026-11-30-轻新课堂直播调研)。
+
+| 学校侧入口 | 已核对的输入及最小所需输出 |
+|---|---|
+| `POST /cp/courseInfo/getStudentLivePermission` | 使用当前学校会话。读取 `livePermission`。`openClassPermission` 对应「线上互动课」。虽然使用 POST，此处为查询。 |
+| `POST /cp/teacher/calendar/getTimeTable` | 参数 `date`。从 `data[]` 读取 `id`、`courseCode`、`courseName`、`roomId`、`roomCode`、`beginTime`、`endTime`、`teacherName`、`flag` 和回放可用性。辅助探测中的 `/cp/courseSchedule/list` 返回空数组，同次课表已有可观看场次。 |
+| `#/listenCourseLive` | 官方路由把 `courseCode` 填到 `courseId`，并携带 `roomId` 和课时行 `id`（路由参数 `timetableId`）。课表行内另有不同的 `courseId`。同一场次的三个身份字段均须对齐。 |
+| `POST /cp/course/queryVideoInfo` | 官方页面用表单传入课程编号、教室（请求字段 `dormId`）、课时（`timetableId`）及当前页面所需固定字段。先按已授权的原场次复核再查询。使用 `data.result` 中经过身份校验的 `liveMap`，HLS 主流字段为 `vgaMainStream`、`teacherMainStream`、`stuMainStream`。 |
+
+拟从受限的 `https://qhz.bucm.edu.cn/coursePlatform/` 顶层文档复用官方客户端及活动会话，只允许必要查询。桥接返回所需业务字段及当次已校验的媒体描述，剥离其他响应内容，尤其是设备凭据、头部、令牌及完整原始异常。媒体地址不持久化，也不随错误或诊断输出。学校客户端改版导致必要能力不可用时，结束当次尝试并保留由本人打开官方课程中心的入口。
+
+「正在播放」须以首帧和实际播放进度为依据。清单停更先通过有界恢复处理，校方明确结束或播放器达到已确认的结束状态才提示下播。恢复或切换画面应对齐直播窗口，沿用单路音频与前台生命周期。固定总时长、本机续播和拖动进度仍用于录播。按官方水印设置处理，校方观看记录请求需另外授权。媒体规则始于本次已证实的 HTTPS 443 `qxkt3.bucm.edu.cn/live/`，对清单、分片和重定向逐跳核对，其他组合逐一验证后处理。[现有录播边界](PLAYER.md) · [实施计划](DEVELOPMENT_PLAN.md#轻新课堂直播)
 
 ## 修改与排查
 
