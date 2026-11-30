@@ -1,10 +1,12 @@
 package cn.bucm.campus_schedule;
 
 import android.app.Activity;
+import android.os.SystemClock;
 import androidx.media3.common.*;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.hls.HlsMediaSource;
+import androidx.media3.exoplayer.hls.playlist.HlsPlaylistTracker;
 import io.flutter.view.TextureRegistry;
 import cn.bucm.campusprobe.ClassroomMediaTransport;
 import java.util.*;
@@ -19,10 +21,13 @@ final class ClassroomPlayerGroup {
     final TextureRegistry textures;
     final DataSource.Factory dataSources;
     final String id=UUID.randomUUID().toString(),watermark;
+    final boolean live;
     final LinkedHashMap<String,String> urls=new LinkedHashMap<>();
     final LinkedHashMap<String,Stream> streams=new LinkedHashMap<>();
     String main,small,error;
     boolean want;
+    private boolean liveRecovered, recovering;
+    private long nextLiveSync;
     float speed=1;
     // Freeze the initial common timeline once all initial streams are known.
     // Closing a shorter view must not change the recording's resume identity.
@@ -30,7 +35,13 @@ final class ClassroomPlayerGroup {
 
     ClassroomPlayerGroup(Activity activity,TextureRegistry textures,Map<String,String> sources,
             String watermark,DataSource.Factory dataSources) {
+        this(activity,textures,sources,watermark,dataSources,false);
+    }
+
+    ClassroomPlayerGroup(Activity activity,TextureRegistry textures,Map<String,String> sources,
+            String watermark,DataSource.Factory dataSources,boolean live) {
         this.activity=activity;this.textures=textures;this.dataSources=dataSources;this.watermark=watermark;
+        this.live=live;
         if(sources.isEmpty()||sources.size()>3||!Arrays.asList("ppt","teacher","student").containsAll(sources.keySet()))
             throw new IllegalArgumentException();
         urls.putAll(sources);
@@ -38,9 +49,17 @@ final class ClassroomPlayerGroup {
         small=urls.containsKey("teacher")&&!main.equals("teacher")?"teacher":null;
         try {layout(main,small);}catch(RuntimeException failure){close();throw failure;}
     }
-    void play(){want=true;if(ended())seek(0);}
+    void play(){
+        if(live&&(error!=null||ended()))return;
+        want=true;
+        if(ended())seek(0);
+    }
+    void liveEdge() {
+        if(!live||error!=null||ended())throw new IllegalStateException();
+        for(Stream stream:streams.values())stream.player.seekToDefaultPosition();
+    }
     void setSpeed(float next) {
-        if(!Arrays.asList(.75f,1f,1.25f,1.5f,2f).contains(next))throw new IllegalArgumentException();
+        if(live||!Arrays.asList(.75f,1f,1.25f,1.5f,2f).contains(next))throw new IllegalArgumentException();
         speed=next;for(Stream s:streams.values())s.player.setPlaybackSpeed(speed);
     }
     void layout(String nextMain,String nextSmall) {
@@ -61,8 +80,9 @@ final class ClassroomPlayerGroup {
     }
     Stream master(){return streams.containsKey("teacher")?streams.get("teacher"):streams.containsKey("student")?streams.get("student"):streams.get(main);}
     void pause(){want=false;activity.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);for(Stream s:streams.values())s.player.pause();}
-    void seek(long ms){long end=duration();long target=Math.max(0,end>0?Math.min(ms,end):ms);for(Stream s:streams.values())s.player.seekTo(target);}
+    void seek(long ms){if(live)throw new IllegalStateException();long end=duration();long target=Math.max(0,end>0?Math.min(ms,end):ms);for(Stream s:streams.values())s.player.seekTo(target);}
     long duration(){
+        if(live)return 0;
         if(timelineDuration>0)return timelineDuration;
         long result=Long.MAX_VALUE;boolean known=!streams.isEmpty();
         for(Stream s:streams.values()){
@@ -77,24 +97,69 @@ final class ClassroomPlayerGroup {
         for(Stream s:streams.values())if(s.player.getPlaybackState()==Player.STATE_ENDED)return true;
         return false;
     }
+    private void synchronize(Stream clock) {
+        if(!live) {
+            long position=clock.player.getCurrentPosition();
+            for(Stream stream:streams.values())
+                if(stream!=clock&&Math.abs(stream.player.getCurrentPosition()-position)>400)stream.player.seekTo(position);
+            return;
+        }
+        // Each HLS rendition can have a different moving window origin.
+        long offset=clock.player.getCurrentLiveOffset(),now=SystemClock.elapsedRealtime();
+        if(offset==C.TIME_UNSET||now<nextLiveSync)return;
+        nextLiveSync=now+2000;
+        for(Stream stream:streams.values()) {
+            ExoPlayer player=stream.player;
+            long other=player.getCurrentLiveOffset(),length=player.getDuration();
+            if(stream==clock||other==C.TIME_UNSET||length<=0||!player.isCurrentMediaItemSeekable())continue;
+            long drift=other-offset;
+            if(Math.abs(drift)>750)player.seekTo(Math.max(0,Math.min(length-1,player.getCurrentPosition()+drift)));
+        }
+    }
+    private void playbackError(PlaybackException failure) {
+        String category="PLAYBACK";
+        Throwable cause=failure;
+        for(int i=0;i<8&&cause!=null;i++,cause=cause.getCause()) {
+            if(cause instanceof ClassroomMediaTransport.Failure)category=((ClassroomMediaTransport.Failure)cause).code;
+            if(cause instanceof HlsPlaylistTracker.PlaylistStuckException||
+                    cause instanceof HlsPlaylistTracker.PlaylistResetException)category="PLAYLIST";
+        }
+        boolean retry="NETWORK".equals(category)||"PLAYLIST".equals(category)||
+                failure.errorCode==PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW;
+        if(live&&retry&&want&&!liveRecovered) {
+            liveRecovered=true;
+            recovering=true;
+            for(Stream stream:streams.values()) {
+                stream.firstFrame=false;
+                stream.player.seekToDefaultPosition();
+                stream.player.prepare();
+            }
+            return;
+        }
+        error=category;
+        recovering=false;
+        pause();
+    }
     Map<String,Object> snapshot() {
         boolean ready=error==null&&!streams.isEmpty();
         for(Stream s:streams.values())ready&=s.player.getPlaybackState()==Player.STATE_READY;
         Stream clock=master();
         if(want&&ended())pause();
         boolean advancing=clock!=null&&ready&&want&&clock.player.getPlaybackSuppressionReason()==Player.PLAYBACK_SUPPRESSION_REASON_NONE;
-        if(advancing)for(Stream s:streams.values())if(s!=clock&&Math.abs(s.player.getCurrentPosition()-clock.player.getCurrentPosition())>400)s.player.seekTo(clock.player.getCurrentPosition());
+        if(advancing)synchronize(clock);
         for(Stream s:streams.values()){
             boolean next=s==clock?ready&&want:advancing;
             // Reissuing true would request audio focus again during suppression.
             if(s.player.getPlayWhenReady()!=next)s.player.setPlayWhenReady(next);
         }
-        boolean playing=advancing&&clock.player.isPlaying();
+        boolean playing=advancing&&clock.player.isPlaying()&&(!live||streams.get(main).firstFrame);
+        if(playing)recovering=false;
         if(playing)activity.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else activity.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         Map<String,Object> result=new HashMap<>();
         result.put("session",id);result.put("main",main);result.put("small",small);result.put("available",new ArrayList<>(urls.keySet()));
         result.put("playing",playing);result.put("wanted",want);result.put("buffering",!ready&&error==null&&!ended());
+        result.put("live",live);result.put("ended",ended());result.put("recovering",recovering);
         result.put("position",clock==null?0:clock.player.getCurrentPosition());result.put("duration",duration());result.put("speed",(double)speed);
         result.put("watermark",watermark);result.put("error",error);
         List<Map<String,Object>> values=new ArrayList<>();
@@ -110,6 +175,7 @@ final class ClassroomPlayerGroup {
         final String kind;
         final ExoPlayer player;
         final TextureRegistry.SurfaceProducer surface;
+        boolean firstFrame;
         Stream(String kind,long position) {
             this.kind=kind;
             surface=textures.createSurfaceProducer();surface.setSize(1280,720);
@@ -127,15 +193,12 @@ final class ClassroomPlayerGroup {
                         if(!playing&&reason==Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS)pause();
                     }
                     @Override public void onVideoSizeChanged(VideoSize size){if(size.width>0&&size.height>0)surface.setSize(size.width,size.height);}
-                    @Override public void onPlayerError(PlaybackException failure){
-                        error="PLAYBACK";
-                        Throwable reason=failure;
-                        for(int i=0;i<8&&reason!=null;i++,reason=reason.getCause())if(reason instanceof ClassroomMediaTransport.Failure)error=((ClassroomMediaTransport.Failure)reason).code;
-                        pause();
-                    }
+                    @Override public void onRenderedFirstFrame(){firstFrame=true;}
+                    @Override public void onPlayerError(PlaybackException failure){playbackError(failure);}
                 });
                 player.setMediaSource(new HlsMediaSource.Factory(dataSources).createMediaSource(MediaItem.fromUri(urls.get(kind))));
-                player.setPlaybackSpeed(speed);player.seekTo(position);player.prepare();
+                if(!live){player.setPlaybackSpeed(speed);player.seekTo(position);}
+                player.prepare();
             }catch(RuntimeException failure){surface.setCallback(null);player.release();surface.release();throw failure;}
         }
         void close(){surface.setCallback(null);player.release();surface.release();}

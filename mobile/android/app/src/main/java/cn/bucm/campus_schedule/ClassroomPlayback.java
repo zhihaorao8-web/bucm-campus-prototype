@@ -32,6 +32,7 @@ final class ClassroomPlayback {
     private MethodChannel.Result pending;
     private int generation;
     private ClassroomPlayerGroup group;
+    private boolean foreground;
 
     ClassroomPlayback(Activity activity,FlutterEngine engine) throws java.io.IOException {
         this.activity=activity;this.engine=engine;
@@ -45,6 +46,17 @@ final class ClassroomPlayback {
         channel=new MethodChannel(engine.getDartExecutor().getBinaryMessenger(),"cn.bucm.campus/playback");
         channel.setMethodCallHandler((call,reply)->{
             try {
+                if(call.method.equals("prepareLive")) {
+                    if(!foreground){reply.error("CANCELLED","直播仅在前台可播放",null);return;}
+                    JSONObject data=new JSONObject((Map<?,?>)call.arguments);
+                    cancelPreparation();
+                    closeGroup();
+                    group=createGroup(data,"https://qhz.bucm.edu.cn/coursePlatform/",
+                            android.webkit.WebSettings.getDefaultUserAgent(activity),true);
+                    group.play();
+                    reply.success(group.snapshot());
+                    return;
+                }
                 if(call.method.equals("begin")) {
                     cancelPreparation();closeGroup();
                     Object id=call.argument("view");String record=call.argument("record");
@@ -83,6 +95,7 @@ final class ClassroomPlayback {
                     case "state": break;
                     case "play": group.play();break;
                     case "pause": group.pause();break;
+                    case "liveEdge": group.liveEdge();break;
                     case "seek": {Number ms=call.argument("position");if(ms==null)throw new IllegalArgumentException();group.seek(ms.longValue());break;}
                     case "speed": {Number speed=call.argument("speed");if(speed==null||!Arrays.asList(.75,1.,1.25,1.5,2.).contains(speed.doubleValue()))throw new IllegalArgumentException();group.setSpeed(speed.floatValue());break;}
                     case "layout": group.layout(call.argument("main"),call.argument("small"));break;
@@ -118,7 +131,7 @@ final class ClassroomPlayback {
                 failPreparation(code);return;
             }
             try {
-                ClassroomPlayerGroup prepared=createGroup(data,view.getUrl(),view.getSettings().getUserAgentString());
+                ClassroomPlayerGroup prepared=createGroup(data,view.getUrl(),view.getSettings().getUserAgentString(),false);
                 group=prepared;
                 MethodChannel.Result result=pending;pending=null;preparingView=null;preparingRecord=null;
                 result.success(group.snapshot());
@@ -132,7 +145,13 @@ final class ClassroomPlayback {
         preparingView=null;preparingRecord=null;
         if(pending!=null){pending.error("CANCELLED","已取消播放准备",null);pending=null;}
     }
-    void pause(){if(group!=null)group.pause();}
+    void setForeground(boolean value) {
+        foreground=value;
+        if(!value&&group!=null) {
+            if(group.live) closeGroup();
+            else group.pause();
+        }
+    }
     private void closeGroup(){if(group!=null){group.close();group=null;}}
     void clear(){cancelPreparation();closeGroup();}
     void destroy(){clear();channel.setMethodCallHandler(null);}
@@ -149,14 +168,17 @@ final class ClassroomPlayback {
                  ("webvpn.bucm.edu.cn".equals(uri.getHost())&&path.startsWith("/https/77726476706e69737468656265737421e1ff5bd225256b5d300d8db9d6562d/coursePlatform/")));
         }catch(Exception error){return false;}
     }
-    private ClassroomPlayerGroup createGroup(JSONObject data,String page,String agent)throws Exception {
+    private ClassroomPlayerGroup createGroup(JSONObject data,String page,String agent,boolean live)throws Exception {
             LinkedHashMap<String,String> urls=new LinkedHashMap<>();
             Uri origin=Uri.parse(page);String referer=origin.buildUpon().clearQuery().fragment(null).build().toString();
             JSONArray sources=data.getJSONArray("sources");
             if(sources.length()<1||sources.length()>3)throw new IllegalArgumentException();
             for(int i=0;i<sources.length();i++){
                 JSONObject s=sources.getJSONObject(i);String kind=s.getString("kind"),url=s.getString("url");
-                if(!Arrays.asList("ppt","teacher","student").contains(kind)||urls.containsKey(kind)||!ClassroomMediaTransport.allowed(url)||
+                boolean allowed=live
+                        ? ClassroomMediaTransport.allowedLive(url)&&Uri.parse(url).getPath().endsWith(".m3u8")
+                        : ClassroomMediaTransport.allowed(url);
+                if(!Arrays.asList("ppt","teacher","student").contains(kind)||urls.containsKey(kind)||!allowed||
                     (origin.getHost().equals("webvpn.bucm.edu.cn")&&!Uri.parse(url).getHost().equals("webvpn.bucm.edu.cn"))) {
                     throw new IllegalArgumentException();
                 }
@@ -166,6 +188,6 @@ final class ClassroomPlayback {
             String watermark=mark.getBoolean("enabled")?mark.getString("text"):"";
             if(watermark.length()>500||(mark.getBoolean("enabled")&&watermark.trim().isEmpty()))throw new IllegalArgumentException();
             return new ClassroomPlayerGroup(activity,engine.getRenderer(),urls,watermark,
-                    ()->new ClassroomDataSource(referer,agent));
+                    ()->new ClassroomDataSource(referer,agent,live),live);
     }
 }

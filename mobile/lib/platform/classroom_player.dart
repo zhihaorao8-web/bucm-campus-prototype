@@ -30,6 +30,7 @@ class ClassroomPlayerState {
       buffering = value['buffering'] == true,
       live = value['live'] == true,
       ended = value['ended'] == true,
+      recovering = value['recovering'] == true,
       position = (value['position'] as num).toInt(),
       duration = (value['duration'] as num).toInt(),
       speed = (value['speed'] as num).toDouble(),
@@ -71,7 +72,7 @@ class ClassroomPlayerState {
   final String? small, error;
   final List<String> available;
   final List<Map<String, Object?>> textures;
-  final bool playing, wanted, buffering, live, ended;
+  final bool playing, wanted, buffering, live, ended, recovering;
   final int position, duration;
   final double speed;
   Map<String, Object?>? texture(String kind) {

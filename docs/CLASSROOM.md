@@ -50,7 +50,7 @@
 | `#/listenCourseLive` | 官方路由把 `courseCode` 填到 `courseId`，并携带 `roomId` 和课时行 `id`（路由参数 `timetableId`）。课表行内另有不同的 `courseId`。同一场次的三个身份字段均须对齐。 |
 | `POST /cp/course/queryVideoInfo` | 官方页面用表单传入课程编号、教室（请求字段 `dormId`）、课时（`timetableId`）及当前页面所需固定字段。先按已授权的原场次复核再查询。使用 `data.result` 中经过身份校验的 `liveMap`，HLS 主流字段为 `vgaMainStream`、`teacherMainStream`、`stuMainStream`。 |
 
-拟从受限的 `https://qhz.bucm.edu.cn/coursePlatform/` 顶层文档复用官方客户端及活动会话，只允许必要查询。桥接返回所需业务字段及当次已校验的媒体描述，剥离其他响应内容，尤其是设备凭据、头部、令牌及完整原始异常。媒体地址不持久化，也不随错误或诊断输出。学校客户端改版导致必要能力不可用时，结束当次尝试并保留由本人打开官方课程中心的入口。
+[ClassroomLiveReader](../mobile/lib/platform/classroom_live_reader.dart)从受限的 `https://qhz.bucm.edu.cn/coursePlatform/` 课程中心顶层文档复用官方客户端及活动会话。桥接只返回所需字段和当次媒体描述。设备凭据、头部、令牌及原始异常留在会话边界内，媒体地址仅在准备与播放期间使用。水印查询通过同一客户端发送学校的直播类型字段，校方是否接受此参数形态仍待真实会话验证。读取能力或水印不可用时结束当次尝试，显式学校课程中心入口随界面接线。
 
 「正在播放」须以首帧和实际播放进度为依据。清单停更先通过有界恢复处理，校方明确结束或播放器达到已确认的结束状态才提示下播。恢复或切换画面应对齐直播窗口，沿用单路音频与前台生命周期。固定总时长、本机续播和拖动进度仍用于录播。按官方水印设置处理，校方观看记录请求需另外授权。媒体规则始于本次已证实的 HTTPS 443 `qxkt3.bucm.edu.cn/live/`，对清单、分片和重定向逐跳核对，其他组合逐一验证后处理。[现有录播边界](PLAYER.md) · [实施计划](DEVELOPMENT_PLAN.md#轻新课堂直播)
 

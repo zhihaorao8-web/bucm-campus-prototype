@@ -21,6 +21,7 @@ public final class ClassroomMediaTransport implements Closeable {
     public static final String VPN_MEDIA3="/https-8880/77726476706e69737468656265737421e1ef4a88747e6a457d05c7a99c406d3626/";
     private final Cookies cookies;
     private final Connections connections;
+    private final boolean live;
     private volatile boolean closed;
     private volatile HttpURLConnection connection;
     private volatile InputStream input;
@@ -31,10 +32,22 @@ public final class ClassroomMediaTransport implements Closeable {
     public ClassroomMediaTransport(Cookies cookies) {
         this(cookies, url -> (HttpURLConnection)url.openConnection());
     }
+    public ClassroomMediaTransport(Cookies cookies, boolean live) {
+        this(cookies, url -> (HttpURLConnection)url.openConnection(), live);
+    }
     public ClassroomMediaTransport(Cookies cookies, Connections connections) {
-        this.cookies=cookies; this.connections=connections;
+        this(cookies, connections, false);
+    }
+    public ClassroomMediaTransport(Cookies cookies, Connections connections, boolean live) {
+        this.cookies=cookies; this.connections=connections; this.live=live;
     }
     public static boolean allowed(String address) {
+        return allowed(address,false);
+    }
+    public static boolean allowedLive(String address) {
+        return allowed(address,true);
+    }
+    private static boolean allowed(String address,boolean live) {
         try {
             if(address==null||address.length()>8192) return false;
             URI u=new URI(address);
@@ -45,6 +58,8 @@ public final class ClassroomMediaTransport implements Closeable {
             if(lower.contains("%2e")||lower.contains("%2f")||lower.contains("%5c")) return false;
             // Preserve empty path segments; reject traversal without rewriting.
             for(String part:path.split("/",-1))if(part.equals(".")||part.equals(".."))return false;
+            if(live) return "qxkt3.bucm.edu.cn".equals(host)&&(u.getPort()==-1||u.getPort()==443)
+                    &&path.startsWith("/live/")&&(path.endsWith(".m3u8")||path.endsWith(".ts"));
             return (("qxkt1.bucm.edu.cn".equals(host)||"qxkt4.bucm.edu.cn".equals(host)||"qxkt2.bucm.edu.cn".equals(host)||"qxkt3.bucm.edu.cn".equals(host))&&u.getPort()==8880)||
                 ("qhz.bucm.edu.cn".equals(host)&&(u.getPort()==-1||u.getPort()==443))||
                 ("webvpn.bucm.edu.cn".equals(host)&&(u.getPort()==-1||u.getPort()==443)&&(path.startsWith(VPN_MEDIA)||path.startsWith(VPN_MEDIA2)||path.startsWith(VPN_MEDIA3)));
@@ -64,7 +79,7 @@ public final class ClassroomMediaTransport implements Closeable {
         try {
             for(int redirects=0;redirects<=5;redirects++) {
                 checkOpen();
-                if(!allowed(next)||(vpn&&!"webvpn.bucm.edu.cn".equals(new URI(next).getHost()))) throw new Failure("UNTRUSTED");
+                if(!allowed(next,live)||(vpn&&!"webvpn.bucm.edu.cn".equals(new URI(next).getHost()))) throw new Failure("UNTRUSTED");
                 HttpURLConnection c=connections.open(new URL(next));
                 connection=c;
                 checkOpen();

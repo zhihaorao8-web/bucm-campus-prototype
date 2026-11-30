@@ -14,14 +14,20 @@ import java.io.IOException;
  */
 final class ClassroomDataSource extends BaseDataSource {
     private final String referer, agent;
+    private final boolean live;
     private ClassroomMediaTransport transport;
     private boolean started;
-    ClassroomDataSource(String referer,String agent) {super(true);this.referer=referer;this.agent=agent;}
+    ClassroomDataSource(String referer,String agent,boolean live) {
+        super(true);
+        this.referer=referer;
+        this.agent=agent;
+        this.live=live;
+    }
     @Override public long open(DataSpec spec)throws IOException {
         transferInitializing(spec);
         if(spec.httpMethod!=DataSpec.HTTP_METHOD_GET||spec.httpBody!=null||!spec.httpRequestHeaders.isEmpty()) throw new ClassroomMediaTransport.Failure("METHOD");
         if(Uri.parse(referer).getHost().equals("webvpn.bucm.edu.cn")&&!"webvpn.bucm.edu.cn".equals(spec.uri.getHost())) throw new ClassroomMediaTransport.Failure("UNTRUSTED");
-        transport=new ClassroomMediaTransport(target->CookieManager.getInstance().getCookie(target));
+        transport=new ClassroomMediaTransport(target->CookieManager.getInstance().getCookie(target),live);
         try {
             long length=transport.open(spec.uri.toString(),referer,agent,spec.position,spec.length);
             started=true;transferStarted(spec);

@@ -13,7 +13,8 @@
 | 3. 课堂入口和观看交互 | Codex 先给出查询、观看、重新认证、重试、打开官方课程中心及关闭的动作与状态契约。Antigravity 按 [Orca 派单流程](PROJECT_MANAGEMENT.md#orca-多-agent-协作) 实现及验证前端，复用 [ClassroomSectionSwitch](../mobile/lib/ui/classroom_section_switch.dart) 和现有播放器组件，交付相应界面代码与测试。 | 页面能区分可进入、连接中、正在播放、暂不可播和已结束。用户可切换三类可用画面，任一时刻只出一路音频。保留小屏、深浅色、字号和系统返回的既有验收要求。[组件规范](../DESIGN.md) |
 | 4. 整版验收 | Codex 集成后按 [分层测试](TESTING.md) 先用 `--changed --dry-run` 核对影响范围，再执行受影响的课堂、播放器与认证回归。用同一明确提交构建 Android 候选，真机由本人在有效校方会话观看一场直连直播。 | 分别记录合成检查、Android 运行时和真实校方结果。真机核对「今日／课表」点入、首帧和听音、画面切换、断线恢复、下播与返回或退后台停止；记录源码 SHA、模式、版本、APK 摘要及样本边界。整版结果供用户审核，合入和发布另按授权执行。 |
 
-- **分项 1 已实现。** [ClassroomLiveController](../mobile/lib/application/classroom_live_controller.dart) 封装匹配、前台查询、手动认证回调及 `watch` 准备契约，页面尚未接线。合成检查和真实学校待验见[底层实现记录](STATUS.md#2026-11-30-轻新课堂直播底层实现)。
+- **分项 1–2 已实现。** [ClassroomLiveController](../mobile/lib/application/classroom_live_controller.dart) 提供 `phase`、`refresh`、`watch`、`cancel` 与 `dispose`。界面接手应注入可见认证回调，持有并释放 `watch` 返回的原生播放器会话。可消费的实时状态见[直播播放底层](PLAYER.md#直播播放底层)。
+- **分项 3–4 等待继续。** 页签仍为占位，后续先完成课堂入口、回退和播放器界面，再用完整候选确认真实学校水印查询及真机播放。当前模拟器和宿主检查详见[底层实现记录](STATUS.md#2026-11-30-轻新课堂直播底层实现)。
 
 ## 原生校园登录与录播、图书馆重登
 

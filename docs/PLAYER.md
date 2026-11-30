@@ -1,8 +1,8 @@
 # 播放器实现与来源
 
-更新：2026-11-16。当前采用Android Media3 ExoPlayer/HLS 1.11.1、Flutter控件及自行实现的学校数据源。需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，组件规范见[DESIGN](../DESIGN.md)，验证和手动听音入口见[播放器验收](research/PLAYER_ACCEPTANCE.md)。
+更新：2026-11-30。当前采用Android Media3 ExoPlayer/HLS 1.11.1、Flutter控件及自行实现的学校数据源。需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，组件规范见[DESIGN](../DESIGN.md)，验证和手动听音入口见[播放器验收](research/PLAYER_ACCEPTANCE.md)。
 
-## 职责与边界
+## 录播职责与边界
 
 - 课程页恢复学校课程ID＋录播ID的原来源，核对当次权限；ClassroomPlaybackPreparation统一begin/play/prepare与移交前清理，移交后由播放器拥有会话。不能用离线目录或旧进度跳过准备。
 - Android的ClassroomPlayback持有媒体描述/会话，ClassroomPlayerGroup协调Media3播放组；Dart仅接收纹理、可用画面及受限控制状态。Cookie按每个已验证目标在原生内存使用，不回传Dart或固定转发全部节点。
@@ -19,6 +19,12 @@
 横屏底部透明基础控件，右上一个画面入口，抽屉最多占可用区域一半且宽不超过360。播放闲置3秒隐藏，暂停/缓冲/错误/操作/无障碍及抽屉期间常显；返回先退出全屏，再退出播放，沿用同一原生会话。方向请求不保证所有Android大屏实际旋转。
 
 续播按学期＋学校课程＋录播身份隔离，先选继续/从头；阈值与保存间隔在PlaybackPolicy，持久化与清理复用进度仓库/会话。退出学校会话清理并拒绝迟到读写，不能将旧账号进度归给新账号。
+
+## 直播播放底层
+
+[直播业务控制器](../mobile/lib/application/classroom_live_controller.dart)复核场次和权限后，将临时媒体描述交给 `prepareLive`。Android 仅在前台接受直播准备，按直播专用规则逐资源、逐跳校验。播放器状态只返回纹理、画面角色及控制字段。播放退到后台即释放直播组。
+
+界面可使用 `live`、`playing`、`buffering`、`recovering`、`ended` 和 `error` 显示播放状态。直播从媒体默认实时位置准备，`liveEdge` 回到该位置。直播模式拒绝录播的拖进度与倍速命令，复用单路音频规则。播放组在清单停更、网络中断或滑出直播窗口时最多自动恢复一次。候选接线与真机验证见[直播开发计划](DEVELOPMENT_PLAN.md#轻新课堂直播)。[Media3 直播说明](https://developer.android.com/media/media3/exoplayer/live-streaming)
 
 ## 来源与许可
 

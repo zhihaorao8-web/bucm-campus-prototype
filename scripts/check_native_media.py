@@ -48,8 +48,11 @@ def generate(ffmpeg):
         lines = playlist.splitlines()
         end = lines.index(parts[-6]) - 1
         (staging / 'short.m3u8').write_text('\n'.join(lines[:end]) + '\n#EXT-X-ENDLIST\n', encoding='utf-8')
+        live = [line for line in lines if line not in ('#EXT-X-PLAYLIST-TYPE:VOD', '#EXT-X-ENDLIST')]
+        (staging / 'live-start.m3u8').write_text('\n'.join(live) + '\n', encoding='utf-8')
+        (staging / 'live-end.m3u8').write_text('\n'.join(live) + '\n#EXT-X-ENDLIST\n', encoding='utf-8')
         files = []
-        for name in ['index.m3u8', 'short.m3u8', *parts]:
+        for name in ['index.m3u8', 'short.m3u8', 'live-start.m3u8', 'live-end.m3u8', *parts]:
             content = (staging / name).read_bytes()
             (OUTPUT / name).write_bytes(content)
             files.append({'file': name, 'sha256': hashlib.sha256(content).hexdigest()})
@@ -91,6 +94,7 @@ def main():
     sources += [ROOT / 'mobile/android/app/src/mediaTest/java/cn/bucm/campus_schedule/MediaPlaybackTest.java',
                 ROOT / 'mobile/android/app/src/mediaTest/java/cn/bucm/campus_schedule/AudioListeningProbe.java',
                 ROOT / 'mobile/android/app/src/mediaTest/java/cn/bucm/campus_schedule/MediaListeningProbe.java',
+                ROOT / 'src/cn/bucm/campusprobe/ClassroomMediaTransport.java',
                 ROOT / 'mobile/android/app/build.gradle.kts']
     fingerprints = {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest() for path in sources}
     summary = ROOT / 'build/native-media-summary.json'
@@ -112,9 +116,10 @@ def main():
                 cases.append(case.get('name'))
     expected = {'decodePauseUnifiedSeekSpeedAndAudio', 'layoutKeepsPositionAndReleasesDroppedDecoders',
                 'unequalStreamDurationSurvivesLayoutAndReopen', 'missingLocalAssetReportsErrorAndStops',
-                'onlyClockDecodesAudioAndFallbackRestoresIt', 'transientFocusStopsBothViewsAndExplicitPausePreventsResume'}
-    if set(cases) != expected or len(cases) != 6:
-        raise SystemExit('Fresh JUnit reports did not include all six native media checks.')
+                'onlyClockDecodesAudioAndFallbackRestoresIt', 'transientFocusStopsBothViewsAndExplicitPausePreventsResume',
+                'liveStartsNearDefaultPositionAndEndsWhenPlaylistCloses'}
+    if set(cases) != expected or len(cases) != len(expected):
+        raise SystemExit('Fresh JUnit reports did not include all native media checks.')
     if fingerprints != {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest() for path in sources}:
         raise SystemExit('Native sources changed during the check; rerun against a stable tree.')
     summary.write_text(json.dumps({
@@ -122,7 +127,7 @@ def main():
         'seconds': round(time.time() - started, 2), 'nativeSources': fingerprints,
         'fixtureSHA256': hashlib.sha256((OUTPUT / 'fixture.json').read_bytes()).hexdigest(),
     }, indent=2) + '\n', encoding='utf-8')
-    print('Verified all 6 fresh native synthetic media checks; summary saved under build/.', flush=True)
+    print(f'Verified {len(cases)} fresh native synthetic media checks. Summary saved under build/.', flush=True)
 
 
 if __name__ == '__main__':
