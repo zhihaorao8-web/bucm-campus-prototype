@@ -43,15 +43,17 @@ void main() {
         scale: 1.2,
         aurora: false,
         backdropTheme: BackdropTheme.grainGradient,
+        lightBackdropTheme: BackdropTheme.peachSorbet,
+        darkBackdropTheme: BackdropTheme.inkOrbit,
         paperTexture: false,
         softCards: true,
         showWeekend: true,
       );
       await repo.save(settings);
-      expect(
-        (await FileAppearanceRepository(directory: folder).load()).toJson(),
-        settings.toJson(),
-      );
+      final reopened = await FileAppearanceRepository(directory: folder).load();
+      expect(reopened.toJson(), settings.toJson());
+      expect(reopened.backdropForBrightness(false), BackdropTheme.peachSorbet);
+      expect(reopened.backdropForBrightness(true), BackdropTheme.inkOrbit);
       final file = File('${folder.path}/appearance-v1.json');
       await file.writeAsString(jsonEncode({...settings.toJson(), 'scale': 7}));
       await expectLater(repo.load(), throwsFormatException);
@@ -72,6 +74,8 @@ void main() {
       expect(loaded.accent, 0xff00897b);
       expect(loaded.aurora, isTrue);
       expect(loaded.backdropTheme, BackdropTheme.diffusion);
+      expect(loaded.lightBackdropTheme, isNull);
+      expect(loaded.darkBackdropTheme, isNull);
       expect(loaded.paperTexture, isTrue);
       expect(loaded.softCards, isFalse);
       expect(loaded.showWeekend, isFalse);
@@ -86,6 +90,20 @@ void main() {
       );
     },
   );
+  test('saved Ink rings selections carry over to Emerald night', () {
+    final settings = const AppearanceSettings(
+      lightBackdropTheme: BackdropTheme.lagoon,
+    ).toJson();
+    for (final key in ['backdropTheme', 'darkBackdropTheme']) {
+      final loaded = AppearanceSettings.fromJson({
+        ...settings,
+        key: 'inkRings',
+      });
+      expect(loaded.backdropForBrightness(true), BackdropTheme.emeraldNight);
+      expect(loaded.backdropForBrightness(false), BackdropTheme.lagoon);
+      expect(loaded.toJson()[key], 'emeraldNight');
+    }
+  });
   test(
     'queued changes retain previous updates; failed writes retain published settings',
     () async {
@@ -411,6 +429,9 @@ void main() {
         final repo = MemoryAppearanceRepository();
         repo.value = AppearanceSettings(
           mode: dark ? ThemeMode.dark : ThemeMode.light,
+          backdropTheme: dark ? BackdropTheme.lagoon : BackdropTheme.diffusion,
+          lightBackdropTheme: dark ? BackdropTheme.lagoon : null,
+          darkBackdropTheme: dark ? null : BackdropTheme.inkOrbit,
         );
         final container = ProviderContainer(
           overrides: [
@@ -477,28 +498,40 @@ void main() {
         await tester.tap(themeRow);
         await tester.pumpAndSettle();
         for (final theme in BackdropTheme.values) {
-          expect(find.text(theme.label), findsWidgets);
+          expect(
+            find.text(theme.label),
+            theme.supportsBrightness(dark) ? findsWidgets : findsNothing,
+          );
         }
-        await tester.tap(find.text('流光丝绸雾').last);
+        if (dark) {
+          expect(repo.value.backdropTheme, BackdropTheme.lagoon);
+        }
+        final other = repo.value.backdropForBrightness(!dark);
+        final selected = dark
+            ? BackdropTheme.emeraldNight
+            : BackdropTheme.blueSky;
+        await tester.ensureVisible(find.text(selected.label).last);
+        await tester.tap(find.text(selected.label).last);
         await tester.pumpAndSettle();
 
-        expect(repo.value.backdropTheme, BackdropTheme.grainGradient);
+        expect(repo.value.backdropForBrightness(dark), selected);
+        expect(repo.value.backdropForBrightness(!dark), other);
         expect(
-          find.descendant(of: themeRow, matching: find.text('流光丝绸雾')),
+          find.descendant(of: themeRow, matching: find.text(selected.label)),
           findsOneWidget,
         );
 
         final auroraRow = find.byKey(const ValueKey('appearance-左上角极光'));
-        await Scrollable.ensureVisible(tester.element(auroraRow), alignment: .5);
+        await Scrollable.ensureVisible(
+          tester.element(auroraRow),
+          alignment: .5,
+        );
         await tester.pumpAndSettle();
         await tester.tap(auroraRow);
         await tester.pumpAndSettle();
 
         expect(repo.value.aurora, isFalse);
-        expect(
-          tester.widget<AppArrowPreference>(themeRow).enabled,
-          isFalse,
-        );
+        expect(tester.widget<AppArrowPreference>(themeRow).enabled, isFalse);
         expect(
           find.descendant(of: themeRow, matching: find.text('关闭柔光背景时停用')),
           findsOneWidget,

@@ -2,6 +2,31 @@
 
 更新：2026-11-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 2026-11-30 翡翠极光替换与复验
+
+- 在 `e1eb7bd` 的八款预设基础上，按用户参考独立绘制深蓝星空和青绿光帘，替换墨灰环纹。旧 `inkRings` 选择回读为 `emeraldNight`。今日前台轻微漂移，减少动画时保持静帧，课表使用较弱光帘。八款集成基线的远端 `quality` 已通过。[基线 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46432557626) · [预设来源](THIRD_PARTY.md)
+- `flutter analyze --no-pub` 无问题，外观、背景、导航、液态玻璃、今日、设置与公共材质共七套 90 项通过，覆盖旧选择映射、极光动静帧以及既有亮度、可读性降级和着色器加载检查。
+- 隔离 Android API 36.1 模拟器用 Impeller OpenGLES 重拍四款深色的纯背景、今日和课表，共 12 张 1080×2400 合成预览。翡翠极光三种效果完成目检，审核产物与已有浅色预览一起留在本地。测试 debug APK SHA-256 为 `2e8e84e4358dbbb44c14d2294d7f98f9ccfbe8a1fb8e002300bd2d914be484ca`。真机 Vulkan 与功耗待验。[当前审核状态](DEVELOPMENT_PLAN.md#背景预设独立实现)
+
+## 2026-11-30 背景预设八款集成验收
+
+- 用户在 `941fd48` 的青屿水彩之后确认继续，并将余下六款改为同批完成后统一审核。`941fd48` 的远端 `quality` 通过。[阶段 2 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46430115763)
+- 蜜桃水彩复用湿边着色器并调节方向和速度，蓝天云雾使用分层云带，四款深色共用单 Pass 着色器中的月弧、旋涡、环纹和锥形色场。浅深色分别持久化主题，旧 `backdropTheme` 继续作为对应亮度的回读来源。前台动效、切页、纸纹和无障碍降级复用现有 `QuietBackdrop`。[参考来源](THIRD_PARTY.md)
+- Flutter 静态分析无问题，外观、背景、导航、液态玻璃、今日、设置与公共材质共七套 89 项通过。覆盖旧设置、浅深色独立读写、各主题色场/页间差异、减少动画、高对比度和着色器回落。文档链接和差异检查通过。
+- 隔离 Android API 36.1 模拟器（Impeller OpenGLES）用同一实现捕获八款独立背景及实际应用的「今日」「课表」，共 24 张 1080×2400 合成截图。八款均完成着色器渲染和目检，截图仅保存在本地审核产物。真机 Vulkan 与功耗待验，当前停在统一审核。
+
+## 2026-11-30 背景预设独立实现阶段 2
+
+- 第一阶段 `84ff590` 已获用户审核通过，该提交的远端 `quality` 已通过。[阶段 1 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46428717388)
+- 青屿水彩独立实现单 Pass Flutter 着色器，以多尺度噪声形成湿边和颜料沉积，沿用纸纹开关。今日使用现有前台时钟驱动轻微流动，课表使用更淡的纸底，减少动画时背景维持静帧。[参考来源](THIRD_PARTY.md)
+- Flutter 静态分析无问题，`appearance`、`atmosphere`、`navigation_motion`、`liquid_glass`、`today_focus` 49 项通过，覆盖浅色选择保存、深色回落、页间差异、正常动效帧变化与减少动画。隔离 Android API 36.1 模拟器（Impeller OpenGLES）捕获同一着色器的独立背景及「今日」「课表」合成示例，三张 1080×2400 预览已目检。真机 Vulkan 与功耗待验，用户同意继续。
+
+## 2026-11-30 背景预设独立实现阶段 1
+
+- 以 `7ad8321` 为基线独立实现浅色紫藤薄雾着色器，使用四个宽色场、静态颗粒和各页位置/强度参数。接入「外观设置 → 背景主题」，深色时显示柔和弥散并保留已存选择。减少动画、关闭柔光、高对比度及着色器失败继续由公共策略处理。[参考来源](THIRD_PARTY.md)
+- Flutter 静态分析无问题，`appearance`、`atmosphere`、`navigation_motion`、`liquid_glass`、`today_focus` 49 项通过。覆盖颜色采样、页间差异、浅色选择保存、深色回落及既有降级。差异检查和文档链接检查通过。
+- 隔离 Android API 36.1 模拟器（Impeller OpenGLES）使用相同着色器捕获 1080×2400 独立背景和实际应用「今日」「课表」的合成示例，目检色场与前景可读性。截图和日志保存在本地，真机 Vulkan 和功耗待验。用户已审核通过这一款。
+
 ## 0.5.1 发布验证
 
 - 发布源码 `70c0a5c4755f8c7e0b36aa93227cf87f7eb5d6e4` 经 PR #15 合入 `main`，精确 `quality`、`dual-preview` 均通过。隔离 Android API 36.1 模拟器上 R8 XLS 合成测试 1/1 通过，之后从同一干净源码顺序重建正常包名双包，核对兼容证书、版本、模式、固定引擎、公开资产和 ZIP 完整性。[主线 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46385899146)

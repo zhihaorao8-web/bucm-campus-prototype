@@ -432,6 +432,7 @@ void main() {
         bool highContrast = false,
         bool reducedMotion = false,
         bool failLoad = false,
+        Duration advance = Duration.zero,
       }) async {
         final container = ProviderContainer(
           overrides: [
@@ -475,12 +476,17 @@ void main() {
             ),
           ),
         );
-        if (aurora && !highContrast && !failLoad) {
+        final active = theme.forBrightness(dark);
+        if (aurora &&
+            !highContrast &&
+            !failLoad &&
+            active.shaderAsset != null) {
           await tester.runAsync(
-            () => container.read(backdropProgramProvider(theme).future),
+            () => container.read(backdropProgramProvider(active).future),
           );
         }
         await tester.pump();
+        if (advance != Duration.zero) await tester.pump(advance);
         if (reducedMotion) {
           await tester.pumpAndSettle();
           expect(tester.binding.transientCallbackCount, 0);
@@ -516,12 +522,10 @@ void main() {
         for (var i = 0; i < a.length; i++) (a[i] - b[i]).abs(),
       ].reduce((x, y) => x + y);
 
-      for (final theme in [
-        BackdropTheme.grainGradient,
-        BackdropTheme.aurora,
-        BackdropTheme.horizonGradient,
-      ]) {
-        for (final dark in [false, true]) {
+      for (final theme in BackdropTheme.values.where(
+        (theme) => theme.shaderAsset != null,
+      )) {
+        for (final dark in [false, true].where(theme.supportsBrightness)) {
           final tab0 = await sampleTheme(
             theme: theme,
             dark: dark,
@@ -552,16 +556,17 @@ void main() {
             reason: '$theme dark=$dark tab=0 and tab=2 must differ visually',
           );
         }
+        final dark = !theme.supportsBrightness(false);
         final contrastPixels = await sampleTheme(
           theme: theme,
-          dark: false,
+          dark: dark,
           tab: 0,
           highContrast: true,
           reducedMotion: true,
         );
         final plainPixels = await sampleTheme(
           theme: theme,
-          dark: false,
+          dark: dark,
           tab: 0,
           aurora: false,
           reducedMotion: true,
@@ -570,13 +575,66 @@ void main() {
 
         final fallbackPixels = await sampleTheme(
           theme: theme,
-          dark: false,
+          dark: dark,
           tab: 0,
           failLoad: true,
           reducedMotion: true,
         );
         expect(fallbackPixels.length, 12);
       }
+      for (final dark in [false, true]) {
+        final diffusion = await sampleTheme(
+          theme: BackdropTheme.diffusion,
+          dark: dark,
+          tab: 0,
+          reducedMotion: true,
+        );
+        for (final theme in BackdropTheme.values.where(
+          (theme) => !theme.supportsBrightness(dark),
+        )) {
+          final fallback = await sampleTheme(
+            theme: theme,
+            dark: dark,
+            tab: 0,
+            reducedMotion: true,
+          );
+          expect(fallback, diffusion);
+        }
+      }
+      final stillLagoon = await sampleTheme(
+        theme: BackdropTheme.lagoon,
+        dark: false,
+        tab: 0,
+        reducedMotion: true,
+      );
+      final movingLagoon = await sampleTheme(
+        theme: BackdropTheme.lagoon,
+        dark: false,
+        tab: 0,
+        advance: const Duration(seconds: 4),
+      );
+      expect(totalDiff(stillLagoon, movingLagoon), greaterThan(4));
+      final emeraldStill = await sampleTheme(
+        theme: BackdropTheme.emeraldNight,
+        dark: true,
+        tab: 0,
+        reducedMotion: true,
+      );
+      final emeraldReduced = await sampleTheme(
+        theme: BackdropTheme.emeraldNight,
+        dark: true,
+        tab: 0,
+        reducedMotion: true,
+        advance: const Duration(seconds: 4),
+      );
+      final emeraldMoving = await sampleTheme(
+        theme: BackdropTheme.emeraldNight,
+        dark: true,
+        tab: 0,
+        advance: const Duration(seconds: 4),
+      );
+      expect(emeraldReduced, emeraldStill);
+      expect(totalDiff(emeraldStill, emeraldMoving), greaterThan(4));
       await tester.pumpWidget(const SizedBox());
     },
   );

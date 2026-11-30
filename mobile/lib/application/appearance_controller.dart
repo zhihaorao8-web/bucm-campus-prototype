@@ -23,6 +23,8 @@ class AppearanceSettings {
     this.scale = 1,
     this.aurora = true,
     this.backdropTheme = BackdropTheme.diffusion,
+    this.lightBackdropTheme,
+    this.darkBackdropTheme,
     this.paperTexture = true,
     this.softCards = false,
     this.showWeekend = false,
@@ -41,6 +43,12 @@ class AppearanceSettings {
   final double contrast, scale;
   final bool aurora, paperTexture, softCards, showWeekend, onlineQuotes;
   final BackdropTheme backdropTheme;
+  final BackdropTheme? lightBackdropTheme, darkBackdropTheme;
+
+  BackdropTheme backdropForBrightness(bool dark) =>
+      ((dark ? darkBackdropTheme : lightBackdropTheme) ?? backdropTheme)
+          .forBrightness(dark);
+
   AppearanceSettings copyWith({
     ThemeMode? mode,
     bool? monet,
@@ -56,6 +64,8 @@ class AppearanceSettings {
     double? scale,
     bool? aurora,
     BackdropTheme? backdropTheme,
+    BackdropTheme? lightBackdropTheme,
+    BackdropTheme? darkBackdropTheme,
     bool? paperTexture,
     bool? softCards,
     bool? showWeekend,
@@ -75,6 +85,8 @@ class AppearanceSettings {
     scale: scale ?? this.scale,
     aurora: aurora ?? this.aurora,
     backdropTheme: backdropTheme ?? this.backdropTheme,
+    lightBackdropTheme: lightBackdropTheme ?? this.lightBackdropTheme,
+    darkBackdropTheme: darkBackdropTheme ?? this.darkBackdropTheme,
     paperTexture: paperTexture ?? this.paperTexture,
     softCards: softCards ?? this.softCards,
     showWeekend: showWeekend ?? this.showWeekend,
@@ -96,6 +108,8 @@ class AppearanceSettings {
     'scale': scale,
     'aurora': aurora,
     'backdropTheme': backdropTheme.name,
+    if (lightBackdropTheme case final theme?) 'lightBackdropTheme': theme.name,
+    if (darkBackdropTheme case final theme?) 'darkBackdropTheme': theme.name,
     'paperTexture': paperTexture,
     'softCards': softCards,
     'showWeekend': showWeekend,
@@ -137,6 +151,15 @@ class AppearanceSettings {
         contrast > 1) {
       throw const FormatException('外观设置超出范围');
     }
+    BackdropTheme readBackdrop(Object? name) => name == 'inkRings'
+        ? BackdropTheme.emeraldNight
+        : BackdropTheme.values.byName(name as String);
+
+    BackdropTheme? optionalBackdrop(String key) {
+      final name = values[key];
+      return name == null ? null : readBackdrop(name);
+    }
+
     try {
       return AppearanceSettings(
         mode: ThemeMode.values.byName(values['mode'] as String),
@@ -154,9 +177,9 @@ class AppearanceSettings {
         swipeBack: values['swipeBack'] as bool,
         swipePages: values['swipePages'] as bool,
         aurora: values['aurora'] as bool,
-        backdropTheme: BackdropTheme.values.byName(
-          values['backdropTheme'] as String,
-        ),
+        backdropTheme: readBackdrop(values['backdropTheme']),
+        lightBackdropTheme: optionalBackdrop('lightBackdropTheme'),
+        darkBackdropTheme: optionalBackdrop('darkBackdropTheme'),
         paperTexture: values['paperTexture'] as bool,
         softCards: values['softCards'] as bool,
         showWeekend: values['showWeekend'] as bool,

@@ -80,6 +80,8 @@ class AppearancePage extends ConsumerWidget {
     final p = ref.watch(currentAppearanceProvider);
     final info = ref.watch(appInfoProvider).asData?.value;
     final ready = state.hasValue;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final activeBackdrop = p.backdropForBrightness(dark);
     Widget toggle(
       String title,
       String summary,
@@ -234,22 +236,23 @@ class AppearancePage extends ConsumerWidget {
           ),
           choice(
             '背景主题',
-            p.aurora ? p.backdropTheme.label : '关闭柔光背景时停用',
+            p.aurora ? activeBackdrop.label : '关闭柔光背景时停用',
             AppIcons.palette,
             () async {
-              final dark = Theme.of(context).brightness == Brightness.dark;
               final selected = await showDialog<BackdropTheme>(
                 context: context,
                 builder: (context) => SimpleDialog(
                   title: const Text('背景主题'),
                   children: [
-                    for (final theme in BackdropTheme.values)
+                    for (final theme in BackdropTheme.values.where(
+                      (theme) => theme.supportsBrightness(dark),
+                    ))
                       ListTile(
                         leading: _BackdropThemeSwatch(theme: theme, dark: dark),
                         title: Text(theme.label),
                         subtitle: Text(theme.description),
-                        selected: theme == p.backdropTheme,
-                        trailing: theme == p.backdropTheme
+                        selected: theme == activeBackdrop,
+                        trailing: theme == activeBackdrop
                             ? const AppIcon(AppIcons.check)
                             : null,
                         onTap: () => Navigator.pop(context, theme),
@@ -261,7 +264,9 @@ class AppearancePage extends ConsumerWidget {
                 await save(
                   context,
                   ref,
-                  (v) => v.copyWith(backdropTheme: selected),
+                  (v) => dark
+                      ? v.copyWith(darkBackdropTheme: selected)
+                      : v.copyWith(lightBackdropTheme: selected),
                 );
               }
             },
