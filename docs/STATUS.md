@@ -2,6 +2,12 @@
 
 更新：2026-11-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 0.5.1 发布验证
+
+- 发布源码 `70c0a5c4755f8c7e0b36aa93227cf87f7eb5d6e4` 经 PR #15 合入 `main`，精确 `quality`、`dual-preview` 均通过。隔离 Android API 36.1 模拟器上 R8 XLS 合成测试 1/1 通过，之后从同一干净源码顺序重建正常包名双包，核对兼容证书、版本、模式、固定引擎、公开资产和 ZIP 完整性。[主线 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46385899146)
+- 隔离模拟器离线用 `adb install -r` 从已核对摘要的公开 `0.5` 升级到最终 `0.5.1` 正常版，初次安装时间维持一致，设备 APK 摘要与发布文件一致。用合成示例观察到今日波浪进度条、四项背景选择及选用「极光柔幕」后今日页渲染变化。真机 Vulkan 与功耗未复验。
+- `v0.5` 已撤回为草稿，原标签对象与四个附件摘要核对一致，公开 APK 请求返回 404。`v0.5.1` 已公开预发布，四个附件大小及远端 SHA-256 与本机归档一致。[发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.5.1) · [附件明细](releases/0.5.1.md)
+
 ## 2026-11-30 背景主题与今日进度条集成
 
 - 依据 Antigravity 背景设计对话 `5816fb42-2e81-422f-bb5e-0ab5f5566505` 与原分支 `codex/backdrop-themes` 的 `361273a`、`727392a`、`95b2734`，在 `main@4ef8eb6` 基线上恢复 3 套新背景、外观选择与实时预览及短暂停顿后的跨页渐变，柔和弥散仍为默认主题。原始阶段 1–2 已经用户审核，`4a204eb` 曾在 `Pixel_8_API_36`（Impeller OpenGLES）核对四套主题和浅深色渲染，记录见 `e3f9662`。这次集成未复做设备目检，真机 Vulkan 与功耗待验。
