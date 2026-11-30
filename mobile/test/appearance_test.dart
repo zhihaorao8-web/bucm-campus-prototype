@@ -43,15 +43,17 @@ void main() {
         scale: 1.2,
         aurora: false,
         backdropTheme: BackdropTheme.grainGradient,
+        lightBackdropTheme: BackdropTheme.peachSorbet,
+        darkBackdropTheme: BackdropTheme.inkOrbit,
         paperTexture: false,
         softCards: true,
         showWeekend: true,
       );
       await repo.save(settings);
-      expect(
-        (await FileAppearanceRepository(directory: folder).load()).toJson(),
-        settings.toJson(),
-      );
+      final reopened = await FileAppearanceRepository(directory: folder).load();
+      expect(reopened.toJson(), settings.toJson());
+      expect(reopened.backdropForBrightness(false), BackdropTheme.peachSorbet);
+      expect(reopened.backdropForBrightness(true), BackdropTheme.inkOrbit);
       final file = File('${folder.path}/appearance-v1.json');
       await file.writeAsString(jsonEncode({...settings.toJson(), 'scale': 7}));
       await expectLater(repo.load(), throwsFormatException);
@@ -72,6 +74,8 @@ void main() {
       expect(loaded.accent, 0xff00897b);
       expect(loaded.aurora, isTrue);
       expect(loaded.backdropTheme, BackdropTheme.diffusion);
+      expect(loaded.lightBackdropTheme, isNull);
+      expect(loaded.darkBackdropTheme, isNull);
       expect(loaded.paperTexture, isTrue);
       expect(loaded.softCards, isFalse);
       expect(loaded.showWeekend, isFalse);
@@ -412,6 +416,8 @@ void main() {
         repo.value = AppearanceSettings(
           mode: dark ? ThemeMode.dark : ThemeMode.light,
           backdropTheme: dark ? BackdropTheme.lagoon : BackdropTheme.diffusion,
+          lightBackdropTheme: dark ? BackdropTheme.lagoon : null,
+          darkBackdropTheme: dark ? null : BackdropTheme.inkOrbit,
         );
         final container = ProviderContainer(
           overrides: [
@@ -486,14 +492,14 @@ void main() {
         if (dark) {
           expect(repo.value.backdropTheme, BackdropTheme.lagoon);
         }
-        final selected = dark
-            ? BackdropTheme.grainGradient
-            : BackdropTheme.lagoon;
+        final other = repo.value.backdropForBrightness(!dark);
+        final selected = dark ? BackdropTheme.inkRings : BackdropTheme.blueSky;
         await tester.ensureVisible(find.text(selected.label).last);
         await tester.tap(find.text(selected.label).last);
         await tester.pumpAndSettle();
 
-        expect(repo.value.backdropTheme, selected);
+        expect(repo.value.backdropForBrightness(dark), selected);
+        expect(repo.value.backdropForBrightness(!dark), other);
         expect(
           find.descendant(of: themeRow, matching: find.text(selected.label)),
           findsOneWidget,

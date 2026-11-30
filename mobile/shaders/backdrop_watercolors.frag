@@ -12,6 +12,7 @@ uniform vec3 u_mist;
 uniform vec3 u_warmth;
 uniform float u_time;
 uniform vec3 u_paper;
+uniform float u_rotation;
 
 out vec4 frag_color;
 
@@ -36,7 +37,11 @@ void main() {
   vec2 pixel = FlutterFragCoord().xy;
   vec2 uv = pixel / u_size;
   vec2 drift = 0.038 * vec2(sin(u_time * 0.11), cos(u_time * 0.083) - 1.0);
-  vec2 paperUv = uv + u_shift;
+  vec2 offset = uv - 0.5;
+  float turn = sin(u_rotation);
+  float axis = cos(u_rotation);
+  vec2 paperUv = vec2(axis * offset.x - turn * offset.y,
+    turn * offset.x + axis * offset.y) + 0.5 + u_shift;
   vec2 p = paperUv + drift;
   vec2 flow = vec2(noise(p * 3.9 + 5.1), noise(p * 4.4 - 6.4)) - 0.5;
   vec2 stainUv = p + 0.39 * flow;

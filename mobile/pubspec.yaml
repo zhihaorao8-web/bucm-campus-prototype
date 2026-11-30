@@ -30,6 +30,8 @@ flutter:
     - shaders/backdrop_horizon_gradient.frag
     - shaders/backdrop_wisteria_haze.frag
     - shaders/backdrop_watercolors.frag
+    - shaders/backdrop_blue_sky.frag
+    - shaders/backdrop_dark_shapes.frag
   assets:
     - assets/icons/iconmcp/
     - assets/extract.js

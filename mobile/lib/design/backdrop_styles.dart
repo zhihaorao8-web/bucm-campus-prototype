@@ -10,17 +10,27 @@ enum BackdropTheme {
   aurora,
   horizonGradient,
   wisteriaHaze,
-  lagoon;
+  lagoon,
+  peachSorbet,
+  blueSky,
+  moons,
+  deepSea,
+  inkRings,
+  inkOrbit;
 
   bool supportsBrightness(bool dark) => switch (this) {
-    BackdropTheme.wisteriaHaze || BackdropTheme.lagoon => !dark,
+    wisteriaHaze || lagoon || peachSorbet || blueSky => !dark,
+    moons || deepSea || inkRings || inkOrbit => dark,
     _ => true,
   };
 
   BackdropTheme forBrightness(bool dark) =>
       supportsBrightness(dark) ? this : diffusion;
 
-  bool get animatesOnToday => this != wisteriaHaze;
+  bool get animatesOnToday => switch (this) {
+    wisteriaHaze || moons || deepSea || inkRings || inkOrbit => false,
+    _ => true,
+  };
 
   String? get shaderAsset => switch (this) {
     BackdropTheme.diffusion => null,
@@ -28,7 +38,13 @@ enum BackdropTheme {
     BackdropTheme.aurora => 'shaders/backdrop_aurora.frag',
     BackdropTheme.horizonGradient => 'shaders/backdrop_horizon_gradient.frag',
     BackdropTheme.wisteriaHaze => 'shaders/backdrop_wisteria_haze.frag',
-    BackdropTheme.lagoon => 'shaders/backdrop_watercolors.frag',
+    BackdropTheme.lagoon ||
+    BackdropTheme.peachSorbet => 'shaders/backdrop_watercolors.frag',
+    BackdropTheme.blueSky => 'shaders/backdrop_blue_sky.frag',
+    BackdropTheme.moons ||
+    BackdropTheme.deepSea ||
+    BackdropTheme.inkRings ||
+    BackdropTheme.inkOrbit => 'shaders/backdrop_dark_shapes.frag',
   };
 
   String get label => switch (this) {
@@ -38,6 +54,12 @@ enum BackdropTheme {
     BackdropTheme.horizonGradient => '晨昏地平线',
     BackdropTheme.wisteriaHaze => '紫藤薄雾',
     BackdropTheme.lagoon => '青屿水彩',
+    BackdropTheme.peachSorbet => '蜜桃水彩',
+    BackdropTheme.blueSky => '蓝天云雾',
+    BackdropTheme.moons => '月弧微光',
+    BackdropTheme.deepSea => '深海涡流',
+    BackdropTheme.inkRings => '墨灰环纹',
+    BackdropTheme.inkOrbit => '黑灰轨迹',
   };
 
   String get description => switch (this) {
@@ -47,6 +69,12 @@ enum BackdropTheme {
     BackdropTheme.horizonGradient => '弧形天际线渐变，顶栏柔光、列表区极净',
     BackdropTheme.wisteriaHaze => '浅色雾蓝、淡紫与柔粉的网格渐变',
     BackdropTheme.lagoon => '浅色青蓝颜料晕染，带柔和湿边与纸纹',
+    BackdropTheme.peachSorbet => '蜜桃与奶油色交叠，缓慢渗入纸纤维',
+    BackdropTheme.blueSky => '清浅蓝天与疏松云带，课表区域更明净',
+    BackdropTheme.moons => '深蓝夜幕与一弯冷月，边缘泛出微光',
+    BackdropTheme.deepSea => '青蓝深海漩涡，浅青微光沿外缘回旋',
+    BackdropTheme.inkRings => '炭灰底上的柔暗环脊与细纸纹',
+    BackdropTheme.inkOrbit => '灰光沿锥形轨迹展开，渐隐入墨黑',
   };
 }
 
@@ -265,10 +293,69 @@ class BackdropStyleSpec {
     (0.16, -0.16, 0.64),
   ];
 
+  static const _peachStops = [
+    Color(0xFFFF895B),
+    Color(0xFFFFAA79),
+    Color(0xFFFFC691),
+    Color(0xFFFFDFA7),
+  ];
+  static const _peachFields = [
+    (-0.10, 0.07, 0.82, -0.57),
+    (0.10, -0.05, 0.57, -0.43),
+    (0.00, -0.10, 0.64, -0.70),
+    (-0.02, 0.13, 0.72, -0.32),
+  ];
+
+  static const _skyStops = [
+    Color(0xFFE6F2FF),
+    Color(0xFFB3D9FF),
+    Color(0xFF80B3FF),
+    Color(0xFF6699E6),
+  ];
+  static const _skyFields = [
+    (0.00, 0.00, 0.86),
+    (0.14, 0.12, 0.64),
+    (-0.10, -0.05, 0.73),
+    (0.23, -0.10, 0.70),
+  ];
+
+  // Dark shapes share page offsets and a stronger edge on Today. Dense pages
+  // tone down highlights behind the text and controls.
+  static const _darkFields = [
+    (0.00, 0.00, 0.93),
+    (0.09, 0.06, 0.65),
+    (-0.06, -0.08, 0.75),
+    (0.05, -0.13, 0.71),
+  ];
+  static const _moonsStops = [
+    Color(0xFF111F38),
+    Color(0xFF83BEF9),
+    Color(0xFFF3DBB0),
+  ];
+  static const _deepSeaStops = [
+    Color(0xFF0A1420),
+    Color(0xFF14324A),
+    Color(0xFF1F5D74),
+    Color(0xFF3E8F94),
+    Color(0xFF7FC4B2),
+    Color(0xFFD8EFDD),
+  ];
+  static const _inkRingsStops = [
+    Color(0xFFDCDDDD),
+    Color(0xFF888084),
+    Color(0xFF36363B),
+  ];
+  static const _inkOrbitStops = [
+    Color(0xFF1C1C1C),
+    Color(0xFF707070),
+    Color(0xFFDCDDDD),
+  ];
+
   /// Returns the sub-style palette and shader parameters for [tab] (0..3).
   static BackdropStyleSpec forTab(BackdropTheme theme, bool dark, int tab) {
     final index = tab.clamp(0, 3);
-    switch (theme.forBrightness(dark)) {
+    final effectiveTheme = theme.forBrightness(dark);
+    switch (effectiveTheme) {
       case BackdropTheme.diffusion:
         return BackdropStyleSpec(
           base: dark
@@ -335,6 +422,50 @@ class BackdropStyleSpec {
           p0: field.$1,
           p1: field.$2,
           p2: field.$3,
+          p4: 1,
+        );
+      case BackdropTheme.peachSorbet:
+        final field = _peachFields[index];
+        return BackdropStyleSpec(
+          base: const Color(0xFFFFF8EC),
+          colors: _peachStops,
+          p0: field.$1,
+          p1: field.$2,
+          p2: field.$3,
+          p3: field.$4,
+          p4: .46,
+        );
+      case BackdropTheme.blueSky:
+        final field = _skyFields[index];
+        return BackdropStyleSpec(
+          base: _skyStops.first,
+          colors: _skyStops,
+          p0: field.$1,
+          p1: field.$2,
+          p2: field.$3,
+        );
+      case BackdropTheme.moons ||
+          BackdropTheme.deepSea ||
+          BackdropTheme.inkRings ||
+          BackdropTheme.inkOrbit:
+        final field = _darkFields[index];
+        final (base, colors, shape) = switch (effectiveTheme) {
+          BackdropTheme.moons => (_moonsStops.first, _moonsStops, 0.0),
+          BackdropTheme.deepSea => (_deepSeaStops.first, _deepSeaStops, 1.0),
+          BackdropTheme.inkRings => (
+            const Color(0xFF202025),
+            _inkRingsStops,
+            2.0,
+          ),
+          _ => (_inkOrbitStops.first, _inkOrbitStops, 3.0),
+        };
+        return BackdropStyleSpec(
+          base: base,
+          colors: colors,
+          p0: field.$1,
+          p1: field.$2,
+          p2: field.$3,
+          p3: shape,
         );
     }
   }

@@ -522,13 +522,9 @@ void main() {
         for (var i = 0; i < a.length; i++) (a[i] - b[i]).abs(),
       ].reduce((x, y) => x + y);
 
-      for (final theme in [
-        BackdropTheme.grainGradient,
-        BackdropTheme.aurora,
-        BackdropTheme.horizonGradient,
-        BackdropTheme.wisteriaHaze,
-        BackdropTheme.lagoon,
-      ]) {
+      for (final theme in BackdropTheme.values.where(
+        (theme) => theme.shaderAsset != null,
+      )) {
         for (final dark in [false, true].where(theme.supportsBrightness)) {
           final tab0 = await sampleTheme(
             theme: theme,
@@ -560,16 +556,17 @@ void main() {
             reason: '$theme dark=$dark tab=0 and tab=2 must differ visually',
           );
         }
+        final dark = !theme.supportsBrightness(false);
         final contrastPixels = await sampleTheme(
           theme: theme,
-          dark: false,
+          dark: dark,
           tab: 0,
           highContrast: true,
           reducedMotion: true,
         );
         final plainPixels = await sampleTheme(
           theme: theme,
-          dark: false,
+          dark: dark,
           tab: 0,
           aurora: false,
           reducedMotion: true,
@@ -578,27 +575,31 @@ void main() {
 
         final fallbackPixels = await sampleTheme(
           theme: theme,
-          dark: false,
+          dark: dark,
           tab: 0,
           failLoad: true,
           reducedMotion: true,
         );
         expect(fallbackPixels.length, 12);
       }
-      final darkDiffusion = await sampleTheme(
-        theme: BackdropTheme.diffusion,
-        dark: true,
-        tab: 0,
-        reducedMotion: true,
-      );
-      for (final theme in [BackdropTheme.wisteriaHaze, BackdropTheme.lagoon]) {
-        final fallback = await sampleTheme(
-          theme: theme,
-          dark: true,
+      for (final dark in [false, true]) {
+        final diffusion = await sampleTheme(
+          theme: BackdropTheme.diffusion,
+          dark: dark,
           tab: 0,
           reducedMotion: true,
         );
-        expect(fallback, darkDiffusion);
+        for (final theme in BackdropTheme.values.where(
+          (theme) => !theme.supportsBrightness(dark),
+        )) {
+          final fallback = await sampleTheme(
+            theme: theme,
+            dark: dark,
+            tab: 0,
+            reducedMotion: true,
+          );
+          expect(fallback, diffusion);
+        }
       }
       final stillLagoon = await sampleTheme(
         theme: BackdropTheme.lagoon,

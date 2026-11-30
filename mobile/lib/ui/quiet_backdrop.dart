@@ -190,9 +190,9 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
     final policy = AppVisualPolicy.of(context, settings);
     final contrast = policy.highContrast;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final activeTheme = (widget.theme ?? settings.backdropTheme).forBrightness(
-      dark,
-    );
+    final activeTheme =
+        widget.theme?.forBrightness(dark) ??
+        settings.backdropForBrightness(dark);
     final animate =
         widget.tab == 0 &&
         activeTheme.animatesOnToday &&
@@ -393,32 +393,61 @@ class _ShaderBackdropPainter extends CustomPainter {
           for (var i = 0; i < 5; i++) {
             _setColor(shader, 7 + i * 3, spec.colors[i]);
           }
-        case BackdropTheme.wisteriaHaze || BackdropTheme.lagoon:
-          final watercolor = theme == BackdropTheme.lagoon;
+        case BackdropTheme.wisteriaHaze ||
+            BackdropTheme.lagoon ||
+            BackdropTheme.peachSorbet ||
+            BackdropTheme.blueSky:
+          final grain = switch (theme) {
+            BackdropTheme.lagoon => .032,
+            BackdropTheme.peachSorbet => .017,
+            BackdropTheme.blueSky => .009,
+            _ => .007,
+          };
           shader
             ..setFloat(0, size.width)
             ..setFloat(1, size.height)
             ..setFloat(2, spec.p0)
             ..setFloat(3, spec.p1)
             ..setFloat(4, spec.p2)
-            ..setFloat(5, grainEnabled ? (watercolor ? .032 : .007) : 0);
+            ..setFloat(5, grainEnabled ? grain : 0);
           for (var i = 0; i < spec.colors.length; i++) {
             _setSrgbColor(shader, 6 + i * 3, spec.colors[i]);
           }
-          if (watercolor) {
-            shader.setFloat(18, time);
+          if (theme == BackdropTheme.lagoon ||
+              theme == BackdropTheme.peachSorbet) {
+            shader.setFloat(18, time * spec.p4);
             _setSrgbColor(shader, 19, spec.base);
+            shader.setFloat(22, spec.p3);
+          } else if (theme == BackdropTheme.blueSky) {
+            shader.setFloat(18, time);
           }
+        case BackdropTheme.moons ||
+            BackdropTheme.deepSea ||
+            BackdropTheme.inkRings ||
+            BackdropTheme.inkOrbit:
+          shader
+            ..setFloat(0, size.width)
+            ..setFloat(1, size.height)
+            ..setFloat(2, spec.p0)
+            ..setFloat(3, spec.p1)
+            ..setFloat(4, spec.p2)
+            ..setFloat(5, grainEnabled ? .019 : 0);
+          for (var i = 0; i < 6; i++) {
+            final color = i < spec.colors.length ? spec.colors[i] : spec.base;
+            _setSrgbColor(shader, 6 + i * 3, color);
+          }
+          shader.setFloat(24, spec.p3);
+          _setSrgbColor(shader, 25, spec.base);
         case BackdropTheme.diffusion:
           return;
       }
       canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
     } on UnsupportedError {
       onShaderError();
-      _paintGradientFallback(canvas, size, spec);
+      _paintGradientFallback(canvas, size, spec, theme, dark);
     } on StateError {
       onShaderError();
-      _paintGradientFallback(canvas, size, spec);
+      _paintGradientFallback(canvas, size, spec, theme, dark);
     }
   }
 
@@ -426,8 +455,16 @@ class _ShaderBackdropPainter extends CustomPainter {
     Canvas canvas,
     Size size,
     BackdropStyleSpec spec,
+    BackdropTheme theme,
+    bool dark,
   ) {
     final bounds = Offset.zero & size;
+    final colors = theme.supportsBrightness(!dark)
+        ? spec.colors
+        : [
+            for (final color in spec.colors)
+              Color.lerp(spec.base, color, dark ? .28 : .44)!,
+          ];
     canvas.drawRect(bounds, Paint()..color = spec.base);
     canvas.drawRect(
       bounds,
@@ -435,7 +472,7 @@ class _ShaderBackdropPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: spec.colors,
+          colors: colors,
         ).createShader(bounds),
     );
   }
@@ -472,6 +509,8 @@ class _DiffusionBackdropPainter extends CustomPainter {
         canvas,
         size,
         BackdropStyleSpec.forPosition(theme, dark, pos),
+        theme,
+        dark,
       );
       return;
     }

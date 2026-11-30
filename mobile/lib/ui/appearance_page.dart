@@ -81,7 +81,7 @@ class AppearancePage extends ConsumerWidget {
     final info = ref.watch(appInfoProvider).asData?.value;
     final ready = state.hasValue;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final activeBackdrop = p.backdropTheme.forBrightness(dark);
+    final activeBackdrop = p.backdropForBrightness(dark);
     Widget toggle(
       String title,
       String summary,
@@ -264,7 +264,9 @@ class AppearancePage extends ConsumerWidget {
                 await save(
                   context,
                   ref,
-                  (v) => v.copyWith(backdropTheme: selected),
+                  (v) => dark
+                      ? v.copyWith(darkBackdropTheme: selected)
+                      : v.copyWith(lightBackdropTheme: selected),
                 );
               }
             },
