@@ -614,6 +614,27 @@ void main() {
         advance: const Duration(seconds: 4),
       );
       expect(totalDiff(stillLagoon, movingLagoon), greaterThan(4));
+      final emeraldStill = await sampleTheme(
+        theme: BackdropTheme.emeraldNight,
+        dark: true,
+        tab: 0,
+        reducedMotion: true,
+      );
+      final emeraldReduced = await sampleTheme(
+        theme: BackdropTheme.emeraldNight,
+        dark: true,
+        tab: 0,
+        reducedMotion: true,
+        advance: const Duration(seconds: 4),
+      );
+      final emeraldMoving = await sampleTheme(
+        theme: BackdropTheme.emeraldNight,
+        dark: true,
+        tab: 0,
+        advance: const Duration(seconds: 4),
+      );
+      expect(emeraldReduced, emeraldStill);
+      expect(totalDiff(emeraldStill, emeraldMoving), greaterThan(4));
       await tester.pumpWidget(const SizedBox());
     },
   );

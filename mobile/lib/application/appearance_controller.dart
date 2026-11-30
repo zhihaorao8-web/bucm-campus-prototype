@@ -151,9 +151,13 @@ class AppearanceSettings {
         contrast > 1) {
       throw const FormatException('外观设置超出范围');
     }
+    BackdropTheme readBackdrop(Object? name) => name == 'inkRings'
+        ? BackdropTheme.emeraldNight
+        : BackdropTheme.values.byName(name as String);
+
     BackdropTheme? optionalBackdrop(String key) {
       final name = values[key];
-      return name == null ? null : BackdropTheme.values.byName(name as String);
+      return name == null ? null : readBackdrop(name);
     }
 
     try {
@@ -173,9 +177,7 @@ class AppearanceSettings {
         swipeBack: values['swipeBack'] as bool,
         swipePages: values['swipePages'] as bool,
         aurora: values['aurora'] as bool,
-        backdropTheme: BackdropTheme.values.byName(
-          values['backdropTheme'] as String,
-        ),
+        backdropTheme: readBackdrop(values['backdropTheme']),
         lightBackdropTheme: optionalBackdrop('lightBackdropTheme'),
         darkBackdropTheme: optionalBackdrop('darkBackdropTheme'),
         paperTexture: values['paperTexture'] as bool,

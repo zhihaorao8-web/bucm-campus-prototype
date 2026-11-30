@@ -15,12 +15,12 @@ enum BackdropTheme {
   blueSky,
   moons,
   deepSea,
-  inkRings,
+  emeraldNight,
   inkOrbit;
 
   bool supportsBrightness(bool dark) => switch (this) {
     wisteriaHaze || lagoon || peachSorbet || blueSky => !dark,
-    moons || deepSea || inkRings || inkOrbit => dark,
+    moons || deepSea || emeraldNight || inkOrbit => dark,
     _ => true,
   };
 
@@ -28,7 +28,7 @@ enum BackdropTheme {
       supportsBrightness(dark) ? this : diffusion;
 
   bool get animatesOnToday => switch (this) {
-    wisteriaHaze || moons || deepSea || inkRings || inkOrbit => false,
+    wisteriaHaze || moons || deepSea || inkOrbit => false,
     _ => true,
   };
 
@@ -43,7 +43,7 @@ enum BackdropTheme {
     BackdropTheme.blueSky => 'shaders/backdrop_blue_sky.frag',
     BackdropTheme.moons ||
     BackdropTheme.deepSea ||
-    BackdropTheme.inkRings ||
+    BackdropTheme.emeraldNight ||
     BackdropTheme.inkOrbit => 'shaders/backdrop_dark_shapes.frag',
   };
 
@@ -58,7 +58,7 @@ enum BackdropTheme {
     BackdropTheme.blueSky => '蓝天云雾',
     BackdropTheme.moons => '月弧微光',
     BackdropTheme.deepSea => '深海涡流',
-    BackdropTheme.inkRings => '墨灰环纹',
+    BackdropTheme.emeraldNight => '翡翠极光',
     BackdropTheme.inkOrbit => '黑灰轨迹',
   };
 
@@ -73,7 +73,7 @@ enum BackdropTheme {
     BackdropTheme.blueSky => '清浅蓝天与疏松云带，课表区域更明净',
     BackdropTheme.moons => '深蓝夜幕与一弯冷月，边缘泛出微光',
     BackdropTheme.deepSea => '青蓝深海漩涡，浅青微光沿外缘回旋',
-    BackdropTheme.inkRings => '炭灰底上的柔暗环脊与细纸纹',
+    BackdropTheme.emeraldNight => '深蓝夜空中垂落青绿光帘，点缀稀疏星光',
     BackdropTheme.inkOrbit => '灰光沿锥形轨迹展开，渐隐入墨黑',
   };
 }
@@ -327,6 +327,12 @@ class BackdropStyleSpec {
     (-0.06, -0.08, 0.75),
     (0.05, -0.13, 0.71),
   ];
+  static const _emeraldFields = [
+    (0.00, 0.00, 0.93),
+    (0.06, -0.04, 0.59),
+    (-0.05, 0.02, 0.71),
+    (0.03, 0.07, 0.68),
+  ];
   static const _moonsStops = [
     Color(0xFF111F38),
     Color(0xFF83BEF9),
@@ -340,10 +346,11 @@ class BackdropStyleSpec {
     Color(0xFF7FC4B2),
     Color(0xFFD8EFDD),
   ];
-  static const _inkRingsStops = [
-    Color(0xFFDCDDDD),
-    Color(0xFF888084),
-    Color(0xFF36363B),
+  static const _emeraldStops = [
+    Color(0xFF132B45),
+    Color(0xFF2E7A6A),
+    Color(0xFF5FE896),
+    Color(0xFFEDFFEB),
   ];
   static const _inkOrbitStops = [
     Color(0xFF1C1C1C),
@@ -446,15 +453,17 @@ class BackdropStyleSpec {
         );
       case BackdropTheme.moons ||
           BackdropTheme.deepSea ||
-          BackdropTheme.inkRings ||
+          BackdropTheme.emeraldNight ||
           BackdropTheme.inkOrbit:
-        final field = _darkFields[index];
+        final field = (effectiveTheme == BackdropTheme.emeraldNight
+            ? _emeraldFields
+            : _darkFields)[index];
         final (base, colors, shape) = switch (effectiveTheme) {
           BackdropTheme.moons => (_moonsStops.first, _moonsStops, 0.0),
           BackdropTheme.deepSea => (_deepSeaStops.first, _deepSeaStops, 1.0),
-          BackdropTheme.inkRings => (
-            const Color(0xFF202025),
-            _inkRingsStops,
+          BackdropTheme.emeraldNight => (
+            _emeraldStops.first,
+            _emeraldStops,
             2.0,
           ),
           _ => (_inkOrbitStops.first, _inkOrbitStops, 3.0),

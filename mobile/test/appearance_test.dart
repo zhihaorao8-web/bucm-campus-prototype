@@ -90,6 +90,20 @@ void main() {
       );
     },
   );
+  test('saved Ink rings selections carry over to Emerald night', () {
+    final settings = const AppearanceSettings(
+      lightBackdropTheme: BackdropTheme.lagoon,
+    ).toJson();
+    for (final key in ['backdropTheme', 'darkBackdropTheme']) {
+      final loaded = AppearanceSettings.fromJson({
+        ...settings,
+        key: 'inkRings',
+      });
+      expect(loaded.backdropForBrightness(true), BackdropTheme.emeraldNight);
+      expect(loaded.backdropForBrightness(false), BackdropTheme.lagoon);
+      expect(loaded.toJson()[key], 'emeraldNight');
+    }
+  });
   test(
     'queued changes retain previous updates; failed writes retain published settings',
     () async {
@@ -493,7 +507,9 @@ void main() {
           expect(repo.value.backdropTheme, BackdropTheme.lagoon);
         }
         final other = repo.value.backdropForBrightness(!dark);
-        final selected = dark ? BackdropTheme.inkRings : BackdropTheme.blueSky;
+        final selected = dark
+            ? BackdropTheme.emeraldNight
+            : BackdropTheme.blueSky;
         await tester.ensureVisible(find.text(selected.label).last);
         await tester.tap(find.text(selected.label).last);
         await tester.pumpAndSettle();

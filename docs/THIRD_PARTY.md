@@ -1,6 +1,6 @@
 # 依赖、素材与许可
 
-八款 Flutter 背景参考 [Feral UI Gradient Builder](https://feralui.dev/gradients) 的 Studio 预设色板与视觉效果。浅色参考 Wisteria haze、Lagoon、Peach Sorbet、Blue sky，深色参考 Moons、Deep sea、Ink rings、Ink orbit。网格、水彩、云雾和深色形状的绘制逻辑均由本项目独立实现。
+八款 Flutter 背景参考 [Feral UI Gradient Builder](https://feralui.dev/gradients) 的 Studio 预设色板与视觉效果。浅色参考 Wisteria haze、Lagoon、Peach Sorbet、Blue sky，深色参考 Moons、Deep sea、Emerald night、Ink orbit。网格、水彩、云雾、极光和深色形状的绘制逻辑均由本项目独立实现。
 
 2026-11-25 多背景主题 Shader（`mobile/shaders/backdrop_grain_gradient.frag`、`backdrop_aurora.frag`、`backdrop_horizon_gradient.frag`）改编自 `uibrik` 公开免费背景组件（https://uibrik.com ），内含 Ashima Arts / Stefan Gustavson 的 3D Simplex Noise（[webgl-noise](https://github.com/stegu/webgl-noise)，MIT）与 David Hoskins 的 `Hash without Sine`（MIT）；Flutter 端基于 SDK `FragmentProgram` 单 Pass 移植实现。
 

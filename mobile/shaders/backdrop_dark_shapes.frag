@@ -13,6 +13,7 @@ uniform vec3 u_c4;
 uniform vec3 u_c5;
 uniform float u_shape;
 uniform vec3 u_base;
+uniform float u_time;
 
 out vec4 frag_color;
 
@@ -51,14 +52,45 @@ vec3 deepSea(vec2 uv) {
   return mix(mix(floorColor, current, curl * 0.73), gleam, rim * 0.37);
 }
 
-vec3 inkRings(vec2 uv) {
-  float radius = length((uv - vec2(-0.72, 0.59)) * vec2(0.82, 0.66));
-  float ring = 0.5 + 0.5 * cos(41.0 * radius + 1.4);
-  float shoulder = smoothstep(0.31, 0.96, ring);
-  float light = smoothstep(0.06, 1.10, uv.x + 0.19 * uv.y);
-  vec3 grey = mix(u_base, u_c2, 0.20 + 0.62 * light);
-  grey = mix(grey, u_c1, 0.12 + shoulder * 0.26);
-  return mix(grey, u_c0, shoulder * light * 0.10);
+float rayNoise(float x) {
+  float column = floor(x);
+  return mix(
+    fract(sin(column * 72.13) * 4375.63),
+    fract(sin((column + 1.0) * 72.13) * 4375.63),
+    smoothstep(0.0, 1.0, fract(x))
+  );
+}
+
+vec3 emeraldNight(vec2 uv, vec2 pixel) {
+  float t = u_time * 0.14;
+  float fold = 0.73 - 0.21 * smoothstep(0.02, 0.98, uv.x)
+    + 0.05 * sin(uv.x * 7.0 + t + 0.24)
+    + 0.022 * sin(uv.x * 13.0 - t - 0.65);
+  float aboveEdge = fold - uv.y;
+  float column = uv.x + aboveEdge * (0.10 - 0.21 * uv.x) + 0.007 * sin(t);
+  float broadRays = rayNoise(column * 29.0 + 6.0);
+  float fineRays = rayNoise(column * 117.0 + 27.0);
+  float rays = 0.18 + broadRays * 0.54 + fineRays * 0.28;
+  float reach = 0.062 + 0.125 * broadRays;
+  float veil = 0.29 * exp(-abs(aboveEdge - 0.054) * 11.0);
+  float curtain = exp(-max(aboveEdge, 0.0) / reach)
+    * exp(-pow(max(-aboveEdge, 0.0) / 0.026, 2.0));
+  float edgeDistance = (aboveEdge - 0.017) / 0.052;
+  float hem = exp(-edgeDistance * edgeDistance);
+  float height = clamp(uv.y, 0.0, 1.0);
+  vec3 sky = mix(u_c0 * 0.84, u_c0, height);
+  sky = mix(sky, u_c1, 0.10 * smoothstep(0.79, 1.06, height));
+  vec2 starGrid = pixel / 7.0;
+  vec2 cell = floor(starGrid);
+  float starSeed = fract(sin(dot(cell, vec2(23.71, 49.31))) * 3853.36);
+  vec2 center = vec2(0.24 + fract(starSeed * 113.0) * 0.52,
+                     0.24 + fract(starSeed * 43.0) * 0.52);
+  float star = smoothstep(0.951, 1.0, starSeed)
+    * (1.0 - smoothstep(0.021, 0.107, length(fract(starGrid) - center)));
+  sky = mix(sky, u_c3, star * 0.27);
+  vec3 glow = mix(u_c1, u_c2, 0.28 + 0.27 * broadRays);
+  vec3 color = mix(sky, glow, veil + curtain * rays * 0.51);
+  return mix(color, u_c3, hem * curtain * rays * 0.25);
 }
 
 vec3 inkOrbit(vec2 uv) {
@@ -81,7 +113,7 @@ void main() {
   } else if (u_shape < 1.5) {
     shape = deepSea(uv);
   } else if (u_shape < 2.5) {
-    shape = inkRings(uv);
+    shape = emeraldNight(uv, pixel);
   } else {
     shape = inkOrbit(uv);
   }

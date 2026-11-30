@@ -423,7 +423,7 @@ class _ShaderBackdropPainter extends CustomPainter {
           }
         case BackdropTheme.moons ||
             BackdropTheme.deepSea ||
-            BackdropTheme.inkRings ||
+            BackdropTheme.emeraldNight ||
             BackdropTheme.inkOrbit:
           shader
             ..setFloat(0, size.width)
@@ -436,7 +436,9 @@ class _ShaderBackdropPainter extends CustomPainter {
             final color = i < spec.colors.length ? spec.colors[i] : spec.base;
             _setSrgbColor(shader, 6 + i * 3, color);
           }
-          shader.setFloat(24, spec.p3);
+          shader
+            ..setFloat(24, spec.p3)
+            ..setFloat(28, time);
           _setSrgbColor(shader, 25, spec.base);
         case BackdropTheme.diffusion:
           return;
