@@ -8,13 +8,22 @@ enum BackdropTheme {
   diffusion,
   grainGradient,
   aurora,
-  horizonGradient;
+  horizonGradient,
+  wisteriaHaze;
+
+  bool supportsBrightness(bool dark) => !dark || this != wisteriaHaze;
+
+  BackdropTheme forBrightness(bool dark) =>
+      supportsBrightness(dark) ? this : diffusion;
+
+  bool get animatesOnToday => this != wisteriaHaze;
 
   String? get shaderAsset => switch (this) {
     BackdropTheme.diffusion => null,
     BackdropTheme.grainGradient => 'shaders/backdrop_grain_gradient.frag',
     BackdropTheme.aurora => 'shaders/backdrop_aurora.frag',
     BackdropTheme.horizonGradient => 'shaders/backdrop_horizon_gradient.frag',
+    BackdropTheme.wisteriaHaze => 'shaders/backdrop_wisteria_haze.frag',
   };
 
   String get label => switch (this) {
@@ -22,6 +31,7 @@ enum BackdropTheme {
     BackdropTheme.grainGradient => '流光丝绸雾',
     BackdropTheme.aurora => '极光柔幕',
     BackdropTheme.horizonGradient => '晨昏地平线',
+    BackdropTheme.wisteriaHaze => '紫藤薄雾',
   };
 
   String get description => switch (this) {
@@ -29,6 +39,7 @@ enum BackdropTheme {
     BackdropTheme.grainGradient => '域扭曲丝绸柔雾，四页独立色带与细腻质感',
     BackdropTheme.aurora => '柔和垂幕光带，浅色薄墨、深色微光',
     BackdropTheme.horizonGradient => '弧形天际线渐变，顶栏柔光、列表区极净',
+    BackdropTheme.wisteriaHaze => '浅色雾蓝、淡紫与柔粉的网格渐变',
   };
 }
 
@@ -218,10 +229,25 @@ class BackdropStyleSpec {
     (0.85, 0.88, 1.40),
   ];
 
+  static const _wisteriaLightStops = [
+    Color(0xFFEAF4FC),
+    Color(0xFFB28FCE),
+    Color(0xFFF4B3C2),
+    Color(0xFFA0D8EF),
+  ];
+
+  // Each page shifts the same mesh. The week grid uses the lightest wash.
+  static const _wisteriaFields = [
+    (0.00, 0.00, 0.93),
+    (-0.08, 0.09, 0.69),
+    (0.13, -0.08, 0.76),
+    (-0.10, -0.10, 0.83),
+  ];
+
   /// Returns the sub-style palette and shader parameters for [tab] (0..3).
   static BackdropStyleSpec forTab(BackdropTheme theme, bool dark, int tab) {
     final index = tab.clamp(0, 3);
-    switch (theme) {
+    switch (theme.forBrightness(dark)) {
       case BackdropTheme.diffusion:
         return BackdropStyleSpec(
           base: dark
@@ -270,6 +296,15 @@ class BackdropStyleSpec {
           p0: params.$1,
           p1: params.$2,
           p2: params.$3,
+        );
+      case BackdropTheme.wisteriaHaze:
+        final field = _wisteriaFields[index];
+        return BackdropStyleSpec(
+          base: _wisteriaLightStops.first,
+          colors: _wisteriaLightStops,
+          p0: field.$1,
+          p1: field.$2,
+          p2: field.$3,
         );
     }
   }

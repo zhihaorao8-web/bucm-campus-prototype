@@ -28,6 +28,7 @@ flutter:
     - shaders/backdrop_grain_gradient.frag
     - shaders/backdrop_aurora.frag
     - shaders/backdrop_horizon_gradient.frag
+    - shaders/backdrop_wisteria_haze.frag
   assets:
     - assets/icons/iconmcp/
     - assets/extract.js

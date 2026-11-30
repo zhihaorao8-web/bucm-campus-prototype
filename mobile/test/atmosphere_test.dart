@@ -475,9 +475,13 @@ void main() {
             ),
           ),
         );
-        if (aurora && !highContrast && !failLoad) {
+        final active = theme.forBrightness(dark);
+        if (aurora &&
+            !highContrast &&
+            !failLoad &&
+            active.shaderAsset != null) {
           await tester.runAsync(
-            () => container.read(backdropProgramProvider(theme).future),
+            () => container.read(backdropProgramProvider(active).future),
           );
         }
         await tester.pump();
@@ -520,8 +524,9 @@ void main() {
         BackdropTheme.grainGradient,
         BackdropTheme.aurora,
         BackdropTheme.horizonGradient,
+        BackdropTheme.wisteriaHaze,
       ]) {
-        for (final dark in [false, true]) {
+        for (final dark in [false, true].where(theme.supportsBrightness)) {
           final tab0 = await sampleTheme(
             theme: theme,
             dark: dark,
@@ -577,6 +582,19 @@ void main() {
         );
         expect(fallbackPixels.length, 12);
       }
+      final darkWisteria = await sampleTheme(
+        theme: BackdropTheme.wisteriaHaze,
+        dark: true,
+        tab: 0,
+        reducedMotion: true,
+      );
+      final darkDiffusion = await sampleTheme(
+        theme: BackdropTheme.diffusion,
+        dark: true,
+        tab: 0,
+        reducedMotion: true,
+      );
+      expect(darkWisteria, darkDiffusion);
       await tester.pumpWidget(const SizedBox());
     },
   );

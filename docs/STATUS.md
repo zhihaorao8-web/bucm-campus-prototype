@@ -2,6 +2,12 @@
 
 更新：2026-11-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 2026-11-30 背景预设独立实现阶段 1
+
+- 以 `7ad8321` 为基线独立实现浅色紫藤薄雾着色器，使用四个宽色场、静态颗粒和各页位置/强度参数。接入「外观设置 → 背景主题」，深色时显示柔和弥散并保留已存选择。减少动画、关闭柔光、高对比度及着色器失败继续由公共策略处理。[参考来源](THIRD_PARTY.md)
+- Flutter 静态分析无问题，`appearance`、`atmosphere`、`navigation_motion`、`liquid_glass`、`today_focus` 49 项通过。覆盖颜色采样、页间差异、浅色选择保存、深色回落及既有降级。差异检查和文档链接检查通过。
+- 隔离 Android API 36.1 模拟器（Impeller OpenGLES）使用相同着色器捕获 1080×2400 独立背景和实际应用「今日」「课表」的合成示例，目检色场与前景可读性。截图和日志保存在本地，真机 Vulkan 和功耗待验。当前停在第一阶段供用户审核。
+
 ## 0.5.1 发布验证
 
 - 发布源码 `70c0a5c4755f8c7e0b36aa93227cf87f7eb5d6e4` 经 PR #15 合入 `main`，精确 `quality`、`dual-preview` 均通过。隔离 Android API 36.1 模拟器上 R8 XLS 合成测试 1/1 通过，之后从同一干净源码顺序重建正常包名双包，核对兼容证书、版本、模式、固定引擎、公开资产和 ZIP 完整性。[主线 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46385899146)

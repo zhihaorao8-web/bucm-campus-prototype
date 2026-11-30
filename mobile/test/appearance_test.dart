@@ -411,6 +411,9 @@ void main() {
         final repo = MemoryAppearanceRepository();
         repo.value = AppearanceSettings(
           mode: dark ? ThemeMode.dark : ThemeMode.light,
+          backdropTheme: dark
+              ? BackdropTheme.wisteriaHaze
+              : BackdropTheme.diffusion,
         );
         final container = ProviderContainer(
           overrides: [
@@ -477,28 +480,38 @@ void main() {
         await tester.tap(themeRow);
         await tester.pumpAndSettle();
         for (final theme in BackdropTheme.values) {
-          expect(find.text(theme.label), findsWidgets);
+          expect(
+            find.text(theme.label),
+            theme.supportsBrightness(dark) ? findsWidgets : findsNothing,
+          );
         }
-        await tester.tap(find.text('流光丝绸雾').last);
+        if (dark) {
+          expect(repo.value.backdropTheme, BackdropTheme.wisteriaHaze);
+        }
+        final selected = dark
+            ? BackdropTheme.grainGradient
+            : BackdropTheme.wisteriaHaze;
+        await tester.ensureVisible(find.text(selected.label).last);
+        await tester.tap(find.text(selected.label).last);
         await tester.pumpAndSettle();
 
-        expect(repo.value.backdropTheme, BackdropTheme.grainGradient);
+        expect(repo.value.backdropTheme, selected);
         expect(
-          find.descendant(of: themeRow, matching: find.text('流光丝绸雾')),
+          find.descendant(of: themeRow, matching: find.text(selected.label)),
           findsOneWidget,
         );
 
         final auroraRow = find.byKey(const ValueKey('appearance-左上角极光'));
-        await Scrollable.ensureVisible(tester.element(auroraRow), alignment: .5);
+        await Scrollable.ensureVisible(
+          tester.element(auroraRow),
+          alignment: .5,
+        );
         await tester.pumpAndSettle();
         await tester.tap(auroraRow);
         await tester.pumpAndSettle();
 
         expect(repo.value.aurora, isFalse);
-        expect(
-          tester.widget<AppArrowPreference>(themeRow).enabled,
-          isFalse,
-        );
+        expect(tester.widget<AppArrowPreference>(themeRow).enabled, isFalse);
         expect(
           find.descendant(of: themeRow, matching: find.text('关闭柔光背景时停用')),
           findsOneWidget,

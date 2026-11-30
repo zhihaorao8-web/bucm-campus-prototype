@@ -190,9 +190,12 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
     final policy = AppVisualPolicy.of(context, settings);
     final contrast = policy.highContrast;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final activeTheme = widget.theme ?? settings.backdropTheme;
+    final activeTheme = (widget.theme ?? settings.backdropTheme).forBrightness(
+      dark,
+    );
     final animate =
         widget.tab == 0 &&
+        activeTheme.animatesOnToday &&
         settings.aurora &&
         !contrast &&
         !policy.reducedMotion &&
@@ -382,6 +385,22 @@ class _ShaderBackdropPainter extends CustomPainter {
             ..setFloat(6, grainEnabled ? 0.019 : 0.0);
           for (var i = 0; i < 5; i++) {
             _setColor(shader, 7 + i * 3, spec.colors[i]);
+          }
+        case BackdropTheme.wisteriaHaze:
+          shader
+            ..setFloat(0, size.width)
+            ..setFloat(1, size.height)
+            ..setFloat(2, spec.p0)
+            ..setFloat(3, spec.p1)
+            ..setFloat(4, spec.p2)
+            ..setFloat(5, grainEnabled ? .007 : 0);
+          for (var i = 0; i < spec.colors.length; i++) {
+            final color = spec.colors[i];
+            final offset = 6 + i * 3;
+            shader
+              ..setFloat(offset, color.r)
+              ..setFloat(offset + 1, color.g)
+              ..setFloat(offset + 2, color.b);
           }
         case BackdropTheme.diffusion:
           return;
