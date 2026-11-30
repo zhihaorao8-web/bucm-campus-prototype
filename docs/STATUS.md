@@ -2,11 +2,17 @@
 
 更新：2026-11-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 2026-11-30 背景预设独立实现阶段 2
+
+- 第一阶段 `84ff590` 已获用户审核通过，该提交的远端 `quality` 已通过。[阶段 1 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46428717388)
+- 青屿水彩独立实现单 Pass Flutter 着色器，以多尺度噪声形成湿边和颜料沉积，沿用纸纹开关。今日使用现有前台时钟驱动轻微流动，课表使用更淡的纸底，减少动画时背景维持静帧。[参考来源](THIRD_PARTY.md)
+- Flutter 静态分析无问题，`appearance`、`atmosphere`、`navigation_motion`、`liquid_glass`、`today_focus` 49 项通过，覆盖浅色选择保存、深色回落、页间差异、正常动效帧变化与减少动画。隔离 Android API 36.1 模拟器（Impeller OpenGLES）捕获同一着色器的独立背景及「今日」「课表」合成示例，三张 1080×2400 预览已目检。真机 Vulkan 与功耗待验，当前停在第二阶段供用户审核。
+
 ## 2026-11-30 背景预设独立实现阶段 1
 
 - 以 `7ad8321` 为基线独立实现浅色紫藤薄雾着色器，使用四个宽色场、静态颗粒和各页位置/强度参数。接入「外观设置 → 背景主题」，深色时显示柔和弥散并保留已存选择。减少动画、关闭柔光、高对比度及着色器失败继续由公共策略处理。[参考来源](THIRD_PARTY.md)
 - Flutter 静态分析无问题，`appearance`、`atmosphere`、`navigation_motion`、`liquid_glass`、`today_focus` 49 项通过。覆盖颜色采样、页间差异、浅色选择保存、深色回落及既有降级。差异检查和文档链接检查通过。
-- 隔离 Android API 36.1 模拟器（Impeller OpenGLES）使用相同着色器捕获 1080×2400 独立背景和实际应用「今日」「课表」的合成示例，目检色场与前景可读性。截图和日志保存在本地，真机 Vulkan 和功耗待验。当前停在第一阶段供用户审核。
+- 隔离 Android API 36.1 模拟器（Impeller OpenGLES）使用相同着色器捕获 1080×2400 独立背景和实际应用「今日」「课表」的合成示例，目检色场与前景可读性。截图和日志保存在本地，真机 Vulkan 和功耗待验。用户已审核通过这一款。
 
 ## 0.5.1 发布验证
 

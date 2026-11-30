@@ -335,6 +335,13 @@ class _ShaderBackdropPainter extends CustomPainter {
       ..setFloat(start + 2, lab.b);
   }
 
+  static void _setSrgbColor(ui.FragmentShader s, int start, Color c) {
+    s
+      ..setFloat(start, c.r)
+      ..setFloat(start + 1, c.g)
+      ..setFloat(start + 2, c.b);
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
@@ -386,21 +393,21 @@ class _ShaderBackdropPainter extends CustomPainter {
           for (var i = 0; i < 5; i++) {
             _setColor(shader, 7 + i * 3, spec.colors[i]);
           }
-        case BackdropTheme.wisteriaHaze:
+        case BackdropTheme.wisteriaHaze || BackdropTheme.lagoon:
+          final watercolor = theme == BackdropTheme.lagoon;
           shader
             ..setFloat(0, size.width)
             ..setFloat(1, size.height)
             ..setFloat(2, spec.p0)
             ..setFloat(3, spec.p1)
             ..setFloat(4, spec.p2)
-            ..setFloat(5, grainEnabled ? .007 : 0);
+            ..setFloat(5, grainEnabled ? (watercolor ? .032 : .007) : 0);
           for (var i = 0; i < spec.colors.length; i++) {
-            final color = spec.colors[i];
-            final offset = 6 + i * 3;
-            shader
-              ..setFloat(offset, color.r)
-              ..setFloat(offset + 1, color.g)
-              ..setFloat(offset + 2, color.b);
+            _setSrgbColor(shader, 6 + i * 3, spec.colors[i]);
+          }
+          if (watercolor) {
+            shader.setFloat(18, time);
+            _setSrgbColor(shader, 19, spec.base);
           }
         case BackdropTheme.diffusion:
           return;

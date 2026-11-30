@@ -2,6 +2,8 @@
 
 紫藤薄雾（Wisteria haze）参考 [Feral UI Gradient Builder](https://feralui.dev/gradients) 的 Mesh 预设色板，Flutter 网格着色器由本项目独立实现。
 
+青屿水彩（Lagoon）参考 [Feral UI Gradient Builder](https://feralui.dev/gradients) 的 Watercolors 预设色板与视觉效果，Flutter 水彩着色器由本项目独立实现。
+
 2026-11-25 多背景主题 Shader（`mobile/shaders/backdrop_grain_gradient.frag`、`backdrop_aurora.frag`、`backdrop_horizon_gradient.frag`）改编自 `uibrik` 公开免费背景组件（https://uibrik.com ），内含 Ashima Arts / Stefan Gustavson 的 3D Simplex Noise（[webgl-noise](https://github.com/stegu/webgl-noise)，MIT）与 David Hoskins 的 `Hash without Sine`（MIT）；Flutter 端基于 SDK `FragmentProgram` 单 Pass 移植实现。
 
 2026-11-24 液态玻璃 Shader 的圆角距离场及边缘折射衰减参考并改写自 [bilalgursen/liquid-glass](https://github.com/bilalgursen/liquid-glass) 的 `src/components/liquid-glass/engine.ts`，固定参考提交 `c2a6aade68fd655771cb98cce21100bbdbd258f3`。MIT，Copyright (c) 2026 Bilal Abdullah Gürşen。完整许可保存在 `assets/third-party/liquid-glass/LICENSE`，由 prepare 脚本随 Android 原生资产打包。Flutter 实现使用 SDK Shader API。

@@ -24,7 +24,7 @@
 
 | 场景 | 必须复用的入口 | 交互/布局要求 | 代表验收 |
 |---|---|---|---|
-| 主页面/背景 | AppShell、QuietBackdrop、GlassNavigation | 今日/课表/图书馆/设置四个目的地共用 `PageView` 后方的 `QuietBackdrop`。切页时经 `AppMotion.ambientChange`（900ms）与 `AppMotion.ambientChangeCurve`（约 200ms 短暂停顿后平滑显色，减少动画下即时切换）过渡色板与参数。提供「柔和弥散（默认）/ 流光丝绸雾 / 极光柔幕 / 晨昏地平线」及浅色「紫藤薄雾」。紫藤薄雾为静态四色网格，课表使用更淡的色场，切入深色时显示柔和弥散并保留已存偏好。各页有独立滚动和折叠状态，非当前页隔离触控/焦点/语义/ticker；B1用于今日/课表/图书馆展开标题，折叠标题及设置用系统字体；图书馆切入后惰性加载 | navigation_motion、atmosphere、ui |
+| 主页面/背景 | AppShell、QuietBackdrop、GlassNavigation | 今日/课表/图书馆/设置四个目的地共用 `PageView` 后方的 `QuietBackdrop`。切页时经 `AppMotion.ambientChange`（900ms）与 `AppMotion.ambientChangeCurve`（约 200ms 短暂停顿后平滑显色，减少动画下即时切换）过渡色板与参数。提供「柔和弥散（默认）/ 流光丝绸雾 / 极光柔幕 / 晨昏地平线」及浅色「紫藤薄雾」「青屿水彩」。紫藤薄雾为静态四色网格，青屿水彩为湿边颜料与浅纸底，课表使用较淡的色场。浅色专属主题在深色下显示柔和弥散并保留已存偏好。各页有独立滚动和折叠状态，非当前页隔离触控/焦点/语义/ticker；B1用于今日/课表/图书馆展开标题，折叠标题及设置用系统字体；图书馆切入后惰性加载 | navigation_motion、atmosphere、ui |
 | 设置子页 | SettingsScaffold、settingsGroup、AppArrowPreference、AppearancePage | 顶栏遮挡登记到滚动视口，末项可滚出底栏；保留返回和大字换行；`SettingsScaffold` 使用 `tab: 3` 对齐设置页背景。`AppearancePage` 的「背景主题」联动顶部 `ThemePhonePreview`，关闭柔光时停用选择器。`PrivacyDataPage` 在「学校会话」分组提供中性 `退出学校会话`（同步清除已保存账密与录播目录/进度，保留离线课表）及独立 `清除已保存的校园账号密码`（无已保存账密时禁用，不退出会话、不删课表），并用 `AppArrowPreference(destructive: true)` 区分「本地数据 → 清空本地课表」危险删除 | settings、appearance |
 | 课程阅读顶栏 | QuietSliverAppBar | 与主/设置顶栏共享AppHeader计算，不覆盖可见内容或系统栏前景 | atmosphere、settings |
 | 焦点大卡 | AcrylicSurface、FocusCourseCard、WavyProgressIndicator | 仅局部裁剪模糊；优先显示此刻/下一节、开始/结束及授课分段波浪进度条（前景可见时轻柔流动，减少动画/不可见/后台保持静态，高对比度保留清晰轨道与语义） | today_focus、quiet_design |

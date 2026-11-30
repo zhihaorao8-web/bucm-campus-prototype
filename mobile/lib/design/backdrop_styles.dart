@@ -9,9 +9,13 @@ enum BackdropTheme {
   grainGradient,
   aurora,
   horizonGradient,
-  wisteriaHaze;
+  wisteriaHaze,
+  lagoon;
 
-  bool supportsBrightness(bool dark) => !dark || this != wisteriaHaze;
+  bool supportsBrightness(bool dark) => switch (this) {
+    BackdropTheme.wisteriaHaze || BackdropTheme.lagoon => !dark,
+    _ => true,
+  };
 
   BackdropTheme forBrightness(bool dark) =>
       supportsBrightness(dark) ? this : diffusion;
@@ -24,6 +28,7 @@ enum BackdropTheme {
     BackdropTheme.aurora => 'shaders/backdrop_aurora.frag',
     BackdropTheme.horizonGradient => 'shaders/backdrop_horizon_gradient.frag',
     BackdropTheme.wisteriaHaze => 'shaders/backdrop_wisteria_haze.frag',
+    BackdropTheme.lagoon => 'shaders/backdrop_watercolors.frag',
   };
 
   String get label => switch (this) {
@@ -32,6 +37,7 @@ enum BackdropTheme {
     BackdropTheme.aurora => '极光柔幕',
     BackdropTheme.horizonGradient => '晨昏地平线',
     BackdropTheme.wisteriaHaze => '紫藤薄雾',
+    BackdropTheme.lagoon => '青屿水彩',
   };
 
   String get description => switch (this) {
@@ -40,6 +46,7 @@ enum BackdropTheme {
     BackdropTheme.aurora => '柔和垂幕光带，浅色薄墨、深色微光',
     BackdropTheme.horizonGradient => '弧形天际线渐变，顶栏柔光、列表区极净',
     BackdropTheme.wisteriaHaze => '浅色雾蓝、淡紫与柔粉的网格渐变',
+    BackdropTheme.lagoon => '浅色青蓝颜料晕染，带柔和湿边与纸纹',
   };
 }
 
@@ -244,6 +251,20 @@ class BackdropStyleSpec {
     (-0.10, -0.10, 0.83),
   ];
 
+  static const _lagoonPaper = Color(0xFFF2F8F4);
+  static const _lagoonStops = [
+    Color(0xFF176B87),
+    Color(0xFF30A7A0),
+    Color(0xFF7AC7C4),
+    Color(0xFFE7CFA6),
+  ];
+  static const _lagoonFields = [
+    (0.00, 0.00, 0.81),
+    (0.10, 0.09, 0.54),
+    (-0.06, -0.12, 0.67),
+    (0.16, -0.16, 0.64),
+  ];
+
   /// Returns the sub-style palette and shader parameters for [tab] (0..3).
   static BackdropStyleSpec forTab(BackdropTheme theme, bool dark, int tab) {
     final index = tab.clamp(0, 3);
@@ -302,6 +323,15 @@ class BackdropStyleSpec {
         return BackdropStyleSpec(
           base: _wisteriaLightStops.first,
           colors: _wisteriaLightStops,
+          p0: field.$1,
+          p1: field.$2,
+          p2: field.$3,
+        );
+      case BackdropTheme.lagoon:
+        final field = _lagoonFields[index];
+        return BackdropStyleSpec(
+          base: _lagoonPaper,
+          colors: _lagoonStops,
           p0: field.$1,
           p1: field.$2,
           p2: field.$3,

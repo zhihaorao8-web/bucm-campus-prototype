@@ -432,6 +432,7 @@ void main() {
         bool highContrast = false,
         bool reducedMotion = false,
         bool failLoad = false,
+        Duration advance = Duration.zero,
       }) async {
         final container = ProviderContainer(
           overrides: [
@@ -485,6 +486,7 @@ void main() {
           );
         }
         await tester.pump();
+        if (advance != Duration.zero) await tester.pump(advance);
         if (reducedMotion) {
           await tester.pumpAndSettle();
           expect(tester.binding.transientCallbackCount, 0);
@@ -525,6 +527,7 @@ void main() {
         BackdropTheme.aurora,
         BackdropTheme.horizonGradient,
         BackdropTheme.wisteriaHaze,
+        BackdropTheme.lagoon,
       ]) {
         for (final dark in [false, true].where(theme.supportsBrightness)) {
           final tab0 = await sampleTheme(
@@ -582,19 +585,34 @@ void main() {
         );
         expect(fallbackPixels.length, 12);
       }
-      final darkWisteria = await sampleTheme(
-        theme: BackdropTheme.wisteriaHaze,
-        dark: true,
-        tab: 0,
-        reducedMotion: true,
-      );
       final darkDiffusion = await sampleTheme(
         theme: BackdropTheme.diffusion,
         dark: true,
         tab: 0,
         reducedMotion: true,
       );
-      expect(darkWisteria, darkDiffusion);
+      for (final theme in [BackdropTheme.wisteriaHaze, BackdropTheme.lagoon]) {
+        final fallback = await sampleTheme(
+          theme: theme,
+          dark: true,
+          tab: 0,
+          reducedMotion: true,
+        );
+        expect(fallback, darkDiffusion);
+      }
+      final stillLagoon = await sampleTheme(
+        theme: BackdropTheme.lagoon,
+        dark: false,
+        tab: 0,
+        reducedMotion: true,
+      );
+      final movingLagoon = await sampleTheme(
+        theme: BackdropTheme.lagoon,
+        dark: false,
+        tab: 0,
+        advance: const Duration(seconds: 4),
+      );
+      expect(totalDiff(stillLagoon, movingLagoon), greaterThan(4));
       await tester.pumpWidget(const SizedBox());
     },
   );

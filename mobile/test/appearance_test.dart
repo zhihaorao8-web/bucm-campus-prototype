@@ -411,9 +411,7 @@ void main() {
         final repo = MemoryAppearanceRepository();
         repo.value = AppearanceSettings(
           mode: dark ? ThemeMode.dark : ThemeMode.light,
-          backdropTheme: dark
-              ? BackdropTheme.wisteriaHaze
-              : BackdropTheme.diffusion,
+          backdropTheme: dark ? BackdropTheme.lagoon : BackdropTheme.diffusion,
         );
         final container = ProviderContainer(
           overrides: [
@@ -486,11 +484,11 @@ void main() {
           );
         }
         if (dark) {
-          expect(repo.value.backdropTheme, BackdropTheme.wisteriaHaze);
+          expect(repo.value.backdropTheme, BackdropTheme.lagoon);
         }
         final selected = dark
             ? BackdropTheme.grainGradient
-            : BackdropTheme.wisteriaHaze;
+            : BackdropTheme.lagoon;
         await tester.ensureVisible(find.text(selected.label).last);
         await tester.tap(find.text(selected.label).last);
         await tester.pumpAndSettle();
