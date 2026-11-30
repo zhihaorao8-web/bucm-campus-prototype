@@ -1,6 +1,6 @@
 # 版本与协作规范
 
-更新：2026-11-30。当前源码版本为 0.5.1/code18，pubspec 为 0.5.1+18。唯一版本来源为根 AndroidManifest.xml。发布记录见[0.5.1](releases/0.5.1.md)、[0.5](releases/0.5.md)与[STATUS](STATUS.md)。
+更新：2026-11-30。当前源码版本为 0.5.2/code19，pubspec 为 0.5.2+19。唯一版本来源为根 AndroidManifest.xml。发布记录见[0.5.2](releases/0.5.2.md)、[0.5.1](releases/0.5.1.md)与[STATUS](STATUS.md)。
 
 ## 当前协作规则
 
