@@ -53,7 +53,7 @@ def source_assets(source):
         values = {name: archive.read(name) for name in archive.namelist() if not name.endswith('/')}
     expected = {'assets/classroom-player.js': values['assets/classroom-player.js']}
     scripts = ['extract.js', 'school-viewport.js', 'export-nav.js', 'coverage-check.js',
-               'classroom.js', 'classroom-entry.js', 'recording-api-bridge.js', 'recording-api.cjs']
+               'classroom.js', 'classroom-entry.js', 'classroom-live.js', 'recording-api-bridge.js', 'recording-api.cjs']
     if 'assets/library-seat-read.js' in values:
         scripts.append('library-seat-read.js')
     if 'assets/library-seat-write.js' in values:

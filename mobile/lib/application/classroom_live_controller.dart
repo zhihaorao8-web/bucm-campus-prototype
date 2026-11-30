@@ -1,0 +1,204 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+import '../domain/classroom_live.dart';
+import '../domain/schedule.dart';
+import '../platform/classroom_live_reader.dart';
+import '../platform/classroom_player.dart';
+import '../platform/school_adapter.dart';
+
+export '../domain/classroom_live.dart' show ClassroomLivePhase;
+
+/// Owns the selection and pending reads for a single course detail. A caller
+/// supplies visible manual authentication and takes ownership of any player
+/// session returned by watch.
+class ClassroomLiveController extends ChangeNotifier
+    with WidgetsBindingObserver {
+  ClassroomLiveController({
+    required this.course,
+    this.date,
+    ClassroomLiveReader? reader,
+    DateTime Function()? now,
+    this.channel = classroomPlaybackChannel,
+  }) : _reader = reader ?? ClassroomLiveReader(),
+       _now = now ?? schoolNow {
+    WidgetsBinding.instance.addObserver(this);
+    SchoolAdapter.sessionChanges.addListener(cancel);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+  }
+
+  final Course course;
+  final DateTime? date;
+  final MethodChannel channel;
+  final ClassroomLiveReader _reader;
+  final DateTime Function() _now;
+  ClassroomLiveSlot? _slot;
+  int _generation = 0;
+  bool _disposed = false, _foreground = true;
+
+  ClassroomLivePhase _phase = ClassroomLivePhase.idle;
+  ClassroomLivePhase get phase => _phase;
+
+  void _setPhase(ClassroomLivePhase next) {
+    if (_phase == next) return;
+    _phase = next;
+    notifyListeners();
+  }
+
+  bool _current(int ticket) =>
+      !_disposed && _foreground && ticket == _generation;
+
+  DateTime? _serviceDate() {
+    final now = _now();
+    final requested = date ?? now;
+    if (course.dataSource == 'synthetic' ||
+        calendarDays(requested, now) != 0 ||
+        !course.occursOn(requested)) {
+      return null;
+    }
+    return dateOnly(requested);
+  }
+
+  Future<Map<String, dynamic>> _query(
+    int ticket,
+    Future<Map<String, dynamic>> Function() call,
+    Future<bool> Function()? signIn,
+  ) async {
+    var result = await call();
+    if (_current(ticket) &&
+        result['state'] == 'authentication' &&
+        signIn != null &&
+        await signIn() &&
+        _current(ticket)) {
+      result = await call();
+    }
+    return result;
+  }
+
+  Future<void> refresh({Future<bool> Function()? signIn}) async {
+    if (_disposed || !_foreground) return;
+    final ticket = ++_generation;
+    _reader.cancel();
+    _slot = null;
+    final today = _serviceDate();
+    if (today == null) {
+      _setPhase(ClassroomLivePhase.noMatch);
+      return;
+    }
+    _setPhase(ClassroomLivePhase.loading);
+    try {
+      final data = await _query(
+        ticket,
+        () => _reader.list(isoDate(today)),
+        signIn,
+      );
+      if (!_current(ticket)) return;
+      if (data['state'] != 'slots') {
+        _setPhase(_failure(data['state']));
+        return;
+      }
+      final rows = (data['slots'] as List)
+          .map(
+            (row) => ClassroomLiveSlot.fromJson(
+              Map<String, dynamic>.from(row as Map),
+            ),
+          )
+          .toList(growable: false);
+      final (next, slot) = matchClassroomLive(course, today, _now(), rows);
+      _slot = slot;
+      _setPhase(next);
+    } catch (_) {
+      if (_current(ticket)) _setPhase(ClassroomLivePhase.unavailable);
+    }
+  }
+
+  Future<ClassroomPlayerState?> watch({Future<bool> Function()? signIn}) async {
+    final slot = _slot;
+    if (_disposed ||
+        !_foreground ||
+        slot == null ||
+        phase != ClassroomLivePhase.ready) {
+      return null;
+    }
+    final ticket = ++_generation;
+    final today = _serviceDate();
+    if (today == null) {
+      _slot = null;
+      _setPhase(ClassroomLivePhase.noMatch);
+      return null;
+    }
+    _setPhase(ClassroomLivePhase.preparing);
+    try {
+      final data = await _query(ticket, () async {
+        final (next, _) = matchClassroomLive(course, today, _now(), [slot]);
+        if (next != ClassroomLivePhase.ready) {
+          return {'state': 'changed'};
+        }
+        return _reader.prepare(isoDate(today), slot);
+      }, signIn);
+      if (!_current(ticket)) return null;
+      if (data['state'] != 'ready') {
+        _slot = null;
+        _setPhase(_failure(data['state']));
+        return null;
+      }
+      final playback = await channel.invokeMapMethod<Object?, Object?>(
+        'prepareLive',
+        {'sources': data['sources'], 'watermark': data['watermark']},
+      );
+      // A successful prepare owns a native session even if the route has
+      // already disappeared. Release it before discarding the response.
+      final session = playback?['session'];
+      var handedOff = false;
+      try {
+        if (_current(ticket)) {
+          final player = ClassroomPlayerState(playback!);
+          if (!player.live) throw const FormatException();
+          _setPhase(ClassroomLivePhase.ready);
+          if (_current(ticket)) {
+            handedOff = true;
+            return player;
+          }
+        }
+      } finally {
+        if (!handedOff && session is String) {
+          await channel.invokeMethod<void>('dispose', {'session': session});
+        }
+      }
+      return null;
+    } catch (_) {
+      if (_current(ticket)) _setPhase(ClassroomLivePhase.unavailable);
+      return null;
+    }
+  }
+
+  static ClassroomLivePhase _failure(Object? state) => switch (state) {
+    'authentication' => ClassroomLivePhase.authentication,
+    'forbidden' => ClassroomLivePhase.forbidden,
+    'ended' => ClassroomLivePhase.ended,
+    _ => ClassroomLivePhase.unavailable,
+  };
+
+  void cancel() {
+    _generation++;
+    _reader.cancel();
+    _slot = null;
+    if (!_disposed) _setPhase(ClassroomLivePhase.idle);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground) cancel();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    WidgetsBinding.instance.removeObserver(this);
+    SchoolAdapter.sessionChanges.removeListener(cancel);
+    cancel();
+    super.dispose();
+  }
+}

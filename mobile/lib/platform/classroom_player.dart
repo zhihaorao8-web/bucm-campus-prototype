@@ -1,6 +1,8 @@
 import '../config/runtime_config.dart';
 import '../config/playback_policy.dart';
+
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -26,6 +28,8 @@ class ClassroomPlayerState {
       playing = value['playing'] == true,
       wanted = value['wanted'] == true,
       buffering = value['buffering'] == true,
+      live = value['live'] == true,
+      ended = value['ended'] == true,
       position = (value['position'] as num).toInt(),
       duration = (value['duration'] as num).toInt(),
       speed = (value['speed'] as num).toDouble(),
@@ -67,7 +71,7 @@ class ClassroomPlayerState {
   final String? small, error;
   final List<String> available;
   final List<Map<String, Object?>> textures;
-  final bool playing, wanted, buffering;
+  final bool playing, wanted, buffering, live, ended;
   final int position, duration;
   final double speed;
   Map<String, Object?>? texture(String kind) {
@@ -124,7 +128,7 @@ class ClassroomPlayerController extends ChangeNotifier {
       failure = null;
     } catch (_) {
       if (_disposed || ticket != _generation) return;
-      failure = '播放连接已中断，请返回录播列表重试。';
+      failure = state.live ? '直播连接已中断，请返回课堂重试。' : '播放连接已中断，请返回录播列表重试。';
     } finally {
       if (action != 'state') _commands--;
     }

@@ -4,7 +4,7 @@
 
 ## 轻新课堂直播
 
-**调研完成，范围已确认，开发待授权。** 当前分支为 `zhihaorao8-web/research-qingxin-live-integration`，调研时应用基线为 `4ef8eb6`。HTTPS 直连的课程详情入口与原生播放器组成一个交付阶段，分项检查、提交和推送，整版完成后统一验收。现有版本的直播页签仍为占位。接手时先核对当前 Git 基线及已有实现，再按以下顺序推进。[已确认范围](PROJECT_BRIEF.md#轻新课堂规则) · [会话与媒体契约](CLASSROOM.md#直播接入契约) · [桌面实测](STATUS.md#2026-11-30-轻新课堂直播调研)
+**业务和原生播放底层已获准实施，界面暂缓。** 当前分支为 `zhihaorao8-web/research-qingxin-live-integration`，调研时应用基线为 `4ef8eb6`，开发从文档提交 `9bd0700` 接续。用户要求本轮先完成顺序 1、2，直播页签保持占位，界面交接及整版真实验收随顺序 3、4 继续。分项检查、提交和推送，整版开放与验收口径保持一致。[已确认范围](PROJECT_BRIEF.md#轻新课堂规则) · [会话与媒体契约](CLASSROOM.md#直播接入契约) · [桌面实测](STATUS.md#2026-11-30-轻新课堂直播调研)
 
 | 实施顺序 | 负责方与交付 | 可复核结果 |
 |---|---|---|
@@ -12,6 +12,8 @@
 | 2. 原生媒体与生命周期 | Codex 复用 Media3、纹理及音频焦点管理，先核对 [ClassroomPlayerGroup](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/ClassroomPlayerGroup.java) 与 [ClassroomMediaTransport](../src/cn/bucm/campusprobe/ClassroomMediaTransport.java)。直播使用经证实的独立来源规则、实时起播与有界恢复。按学校配置处理水印，保持媒体地址临时有效。 | 合成覆盖陌生主机、错误端口或路径、重定向越界、缺路、直播窗口滚动、清单停更、重连、下播和资源释放，并运行录播传输及进度回归。 |
 | 3. 课堂入口和观看交互 | Codex 先给出查询、观看、重新认证、重试、打开官方课程中心及关闭的动作与状态契约。Antigravity 按 [Orca 派单流程](PROJECT_MANAGEMENT.md#orca-多-agent-协作) 实现及验证前端，复用 [ClassroomSectionSwitch](../mobile/lib/ui/classroom_section_switch.dart) 和现有播放器组件，交付相应界面代码与测试。 | 页面能区分可进入、连接中、正在播放、暂不可播和已结束。用户可切换三类可用画面，任一时刻只出一路音频。保留小屏、深浅色、字号和系统返回的既有验收要求。[组件规范](../DESIGN.md) |
 | 4. 整版验收 | Codex 集成后按 [分层测试](TESTING.md) 先用 `--changed --dry-run` 核对影响范围，再执行受影响的课堂、播放器与认证回归。用同一明确提交构建 Android 候选，真机由本人在有效校方会话观看一场直连直播。 | 分别记录合成检查、Android 运行时和真实校方结果。真机核对「今日／课表」点入、首帧和听音、画面切换、断线恢复、下播与返回或退后台停止；记录源码 SHA、模式、版本、APK 摘要及样本边界。整版结果供用户审核，合入和发布另按授权执行。 |
+
+- **分项 1 已实现。** [ClassroomLiveController](../mobile/lib/application/classroom_live_controller.dart) 封装匹配、前台查询、手动认证回调及 `watch` 准备契约，页面尚未接线。合成检查和真实学校待验见[底层实现记录](STATUS.md#2026-11-30-轻新课堂直播底层实现)。
 
 ## 原生校园登录与录播、图书馆重登
 
@@ -250,4 +252,4 @@ Codex 负责认证策略、存储、Android/WebView 接口和业务恢复，Anti
 | 分支保护与发布 | `main` 保护模板待授权应用；正式生产签名待建立；包含统一登录与设置重排的后续版本待授权发布。[版本与发布规范](VERSIONING.md) |
 | 结构整理 | `ClassroomCoursePage` 仍负责 WebView 导航、认证回跳与任务队列的页面协调，进一步拆分尚未排期。[架构记录](ARCHITECTURE.md#尚未完成的结构整理) |
 
-学校观看记录、图书馆其他业务、提醒、社区、下载、后台播放及 iOS/Windows 均需另行确认。课堂直播首版按[本页计划](#轻新课堂直播)等待启动。上述待验事项由用户确认阶段后安排。
+学校观看记录、图书馆其他业务、提醒、社区、下载、后台播放及 iOS/Windows 均需另行确认。课堂直播首版按[本页计划](#轻新课堂直播)推进。上述待验事项由用户确认阶段后安排。

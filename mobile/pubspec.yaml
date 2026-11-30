@@ -33,6 +33,7 @@ flutter:
     - assets/coverage-check.js
     - assets/classroom.js
     - assets/classroom-entry.js
+    - assets/classroom-live.js
     - assets/recording-api.cjs
     - assets/recording-api-bridge.js
     - assets/library-seat-read.js
