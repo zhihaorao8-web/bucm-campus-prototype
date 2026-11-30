@@ -16,6 +16,7 @@ import 'package:campus_schedule/data/classroom_library.dart';
 import 'package:campus_schedule/data/classroom_playback_progress.dart';
 import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
+import 'package:campus_schedule/platform/campus_native_login.dart';
 import 'package:campus_schedule/platform/school_adapter.dart';
 import 'package:campus_schedule/ui/app_icon_controls.dart';
 import 'package:campus_schedule/ui/app_icons.dart';
@@ -72,7 +73,10 @@ void main() {
     expect(target.loginEntry, target.entry);
     expect(teaching.allows('https://cas.bucm.edu.cn/cas/login'), isTrue);
     expect(teaching.isDestination('https://jw.bucm.edu.cn/'), isTrue);
-    expect(teaching.isDestination('https://cas.bucm.edu.cn/cas/login'), isFalse);
+    expect(
+      teaching.isDestination('https://cas.bucm.edu.cn/cas/login'),
+      isFalse,
+    );
     expect(teaching.allows('http://jw.bucm.edu.cn/'), isFalse);
     expect(teaching.allows('https://i.bucm.edu.cn/tp_nup/'), isFalse);
     expect(
@@ -80,7 +84,9 @@ void main() {
       'https://jw.bucm.edu.cn/jsxsd/',
     );
     expect(
-      teaching.upgradeSameHostHttps('http://jw.bucm.edu.cn:80/a?x=1').toString(),
+      teaching
+          .upgradeSameHostHttps('http://jw.bucm.edu.cn:80/a?x=1')
+          .toString(),
       'https://jw.bucm.edu.cn/a?x=1',
     );
     for (final blockedUpgrade in [
@@ -100,7 +106,9 @@ void main() {
       isNull,
     );
     expect(
-      CampusLoginTarget.library.upgradeSameHostHttps('http://kjyy.bucm.edu.cn/'),
+      CampusLoginTarget.library.upgradeSameHostHttps(
+        'http://kjyy.bucm.edu.cn/',
+      ),
       isNull,
     );
     expect(
@@ -139,69 +147,75 @@ void main() {
   testWidgets(
     'settings login keeps the official page until teaching service is ready',
     (tester) async {
-    final platform = CampusLoginTestPlatform();
-    final previous = InAppWebViewPlatform.instance;
-    InAppWebViewPlatform.instance = platform;
-    if (previous != null) {
-      addTearDown(() => InAppWebViewPlatform.instance = previous);
-    }
-    tester.view.physicalSize = const Size(320, 720);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      app(MemoryRepository(const ScheduleData()), dark: true, scale: 2),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('tab-3')));
-    await tester.pumpAndSettle();
-    final login = find.text('登录校园账号');
-    await reveal(tester, login);
-    await tester.tap(login);
-    await tester.pump();
-    final view = platform.views.single;
-    expect(
-      view.params.initialUrlRequest?.url.toString(),
-      SchoolEndpoints.teachingCasLogin,
-    );
-    const cas = 'https://cas.bucm.edu.cn/cas/login';
-    view.visit(cas);
-    await tester.pumpAndSettle();
-    expect(find.text('校园账号登录'), findsOneWidget);
-    expect(find.text('账号密码'), findsOneWidget);
-    expect(view.controller.scripts.single, contains('a#password_login'));
-    await tester.tap(find.widgetWithText(ChoiceChip, '手机号'));
-    await tester.pumpAndSettle();
-    expect(
-      view.controller.scripts.last,
-      contains("querySelector('a#loginByMobile').click()"),
-    );
-    const redirected = 'http://jw.bucm.edu.cn/jsxsd/';
-    const upgraded = 'https://jw.bucm.edu.cn/jsxsd/';
-    expect(await view.navigate(redirected), NavigationActionPolicy.CANCEL);
-    expect(view.controller.loads, [upgraded]);
-    final scriptsBeforeRedirect = view.controller.scripts.length;
-    view.params.onLoadStart?.call(view.web, WebUri(redirected));
-    view.failLoad(redirected);
-    view.params.onLoadStop?.call(view.web, WebUri(redirected));
-    await tester.pumpAndSettle();
-    expect(find.text('重试'), findsNothing);
-    expect(view.controller.scripts, hasLength(scriptsBeforeRedirect));
+      final platform = CampusLoginTestPlatform();
+      final previous = InAppWebViewPlatform.instance;
+      InAppWebViewPlatform.instance = platform;
+      if (previous != null) {
+        addTearDown(() => InAppWebViewPlatform.instance = previous);
+      }
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        app(MemoryRepository(const ScheduleData()), dark: true, scale: 2),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pumpAndSettle();
+      final login = find.text('登录校园账号');
+      await reveal(tester, login);
+      await tester.tap(login);
+      await tester.pump();
+      final view = platform.views.single;
+      expect(
+        view.params.initialUrlRequest?.url.toString(),
+        SchoolEndpoints.teachingCasLogin,
+      );
+      const cas = 'https://cas.bucm.edu.cn/cas/login';
+      view.visit(cas);
+      await tester.pumpAndSettle();
+      expect(find.text('校园账号登录'), findsOneWidget);
+      expect(find.text('账号密码'), findsOneWidget);
+      expect(view.controller.scripts.single, contains('a#password_login'));
+      await tester.tap(find.widgetWithText(ChoiceChip, '手机号'));
+      await tester.pumpAndSettle();
+      expect(
+        view.controller.scripts.last,
+        contains("querySelector('a#loginByMobile').click()"),
+      );
+      const redirected = 'http://jw.bucm.edu.cn/jsxsd/';
+      const upgraded = 'https://jw.bucm.edu.cn/jsxsd/';
+      expect(await view.navigate(redirected), NavigationActionPolicy.CANCEL);
+      expect(view.controller.loads, [upgraded]);
+      final scriptsBeforeRedirect = view.controller.scripts.length;
+      view.params.onLoadStart?.call(view.web, WebUri(redirected));
+      view.failLoad(redirected);
+      view.params.onLoadStop?.call(view.web, WebUri(redirected));
+      await tester.pumpAndSettle();
+      expect(find.text('重试'), findsNothing);
+      expect(view.controller.scripts, hasLength(scriptsBeforeRedirect));
 
-    view.visit(upgraded);
-    await tester.pumpAndSettle();
-    expect(find.text('校园账号登录'), findsOneWidget);
-    view.controller.ready = true;
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
-    expect(find.text('校园账号登录成功，教务系统已可访问'), findsOneWidget);
-    expect(
-      tester.widget<SnackBar>(find.byType(SnackBar)).behavior,
-      SnackBarBehavior.floating,
-    );
-    expect(find.byType(CampusLoginPage), findsNothing);
-    expect(tester.takeException(), isNull);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+      view.visit(upgraded);
+      await tester.pump();
+      expect(find.text('校园账号登录'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('campus-login-open-official')),
+        findsOneWidget,
+      );
+      view.controller.ready = true;
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('校园账号登录成功，教务系统已可访问'), findsOneWidget);
+      expect(
+        tester.widget<SnackBar>(find.byType(SnackBar)).behavior,
+        SnackBarBehavior.floating,
+      );
+      expect(find.byType(CampusLoginPage), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 
   testWidgets('campus login retries a timeout and exits on cancellation', (
     tester,
@@ -263,7 +277,7 @@ void main() {
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
   for (final pageRead in [false, true]) {
     testWidgets(
-      'course import resumes once after login (page read: $pageRead)',
+      'course import waits for another click after login (page read: $pageRead)',
       (tester) async {
         final platform = CampusLoginTestPlatform();
         final previous = InAppWebViewPlatform.instance;
@@ -278,13 +292,21 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('tab-3')));
         await tester.pumpAndSettle();
         await tester.tap(find.text('导入或刷新课表'));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.text('导入课表'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('import-open-school-page')),
+          findsOneWidget,
+        );
         final importer = platform.views.single;
         final controller = importer.controller;
         await tester.tap(find.byTooltip('学校入口'));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
         await tester.tap(find.text('教务系统（校内）'));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
         const teaching = CampusLoginTarget.teaching;
         const cas =
             'https://cas.bucm.edu.cn/cas/login'
@@ -309,11 +331,17 @@ void main() {
         final login = platform.views.last;
         login.controller.ready = true;
         login.visit(teaching.entry);
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
         expect(find.byType(CampusLoginPage), findsNothing);
         expect(login.controller.scripts, hasLength(1));
         expect(controller.loads, [teaching.entry, teaching.entry]);
         expect(controller.scripts, isEmpty);
+        importer.visit(teaching.entry);
+        importer.visit(teaching.entry);
+        await tester.pumpAndSettle();
+        expect(controller.scripts, isEmpty);
+        expect(repo.value.courses, [course]);
         await tester.runAsync(() async {
           final operation = Completer<void>();
           controller.execute = (_) {
@@ -322,8 +350,7 @@ void main() {
                 ? {'full': false, 'refreshing': true}
                 : {'state': 'waiting'};
           };
-          importer.visit(teaching.entry);
-          importer.visit(teaching.entry);
+          await tester.tap(action);
           await operation.future.timeout(const Duration(seconds: 5));
         });
         await tester.pump();
@@ -331,11 +358,6 @@ void main() {
         expect(repo.value.courses, [course]);
         if (pageRead) {
           expect(find.textContaining('学校课表仍在刷新'), findsOneWidget);
-        } else {
-          importer.visit(cas);
-          await tester.pumpAndSettle();
-          expect(find.byType(CampusLoginPage), findsNothing);
-          expect(find.textContaining('学校页面仍需登录'), findsOneWidget);
         }
         await tester.pumpWidget(const SizedBox());
       },
@@ -354,7 +376,8 @@ void main() {
     await tester.pumpWidget(app(MemoryRepository(const ScheduleData())));
     await tester.pumpAndSettle();
     await tester.tap(find.text('从学校导入课表'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     final view = platform.views.single;
     view.controller.execute = (source) => source == campusVpnLoginScript;
     view.visit(CampusLoginTarget.vpn.entry, loaded: false);
@@ -364,7 +387,7 @@ void main() {
     await tester.pump();
     platform.views.last.visit('https://webvpn.bucm.edu.cn/login');
     await tester.pumpAndSettle();
-    expect(find.text('登录后继续读取课表页面'), findsOneWidget);
+    expect(find.text('登录后返回课表导入'), findsOneWidget);
     expect(view.controller.scripts, [campusVpnLoginScript]);
     await tester.pumpWidget(const SizedBox());
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
@@ -405,7 +428,10 @@ void main() {
       first.visit(cas, loaded: false);
       first.params.onLoadStop?.call(first.web, WebUri(cas));
       await tester.pumpAndSettle();
-      expect(first.controller.scripts, hasLength(2));
+      expect(
+        first.controller.scripts.where((s) => s.contains('a#password_login')),
+        hasLength(2),
+      );
       expect(find.widgetWithText(ChoiceChip, '账号密码'), findsOneWidget);
 
       first.failLoad(cas);
@@ -433,7 +459,7 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
   testWidgets(
-    'course import waits for loadStop before resuming pending action after login',
+    'course import waits for loadStop before returning to manual controls',
     (tester) async {
       final platform = CampusLoginTestPlatform();
       final previous = InAppWebViewPlatform.instance;
@@ -444,13 +470,16 @@ void main() {
       await tester.pumpWidget(app(MemoryRepository(const ScheduleData())));
       await tester.pumpAndSettle();
       await tester.tap(find.text('从学校导入课表'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       final importer = platform.views.single;
       final controller = importer.controller;
       await tester.tap(find.byTooltip('学校入口'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       await tester.tap(find.text('教务系统（校内）'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       const teaching = CampusLoginTarget.teaching;
       importer.visit('https://cas.bucm.edu.cn/cas/login');
       await tester.pumpAndSettle();
@@ -459,7 +488,8 @@ void main() {
       final login = platform.views.last;
       login.controller.ready = true;
       login.visit(teaching.entry);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       expect(find.byType(CampusLoginPage), findsNothing);
       expect(find.text('校园账号登录成功，正在返回教务系统'), findsOneWidget);
       expect(find.text('校园账号登录成功，正在返回教务系统。'), findsOneWidget);
@@ -469,17 +499,10 @@ void main() {
       expect(controller.scripts, isEmpty);
       expect(find.text('校园账号登录成功，正在返回教务系统。'), findsOneWidget);
 
-      await tester.runAsync(() async {
-        final operation = Completer<void>();
-        controller.execute = (_) {
-          if (!operation.isCompleted) operation.complete();
-          return {'full': false};
-        };
-        importer.params.onLoadStop?.call(importer.web, WebUri(teaching.entry));
-        await operation.future.timeout(const Duration(seconds: 5));
-      });
+      importer.params.onLoadStop?.call(importer.web, WebUri(teaching.entry));
       await tester.pumpAndSettle();
-      expect(controller.scripts, hasLength(1));
+      expect(find.text('已返回学校页面。'), findsOneWidget);
+      expect(controller.scripts, isEmpty);
       await tester.pumpWidget(const SizedBox());
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
@@ -691,15 +714,26 @@ void main() {
         await folder!.delete(recursive: true);
       });
       var sessionClears = 0;
+      var hasSaved = true;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(SchoolAdapter.channel, (call) async {
-            if (call.method == 'clearSession') sessionClears++;
+            if (call.method == 'clearSession') {
+              sessionClears++;
+              hasSaved = false;
+            }
             return null;
           });
-      addTearDown(
-        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMethodCallHandler(SchoolAdapter.channel, null),
-      );
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(CampusNativeLogin.channel, (call) async {
+            if (call.method == 'hasSaved') return hasSaved;
+            return null;
+          });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SchoolAdapter.channel, null);
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(CampusNativeLogin.channel, null);
+      });
       await tester.pumpWidget(app(repo));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('tab-3')));
@@ -719,13 +753,41 @@ void main() {
       await reveal(tester, find.byKey(const ValueKey('privacy-data-entry')));
       await tester.tap(find.byKey(const ValueKey('privacy-data-entry')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('settings-route-隐私与数据')), findsOneWidget);
       expect(
-        find.text('密码只在学校官方页面输入。应用不保存密码，不上传课表。学校会话失效后，需要你重新登录。'),
+        find.byKey(const ValueKey('settings-route-隐私与数据')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          '默认不保存校园账号密码。仅当你主动勾选“保存账号密码”并完成学校全部验证后，应用才会使用本机加密保存一组账密，不上传课表或凭据。',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          '退出学校会话、清除已保存的校园账号密码与清空本地课表相互独立确认；退出学校会话时会一并清除已保存账密，但不删除离线课表。',
+        ),
         findsOneWidget,
       );
       expect(find.text('学校会话'), findsOneWidget);
       expect(find.text('本地数据'), findsOneWidget);
+      final credentialsControl = find.descendant(
+        of: find.byKey(const ValueKey('privacy-clear-credentials')),
+        matching: find.byType(MiuixBasicComponent),
+      );
+      expect(
+        tester
+            .widget<AppArrowPreference>(
+              find.byKey(const ValueKey('privacy-clear-credentials')),
+            )
+            .enabled,
+        isTrue,
+      );
+      expect(
+        tester.widget<MiuixBasicComponent>(credentialsControl).enabled,
+        isTrue,
+      );
+      expect(find.text('仅清除本机加密保存的账密，保留当前学校会话与离线课表'), findsOneWidget);
 
       await reveal(tester, find.text('退出学校会话'));
       await tester.tap(find.text('退出学校会话'));
@@ -763,6 +825,16 @@ void main() {
         isTrue,
       );
       expect(sessionClears, 1);
+      expect(hasSaved, isFalse);
+      expect(
+        tester
+            .widget<AppArrowPreference>(
+              find.byKey(const ValueKey('privacy-clear-credentials')),
+            )
+            .enabled,
+        isFalse,
+      );
+      expect(find.text('当前没有已保存的校园账号密码'), findsOneWidget);
       expect(repo.value.courses.length, 1);
 
       await reveal(tester, find.text('清空本地课表'));
@@ -1064,7 +1136,9 @@ void main() {
       final accountCard = find.byKey(const ValueKey('campus-account-card'));
       final syncCard = find.byKey(const ValueKey('schedule-sync-card'));
       final loginRow = find.byKey(const ValueKey('settings-campus-login'));
-      final scheduleCta = find.byKey(const ValueKey('settings-import-schedule'));
+      final scheduleCta = find.byKey(
+        const ValueKey('settings-import-schedule'),
+      );
       final recordingsRow = find.byKey(
         const ValueKey('settings-import-recordings'),
       );
@@ -1178,6 +1252,15 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(CampusNativeLogin.channel, (call) async {
+            if (call.method == 'hasSaved') return false;
+            return null;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(CampusNativeLogin.channel, null),
+      );
 
       // 1. Demo mode enables session exit and disables schedule deletion
       await tester.pumpWidget(app(MemoryRepository(const ScheduleData())));
@@ -1208,8 +1291,9 @@ void main() {
           matching: find.byType(MiuixBasicComponent),
         ),
       );
-      final errorColor =
-          Theme.of(tester.element(scheduleRow)).colorScheme.error;
+      final errorColor = Theme.of(
+        tester.element(scheduleRow),
+      ).colorScheme.error;
       expect(sessionMiuix.titleColor, isNull);
       expect(scheduleMiuix.titleColor?.color, errorColor);
       await tester.pumpWidget(const SizedBox());
@@ -1228,8 +1312,9 @@ void main() {
 
       expect(tester.widget<AppArrowPreference>(sessionRow).enabled, isTrue);
       expect(tester.widget<AppArrowPreference>(scheduleRow).enabled, isTrue);
-      final activeError =
-          Theme.of(tester.element(scheduleRow)).colorScheme.error;
+      final activeError = Theme.of(
+        tester.element(scheduleRow),
+      ).colorScheme.error;
       expect(
         tester
             .widget<AppIcon>(
@@ -1269,8 +1354,19 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(CampusNativeLogin.channel, (call) async {
+            if (call.method == 'hasSaved') return false;
+            return null;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(CampusNativeLogin.channel, null),
+      );
 
-      await tester.pumpWidget(app(MemoryRepository(ScheduleData(courses: [sample()]))));
+      await tester.pumpWidget(
+        app(MemoryRepository(ScheduleData(courses: [sample()]))),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('tab-3')));
       await tester.pumpAndSettle();
@@ -1311,7 +1407,10 @@ void main() {
 
       for (final (trigger, routeKey) in [
         (find.text('外观设置'), 'settings-route-外观设置'),
-        (find.byKey(const ValueKey('privacy-data-entry')), 'settings-route-隐私与数据'),
+        (
+          find.byKey(const ValueKey('privacy-data-entry')),
+          'settings-route-隐私与数据',
+        ),
         (projectEntry, 'settings-route-项目信息'),
       ]) {
         await tester.tap(trigger);
@@ -1329,8 +1428,20 @@ void main() {
   for (final scenario in [
     (name: 'light-1.5x-glass', dark: false, scale: 1.5, blur: true, hc: false),
     (name: 'dark-2.0x-glass', dark: true, scale: 2.0, blur: true, hc: false),
-    (name: 'light-1.5x-no-blur', dark: false, scale: 1.5, blur: false, hc: false),
-    (name: 'dark-2.0x-high-contrast', dark: true, scale: 2.0, blur: true, hc: true),
+    (
+      name: 'light-1.5x-no-blur',
+      dark: false,
+      scale: 1.5,
+      blur: false,
+      hc: false,
+    ),
+    (
+      name: 'dark-2.0x-high-contrast',
+      dark: true,
+      scale: 2.0,
+      blur: true,
+      hc: true,
+    ),
   ]) {
     testWidgets(
       'settings stage 3 narrow 320dp responsive, reachability and degradation: ${scenario.name}',
@@ -1354,11 +1465,8 @@ void main() {
               ),
               currentAppearanceProvider.overrideWithValue(settings),
               appInfoProvider.overrideWith(
-                (ref) async => const AppPlatformInfo(
-                  version: 'test',
-                  build: '7',
-                  sdk: 36,
-                ),
+                (ref) async =>
+                    const AppPlatformInfo(version: 'test', build: '7', sdk: 36),
               ),
             ],
             child: MaterialApp(
@@ -1414,7 +1522,9 @@ void main() {
 
         final projectEntry = find.byKey(const ValueKey('project-info-entry'));
         await reveal(tester, projectEntry);
-        final headerRect = tester.getRect(find.byKey(const ValueKey('topbar-3')));
+        final headerRect = tester.getRect(
+          find.byKey(const ValueKey('topbar-3')),
+        );
         final dockRect = tester.getRect(find.byType(GlassNavigation));
         final projectRect = tester.getRect(projectEntry);
         expect(projectRect.top, greaterThanOrEqualTo(headerRect.bottom - .5));
@@ -1422,12 +1532,151 @@ void main() {
 
         await tester.tap(projectEntry);
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('settings-route-项目信息')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('settings-route-项目信息')),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       },
     );
   }
+  testWidgets(
+    'privacy and data subpage clears saved credentials independently from session and schedule',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final folder = await tester.runAsync(
+        () => Directory.systemTemp.createTemp('synthetic-credentials-clear-'),
+      );
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var hasSaved = false;
+      var failClear = false;
+      var credentialClears = 0;
+      var sessionClears = 0;
+
+      messenger.setMockMethodCallHandler(paths, (_) async => folder!.path);
+      messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (
+        call,
+      ) async {
+        if (call.method == 'hasSaved') return hasSaved;
+        if (call.method == 'clear') {
+          if (failClear) throw PlatformException(code: 'CLEAR_FAILED');
+          credentialClears++;
+          hasSaved = false;
+        }
+        return null;
+      });
+      messenger.setMockMethodCallHandler(SchoolAdapter.channel, (call) async {
+        if (call.method == 'clearSession') {
+          sessionClears++;
+        }
+        return null;
+      });
+      addTearDown(() async {
+        messenger.setMockMethodCallHandler(paths, null);
+        messenger.setMockMethodCallHandler(CampusNativeLogin.channel, null);
+        messenger.setMockMethodCallHandler(SchoolAdapter.channel, null);
+        if (folder!.existsSync()) await folder.delete(recursive: true);
+      });
+
+      final repo = MemoryRepository(ScheduleData(courses: [sample()]));
+      Future<void> openPrivacyPage([MemoryRepository? customRepo]) async {
+        await tester.pumpWidget(app(customRepo ?? repo));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('tab-3')));
+        await tester.pumpAndSettle();
+        await reveal(tester, find.byKey(const ValueKey('privacy-data-entry')));
+        await tester.tap(find.byKey(const ValueKey('privacy-data-entry')));
+        await tester.pumpAndSettle();
+      }
+
+      // 0. Disabled when no credentials are saved.
+      await openPrivacyPage();
+      final credRow = find.byKey(const ValueKey('privacy-clear-credentials'));
+      final sessionRow = find.byKey(const ValueKey('privacy-clear-session'));
+      final scheduleRow = find.byKey(const ValueKey('privacy-clear-schedule'));
+      expect(tester.widget<AppArrowPreference>(credRow).enabled, isFalse);
+      expect(find.text('当前没有已保存的校园账号密码'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+
+      // 1. Cancel keeps saved credentials; confirm clears only credentials.
+      hasSaved = true;
+      await openPrivacyPage();
+      expect(tester.widget<AppArrowPreference>(credRow).enabled, isTrue);
+      expect(
+        tester
+            .widget<MiuixBasicComponent>(
+              find.descendant(
+                of: credRow,
+                matching: find.byType(MiuixBasicComponent),
+              ),
+            )
+            .titleColor,
+        isNull,
+      );
+      expect(find.text('仅清除本机加密保存的账密，保留当前学校会话与离线课表'), findsOneWidget);
+
+      await tester.tap(credRow);
+      await tester.pumpAndSettle();
+      expect(find.text('清除已保存的校园账号密码？'), findsOneWidget);
+      expect(find.textContaining('不会退出当前学校会话'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(credentialClears, 0);
+      expect(sessionClears, 0);
+      expect(repo.value.courses.length, 1);
+
+      await tester.tap(credRow);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('确认清除'));
+      await tester.pumpAndSettle();
+      expect(credentialClears, 1);
+      expect(sessionClears, 0);
+      expect(repo.value.courses.length, 1);
+      expect(find.text('已清除已保存的校园账号密码'), findsOneWidget);
+      expect(tester.widget<AppArrowPreference>(credRow).enabled, isFalse);
+      expect(find.text('当前没有已保存的校园账号密码'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+
+      // 2. Clear failure restores row and keeps saved status.
+      hasSaved = true;
+      failClear = true;
+      await openPrivacyPage();
+      expect(tester.widget<AppArrowPreference>(credRow).enabled, isTrue);
+      await tester.tap(credRow);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('确认清除'));
+      await tester.pumpAndSettle();
+      expect(find.text('操作未完成，原有数据保留，请重试'), findsOneWidget);
+      expect(hasSaved, isTrue);
+      expect(tester.widget<AppArrowPreference>(credRow).enabled, isTrue);
+      await tester.pumpWidget(const SizedBox());
+
+      // 3. Demo mode keeps session and credential clear active while disabling schedule clear.
+      hasSaved = true;
+      failClear = false;
+      await tester.pumpWidget(app(MemoryRepository(const ScheduleData())));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('先体验合成示例'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pumpAndSettle();
+      await reveal(tester, find.byKey(const ValueKey('privacy-data-entry')));
+      await tester.tap(find.byKey(const ValueKey('privacy-data-entry')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<AppArrowPreference>(sessionRow).enabled, isTrue);
+      expect(tester.widget<AppArrowPreference>(credRow).enabled, isTrue);
+      expect(tester.widget<AppArrowPreference>(scheduleRow).enabled, isFalse);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }
 
 class _PendingRepository extends MemoryRepository {

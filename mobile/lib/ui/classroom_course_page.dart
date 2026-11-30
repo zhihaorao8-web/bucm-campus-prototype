@@ -22,6 +22,7 @@ import '../data/classroom_playback_progress.dart';
 import '../domain/classroom.dart';
 import '../domain/schedule.dart';
 import '../platform/campus_login_navigation.dart';
+import '../platform/campus_native_login.dart';
 import '../platform/classroom_access.dart';
 import '../platform/classroom_api_reader.dart';
 import '../platform/classroom_page_scripts.dart';
@@ -38,6 +39,7 @@ import 'classroom_connection_card.dart';
 import 'classroom_recording_timeline.dart';
 import 'classroom_section_switch.dart';
 import 'course_widgets.dart' show showCourseInformation;
+import 'school_loading_view.dart';
 
 enum _Purpose { browse, records, playback }
 
@@ -61,7 +63,7 @@ class _SchoolTab {
 }
 
 /// Course UI reuses the official WebView session for bounded entry navigation
-/// and metadata. Authentication stays visible; no automated credential entry.
+/// and metadata. Direct recovery uses the scoped campus login route.
 class ClassroomCoursePage extends StatefulWidget {
   const ClassroomCoursePage({
     super.key,
@@ -103,7 +105,8 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   bool showWeb = false,
       busy = false,
       loading = false,
-      rememberedAttempted = false;
+      rememberedAttempted = false,
+      manualWeb = false;
   String? entry, message;
   ClassroomConnectionPhase connectionPhase = ClassroomConnectionPhase.idle;
   ClassroomConnectionStatus get connectionStatus =>
@@ -119,7 +122,8 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   int get libraryRevision => importCoordinator.revision;
   ClassroomArchive? archive;
   ClassroomRecording? queuedPlayback;
-  bool playbackLoginAttempted = false, playbackLoginOpen = false;
+  bool playbackLoginAttempted = false, campusLoginOpen = false;
+  bool directoryLoginAttempted = false;
   int playbackSession = 0;
   GlobalKey? playbackButton;
   bool playbackReducedMotion = false;
@@ -148,7 +152,8 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   Course get localCourse =>
       bulk ? importProgress.items[importIndex].course : widget.course;
   bool get browserVisible =>
-      showWeb && (authVisible || (!bulk && queuedPlayback == null));
+      manualWeb ||
+      (showWeb && tabs.isNotEmpty && tabs[active].purpose == _Purpose.playback);
 
   DateTime? fetchedAt;
   double lastOffset = 0;
@@ -290,7 +295,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
         autoCollecting = false;
         recordings = archive!.pages.first;
         selected = recordings!.course;
-        busy = showWeb = false;
+        busy = showWeb = manualWeb = false;
         connectionPhase = ClassroomConnectionPhase.updated;
         message = null;
       });
@@ -303,6 +308,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
         importFinished = true;
         busy = false;
         showWeb = false;
+        manualWeb = false;
         message = null;
         connectionPhase = ClassroomConnectionPhase.updated;
       });
@@ -466,7 +472,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
         selected = null;
         catalog = null;
         fetchedAt = null;
-        showWeb = busy = false;
+        showWeb = busy = manualWeb = false;
         connectionPhase = ClassroomConnectionPhase.paused;
         message = '学校会话或目录已清除，请重新连接并导入。';
       });
@@ -502,6 +508,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
       restored = false;
       busy = false;
       showWeb = false;
+      manualWeb = false;
       cacheRevision = cache.revision;
       connectionPhase = outcome?.phase ?? ClassroomConnectionPhase.paused;
       message = outcome?.detail;
@@ -616,15 +623,17 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     if (tabs.isEmpty) {
       // A failed route probe creates no WebView. An explicit user action may
       // still open the fixed official HTTPS entry with normal TLS validation.
-      await connect(ClassroomAccess.vpn);
+      await connect(ClassroomAccess.vpn, true);
     } else {
-      setState(() => authVisible = showWeb = true);
+      setState(() => manualWeb = authVisible = showWeb = true);
     }
   }
 
   Future<void> connect([
     ClassroomAccess mode = ClassroomAccess.automatic,
+    bool revealWeb = false,
   ]) async {
+    directoryLoginAttempted = false;
     fetchedAt = null;
     readProgress.reset();
     livePage = null;
@@ -645,7 +654,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     connection.cancelPoll();
     setState(() {
       // A new selection must not display or keep callbacks from the old login.
-      showWeb = loading = false;
+      showWeb = loading = manualWeb = false;
       if (tabs.isNotEmpty) clearTabs();
       active = 0;
       busy = true;
@@ -669,16 +678,14 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
           decision.mode == ClassroomAccess.direct;
       entry = switch ((mode, decision.mode)) {
         (ClassroomAccess.automatic, ClassroomAccess.direct) => classroomProbe,
-        (ClassroomAccess.direct, _) when
-            playbackLoginAttempted && queuedPlayback != null =>
+        (ClassroomAccess.direct, _)
+            when playbackLoginAttempted && queuedPlayback != null =>
           SchoolEndpoints.classroomCourses,
         _ => decision.url,
       };
       message = decision.message;
       showWeb = entry != null;
-      // WebVPN may present its sign-in inside an iframe without reporting the
-      // classroom authentication state. Keep a new connection visible until a
-      // verified school catalog/record page can resume the native workflow.
+      manualWeb = revealWeb && showWeb;
       authVisible = showWeb;
       busy = showWeb;
       loading = showWeb;
@@ -724,7 +731,9 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
       tab.purpose = _Purpose.browse;
       tab.routed = false;
       showWeb = true;
+      if (stayOnService) manualWeb = true;
       busy = false;
+      loading = false;
       connectionPhase = ClassroomConnectionPhase.authentication;
       message = hasPendingPlayback
           ? '请在当前学校页面完成教学平台认证，登录后继续观看原回放。'
@@ -732,6 +741,82 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     });
     readProgress.advance(ClassroomReadStage.authentication);
     scheduleRead(tab);
+    if (!hasPendingPlayback && !bulk && !stayOnService) {
+      unawaited(recoverDirectoryLogin(tab));
+    }
+  }
+
+  Future<void> recoverDirectoryLogin(_SchoolTab tab) async {
+    final web = tab.controller;
+    if (web == null ||
+        directoryLoginAttempted ||
+        campusLoginOpen ||
+        Uri.tryParse(entry ?? '')?.host != SchoolEndpoints.classroomHost) {
+      return;
+    }
+    final ticket = generation;
+    final revision = SchoolAdapter.sessionChanges.value;
+    bool current({bool returned = false}) =>
+        mounted &&
+        foreground &&
+        (returned || generation == ticket) &&
+        revision == SchoolAdapter.sessionChanges.value &&
+        tabs.isNotEmpty &&
+        tabs[active] == tab &&
+        connectionPhase == ClassroomConnectionPhase.authentication &&
+        ModalRoute.of(context)?.isCurrent == true;
+
+    if (!current()) return;
+    final bool hasSaved;
+    try {
+      final address = (await web.getUrl())?.toString();
+      if (address == null ||
+          !current() ||
+          directoryLoginAttempted ||
+          campusLoginOpen ||
+          CampusNativeLogin.serviceFor(address, CampusLoginTarget.classroom) ==
+              null) {
+        return;
+      }
+      directoryLoginAttempted = true;
+      hasSaved = await CampusNativeLogin.hasSavedForRecovery();
+      if ((await web.getUrl())?.toString() != address ||
+          !current() ||
+          campusLoginOpen) {
+        return;
+      }
+    } on Exception {
+      return;
+    }
+
+    if (!mounted) return;
+    campusLoginOpen = true;
+    connection.cancelPoll();
+    bool available;
+    try {
+      available = await openCampusLogin(
+        context,
+        target: CampusLoginTarget.classroom,
+        reason: hasSaved ? '重新认证后继续获取录播' : '登录后继续获取录播',
+        recoverSavedCredentials: hasSaved,
+      );
+    } on Exception {
+      available = false;
+    } finally {
+      campusLoginOpen = false;
+    }
+    if (!current(returned: true)) return;
+    if (available) {
+      try {
+        await web.loadUrl(
+          urlRequest: URLRequest(url: WebUri(SchoolEndpoints.classroomCourses)),
+        );
+      } on Exception {
+        if (current(returned: true)) scheduleRead(tab);
+      }
+    } else {
+      scheduleRead(tab);
+    }
   }
 
   void stopPlaybackRecovery(ClassroomConnectionPhase phase, String detail) {
@@ -748,7 +833,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
       selected = recordings?.course;
       catalog = null;
       fetchedAt = null;
-      loading = busy = showWeb = authVisible = false;
+      loading = busy = showWeb = authVisible = manualWeb = false;
       connectionPhase = phase;
       message = detail;
     });
@@ -757,15 +842,12 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   void schoolSessionCleared() {
     archive = null;
     recordings = null;
-    stopPlaybackRecovery(
-      ClassroomConnectionPhase.paused,
-      '学校会话已清除，请重新连接录播。',
-    );
+    stopPlaybackRecovery(ClassroomConnectionPhase.paused, '学校会话已清除，请重新连接录播。');
   }
 
   Future<void> recoverQueuedPlayback() async {
     final record = queuedPlayback;
-    if (record == null || playbackLoginOpen) return;
+    if (record == null || campusLoginOpen) return;
     if (playbackLoginAttempted) {
       stopPlaybackRecovery(
         ClassroomConnectionPhase.authentication,
@@ -776,7 +858,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     final route = Uri.tryParse(entry ?? '')?.host == SchoolEndpoints.vpnHost
         ? ClassroomAccess.vpn
         : ClassroomAccess.direct;
-    playbackLoginAttempted = playbackLoginOpen = true;
+    playbackLoginAttempted = campusLoginOpen = true;
     connection.advance();
     connection.cancelPoll();
     TestDiagnostics.shared.record(TestEvent.authenticationNeeded);
@@ -795,8 +877,9 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
           ? CampusLoginTarget.vpn
           : CampusLoginTarget.classroom,
       reason: '重新认证后继续观看当前回放',
+      recoverSavedCredentials: !bulk && route == ClassroomAccess.direct,
     );
-    playbackLoginOpen = false;
+    campusLoginOpen = false;
     if (!mounted ||
         !identical(queuedPlayback, record) ||
         playbackSession != SchoolAdapter.sessionChanges.value) {
@@ -850,7 +933,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     }
     if (!mounted ||
         !foreground ||
-        playbackLoginOpen ||
+        campusLoginOpen ||
         tab.loadTimedOut ||
         tab.purpose == _Purpose.playback) {
       return;
@@ -1080,6 +1163,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     freshReadPending = false;
     setState(() {
       busy = false;
+      loading = false;
       authVisible = showWeb = true;
       connectionPhase = ClassroomConnectionPhase.unavailable;
       message = '学校服务暂时无法连接。可稍后点击继续导入重新加载，或返回学校入口检查；已导入内容保留。';
@@ -1092,7 +1176,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   Future<void> inspect(_SchoolTab tab, {Map<String, dynamic>? snapshot}) async {
     if (!mounted ||
         !foreground ||
-        playbackLoginOpen ||
+        campusLoginOpen ||
         !tabs.contains(tab) ||
         tabs[active] != tab ||
         tab.controller == null) {
@@ -1187,6 +1271,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
           catalog = courses;
           catalogTab = tabs.indexOf(tab);
           showWeb = false;
+          manualWeb = false;
           busy = false;
           connectionPhase = ClassroomConnectionPhase.reading;
           final sameNames = courses
@@ -1268,6 +1353,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
           }
           recordTab = tabs.indexOf(tab);
           showWeb = false;
+          manualWeb = false;
           busy = collecting;
           connectionPhase = collecting
               ? ClassroomConnectionPhase.reading
@@ -1434,6 +1520,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
         setState(() {
           busy = false;
           showWeb = false;
+          manualWeb = false;
           message = '学校数据已变化，请刷新列表后重试。';
         });
       }
@@ -1558,7 +1645,9 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
         'semester': localCourse.semester,
         'page': targetPage,
       }),
-      active: () => mounted && operation == playbackGeneration &&
+      active: () =>
+          mounted &&
+          operation == playbackGeneration &&
           playbackSession == SchoolAdapter.sessionChanges.value,
     );
     var handedToPlayer = false;
@@ -1580,6 +1669,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
       if (!mounted || operation != playbackGeneration) return;
       setState(() {
         showWeb = false;
+        manualWeb = false;
         connectionPhase = ClassroomConnectionPhase.idle;
         message = null;
       });
@@ -1621,7 +1711,8 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
       fetchedAt = null;
       freshReadPending = false;
       if (mounted && operation == playbackGeneration) {
-        requiresLogin = error == ClassroomPlaybackAccessFailure.authentication ||
+        requiresLogin =
+            error == ClassroomPlaybackAccessFailure.authentication ||
             await playbackOnLoginPage(tab, error);
         if (mounted && operation == playbackGeneration && !requiresLogin) {
           final denied = error == ClassroomPlaybackAccessFailure.forbidden;
@@ -1637,8 +1728,10 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
       }
     } finally {
       await preparation.release();
-      if (!requiresLogin && mounted &&
-          operation == playbackGeneration && tabs.contains(tab)) {
+      if (!requiresLogin &&
+          mounted &&
+          operation == playbackGeneration &&
+          tabs.contains(tab)) {
         if (tab.purpose == _Purpose.playback) {
           try {
             await script(tab, {'action': 'returnRecords'});
@@ -1666,7 +1759,11 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   Future<bool> playbackOnLoginPage(_SchoolTab tab, Object error) async {
     if (error is! FormatException &&
         !(error is PlatformException &&
-            const {'UNTRUSTED_PAGE', 'PREPARE', 'POLICY'}.contains(error.code))) {
+            const {
+              'UNTRUSTED_PAGE',
+              'PREPARE',
+              'POLICY',
+            }.contains(error.code))) {
       return false;
     }
     final web = tab.controller;
@@ -1681,8 +1778,9 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
             .timeout(ClassroomLimits.readyTimeout);
         if (vpnLogin == true) return true;
       }
-      final snapshot = await script(tab, {'action': 'snapshot'})
-          .timeout(ClassroomLimits.readyTimeout);
+      final snapshot = await script(tab, {
+        'action': 'snapshot',
+      }).timeout(ClassroomLimits.readyTimeout);
       return snapshot['state'] == 'authentication';
     } catch (_) {
       return false;
@@ -1727,6 +1825,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     }
     setState(() {
       showWeb = false;
+      manualWeb = false;
       busy = false;
       if (!connectionStatus.needsRecovery) {
         connectionPhase = ClassroomConnectionPhase.paused;
@@ -1758,7 +1857,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
         PopupMenuButton<ClassroomAccess>(
           icon: const AppIcon(AppIcons.moreVertical),
           tooltip: '学校访问方式',
-          onSelected: connect,
+          onSelected: (mode) => connect(mode),
           itemBuilder: (_) => const [
             PopupMenuItem(
               value: ClassroomAccess.automatic,
@@ -1961,8 +2060,10 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
                           }
                         },
                         onCreateWindow: (_, action) async {
-                          if (!mounted || !tabs.contains(tab) ||
-                              tabs[active] != tab || tabs.length >= 9 ||
+                          if (!mounted ||
+                              !tabs.contains(tab) ||
+                              tabs[active] != tab ||
+                              tabs.length >= 9 ||
                               action.hasGesture != true) {
                             return false;
                           }
@@ -1974,7 +2075,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
                               ),
                             );
                             active = tabs.length - 1;
-                            showWeb = true;
+                            manualWeb = showWeb = true;
                             busy = false;
                           });
                           return true;
@@ -1983,7 +2084,9 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
                           if (mounted && tabs.contains(tab)) closeWeb();
                         },
                         onReceivedServerTrustAuthRequest: (_, _) async {
-                          if (mounted && tabs.contains(tab) && tabs[active] == tab) {
+                          if (mounted &&
+                              tabs.contains(tab) &&
+                              tabs[active] == tab) {
                             setState(() {
                               loading = false;
                               busy = false;
@@ -2158,42 +2261,57 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
                       )
                     else ...[
                       if (!synthetic)
-                        ClassroomConnectionCard(
-                          status: connectionStatus,
-                          directoryLabel: archive != null
-                              ? '已导入的录播列表 · 更新于 ${schoolTimestamp(archive!.importedAt)} · 可刷新'
-                              : recordings != null
-                              ? '本次读取的录播列表 · 尚未保存完整目录'
-                              : '尚未导入录播目录',
-                          busy: busy,
-                          summaryLabel: recordings == null
-                              ? null
-                              : archive != null
-                              ? (archive!.nameMatched
-                                    ? '已按名称合并 ${archive!.courses.length} 门学校课程（按日期汇总）'
-                                    : '旧目录尚未汇总同名课程，请刷新录播或统一导入。')
-                              : '当前回放来源：${recordings!.course.name} · ${recordings!.course.teacher}',
-                          dateHintLabel:
-                              recordings != null &&
-                                  widget.date != null &&
-                                  archive == null
-                              ? (recordings!.records.any(
-                                      (v) =>
-                                          isoDate(v.date) ==
-                                          isoDate(widget.date!),
-                                    )
-                                    ? '已标记 ${shortDate(widget.date!)} 的授课记录'
-                                    : '本页没有 ${shortDate(widget.date!)} 的录播，可查看其他记录或翻页。')
-                              : null,
-                          onRetry: archive != null
-                              ? refreshRecordings
-                              : retryCurrent,
-                          onOpenSchool: openSchoolPage,
-                          onRefresh: recordings != null
-                              ? refreshRecordings
-                              : null,
-                          onRematch: recordings != null ? changeCourse : null,
-                        ),
+                        if (recordings == null && (busy || loading))
+                          QuietCard(
+                            child: SchoolPageLoadingView(
+                              compact: true,
+                              icon: AppIcons.mediaLibrary,
+                              title: connectionStatus.label,
+                              subtitle:
+                                  message ?? '正在连接学校课程平台并读取录播，如需也可直接打开学校页面。',
+                              openSchoolButtonKey: const ValueKey(
+                                'classroom-loading-open-school',
+                              ),
+                              onOpenSchoolPage: openSchoolPage,
+                            ),
+                          )
+                        else
+                          ClassroomConnectionCard(
+                            status: connectionStatus,
+                            directoryLabel: archive != null
+                                ? '已导入的录播列表 · 更新于 ${schoolTimestamp(archive!.importedAt)} · 可刷新'
+                                : recordings != null
+                                ? '本次读取的录播列表 · 尚未保存完整目录'
+                                : '尚未导入录播目录',
+                            busy: busy,
+                            summaryLabel: recordings == null
+                                ? null
+                                : archive != null
+                                ? (archive!.nameMatched
+                                      ? '已按名称合并 ${archive!.courses.length} 门学校课程（按日期汇总）'
+                                      : '旧目录尚未汇总同名课程，请刷新录播或统一导入。')
+                                : '当前回放来源：${recordings!.course.name} · ${recordings!.course.teacher}',
+                            dateHintLabel:
+                                recordings != null &&
+                                    widget.date != null &&
+                                    archive == null
+                                ? (recordings!.records.any(
+                                        (v) =>
+                                            isoDate(v.date) ==
+                                            isoDate(widget.date!),
+                                      )
+                                      ? '已标记 ${shortDate(widget.date!)} 的授课记录'
+                                      : '本页没有 ${shortDate(widget.date!)} 的录播，可查看其他记录或翻页。')
+                                : null,
+                            onRetry: archive != null
+                                ? refreshRecordings
+                                : retryCurrent,
+                            onOpenSchool: openSchoolPage,
+                            onRefresh: recordings != null
+                                ? refreshRecordings
+                                : null,
+                            onRematch: recordings != null ? changeCourse : null,
+                          ),
                       if (synthetic && message != null)
                         Padding(
                           padding: const EdgeInsets.symmetric(
@@ -2457,7 +2575,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
                                 : () {
                                     setState(() {
                                       active = catalogTab;
-                                      showWeb = true;
+                                      manualWeb = showWeb = true;
                                     });
                                     scheduleRead(
                                       tabs[catalogTab],
@@ -2468,7 +2586,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
                             label: const Text('返回官方页面切换学期'),
                           ),
                         ),
-                      ] else if (!synthetic) ...[
+                      ] else if (!synthetic && !(busy || loading)) ...[
                         const SizedBox(height: 12),
                         MiuixButton(
                           onPressed: busy ? null : () => connect(),
@@ -2505,142 +2623,168 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     await nextImport(tabs[active]);
   }
 
-  Widget importNative() => Scaffold(
-    appBar: AppBar(title: const Text('统一导入录播')),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(AppSpace.comfortable),
-        children: [
-          Text(
-            localCourse.semester,
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            importFinished
-                ? (importProgress.failures.isEmpty ? '导入完成' : '本轮处理结束')
-                : '当前课程：${localCourse.name}',
-          ),
-          const SizedBox(height: 12),
-          LinearProgressIndicator(
-            value: importFinished
-                ? 1
-                : importIndex / importProgress.items.length,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            '已完成 ${importProgress.count(ImportTaskStatus.completed)} / 共 ${importProgress.items.length} 组同名课程 · 共 ${importProgress.totalLocalItems} 个课表项',
-          ),
-          Text(
-            '已取得 ${completedArchives.length} 个学校来源 · 未匹配 ${importProgress.count(ImportTaskStatus.unmatched)} 组 · 失败 ${importProgress.failures.length} 组',
-          ),
-          if (importFinished &&
-              importProgress.count(ImportTaskStatus.completed) > 0)
-            TextButton(
-              onPressed: () {
-                final target = completedTasksKey.currentContext;
-                if (target != null) {
-                  Scrollable.ensureVisible(
-                    target,
-                    duration: const Duration(milliseconds: 200),
-                  );
-                }
-              },
-              child: const Text('查看已导入课程'),
+  Widget importNative() {
+    final repeatedInItems =
+        message != null &&
+        importProgress.items.any((item) => item.reason == message);
+    return Scaffold(
+      appBar: AppBar(title: const Text('统一导入录播')),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpace.comfortable),
+          children: [
+            Text(
+              localCourse.semester,
+              style: Theme.of(context).textTheme.titleLarge,
             ),
-          if (!importFinished && importPages.isNotEmpty)
-            Text('已取得 ${importPages.length} 页录播'),
-          if (message != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
-              child: Text(message!),
+            const SizedBox(height: 12),
+            Text(
+              importFinished
+                  ? (importProgress.failures.isEmpty ? '导入完成' : '本轮处理结束')
+                  : '当前课程：${localCourse.name}',
             ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: AppSpace.lg),
-            child: Text('同学期同名课程的回放全部汇总，教师仅用于展示来源。未匹配项请检查课程名称或学校学期。'),
-          ),
-          for (final status in [
-            ImportTaskStatus.running,
-            ImportTaskStatus.failed,
-            ImportTaskStatus.unmatched,
-            ImportTaskStatus.pending,
-            ImportTaskStatus.completed,
-          ])
-            if (importProgress.count(status) > 0) ...[
-              Padding(
-                key: status == ImportTaskStatus.completed
-                    ? completedTasksKey
-                    : null,
-                padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
-                child: Text(
-                  '${importTaskStatusLabel(status)}（${importProgress.count(status)}）',
-                  style: Theme.of(context).textTheme.titleMedium,
+            const SizedBox(height: 12),
+            LinearProgressIndicator(
+              value: importFinished
+                  ? 1
+                  : importIndex / importProgress.items.length,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              '已完成 ${importProgress.count(ImportTaskStatus.completed)} / 共 ${importProgress.items.length} 组同名课程 · 共 ${importProgress.totalLocalItems} 个课表项',
+            ),
+            Text(
+              '已取得 ${completedArchives.length} 个学校来源 · 未匹配 ${importProgress.count(ImportTaskStatus.unmatched)} 组 · 失败 ${importProgress.failures.length} 组',
+            ),
+            if (importFinished &&
+                importProgress.count(ImportTaskStatus.completed) > 0)
+              TextButton(
+                onPressed: () {
+                  final target = completedTasksKey.currentContext;
+                  if (target != null) {
+                    Scrollable.ensureVisible(
+                      target,
+                      duration: const Duration(milliseconds: 200),
+                    );
+                  }
+                },
+                child: const Text('查看已导入课程'),
+              ),
+            if (!importFinished && importPages.isNotEmpty)
+              Text('已取得 ${importPages.length} 页录播'),
+            if (!importFinished && (busy || loading)) ...[
+              const SizedBox(height: 12),
+              QuietCard(
+                child: SchoolPageLoadingView(
+                  compact: true,
+                  icon: AppIcons.mediaLibrary,
+                  title: connectionStatus.label,
+                  subtitle: (message != null && !repeatedInItems)
+                      ? message!
+                      : '正在连接学校课程平台并读取录播…',
+                  openSchoolButtonKey: const ValueKey(
+                    'classroom-import-loading-open-school',
+                  ),
+                  onOpenSchoolPage: openSchoolPage,
                 ),
               ),
-              for (final item in importProgress.items.where(
-                (item) => item.status == status,
-              ))
-                ListTile(
-                  title: Text(item.course.name),
-                  subtitle: Text(
-                    '${item.courses.length}个课表项 · ${item.reason ?? (status == ImportTaskStatus.running && !busy ? '已暂停，可继续导入' : importTaskStatusLabel(status))}',
-                  ),
-                  trailing:
-                      importFinished && status == ImportTaskStatus.completed
-                      ? const AppIcon(AppIcons.chevronRight)
+            ] else if (message != null && !repeatedInItems)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
+                child: Text(message!),
+              ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: AppSpace.lg),
+              child: Text('同学期同名课程的回放全部汇总，教师仅用于展示来源。未匹配项请检查课程名称或学校学期。'),
+            ),
+            for (final status in [
+              ImportTaskStatus.running,
+              ImportTaskStatus.failed,
+              ImportTaskStatus.unmatched,
+              ImportTaskStatus.pending,
+              ImportTaskStatus.completed,
+            ])
+              if (importProgress.count(status) > 0) ...[
+                Padding(
+                  key: status == ImportTaskStatus.completed
+                      ? completedTasksKey
                       : null,
-                  onTap: !importFinished || status != ImportTaskStatus.completed
-                      ? null
-                      : () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => ClassroomCoursePage(
-                              course: item.course,
-                              library: library,
-                              onDetails: (context) =>
-                                  showCourseInformation(context, item.course),
+                  padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
+                  child: Text(
+                    '${importTaskStatusLabel(status)}（${importProgress.count(status)}）',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                for (final item in importProgress.items.where(
+                  (item) => item.status == status,
+                ))
+                  ListTile(
+                    title: Text(item.course.name),
+                    subtitle: Text(
+                      '${item.courses.length}个课表项 · ${item.reason ?? (status == ImportTaskStatus.running && !busy ? '已暂停，可继续导入' : importTaskStatusLabel(status))}',
+                    ),
+                    trailing:
+                        importFinished && status == ImportTaskStatus.completed
+                        ? const AppIcon(AppIcons.chevronRight)
+                        : null,
+                    onTap:
+                        !importFinished || status != ImportTaskStatus.completed
+                        ? null
+                        : () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ClassroomCoursePage(
+                                course: item.course,
+                                library: library,
+                                onDetails: (context) =>
+                                    showCourseInformation(context, item.course),
+                              ),
                             ),
                           ),
-                        ),
-                ),
-            ],
-          if (importFinished && importProgress.failures.isNotEmpty)
-            OutlinedButton(
-              onPressed: retryFailedImports,
-              child: const Text('只重试失败项'),
-            ),
-          if (importFinished &&
-              importProgress.count(ImportTaskStatus.completed) > 0)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: AppSpace.md),
-              child: Text('点击上方已完成课程可查看已导入录播。'),
-            ),
-          if (importFinished)
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('完成'),
-            )
-          else ...[
-            if (!busy)
+                  ),
+              ],
+            if (importFinished && importProgress.failures.isNotEmpty)
               OutlinedButton(
-                onPressed: retryCurrent,
-                child: const Text('继续导入'),
+                onPressed: retryFailedImports,
+                child: const Text('只重试失败项'),
               ),
-            if (importProgress.items[importIndex].status ==
-                ImportTaskStatus.failed)
+            if (importFinished &&
+                importProgress.count(ImportTaskStatus.completed) > 0)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: AppSpace.md),
+                child: Text('点击上方已完成课程可查看已导入录播。'),
+              ),
+            if (importFinished)
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('完成'),
+              )
+            else ...[
+              if (!busy)
+                OutlinedButton(
+                  onPressed: retryCurrent,
+                  child: const Text('继续导入'),
+                ),
+              if (importProgress.items[importIndex].status ==
+                  ImportTaskStatus.failed)
+                TextButton(
+                  onPressed: skipFailedImport,
+                  child: const Text('保留失败项，继续其他课程'),
+                ),
+              if (!(busy || loading))
+                TextButton(
+                  onPressed: openSchoolPage,
+                  child: const Text('打开学校页面'),
+                ),
               TextButton(
-                onPressed: skipFailedImport,
-                child: const Text('保留失败项，继续其他课程'),
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('停止并返回'),
               ),
-            TextButton(onPressed: openSchoolPage, child: const Text('打开学校页面')),
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('停止并返回'),
-            ),
+            ],
           ],
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) => PopScope(

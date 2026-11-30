@@ -1,6 +1,6 @@
 # Flutter Android开发与专项验证
 
-更新：2026-11-20。当前范围为课表、今日速览、录播与图书馆座位预约；需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，日常入口见[DEVELOPMENT](DEVELOPMENT.md)。认证采用学校官方页面，不保存密码，失效后由本人重新登录。
+更新：2026-11-29。当前范围为课表、今日速览、录播与图书馆座位预约；需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，日常入口见[DEVELOPMENT](DEVELOPMENT.md)。认证采用学校官方页面，不保存密码，失效后由本人重新登录。
 
 ## 工程与迁移边界
 
@@ -26,7 +26,7 @@ Android构建自动从本地Git读取HEAD与工作区状态，写入只读资源
 
 已使用Flutter 3.47.9、Dart 3.13.7准备工程；实际依赖见`mobile/pubspec.lock`。Android宿主使用Gradle 9.5.0、AGP 8.11.1、Kotlin 2.3.21、JDK 17+（本机Android Studio JBR 25）；插件运行要求Android 8以上。稳定版WebView插件尚不兼容AGP9，暂固定此兼容组合；Flutter会提示未来升级AGP，目前未绕过版本检查。Gradle分发SHA-256已固定。Maven镜像只用于公开构建依赖，与学校请求无关。
 
-首次需要Flutter SDK、Android SDK与联网获取公开依赖：
+Windows 命令与脚本统一在 PowerShell 7（`pwsh`）中执行，不使用系统默认 Windows PowerShell 5.1（`powershell.exe`）。首次需要Flutter SDK、Android SDK与联网获取公开依赖：
 
 ```powershell
 python scripts/dependencies.py
@@ -55,7 +55,7 @@ Windows 上的 Orca `studentsAPP` 项目通过「项目设置 → 工作树挂�
 
 Hook 的环境变量仅在初始化期间生效。若工作树终端未将 Flutter 加入 PATH，可从工作树根目录执行 `python scripts/check.py --module ui --flutter C:\studentsAPP\build\toolchain\flutter\bin\flutter.bat`，按改动范围替换 `--module`。
 
-应用版本从根 `AndroidManifest.xml` 读取。prepare 同步 pubspec，Android 构建直接读取根版本。当前源码的 Android 显示版本为 `0.42`，code 为 `16`，pubspec 为 `0.42.0+16`。[版本与标签规则](VERSIONING.md) · [0.42 发布说明](releases/0.42.md)
+应用版本从根 `AndroidManifest.xml` 读取。prepare 同步 pubspec，Android 构建直接读取根版本。当前源码的 Android 显示版本为 `0.5`，code 为 `17`，pubspec 为 `0.5.0+17`。[版本与标签规则](VERSIONING.md) · [0.5 发布说明](releases/0.5.md)
 
 正常APK使用`flutter build apk --release --dart-define=CAMPUS_DIRECT_CATALOG=true --dart-define=CAMPUS_TEST_DIAGNOSTICS=false`，debug改为`--debug`及诊断true；两包顺序构建且来源相同。构建时重新生成对应插件注册表。当前沿用本机兼容开发签名、标记预发布；其他机器的密钥不能保证覆盖安装，正式生产签名尚未建立。详见[双包规范](BUILD_VARIANTS.md)。
 

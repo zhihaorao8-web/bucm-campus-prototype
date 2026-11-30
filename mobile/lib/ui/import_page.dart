@@ -17,8 +17,7 @@ import '../platform/classroom_session_cache.dart';
 import '../platform/webview_identity.dart';
 import 'app_controls.dart';
 import 'campus_login_page.dart';
-
-enum _ImportAction { automatic, pageRead }
+import 'school_loading_view.dart';
 
 class ImportPage extends ConsumerStatefulWidget {
   const ImportPage({super.key, this.recoverUnreadable = false});
@@ -37,9 +36,10 @@ class _ImportPageState extends ConsumerState<ImportPage> {
   Timer? timer;
   CampusLoginTarget _entry = CampusLoginTarget.vpn;
   CampusLoginTarget? _authTarget;
-  (CampusLoginTarget, _ImportAction?)? _waitingForSchool;
+  CampusLoginTarget? _waitingForSchool;
   bool _loginOpen = false;
-  bool _resumedImport = false;
+  bool _pageLoading = true;
+  bool _showSchoolPage = false;
   int _document = 0;
 
   bool get _connecting => _loginOpen || _waitingForSchool != null;
@@ -85,16 +85,14 @@ class _ImportPageState extends ConsumerState<ImportPage> {
   Future<void> _selectEntry(CampusLoginTarget entry) async {
     _entry = entry;
     _authTarget = null;
+    _pageLoading = true;
     await stop();
     if (!mounted) return;
     update('正在打开${entry.label}。');
     await controller?.loadUrl(urlRequest: URLRequest(url: WebUri(entry.entry)));
   }
 
-  Future<void> _authenticate(
-    CampusLoginTarget target, [
-    _ImportAction? action,
-  ]) async {
+  Future<void> _authenticate(CampusLoginTarget target) async {
     if (!mounted ||
         busy ||
         _connecting ||
@@ -111,11 +109,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       final available = await openCampusLogin(
         context,
         target: target,
-        reason: switch (action) {
-          _ImportAction.automatic => '登录后继续自动导入课表',
-          _ImportAction.pageRead => '登录后继续读取课表页面',
-          null => '登录后返回课表导入',
-        },
+        reason: '登录后返回课表导入',
       );
       if (!mounted ||
           revision != SchoolAdapter.sessionChanges.value ||
@@ -126,12 +120,9 @@ class _ImportPageState extends ConsumerState<ImportPage> {
         update('已取消登录，离线课表保留。');
         return;
       }
-      _waitingForSchool = (target, action);
-      showAppNotice(
-        context,
-        '校园账号登录成功，正在返回${target.label}',
-        success: true,
-      );
+      _waitingForSchool = target;
+      _pageLoading = true;
+      showAppNotice(context, '校园账号登录成功，正在返回${target.label}', success: true);
       update('校园账号登录成功，正在返回${target.label}。');
       timer = Timer(CampusLoginPolicy.pageTimeout, () {
         _waitingForSchool = null;
@@ -153,11 +144,8 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     _authTarget = target;
     if (!running || waitingFile) {
       update('需要登录校园账号后继续。');
-    } else if (_resumedImport) {
-      unawaited(stop());
-      update('学校页面仍需登录，请重新选择入口或重试。离线课表保留。');
     } else {
-      unawaited(_authenticate(target, _ImportAction.automatic));
+      unawaited(_authenticate(target));
     }
   }
 
@@ -195,19 +183,11 @@ class _ImportPageState extends ConsumerState<ImportPage> {
         _waitingForSchool = null;
         _authTarget = campusLoginTargetFor(address, _entry);
         update('学校页面仍需登录，请重试。离线课表保留。');
-      } else if (complete && queued.$1.isDestination(address)) {
+      } else if (complete && queued.isDestination(address)) {
         timer?.cancel();
         _waitingForSchool = null;
         _authTarget = null;
         update('已返回学校页面。');
-        switch (queued.$2) {
-          case _ImportAction.automatic:
-            unawaited(start(resumed: true));
-          case _ImportAction.pageRead:
-            unawaited(extract());
-          case null:
-            break;
-        }
       }
     } else if (authentication && !_loginOpen) {
       _authenticationNeeded(campusLoginTargetFor(address, _entry));
@@ -216,12 +196,16 @@ class _ImportPageState extends ConsumerState<ImportPage> {
         !authentication) {
       setState(() => _authTarget = null);
     }
+    if (complete || authentication) {
+      if (_pageLoading && mounted) setState(() => _pageLoading = false);
+    }
     if (!authentication && complete) {
       unawaited(resizeWeb(web, report: false));
     }
   }
 
   void _pageFailed(String message) {
+    _pageLoading = false;
     if (_waitingForSchool != null) {
       timer?.cancel();
       _waitingForSchool = null;
@@ -235,11 +219,11 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     return Map<String, dynamic>.from(result as Map);
   }
 
-  Future<void> start({bool resumed = false}) async {
+  Future<void> start() async {
     if (busy || controller == null) return;
     final target = _authTarget;
-    if (!resumed && target != null) {
-      await _authenticate(target, _ImportAction.automatic);
+    if (target != null) {
+      await _authenticate(target);
       return;
     }
     final stopped = stop();
@@ -247,7 +231,6 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     await stopped;
     if (!mounted || session != generation) return;
     running = true;
-    _resumedImport = resumed;
     steps = 0;
     semester = '';
     await controller!.setSettings(
@@ -357,7 +340,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     if (busy || controller == null) return;
     final target = _authTarget;
     if (target != null) {
-      await _authenticate(target, _ImportAction.pageRead);
+      await _authenticate(target);
       return;
     }
     busy = true;
@@ -371,10 +354,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       if (!mounted || revision != SchoolAdapter.sessionChanges.value) return;
       if (authentication) {
         busy = false;
-        await _authenticate(
-          campusLoginTargetFor(url, _entry),
-          _ImportAction.pageRead,
-        );
+        await _authenticate(campusLoginTargetFor(url, _entry));
         return;
       }
       if (!schoolUrl(url)) {
@@ -693,14 +673,20 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       canPop: !busy,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('学校官方页面'),
-          bottom: _authTarget == null
+          title: Text(_showSchoolPage ? '学校官方页面' : '导入课表'),
+          bottom: _authTarget == null && _showSchoolPage
               ? PreferredSize(
                   preferredSize: const Size.fromHeight(48),
                   child: webTools(() => controller),
                 )
               : null,
           actions: [
+            if (_authTarget == null && _showSchoolPage)
+              TextButton(
+                key: const ValueKey('import-hide-school-page'),
+                onPressed: () => setState(() => _showSchoolPage = false),
+                child: const Text('隐藏网页'),
+              ),
             PopupMenuButton<CampusLoginTarget>(
               icon: const AppIcon(AppIcons.moreVertical),
               tooltip: '学校入口',
@@ -775,69 +761,128 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                 ),
               ),
               Expanded(
-                child: Visibility(
-                  visible: _authTarget == null,
-                  maintainState: true,
-                  replacement: Center(
-                    child: AppActionButton(
-                      label: '登录校园账号',
-                      icon: AppIcons.globe,
-                      onPressed:
-                          _authTarget == null || busy || _connecting || running
-                          ? null
-                          : () => _authenticate(_authTarget!),
-                    ),
-                  ),
-                  child: InAppWebView(
-                    initialUrlRequest: URLRequest(url: WebUri(_entry.entry)),
-                    initialSettings: settings(),
-                    onWebViewCreated: (value) => controller = value,
-                    onLoadStart: (_, _) => _document++,
-                    onPageCommitVisible: (web, url) =>
-                        _pageLoaded(web, url, complete: false),
-                    onLoadStop: (web, url) =>
-                        _pageLoaded(web, url, complete: true),
-                    shouldOverrideUrlLoading: (_, action) async {
-                      if (authenticationUrl(
-                        action.request.url?.toString() ?? '',
-                      )) {
-                        return NavigationActionPolicy.ALLOW;
-                      }
-                      update('已阻止学校及指定认证域名以外的跳转。');
-                      return NavigationActionPolicy.CANCEL;
-                    },
-                    onCreateWindow: (_, action) async {
-                      if (busy ||
-                          _connecting ||
-                          (!running && action.hasGesture != true)) {
-                        return false;
-                      }
-                      unawaited(popup(action.windowId));
-                      return true;
-                    },
-                    onDownloadStartRequest: download,
-                    onReceivedServerTrustAuthRequest: (web, challenge) async {
-                      _pageFailed('学校连接的证书未通过校验，已停止加载。');
-                      return ServerTrustAuthResponse(
-                        action: ServerTrustAuthResponseAction.CANCEL,
-                      );
-                    },
-                    onReceivedError: (web, request, error) {
-                      if (request.isForMainFrame == true) {
-                        _pageFailed('网页未能加载，请检查网络或切换学校入口。旧课表不受影响。');
-                      }
-                    },
-                    onReceivedHttpError: (web, request, _) {
-                      if (request.isForMainFrame == true) {
-                        _pageFailed('学校服务暂时无法打开，请稍后重试。离线课表保留。');
-                      }
-                    },
-                    onPermissionRequest: (_, request) async =>
-                        PermissionResponse(
-                          resources: request.resources,
-                          action: PermissionResponseAction.DENY,
+                child: Builder(
+                  builder: (context) {
+                    final covered = _authTarget != null || !_showSchoolPage;
+                    final waitingTitle = busy
+                        ? '正在读取并校验课表'
+                        : waitingFile
+                        ? '正在等待学校导出课表'
+                        : running
+                        ? '正在导航至学期理论课表'
+                        : _pageLoading || _connecting
+                        ? '正在连接学校课表页面'
+                        : '学校课表页面已在后台就绪';
+                    return Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ExcludeSemantics(
+                          excluding: covered,
+                          child: ExcludeFocus(
+                            excluding: covered,
+                            child: IgnorePointer(
+                              ignoring: covered,
+                              child: InAppWebView(
+                                initialUrlRequest: URLRequest(
+                                  url: WebUri(_entry.entry),
+                                ),
+                                initialSettings: settings(),
+                                onWebViewCreated: (value) => controller = value,
+                                onLoadStart: (_, _) => setState(() {
+                                  _document++;
+                                  _pageLoading = true;
+                                }),
+                                onPageCommitVisible: (web, url) =>
+                                    _pageLoaded(web, url, complete: false),
+                                onLoadStop: (web, url) =>
+                                    _pageLoaded(web, url, complete: true),
+                                shouldOverrideUrlLoading: (_, action) async {
+                                  if (authenticationUrl(
+                                    action.request.url?.toString() ?? '',
+                                  )) {
+                                    return NavigationActionPolicy.ALLOW;
+                                  }
+                                  update('已阻止学校及指定认证域名以外的跳转。');
+                                  return NavigationActionPolicy.CANCEL;
+                                },
+                                onCreateWindow: (_, action) async {
+                                  if (busy ||
+                                      _connecting ||
+                                      (!running && action.hasGesture != true)) {
+                                    return false;
+                                  }
+                                  unawaited(popup(action.windowId));
+                                  return true;
+                                },
+                                onDownloadStartRequest: download,
+                                onReceivedServerTrustAuthRequest:
+                                    (web, challenge) async {
+                                      _pageFailed('学校连接的证书未通过校验，已停止加载。');
+                                      return ServerTrustAuthResponse(
+                                        action: ServerTrustAuthResponseAction
+                                            .CANCEL,
+                                      );
+                                    },
+                                onReceivedError: (web, request, error) {
+                                  if (request.isForMainFrame == true) {
+                                    _pageFailed('网页未能加载，请检查网络或切换学校入口。旧课表不受影响。');
+                                  }
+                                },
+                                onReceivedHttpError: (web, request, _) {
+                                  if (request.isForMainFrame == true) {
+                                    _pageFailed('学校服务暂时无法打开，请稍后重试。离线课表保留。');
+                                  }
+                                },
+                                onPermissionRequest: (_, request) async =>
+                                    PermissionResponse(
+                                      resources: request.resources,
+                                      action: PermissionResponseAction.DENY,
+                                    ),
+                              ),
+                            ),
+                          ),
                         ),
-                  ),
+                        if (covered)
+                          Positioned.fill(
+                            child: ColoredBox(
+                              color: Theme.of(context).colorScheme.surface,
+                              child: _authTarget != null
+                                  ? Center(
+                                      child: AppActionButton(
+                                        label: '登录校园账号',
+                                        icon: AppIcons.globe,
+                                        onPressed:
+                                            _authTarget == null ||
+                                                busy ||
+                                                _connecting ||
+                                                running
+                                            ? null
+                                            : () => _authenticate(_authTarget!),
+                                      ),
+                                    )
+                                  : SchoolPageLoadingView(
+                                      animate:
+                                          _pageLoading ||
+                                          _connecting ||
+                                          running ||
+                                          busy,
+                                      icon: AppIcons.calendar,
+                                      badge: _entry.label,
+                                      title: waitingTitle,
+                                      subtitle:
+                                          '课表导入会在后台学校页面完成导航与读取，如需手动查看或切换学期可打开学校页面。',
+                                      openSchoolButtonKey: const ValueKey(
+                                        'import-open-school-page',
+                                      ),
+                                      onOpenSchoolPage: () => setState(
+                                        () => _showSchoolPage = true,
+                                      ),
+                                    ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ],

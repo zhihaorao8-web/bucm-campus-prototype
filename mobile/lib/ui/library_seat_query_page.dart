@@ -8,6 +8,7 @@ import '../design/app_tokens.dart';
 import '../domain/library_seats.dart';
 import '../domain/schedule.dart';
 import '../platform/campus_login_navigation.dart';
+import '../platform/campus_native_login.dart';
 import '../platform/library_seat_reader.dart';
 import '../platform/school_adapter.dart';
 import 'acrylic_surface.dart';
@@ -236,9 +237,14 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     unawaited(_queries.clearSession());
   }
 
-  Future<void> _loadAreas() async {
+  Future<void> _loadAreas({bool recover = true}) async {
+    final revision = SchoolAdapter.sessionChanges.value;
     await _queries.loadAreas();
     if (!mounted || _showBookings || _openingOfficial) return;
+    if (_queries.needsLogin) {
+      if (recover) await _recoverRead(revision);
+      return;
+    }
     final floors = groupLibraryFloors(_queries.areas ?? const []);
     if (_selectedFloor != null &&
         !floors.any((group) => group.floor == _selectedFloor)) {
@@ -254,10 +260,10 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     }
   }
 
-  Future<void> _loadSeats() async {
+  Future<void> _loadSeats({bool recover = true}) async {
     final targetArea = _area;
     if (targetArea == null) {
-      await _loadAreas();
+      await _loadAreas(recover: recover);
       return;
     }
     if (mounted && _selected != null) {
@@ -266,6 +272,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
       _selected = null;
     }
     final date = _date;
+    final revision = SchoolAdapter.sessionChanges.value;
     final selectedArea = await _queries.loadAreaSeats(
       preferredAreaId: targetArea.id,
       date: date,
@@ -278,11 +285,12 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
         _date != date) {
       return;
     }
-    if (selectedArea == null) return;
+    if (selectedArea == null) {
+      if (recover && _queries.needsLogin) await _recoverRead(revision);
+      return;
+    }
     final hadArea = _area?.id == selectedArea.id;
-    final opening = _queries.seats
-        ?.expand((seat) => seat.hours)
-        .firstOrNull;
+    final opening = _queries.seats?.expand((seat) => seat.hours).firstOrNull;
     setState(() {
       _area = selectedArea;
       if (!hadArea || _start == null || _end == null) {
@@ -403,42 +411,72 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     }
   }
 
-  Future<void> _authenticate({String reason = '登录后自动获取座位状态'}) async {
+  bool get _canRecoverRead {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    return mounted &&
+        widget.active &&
+        !widget.demo &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        ModalRoute.of(context)?.isCurrent == true &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed);
+  }
+
+  Future<void> _recoverRead(int revision) async {
+    if (!_canRecoverRead || revision != SchoolAdapter.sessionChanges.value) {
+      return;
+    }
+    if (!await CampusNativeLogin.hasSavedForRecovery() ||
+        !_canRecoverRead ||
+        !_queries.needsLogin ||
+        revision != SchoolAdapter.sessionChanges.value) {
+      return;
+    }
+    await _authenticate(automatic: true);
+  }
+
+  Future<void> _authenticate({
+    String reason = '登录后自动获取座位状态',
+    bool automatic = false,
+  }) async {
     if (_busy || _queries.loading) return;
     final revision = SchoolAdapter.sessionChanges.value;
     final interrupted = _queries.needsLogin ? _queries.submission : null;
+    bool current() =>
+        mounted &&
+        revision == SchoolAdapter.sessionChanges.value &&
+        (!automatic || _canRecoverRead);
+
     setState(() {
       _openingOfficial = true;
       _selected = null;
     });
-    await _queries.resetReaderForAuthentication();
-    if (!mounted || revision != SchoolAdapter.sessionChanges.value) {
-      if (mounted) setState(() => _openingOfficial = false);
+    var signedIn = false;
+    try {
+      await _queries.resetReaderForAuthentication();
+      if (!current()) return;
+      signedIn = await _queries.tryReuseCampusSession();
+      if (!mounted || !current()) return;
+      if (!signedIn) {
+        signedIn =
+            await (widget.loginOpener?.call(context, reason) ??
+                openCampusLogin(
+                  context,
+                  target: CampusLoginTarget.library,
+                  reason: reason,
+                  recoverSavedCredentials: true,
+                ));
+      }
+    } on Exception {
       return;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _openingOfficial = false;
+          if (signedIn && current()) _started = true;
+        });
+      }
     }
-    var signedIn = await _queries.tryReuseCampusSession();
-    if (!mounted || revision != SchoolAdapter.sessionChanges.value) {
-      if (mounted) setState(() => _openingOfficial = false);
-      return;
-    }
-    if (!signedIn) {
-      signedIn =
-          await (widget.loginOpener?.call(context, reason) ??
-              openCampusLogin(
-                context,
-                target: CampusLoginTarget.library,
-                reason: reason,
-              ));
-    }
-    if (!mounted || revision != SchoolAdapter.sessionChanges.value) {
-      if (mounted) setState(() => _openingOfficial = false);
-      return;
-    }
-    setState(() {
-      _openingOfficial = false;
-      if (signedIn) _started = true;
-    });
-    if (!signedIn) return;
+    if (!mounted || !signedIn || !current()) return;
     showAppNotice(
       context,
       interrupted != null || _showBookings
@@ -464,8 +502,8 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
       return;
     }
     await (_level == LibrarySelectionLevel.areaSeats && _area != null
-        ? _loadSeats()
-        : _loadAreas());
+        ? _loadSeats(recover: false)
+        : _loadAreas(recover: false));
   }
 
   Future<void> _official() async {
@@ -559,17 +597,19 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     final seats = _queries.seats ?? const <LibrarySeat>[];
     final openHours = focusSeat != null && focusSeat.hours.isNotEmpty
         ? focusSeat.hours
-        : seats.firstWhere(
-            (seat) => seat.hours.isNotEmpty,
-            orElse: () => const LibrarySeat(
-              id: '',
-              label: '',
-              open: true,
-              viewOnly: false,
-              hours: [(510, 1320)],
-              reservations: [],
-            ),
-          ).hours;
+        : seats
+              .firstWhere(
+                (seat) => seat.hours.isNotEmpty,
+                orElse: () => const LibrarySeat(
+                  id: '',
+                  label: '',
+                  open: true,
+                  viewOnly: false,
+                  hours: [(510, 1320)],
+                  reservations: [],
+                ),
+              )
+              .hours;
     final rule =
         focusSeat?.rule ??
         seats.map((seat) => seat.rule).whereType<LibrarySeatRule>().firstOrNull;
@@ -610,7 +650,8 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     if (_busy) return;
     setState(() {
       _statusFilter = _statusFilter == status ? null : status;
-      if (_statusFilter != null && _statusFilter != LibrarySeatStatus.available) {
+      if (_statusFilter != null &&
+          _statusFilter != LibrarySeatStatus.available) {
         _selected = null;
       }
     });
@@ -681,10 +722,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     final lines = <String>[];
     if (seat.hours.isNotEmpty) {
       final windows = seat.hours
-          .map(
-            (h) =>
-                '${formatClockMinutes(h.$1)}–${formatClockMinutes(h.$2)}',
-          )
+          .map((h) => '${formatClockMinutes(h.$1)}–${formatClockMinutes(h.$2)}')
           .join('、');
       lines.add('当日开放：$windows');
     }
@@ -990,13 +1028,15 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
               )
               .toList();
 
-    final segmentCount = usingMap ||
+    final segmentCount =
+        usingMap ||
             trimmedQuery.isNotEmpty ||
             searchedItems.length <= _gridSegmentSize
         ? 0
         : (searchedItems.length / _gridSegmentSize).ceil();
-    final activeSegment =
-        segmentCount <= 1 ? -1 : _gridSegment.clamp(-1, segmentCount - 1);
+    final activeSegment = segmentCount <= 1
+        ? -1
+        : _gridSegment.clamp(-1, segmentCount - 1);
     final segmentLabels = segmentCount <= 1
         ? const <String>[]
         : [
@@ -1306,6 +1346,41 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
                     tabs: const ['选座', '我的预约'],
                     selectedIndex: _showBookings ? 1 : 0,
                     onSelected: (index) => _switch(index == 1),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpace.sm),
+              CourseSurface(
+                key: const ValueKey('library-campus-network-notice'),
+                dense: true,
+                radius: AppRadius.input,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.md,
+                    vertical: AppSpace.sm,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: AppIcon(
+                          AppIcons.info,
+                          size: 16,
+                          color: colors.primary,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.sm),
+                      Expanded(
+                        child: Text(
+                          '图书馆座位查询功能目前仅在校园网环境下开放',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -1756,11 +1831,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
                     const SizedBox(width: 2),
                     Expanded(child: tomorrowCell),
                   ]
-                : [
-                    todayCell,
-                    const SizedBox(width: 2),
-                    tomorrowCell,
-                  ],
+                : [todayCell, const SizedBox(width: 2), tomorrowCell],
           ),
         ),
       );
@@ -1942,7 +2013,9 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
               const SizedBox(height: AppSpace.sm),
               Text(
                 '结束时间须晚于开始时间。',
-                style: theme.textTheme.bodyMedium?.copyWith(color: colors.error),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.error,
+                ),
               ),
             ] else if (seats != null &&
                 seats.isNotEmpty &&
@@ -2196,13 +2269,11 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
           ],
         );
       case LibrarySubmissionKind.submittedUnverified:
-        final idNote =
-            state.bookingId.isEmpty ? '' : '（编号 ${state.bookingId}）';
+        final idNote = state.bookingId.isEmpty ? '' : '（编号 ${state.bookingId}）';
         return _statusCard(
           context,
           title: '已提交预约，请核对“我的预约”',
-          detail:
-              '学校已接收 $slot 的预约请求$idNote，但自动回查暂未确认记录。为避免重复预约，系统不会自动重发。',
+          detail: '学校已接收 $slot 的预约请求$idNote，但自动回查暂未确认记录。为避免重复预约，系统不会自动重发。',
           actions: [
             AppActionButton(
               label: '去“我的预约”查单',
@@ -2221,8 +2292,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
         return _statusCard(
           context,
           title: '余位已变化，未提交预约',
-          detail:
-              '提交前复核显示 $slot 在所选时段已不可预约，已为你刷新最新座位列表，未向学校发送预约请求。',
+          detail: '提交前复核显示 $slot 在所选时段已不可预约，已为你刷新最新座位列表，未向学校发送预约请求。',
           isError: true,
           actions: [
             AppActionButton(
@@ -2370,7 +2440,9 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
               Text(
                 _area == null ? seat.label : '${_area!.name} · ${seat.label}',
                 maxLines: largeText ? null : 1,
-          overflow: largeText ? TextOverflow.visible : TextOverflow.ellipsis,
+                overflow: largeText
+                    ? TextOverflow.visible
+                    : TextOverflow.ellipsis,
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontFeatures: tabularTime,
                 ),
@@ -2379,9 +2451,11 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
               Text(
                 '${isoDate(_date)} ${_clockText(start)}–${_clockText(end)} · $duration',
                 maxLines: largeText ? null : 2,
-          overflow: largeText ? TextOverflow.visible : TextOverflow.ellipsis,
+                overflow: largeText
+                    ? TextOverflow.visible
+                    : TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurface,
+                  color: colors.onSurface,
                   fontFeatures: tabularTime,
                 ),
               ),
@@ -2450,10 +2524,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     if (_busy || !_queries.canCancelBooking(row)) return;
     final page = _bookingPage;
     final begin = _bookingBegin, end = _bookingEnd;
-    final proceed = await showLibraryConfirmCancelSheet(
-      context,
-      booking: row,
-    );
+    final proceed = await showLibraryConfirmCancelSheet(context, booking: row);
     if (proceed != true ||
         !mounted ||
         _busy ||

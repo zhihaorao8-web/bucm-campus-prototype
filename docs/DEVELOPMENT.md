@@ -1,6 +1,6 @@
 # 本地开发与检查入口
 
-更新：2026-11-16。当前主工程是mobile/，根src/只保留7个共享Java核心，日常开发使用Flutter/Gradle。先读[需求](PROJECT_BRIEF.md)、[进度](DEVELOPMENT_PLAN.md)、[证据](STATUS.md)；定位已有能力用[架构索引](ARCHITECTURE.md)，UI同时读[DESIGN](../DESIGN.md)。文档职责见[工程优化计划](MAINTENANCE_PLAN.md)。
+更新：2026-11-29。当前主工程是mobile/，根src/只保留7个共享Java核心，日常开发使用Flutter/Gradle。先读[需求](PROJECT_BRIEF.md)、[进度](DEVELOPMENT_PLAN.md)、[证据](STATUS.md)；定位已有能力用[架构索引](ARCHITECTURE.md)，UI同时读[DESIGN](../DESIGN.md)。文档职责见[工程优化计划](MAINTENANCE_PLAN.md)。
 
 ## 工具与准备
 
@@ -8,6 +8,7 @@
 
 - Flutter固定3.47.9及SHA c197ca5199e9ee5661e865596c9c07294dfab51c；依赖以pubspec.lock和dependencies.lock.json为准。
 - Python 3.10+、Node.js 22；Java核心检查使用JDK 17+，当前Flutter CI配置Temurin 25/Python 3.12，不再按旧原型文档认作JDK17 runner。
+- Windows 终端与脚本执行统一使用 PowerShell 7（`pwsh`），不使用系统默认 Windows PowerShell 5.1（`powershell.exe`）；下文及各文档中的 `powershell` 命令示例与 `.ps1` 脚本均以 `pwsh` 运行。
 - Android宿主、SDK、同盘pub缓存、本机环境和隔离验证命令见[FLUTTER](FLUTTER.md)。本机路径是配置示例，不是其他机器必需路径。
 - 根src/和assets/是共享维护源；prepare复制到被忽略目录，不能编辑副本或将真实学校数据作为夹具。
 

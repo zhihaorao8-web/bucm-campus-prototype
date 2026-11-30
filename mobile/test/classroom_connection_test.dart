@@ -244,7 +244,8 @@ void main() {
         if (scenario == 'success') {
           expect(find.text('导入完成'), findsOneWidget);
         } else {
-          expect(find.text('学校官方页面'), findsOneWidget);
+          expect(find.text('学校官方页面'), findsNothing);
+          expect(find.text('打开学校页面'), findsOneWidget);
         }
         if (scenario == 'authentication') {
           expect(find.textContaining('请在学校官方页面完成认证'), findsOneWidget);
@@ -253,11 +254,13 @@ void main() {
         if (scenario == 'cleared') library.epoch++;
         if (scenario == 'clearedOnRead') library.clearOnRead = true;
         if (scenario != 'success') {
-          await tester.tap(find.byTooltip('返回课程'));
+          await tester.ensureVisible(find.text('停止并返回'));
+          await tester.tap(find.text('停止并返回'));
+          await tester.pumpAndSettle();
+        } else {
+          await tester.pageBack();
           await tester.pumpAndSettle();
         }
-        await tester.pageBack();
-        await tester.pumpAndSettle();
         if (scenario.startsWith('cleared')) {
           expect(find.byType(ClassroomRecordingTimeline), findsNothing);
           expect(find.textContaining('学校会话或目录已清除'), findsOneWidget);

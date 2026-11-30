@@ -224,6 +224,11 @@ void main() {
         controller.viewParams!.initialUrlRequest!.url.toString(),
         classroomProbe,
       );
+      expect(
+        find.byKey(const ValueKey('recording-native-layer')),
+        findsOneWidget,
+      );
+      expect(find.text('合成学校页面'), findsNothing);
       expect(find.textContaining('请在学校官方页面完成认证'), findsOneWidget);
       expect(find.textContaining('已选择学校 WebVPN'), findsNothing);
       await tester.pumpWidget(const SizedBox());
@@ -246,6 +251,9 @@ void main() {
       },
     );
     await tick(tester, 2);
+    expect(find.text('合成学校页面'), findsNothing);
+    await tester.tap(find.text('打开学校页面'));
+    await tester.pump();
     expect(find.text('合成学校页面'), findsOneWidget);
     await tester.tap(find.byTooltip('学校访问方式'));
     await tester.pumpAndSettle();
@@ -359,7 +367,8 @@ void main() {
     controller.state = 'waiting'; // Login completed without a top-frame event.
     await tick(tester, 23);
     expect(find.textContaining('尚未从 WebVPN 进入教学平台'), findsOneWidget);
-    await tester.tap(find.byTooltip('继续导入'));
+    await tester.ensureVisible(find.text('继续导入'));
+    await tester.tap(find.text('继续导入'));
     await tester.pump();
     await tick(tester);
     expect(controller.commands, everyElement('snapshot'));
@@ -374,7 +383,8 @@ void main() {
     expect(find.textContaining('当前页面不属于已支持的学校入口路径'), findsOneWidget);
     expect(controller.commands, everyElement('snapshot'));
     controller.snapshotState = 'loading'; // Trusted SPA not initialized yet.
-    await tester.tap(find.byTooltip('继续导入'));
+    await tester.ensureVisible(find.text('继续导入'));
+    await tester.tap(find.text('继续导入'));
     await tester.pump();
     await tick(tester, 23);
     expect(find.textContaining('课程数据读取超时'), findsOneWidget);
@@ -411,7 +421,9 @@ void main() {
       params.onLoadStart!(web, WebUri(cc));
     }
     await tester.pump();
-    final views = tester.widgetList<InAppWebView>(find.byType(InAppWebView));
+    final views = tester.widgetList<InAppWebView>(
+      find.byType(InAppWebView, skipOffstage: false),
+    );
     expect(
       views.single.platform.params.initialUrlRequest!.url.toString(),
       contains('/coursePlatform/#/courseCenter/index?firstMenuId=11'),

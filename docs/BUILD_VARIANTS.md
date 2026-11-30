@@ -1,6 +1,6 @@
 # 两类Android安装包
 
-更新：2026-11-16。2026-11-12用户确认双包发布，0.27/0.3已执行；本页说明当前模式差异，发布前顺序/审批与版本规则统一见[VERSIONING](VERSIONING.md)，实际证据见[STATUS](STATUS.md)。不因此授权新发布。
+更新：2026-11-29。2026-11-12用户确认双包发布，0.27/0.3已执行；本页说明当前模式差异，发布前顺序/审批与版本规则统一见[VERSIONING](VERSIONING.md)，实际证据见[STATUS](STATUS.md)。不因此授权新发布。
 
 | 项目 | debug测试包 | 正常使用包 |
 |---|---|---|
@@ -27,11 +27,11 @@ CI锁文件源地址归一化可能使包内源码带modified，必须如实保�
 
 ## 可复用的双包与只读核验
 
-本地先按FLUTTER准备环境，从已提交源码执行（PowerShell）：
+本地先按FLUTTER准备环境，从已提交源码在 PowerShell 7（`pwsh`）中执行（不使用系统默认 Windows PowerShell 5.1，避免 `$PSNativeCommandUseErrorActionPreference` 在 5.1 不生效导致原生命令 stderr 误中断）：
 
 ```powershell
 $source = git rev-parse HEAD
-./scripts/build_flutter_previews.ps1 -Flutter ./build/toolchain/flutter/bin/flutter.bat -ExpectedSourceSha $source
+pwsh -NoProfile -File ./scripts/build_flutter_previews.ps1 -Flutter ./build/toolchain/flutter/bin/flutter.bat -ExpectedSourceSha $source
 ```
 
 脚本检查固定HEAD，顺序debug/release，每次构建前删除限定输出目录中的旧目标APK；失败保留本轮日志与原退出码，缺少新APK直接失败。两包均核验后才生成本轮build-metadata.json和SHA256SUMS.txt，不签发新密钥、不安装、不打标签或上传Release。

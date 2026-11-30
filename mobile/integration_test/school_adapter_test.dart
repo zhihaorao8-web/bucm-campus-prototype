@@ -1,10 +1,139 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:campus_schedule/platform/campus_login_navigation.dart';
+import 'package:campus_schedule/platform/campus_native_login.dart';
 import 'package:campus_schedule/platform/school_adapter.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('Android saved recovery only reads for approved CAS services', (
+    tester,
+  ) async {
+    const login = 'https://cas.bucm.edu.cn/cas/login';
+    const library = 'https://kjyy.bucm.edu.cn/';
+    const classroom = 'https://qhz.bucm.edu.cn/coursePlatform/';
+    const credentials = CampusCredentials(
+      account: 'synthetic-account',
+      password: 'synthetic-value',
+    );
+    String casFor(String service) =>
+        '$login?service=${Uri.encodeQueryComponent(service)}';
+    Future<Map<Object?, Object?>?> take(String target, String address) =>
+        CampusNativeLogin.channel.invokeMapMethod<Object?, Object?>(
+          'takeForRecovery',
+          {'address': address, 'target': target},
+        );
+
+    // Run on an isolated install. Preserve any pre-existing credential pair.
+    expect(await CampusNativeLogin.hasSaved(), isFalse);
+    expect(await take('library', casFor(library)), isNull);
+    try {
+      expect(await CampusNativeLogin.save(credentials), isTrue);
+      expect(await CampusNativeLogin.hasSaved(), isTrue);
+      for (final (target, address) in [
+        ('teaching', casFor('https://jw.bucm.edu.cn/')),
+        ('vpn', casFor('https://webvpn.bucm.edu.cn/')),
+        ('classroom', casFor(library)),
+        ('library', casFor('https://kjyy.bucm.edu.cn@invalid.example/')),
+        (
+          'library',
+          '${casFor(library)}&service=${Uri.encodeQueryComponent(library)}',
+        ),
+        ('library', casFor(library).replaceFirst('https:', 'http:')),
+      ]) {
+        expect(await take(target, address), isNull);
+      }
+      for (final (target, service) in [
+        ('library', library),
+        ('classroom', classroom),
+      ]) {
+        final pair = await take(target, casFor(service));
+        expect(pair?['account'] == credentials.account, isTrue);
+        expect(pair?['password'] == credentials.password, isTrue);
+      }
+    } finally {
+      await CampusNativeLogin.clear();
+    }
+    expect(await take('library', casFor(library)), isNull);
+  });
+
+  testWidgets('Android WebView dispatches a saved login to an offline form', (
+    tester,
+  ) async {
+    const service = 'https://qhz.bucm.edu.cn/coursePlatform/';
+    final address = 'https://cas.bucm.edu.cn/cas/login'
+        '?service=${Uri.encodeQueryComponent(service)}';
+    final loaded = Completer<InAppWebViewController>();
+    PlatformInAppWebViewController.debugLoggingSettings.enabled = false;
+    expect(await CampusNativeLogin.hasSaved(), isFalse);
+    try {
+      expect(
+        await CampusNativeLogin.save(
+          const CampusCredentials(
+            account: 'synthetic-account',
+            password: 'synthetic-value',
+          ),
+        ),
+        isTrue,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: InAppWebView(
+              initialSettings: InAppWebViewSettings(blockNetworkLoads: true),
+              initialData: InAppWebViewInitialData(
+                baseUrl: WebUri(address),
+                historyUrl: WebUri(address),
+                data: '''
+<!doctype html>
+<form id="loginForm" method="post" action="$address">
+  <input id="un" type="text">
+  <input id="pd" type="password">
+  <button id="index_login_btn">Synthetic login</button>
+</form>
+<script>
+  window.correctSubmissions = 0;
+  document.getElementById('loginForm').addEventListener('submit', event => {
+    event.preventDefault();
+    const account = document.getElementById('un').value;
+    const password = document.getElementById('pd').value;
+    if (account === 'synthetic-account' && password === 'synthetic-value') {
+      window.correctSubmissions++;
+    }
+  });
+</script>
+''',
+              ),
+              onLoadStop: (web, _) {
+                if (!loaded.isCompleted) loaded.complete(web);
+              },
+            ),
+          ),
+        ),
+      );
+      final web = await loaded.future.timeout(const Duration(seconds: 15));
+      var acceptedService = false;
+      final result = await CampusNativeLogin.submitSavedRecovery(
+        web,
+        address: address,
+        target: CampusLoginTarget.classroom,
+        isCurrent: () => true,
+        beforeSubmit: (value) => acceptedService = value == service,
+      );
+      expect(result, CampusRecoverySubmission.submitted);
+      expect(acceptedService, isTrue);
+      expect(await web.evaluateJavascript(source: 'window.correctSubmissions'), 1);
+    } finally {
+      await tester.pumpWidget(const SizedBox());
+      await CampusNativeLogin.clear();
+    }
+  });
+
   testWidgets(
       'Android parses and validates a synthetic batch without a school session',
       (tester) async {

@@ -1,6 +1,97 @@
 # 当前验证概览
 
-更新：2026-11-27。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2026-11-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+
+## 2026-11-30 0.5 发布准备
+
+用户授权保存当前进度、合入 `main` 并公开预发布 0.5。本次以阶段 5 真机隔夜复测后的 `ba600a1` 为功能基线，增加 `0.5` / `code17` 版本与发布说明。阶段 5 的待验项继续保留。 [发布说明](releases/0.5.md)
+
+## 2026-11-30 阶段 5 真机隔夜复测
+
+- 同一 Android API 37 物理手机继续使用 `e7bbab1` 的 `0.42` / `code16` release 预览，设备 APK 摘要匹配。以 UTC+8 00:42:09 首次真机登录回读为起点，手机和电脑在本次复测均显示 11 月 30 日上午，距起点约 10 小时 58 分钟。这次记为隔夜复测，24 小时检查点尚未到达。
+- 蜂窝网络下从课表打开一门课程，主动点击「刷新录播」。11:39:52 显示「导入完成」，1/1 组完成、1 个学校来源、0 组未匹配、0 组失败。连接过程中出现「打开学校页面」入口，未出现需本人处理的密码、短信或扫码。本次取得新的目录结果，未观察到自然失效或凭据提交。
+- 蜂窝网络下主动刷新图书馆楼层目录，11:40:46 显示未能读取及检查网络提示。官方预约网页入口显示「正在连接图书馆预约页面」与可用的「打开学校页面」，随后呈现官方预约网页。该样本只证明网页外壳可达，原生目录未取得，无法判断认证状态。
+- 本人切换到校园网，设备回读默认网络为 Wi-Fi。图书馆进入原生短信二次验证，本人确认此前手动输入和提交账号密码均为 0 次，未主动清除会话。原生短信页须匹配本次密码认证尝试，结合当前版本一次性凭据恢复保护，确认触发了前台保存账密重登。单次提交限制由代码及既有合成用例验证，本轮未抓取或计数学校请求。
+- 本人完成短信验证，11:44:27 回读时 App 已返回「选座」并显示可选楼层目录，未再点击刷新。本轮图书馆只读查询恢复通过。录播尚未出现需要重登的样本，直连 CAS 的扫码和手机号仍待验。
+
+## 2026-11-30 阶段 5 真机校园登录与保存
+
+- 在 Android API 37 物理手机复核 `e7bbab13fa436c8ca72cbc3e80e46cf592431c4f` 的 Android `0.42` / `code16` release 预览，设备端 APK SHA-256 与验签文件一致。从设置打开原生校园登录页，显示账号密码、企业微信扫码和手机号选项。
+- 本人在手机上使用账号密码登录，确认遇到并完成校方短信二次验证，主动勾选 App 的「保存账号密码」。在 UTC+8 00:42:09 回读观察到已返回设置，且「隐私与数据」的独立清除已保存账密操作可用，表明 App 已检测到本机保存记录。该时间为验证观察时刻。校方记住选项与系统自动填充状态未核对。
+- 随后打开课表，直接显示已有本地课表及手动刷新入口。此处只记真机首屏观察。联网刷新及其可能出现的登录回跳单独验证。录播和图书馆自然失效后的恢复需各自采样。
+- 本人主动点击课表刷新后，导入页提示登录校园账号。认证入口打开学校 WebVPN 企业微信扫码页，本人完成校方认证。回跳后真机显示「已返回学校页面」，「自动导入」按钮可用并等待再次点击，未自动开始导入。该样本验证 WebVPN 课表回跳的手动接续行为。
+- 本人再次点击「自动导入」并确认成功。真机随后回到课表，设置的教务课表卡显示本学期更新于 2026-11-30 00:51（UTC+8）。本次验收覆盖本人发起、认证回跳后再次点击、刷新成功和本机更新时间更新。
+- 同一真机随后从设置再次打开校园登录，直接回到设置并显示「校园账号登录成功，教务系统已可访问」。未出现直连 CAS 表单，本轮未进入直连扫码或手机号登录。图书馆点击「登录校园账号」后直接显示可选楼层目录，本人无需再次验证。本次只核对只读入口与楼层目录，未判定是否读取保存凭据。
+- 从课表打开一门课程并点击「刷新录播」。连接时出现「打开学校页面」入口，未要求本人再认证，随后显示「导入完成」；结果为 1/1 组完成、1 个学校来源、0 组未匹配、0 组失败。本次只核对单门真实课程目录读取及导入。上述同日观测均未触发可确认的自然会话失效。
+
+## 2026-11-30 图书馆校园网提示与学校网页加载补验
+
+- 补验范围为图书馆校园网提示 `e10f4b3` 及共用学校网页加载组件和入口 `e7bbab1`。在干净提交 `e7bbab13fa436c8ca72cbc3e80e46cf592431c4f` 运行 `flutter analyze --no-pub`，0 问题。使用 `flutter test --no-pub` 验证 `library_seat_queries_test.dart`、`settings_test.dart`、`classroom_page_test.dart`、`school_loading_view_test.dart`、`campus_login_native_test.dart`、`classroom_connection_test.dart` 和 `classroom_recovery_page_test.dart`，合计 134 项通过。覆盖选座和我的预约的提示、320dp 双倍字与深浅色、减少动画、手动打开网页、加载与原任务恢复。预约和取消使用合成样本。
+- 原工作分支的手动触发被现有分支规则拒绝。在 `codex/verify-school-loading` 上对相同 SHA 的推送检查中，`quality` 成功，双包按配置跳过。随后手动预览的 `quality` 和 `dual-preview` 均成功，已核对 APK、构建日志及检查报告三个远端产物均已上传。[推送检查](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46283285551) · [精确提交的双包 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46283415495)
+- 使用仓库锁定依赖和兼容签名顺序构建 Android `0.42` / `code16` 双预览包，包名 `cn.bucm.campus_schedule`，两包嵌入源码标识为 `e7bbab13fa436c8ca72cbc3e80e46cf592431c4f`。模式、签名、引擎、公开资产和 ZIP 完整性核验通过。本机忽略目录 `build/flutter-previews/e7bbab13-71dad694e51f4e4ab79f8314c5201dda/` 保存 APK、`build-metadata.json` 和 `SHA256SUMS.txt`。debug 摘要为 `86f9e747e365745e0be9c67d2489fac0a380b72e7b307a88b4071c1cb8089f23`，release 摘要为 `88ca05ae29a5521379aa528abd0a8303c7ac74e7586cee47649e27aa5b0ffac1`。
+- Android API 37 物理手机以 `adb install -r` 从 `49ae304` 兼容签名预览覆盖安装 release 预览包，设备端 APK 摘要与本机一致。真机界面抽查通过。图书馆选座与切换我的预约后可见校园网提示，「打开学校预约网页」进入 WebView，「返回应用」回到原页。设置里的原生校园登录提供「打开学校官方页面」，点击后出现 WebView，系统返回回到设置。
+- 设备抽查覆盖提示、打开网页和返回。加载动画和慢加载状态已有合成测试证据，真机未捕捉到等待过程。真实学校认证、录播与图书馆自然失效后的恢复、课表手动刷新及跨天采样仍按阶段 5 验收。
+
+## 2026-11-29 原生校园登录阶段 5 验收预览包
+
+- 基于干净提交 `49ae304b2b9a83726639f552de62214edc6116d4`（工作分支 `zhihaorao8-web/research-login-session-auth`）顺序构建 `kind: preview` 双包（Android `0.42` / `code16`，包名 `cn.bucm.campus_schedule`，Flutter SDK `3.47.9` / `c197ca5199e9ee5661e865596c9c07294dfab51c`），并经 `scripts/build_flutter_previews.ps1` 与 `scripts/verify_apks.py` 静态核验通过（输出位于被忽略目录 `build/flutter-previews/49ae304b-aeb0cf55fb3c42ce9df7ba5788cbf7fc/`，含 `build-metadata.json` 与 `SHA256SUMS.txt`）：
+  - `campus-schedule-0.42-android-debug.apk`：`230185076` 字节，SHA-256 `7c5535202bfd6c56e3d5850e400f08038622f6e4dabb7ec8fc861cff12781fbc`（`debuggable: true`，`arm64-v8a` / `armeabi-v7a` / `x86_64`）。
+  - `campus-schedule-0.42-android-release.apk`：`68480712` 字节，SHA-256 `51588650c3ebcfcbda014c7df66d6d3250b01069d9633bc5f5a7d70f7bc13bd2`（`debuggable: false`，`arm64-v8a` / `armeabi-v7a` / `x86_64`）。
+- 静态核验覆盖模式（`kernel_blob.bin` / AOT `libapp.so`）、版本与 `code`、包名、嵌入源码标识（无 `-modified`）、单一有效签名（证书 SHA-256 `4584a62b3daab61954f0842f65c4d7974f9cf9bb84155b150741b7d538faf40c`，与 `0.42` 兼容开发签名一致，支持保留已有离线数据的 `adb install -r` 覆盖安装）、ZIP 完整性、公开脚本/图标/品牌/许可逐字一致性、固定 Flutter 引擎指纹及测试媒体/私人缓存排除。
+- **尚未验证（待阶段 5 真机实测）**：本次预览包尚未安装到物理真机或模拟器；真实校方直连 CAS 登录（账号密码、短信二次验证、企业微信扫码导出相册与客户端唤起、手机号登录）、录播与图书馆前台单次自动登录回跳、课表手动刷新及自然跨天失效采样仍待用户在真机执行并确认。
+
+## 2026-11-29 原生校园登录阶段 4（已审核通过）
+
+- 凭据桥接在 Android 前台只接受官方直连 CAS 及指定录播或图书馆服务，清除或离开前台后丢弃迟到结果。Flutter 在提交前复核请求状态，沿用既有顶层文档和表单同调用校验。真实账号、短信及校园会话均未用于检查。
+- 在新建隔离 Android API 36.1 模拟器执行 `flutter test --no-pub integration_test/school_adapter_test.dart -d emulator-5554`。3 项通过，覆盖合成账密的 Keystore 保存、限定读取、清除后不可读、跨目标及无权地址拒绝、禁网 Android WebView 单次表单提交和既有合成课表解析。
+- 登录页由 Antigravity Neon（high）实现，复用原生密码等待、错密和短信验证状态。Codex 集成前将录播回跳测试改为等待合成 WebView 的就绪回调，消除测试时钟与资源加载的竞态。登录页合成检查覆盖有效会话零取凭据、一次提交、过期回调丢弃、错密回落本人操作、快速短信回跳及零重复保存。
+- 录播单课程目录和点播、图书馆前台座位查询接入单次重登。点播沿用原课时的身份与权限核验。座位登录回跳最多恢复一次读取，预约或取消中断仅查单。课表回到学校页面后等待本人再次点击，离线数据保留。模拟宿主验证了图书馆只读恢复和教务回跳零次自动导入。
+- `--flow auth-recovery` 静态分析 0 问题，4 组 Node、106 项默认及 23 项直取通过（`report-b53bd9bb15984d8090617f80c1af5614.json`）。录播回跳测试换用确定性资源回调后，对认证、录播、设置与图书馆重新执行 13 套宿主 Flutter 测试，共 199 项通过。Android 合成集成终态复跑 3 项通过，测试 APK SHA-256 为 `305a2bf8bee095e808223d116a5ae316e39d76b499e38a2b78f9cd4c185336a2`。
+- 2026-11-29 阶段 4（`2b8ad4c`、`5c47ae8`、`e6b4730`）已获用户审核通过，现进入阶段 5（真机联调与自然跨天验收）。新版真实校方登录、短信和业务回跳仍待本人授权联调，物理真机和自然跨天失效恢复待阶段 5 实测。
+
+## 2026-11-28 原生校园登录阶段 3（已审核通过）
+
+- **当前分支与基线**：工作分支 `zhihaorao8-web/research-login-session-auth`，阶段 2 审核基线 `60a87e7`；阶段 3 已按 3 个独立代码/测试提交与规范同步（`9d25abe`）推送，并于 2026-11-28 获用户审核通过、先行保存进度，暂停于阶段 4 启动前。
+- **公开校方页面实况核查（只读内存检查 `https://cas.bucm.edu.cn/cas/login`、`login10.js?v=20251128`、`login-qrcode.js`、`qrcode.js`，未保存任何会话或图片）**：
+  - `login-qrcode.js` 对 `#qrcode` 使用 Canvas+Image 绘制并于过期后叠加 `.code-gray`/`.code-fail`/`.code-refresh`（180s 后失效），`login10.js` 点击一次 `#qrcode_login` 后会解除自身绑定并在 `#password_login` 中重新初始化事件，因此未过期刷新需切过 `password_login` 再切回 `qrcode_login` 或直接点击 `.code-refresh`。
+  - 手机登录（`#loginByMobile`）中 `sendMobileCode` 成功提示（`发送成功，验证码有效期5分钟，请注意查收`）与错误提示均写入 `#errormsg`，且多账号手机会向 `#accountForm` 填充 `#chooseloginid` / `div[name="numbercard"]`。
+- **已交付代码与测试（全部已提交并推送）**：
+  1. `1765358`（`Extend Android login actions and native CAS QR/mobile protocol`）：更新 [AndroidManifest.xml](../mobile/android/app/src/main/AndroidManifest.xml)（新增 `WRITE_EXTERNAL_STORAGE` `android:maxSdkVersion="28"` 及 `<queries>` 下 `com.tencent.wework`、`com.tencent.mm` 包可见性声明），新增 [CampusLoginActions.java](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/CampusLoginActions.java)（PNG 魔数与 64–2048 尺寸校验、`MediaStore` / legacy 相册写入与异常清待处理条目、白名单客户端可用性查询与 `getLaunchIntentForPackage` 拉起），更新 [MainActivity.java](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/MainActivity.java)（新增 `cn.bucm.campus/login_actions` 通道、`saveQrImage` 权限请求回调与 `onDestroy` 清理；保持 `cn.bucm.campus/credentials` 不暴露 `read`），更新 [runtime_config.dart](../mobile/lib/config/runtime_config.dart)（`AppChannels.loginActions`）、[campus_native_login.dart](../mobile/lib/platform/campus_native_login.dart)（`CampusQrState`、`CampusScanClient`、`CampusScanLaunchResult`、`decodePngDataUrl`、`saveQrImage`、`availableScanClients`、`launchScanClient` 及 `#qrcode` / `#loginMobile` / `#accountForm` 受限 JS 协议）与 [campus_login_page.dart](../mobile/lib/ui/campus_login_page.dart)（枚举穷举过渡分支）。
+  2. `14515fb`（`Add native CampusQrForm and CampusMobileForm widgets and tests`）：在 [campus_login_forms.dart](../mobile/lib/ui/campus_login_forms.dart) 新增 `CampusQrForm`（载入/纯白二维码承载/过期刷新/显式保存/企业微信与微信按钮/无客户端提示与状态横幅）与 `CampusMobileForm`（脱敏控制器、纯白图形验证码承载与刷新、主动获取短信与倒计时、6 位验证码提交、320dp 深色 2.0x 高对比度及键盘安全适配），并在 [campus_login_forms_test.dart](../mobile/test/campus_login_forms_test.dart) 新增 2 项合成 PNG 组件测试（全套 13/13 通过）。
+  3. `ed23b3f`（`Integrate QR and mobile login flows into CampusLoginPage`）：在 [campus_login_page.dart](../mobile/lib/ui/campus_login_page.dart) 接入原生扫码与手机号流程（保持 WebView 在拉起外部客户端及切签期间存活，回前台只读检查认证回跳或刷新/倒计时状态而不自动重发短信；切换、取消、打开官方页与完成时立即清理 `_qrBytes`/`_captchaBytes` 与轮询定时器；多账号自动退回官方页；手机号登录不触发凭据保存且与账号密码 `#PM1` 短信二次验证完全隔离），同步在 [campus_native_login.dart](../mobile/lib/platform/campus_native_login.dart) 改用 `getElementById` 选择 `#password_login`/`#qrcode_login` 以避免脚本字符串干扰现有重试计数断言，并在 [campus_login_native_test.dart](../mobile/test/campus_login_native_test.dart) 新增 5 项单元契约及端到端合成测试。
+- **阶段 3 已运行验证（合成宿主检查与 Android Java 编译，全部退出码 0）**：
+  - `1765358`：`dart format`、全包 `flutter analyze --no-pub`（0 问题）、`flutter test --no-pub test/campus_login_native_test.dart`（11/11 通过）、`mobile/android` 下 `.\gradlew.bat :app:compileDebugJavaWithJavac '-Dhttp.nonProxyHosts=*' '-Dhttps.nonProxyHosts=*'`（`BUILD SUCCESSFUL`，41s，96 tasks）、`git diff --check`。
+  - `14515fb`：`dart format`、`flutter analyze --no-pub lib/ui/campus_login_forms.dart test/campus_login_forms_test.dart`（0 问题）、`flutter test --no-pub test/campus_login_forms_test.dart`（13/13 通过）、`git diff --check`。
+  - `ed23b3f`（终态代码/测试）：`dart format`、`python scripts/check.py --flutter C:\studentsAPP\build\toolchain\flutter\bin\flutter.bat --module tooling --module ui --module adapter`（37 tooling、图标/示例、4 组 Java、6 组 Node、全包 `flutter analyze --no-pub` 0 问题、20 套默认 Flutter 测试 243 通过 / 1 既有可选预览跳过，报告 `report-afd93edd35cb42d39873c2cd7dfb33ae.json`）、`python scripts/check.py --flutter C:\studentsAPP\build\toolchain\flutter\bin\flutter.bat --flow auth-recovery`（`flutter analyze` 0 问题、4 组 Node、默认 101 通过、直取 23 通过，报告 `report-97b5537200a84f26b8a3ab05a21e1354.json`）、`.\gradlew.bat :app:compileDebugJavaWithJavac '-Dhttp.nonProxyHosts=*' '-Dhttps.nonProxyHosts=*'`（`BUILD SUCCESSFUL`，26s，96 tasks）、`git diff --check`。
+- **尚未验证（明确区分边界，未自动运行）**：
+  - Android 真机/模拟器运行时核验 `CampusLoginActions` 写入系统相册（API 29+ 免权限 `MediaStore` 与 API 26–28 动态权限路径）、企业微信/微信从本机相册识别导出的直连 CAS 二维码、普通微信能否识别、从 App 拉起客户端仅到首页或可直达扫一扫的实际系统表现，以及 180s 自然过期刷新。
+  - 本人授权学校官方直连 CAS（`cas.bucm.edu.cn`）与真实手机账号的图形验证码加载/刷新、短信发送/倒计时、多账号选择弹窗退回官方页及登录后业务回跳实测；阶段 4（录播与图书馆前台单次自动登录）尚未启动，待用户审核阶段 3 后推进。
+
+## 2026-11-28 原生校园登录阶段 2（已审核通过）
+
+- **当前分支与基线**：工作分支 `zhihaorao8-web/research-login-session-auth`，阶段 1 审核基线 `57bb8f6`；阶段 2 已按 4 个独立代码/测试提交推送，并于 2026-11-28 获用户审核通过（同步提交 `60a87e7`）。
+- **已交付代码与测试（全部已提交并推送）**：
+  1. `962b173`（`feat(ui): add native campus login forms, container and widget tests`）：新增 [campus_login_forms.dart](../mobile/lib/ui/campus_login_forms.dart)（`CampusPasswordForm`、`CampusSmsForm`、`CampusLoginContent`）、[campus_login_forms_test.dart](../mobile/test/campus_login_forms_test.dart)（11 项合成组件测试），并在 [check_plan.py](../scripts/check_plan.py) 登记 `campus_login_forms`；遵循正式短信挑战无独立发送/重发入口的实测确认，`CampusSmsForm.onRequestCode` 保持可空。
+  2. `1a0d228`（`feat(auth): harden Android credential store and native CAS login protocol`）：新增 [CampusCredentialStore.java](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/CampusCredentialStore.java)（`noBackupFilesDir` + `AndroidKeyStore` `AES/GCM/NoPadding`、密钥失效重建、内部 `read()`/`hasSaved()`、`clear()` 必删密文、`Credentials.toString()` 脱敏）、加固 [MainActivity.java](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/MainActivity.java)（`credentialGeneration` 与 `save`/`clear`/`hasSaved`/`clearSession` 代次防竞态，阶段 2 通道不暴露 `read`）、新增/加固 [runtime_config.dart](../mobile/lib/config/runtime_config.dart)（`AppChannels.credentials`）、[school_adapter.dart](../mobile/lib/platform/school_adapter.dart)（`CampusNativeLogin.clearWithSession`）与 [campus_native_login.dart](../mobile/lib/platform/campus_native_login.dart)（`CampusCredentials` 脱敏类、区域安全的串行代次队列、CAS 顶层表单同调用检验、`ST-` 回跳校验、分类错误与严格脱敏手机号正则）。
+  3. `db460b0`（`feat(ui): wire native password and SMS login into CampusLoginPage with e2e tests`）：将 `CampusLoginContent`、`CampusPasswordForm`、`CampusSmsForm` 接入 [campus_login_page.dart](../mobile/lib/ui/campus_login_page.dart)，扩展 [campus_login_webview.dart](../mobile/test/support/campus_login_webview.dart)，新增 [campus_login_native_test.dart](../mobile/test/campus_login_native_test.dart)（单元契约/串行队列防竞态 + Android 端到端合成测试，覆盖未勾选零保存、勾选后 `ST-` 回跳单次保存、错密保留账号清密码后重试、短信挑战隐藏标签与无重发及错码/限流/发送失败/过期/取消、现有会话及无票据返回零保存、保存失败提示、换号覆盖、`clear()`/`clearSession()` 途中及保存中阻断迟到写回、打开官方页/切换方式/未知表单兜底及退后台不自动提交），同步调整 [settings_test.dart](../mobile/test/settings_test.dart) 切签重试断言并在 [check_plan.py](../scripts/check_plan.py) `adapter`、`ui`、`auth-recovery` 登记 `campus_login_native`。
+  4. `6a29240`（`feat(ui): add independent saved credential clear entry in PrivacyDataPage`）：在 [privacy_data_page.dart](../mobile/lib/ui/privacy_data_page.dart) 更新凭据与本地数据说明文案，新增独立中性「清除已保存的校园账号密码」确认入口及状态监听，「退出学校会话」同步标记已保存账密清除且保留离线课表；更新 [settings_test.dart](../mobile/test/settings_test.dart) 覆盖无保存禁用、独立取消/确认/不退出会话、清除失败恢复、退出学校会话联动清除与示例模式行为。
+- **阶段 2 已运行验证（合成宿主检查与 Android Java 编译，全部退出码 0）**：
+  - `962b173`：`dart format`、`flutter analyze --no-pub lib/ui/campus_login_forms.dart test/campus_login_forms_test.dart`（0 问题）、`flutter test --no-pub test/campus_login_forms_test.dart`（11/11 通过）、`python scripts/check.py --module tooling`（37 项用例及图标/示例检查通过，`report-f58531547f0944e882e74bcc48e1e38a.json`）、`git diff --check`。
+  - `1a0d228`：`dart format`、`flutter analyze --no-pub lib/config/runtime_config.dart lib/platform/school_adapter.dart lib/platform/campus_native_login.dart`（0 问题）、`mobile/android` 下 `.\gradlew.bat :app:compileDebugJavaWithJavac '-Dhttp.nonProxyHosts=*' '-Dhttps.nonProxyHosts=*'`（绕过本机 `~/.gradle/gradle.properties` 中失效代理 `127.0.0.1:7890` 后 `BUILD SUCCESSFUL`，96 tasks）、`git diff --check`。
+  - `db460b0`：`dart format`、`python scripts/check.py --flutter C:\studentsAPP\build\toolchain\flutter\bin\flutter.bat --module tooling --module ui --module adapter`（37 tooling、图标/示例、4 组 Java、6 组 Node、`flutter analyze` 0 问题、20 套默认 Flutter 测试 235 通过 / 1 既有可选预览跳过，报告 `report-9cae0081e32a40cc89b6ab30910b6aad.json`）、`python scripts/check.py --flutter ... --flow auth-recovery`（`flutter analyze` 0 问题、4 组 Node、默认 96 通过、直取 23 通过，报告 `report-8ab33ac7212f41eea1e3768138bad385.json`）、`git diff --check`。
+  - `6a29240`（终态代码/测试）：`dart format`、`python scripts/check.py --flutter C:\studentsAPP\build\toolchain\flutter\bin\flutter.bat --module tooling --module ui --module adapter`（37 tooling、图标/示例、4 组 Java、6 组 Node、全包 `flutter analyze` 0 问题、20 套默认 Flutter 测试 236 通过 / 1 既有可选预览跳过，报告 `report-99d1c66fc38f4f6b86d4317ff7524762.json`）、`python scripts/check.py --flutter ... --flow auth-recovery`（`flutter analyze` 0 问题、4 组 Node、默认 96 通过、直取 23 通过，报告 `report-003e6feb702f4e2eaf1bf0cbd56f83e9.json`）、`.\gradlew.bat :app:compileDebugJavaWithJavac '-Dhttp.nonProxyHosts=*' '-Dhttps.nonProxyHosts=*'`（`BUILD SUCCESSFUL`，25s）、`git diff --check`。
+- **尚未验证（明确区分边界，未自动运行）**：
+  - Android 模拟器/真机运行时验证 `CampusCredentialStore` Keystore 加解密、密钥失效重建、退后台/重启后持久状态及 `PrivacyDataPage` 真机视觉抽查尚未执行。
+  - 本人授权学校官方直连 CAS（`cas.bucm.edu.cn`）与真实账号的原生账号密码/短信二次验证实测尚未执行；阶段 3（二维码保存与手机号登录）及阶段 4（录播/图书馆前台单次自动登录）尚未启动，待用户审核阶段 2 后推进。
+
+## 2026-11-28 原生校园登录阶段 1
+
+- 用户审核通过原生登录开发方案。新增测试用的 Dart 登录流程模型，复用生产代码中的 `campusCasForm` 和 `CampusLoginTarget.isDestination`。模型使用合成账号、表单和短信挑战接续录播或图书馆业务，未接入实际 WebView 或用户数据存储。十项新增用例覆盖有效会话零凭据读取、同一次登录中的短信验证、业务就绪和单次恢复、错误来源及提交目标、子框架、重复请求、同地址重新导航、切换方式、退后台和取消。
+- `python scripts/check.py --flow auth-recovery` 使用本机已安装的 Flutter SDK 通过，静态分析 0 问题、4 组 Node 检查和 Flutter 专项均通过，直取 23 项通过。`python scripts/check.py --module tooling --module docs` 验证 37 项工具用例和本地文档目标。
+- 本人在桌面 Ego Browser 的学校官方 CAS 页提交账号密码，确认本次未遇到短信验证而直接跳转门户。门户根页显示 `ERR_CONNECTION_CLOSED`，尝试已知 HTTPS 门户入口后未取得门户就绪证据。同一浏览器会话打开图书馆后，座位目录只读检查返回 HTTP 200、业务成功且数据为列表，未再次进入登录页。未保存凭据、短信或目录内容。
+- 同一桌面浏览器通过教务的直连 CAS 入口请求重新认证。本人提交账号密码后，学校在同一个 `/cas/login` 路径显示独立的短信验证界面。原登录方式标签和密码输入框已隐藏，短信输入框 `PM1` 的 HTML 长度上限为 6，当前样本无需另输手机号。本人完成校方验证后回到教务，页面出现课表就绪标识。短信的发送时机、重发和失败提示留待阶段 2 核对。
+- 教务目标的官方扫码页显示内联二维码图片并提示用企业微信扫描。重新加载该页后，页面内比较确认图片发生变化，只记录比较结果。本人扫描更新后的二维码并确认，原扫码标签页回到教务并出现课表就绪标识。阶段 3 在 Android 上继续验证二维码自然过期、保存到相册、普通微信识别与直接打开扫一扫。此次桌面测试未保留二维码或会话数据。
+- 阶段 1 合成验证和所列桌面样本已完成，等待用户审核。后续原生界面、本机加密保存及录播、图书馆的 Android 认证回跳按[开发计划](DEVELOPMENT_PLAN.md#原生校园登录与录播图书馆重登)分阶段验收。图书馆既有的三种官方认证回跳见[前次学校验证](#2026-11-21-校园账号登录阶段-1-官方认证流程验证)。
 
 ## 2026-11-27 Orca 派单配置
 

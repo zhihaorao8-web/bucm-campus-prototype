@@ -10,6 +10,7 @@ import '../platform/library_seat_navigation.dart';
 import '../platform/webview_identity.dart';
 import 'app_controls.dart';
 import 'app_icons.dart';
+import 'school_loading_view.dart';
 
 class LibrarySeatPage extends StatefulWidget {
   const LibrarySeatPage({super.key});
@@ -21,6 +22,7 @@ class LibrarySeatPage extends StatefulWidget {
 class _LibrarySeatPageState extends State<LibrarySeatPage> {
   InAppWebViewController? _web;
   bool _loading = true;
+  bool _revealWhileLoading = false;
   bool _canGoBack = false;
   bool _goingBack = false;
   int _historyRevision = 0;
@@ -106,7 +108,7 @@ class _LibrarySeatPageState extends State<LibrarySeatPage> {
         body: SafeArea(
           child: defaultTargetPlatform == TargetPlatform.android
               ? _error == null
-                    ? _buildWebView()
+                    ? _buildWebContent(context)
                     : _buildRecovery(_error!)
               : const Center(child: Text('座位预约目前支持 Android。')),
         ),
@@ -128,12 +130,45 @@ class _LibrarySeatPageState extends State<LibrarySeatPage> {
             onPressed: () => setState(() {
               _error = null;
               _loading = true;
+              _revealWhileLoading = false;
             }),
           ),
         ],
       ),
     ),
   );
+
+  Widget _buildWebContent(BuildContext context) {
+    final covered = _loading && !_revealWhileLoading;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ExcludeSemantics(
+          excluding: covered,
+          child: ExcludeFocus(
+            excluding: covered,
+            child: IgnorePointer(ignoring: covered, child: _buildWebView()),
+          ),
+        ),
+        if (covered)
+          Positioned.fill(
+            child: ColoredBox(
+              color: Theme.of(context).colorScheme.surface,
+              child: SchoolPageLoadingView(
+                title: '正在连接图书馆预约页面',
+                subtitle: '加载完成后将显示学校预约网页，如需也可立即打开学校页面。',
+                icon: AppIcons.book,
+                openSchoolButtonKey: const ValueKey(
+                  'library-seat-open-school-page',
+                ),
+                onOpenSchoolPage: () =>
+                    setState(() => _revealWhileLoading = true),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 
   Widget _buildWebView() => InAppWebView(
     initialUrlRequest: URLRequest(url: WebUri(SchoolEndpoints.librarySeatHome)),
