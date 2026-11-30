@@ -2,6 +2,13 @@
 
 更新：2026-11-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 0.5.2 发布验证
+
+- 用户审核通过八款背景并授权发布。候选 `f876ef9` 经 [PR #17](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/17) 合入 `main` 的 `a056c6295d8b19d66e61612a1053c39561a995ad`，两者文件树一致。精确主线 `quality` 与 `dual-preview` 均成功。[主线 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46435969843)
+- 隔离 Android API 36.1 模拟器的压缩 XLS 解析 1/1 通过。隔离测试后从干净的主线提交顺序重建正常包名双包，核对 0.5.2 / code19、实际模式、兼容开发签名、固定 Flutter 引擎、公开资产、四份背景着色器和 ZIP 完整性。
+- 同一隔离模拟器通过 `adb install -r` 从已校验摘要的公开 0.5.1 正常版升级到最终 0.5.2 正常版。初次安装时间、旧背景偏好保留，设备 APK 摘要与最终附件一致。设置验证浅深色各四款，青屿水彩与翡翠极光在冷启动后各自回读；Impeller OpenGLES 下目检翡翠极光的今日、课表合成示例。真机 Vulkan 和功耗待验。
+- `v0.5.2` 已公开预发布，标签指向上述主线提交，四份远端附件大小与 SHA-256 同本地一致。原 `v0.5.1` 仍可下载，标签和附件摘要核对一致。[GitHub 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.5.2) · [附件明细](releases/0.5.2.md)
+
 ## 2026-11-30 翡翠极光替换与复验
 
 - 在 `e1eb7bd` 的八款预设基础上，按用户参考独立绘制深蓝星空和青绿光帘，替换墨灰环纹。旧 `inkRings` 选择回读为 `emeraldNight`。今日前台轻微漂移，减少动画时保持静帧，课表使用较弱光帘。八款集成基线的远端 `quality` 已通过。[基线 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46432557626) · [预设来源](THIRD_PARTY.md)
