@@ -261,81 +261,91 @@ class _AppShellState extends ConsumerState<AppShell>
     final stored = ref.watch(scheduleProvider);
     final appearance = ref.watch(currentAppearanceProvider);
     return Scaffold(
-      body: MiuixScaffold(
-        containerColor: Colors.transparent,
-        content: (dockInsets) {
-          _dockBottomInset = dockInsets.bottom;
-          return GestureDetector(
-          onHorizontalDragStart:
-              appearance.swipePages && MediaQuery.disableAnimationsOf(context)
-              ? (_) => tabDrag = 0
-              : null,
-          onHorizontalDragUpdate:
-              appearance.swipePages && MediaQuery.disableAnimationsOf(context)
-              ? (event) => tabDrag += event.delta.dx
-              : null,
-          onHorizontalDragEnd:
-              appearance.swipePages && MediaQuery.disableAnimationsOf(context)
-              ? (event) {
-                  final velocity = event.primaryVelocity ?? 0;
-                  if (tabDrag.abs() > 64 || velocity.abs() > 450) {
-                    final direction = tabDrag.abs() > 16 ? tabDrag : velocity;
-                    selectTab(
-                      (tab + (direction < 0 ? 1 : -1)).clamp(0, _tabCount - 1),
-                    );
-                  }
-                }
-              : null,
-          child: PageView(
-            key: const ValueKey('main-navigation-pager'),
-            controller: navigation,
-            allowImplicitScrolling: true,
-            scrollCacheExtent: const ScrollCacheExtent.viewport(_tabCount - 1),
-            physics:
-                appearance.swipePages &&
-                    !MediaQuery.disableAnimationsOf(context)
-                ? const PageScrollPhysics()
-                : const NeverScrollableScrollPhysics(),
-            onPageChanged: (value) => setState(() {
-              tab = value;
-              if (_targetTab == value) {
-                _targetTab = null;
-              }
-            }),
-            children: [
-              for (var index = 0; index < _tabCount; index++)
-                RetainedNavigationPage(
-                  key: ValueKey('navigation-page-$index'),
-                  controller: navigation,
-                  index: index,
-                  selected: tab,
-                  child: QuietBackdrop(
-                    tab: index,
-                    child: MiuixScaffold(
-                      key: ValueKey('main-page-scaffold-$index'),
-                      containerColor: Colors.transparent,
-                      contentWindowInsets: EdgeInsets.fromLTRB(
-                        dockInsets.left,
-                        MediaQuery.paddingOf(context).top,
-                        dockInsets.right,
-                        dockInsets.bottom,
-                      ),
-                      topBar: navigationHeader(index, stored, appearance),
-                      content: (insets) =>
-                          navigationPage(index, insets, stored),
-                    ),
-                  ),
+      body: QuietBackdrop(
+        tab: _targetTab ?? tab,
+        child: MiuixScaffold(
+          containerColor: Colors.transparent,
+          content: (dockInsets) {
+            _dockBottomInset = dockInsets.bottom;
+            return GestureDetector(
+              onHorizontalDragStart:
+                  appearance.swipePages &&
+                      MediaQuery.disableAnimationsOf(context)
+                  ? (_) => tabDrag = 0
+                  : null,
+              onHorizontalDragUpdate:
+                  appearance.swipePages &&
+                      MediaQuery.disableAnimationsOf(context)
+                  ? (event) => tabDrag += event.delta.dx
+                  : null,
+              onHorizontalDragEnd:
+                  appearance.swipePages &&
+                      MediaQuery.disableAnimationsOf(context)
+                  ? (event) {
+                      final velocity = event.primaryVelocity ?? 0;
+                      if (tabDrag.abs() > 64 || velocity.abs() > 450) {
+                        final direction = tabDrag.abs() > 16
+                            ? tabDrag
+                            : velocity;
+                        selectTab(
+                          (tab + (direction < 0 ? 1 : -1)).clamp(
+                            0,
+                            _tabCount - 1,
+                          ),
+                        );
+                      }
+                    }
+                  : null,
+              child: PageView(
+                key: const ValueKey('main-navigation-pager'),
+                controller: navigation,
+                allowImplicitScrolling: true,
+                scrollCacheExtent: const ScrollCacheExtent.viewport(
+                  _tabCount - 1,
                 ),
-            ],
-          ),
-        );
-        },
-        bottomBar: AnimatedBuilder(
-          animation: navigation,
-          builder: (context, _) => GlassNavigation(
-            selected: tab,
-            position: navigationPosition(navigation, tab),
-            onSelect: selectTab,
+                physics:
+                    appearance.swipePages &&
+                        !MediaQuery.disableAnimationsOf(context)
+                    ? const PageScrollPhysics()
+                    : const NeverScrollableScrollPhysics(),
+                onPageChanged: (value) => setState(() {
+                  tab = value;
+                  if (_targetTab == value) {
+                    _targetTab = null;
+                  }
+                }),
+                children: [
+                  for (var index = 0; index < _tabCount; index++)
+                    RetainedNavigationPage(
+                      key: ValueKey('navigation-page-$index'),
+                      controller: navigation,
+                      index: index,
+                      selected: tab,
+                      child: MiuixScaffold(
+                        key: ValueKey('main-page-scaffold-$index'),
+                        containerColor: Colors.transparent,
+                        contentWindowInsets: EdgeInsets.fromLTRB(
+                          dockInsets.left,
+                          MediaQuery.paddingOf(context).top,
+                          dockInsets.right,
+                          dockInsets.bottom,
+                        ),
+                        topBar: navigationHeader(index, stored, appearance),
+                        content: (insets) =>
+                            navigationPage(index, insets, stored),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+          bottomBar: AnimatedBuilder(
+            animation: navigation,
+            builder: (context, _) => GlassNavigation(
+              selected: tab,
+              position: navigationPosition(navigation, tab),
+              onSelect: selectTab,
+            ),
           ),
         ),
       ),

@@ -2,6 +2,12 @@
 
 更新：2026-11-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 2026-11-30 背景主题与今日进度条集成
+
+- 依据 Antigravity 背景设计对话 `5816fb42-2e81-422f-bb5e-0ab5f5566505` 与原分支 `codex/backdrop-themes` 的 `361273a`、`727392a`、`95b2734`，在 `main@4ef8eb6` 基线上恢复 3 套新背景、外观选择与实时预览及短暂停顿后的跨页渐变，柔和弥散仍为默认主题。原始阶段 1–2 已经用户审核，`4a204eb` 曾在 `Pixel_8_API_36`（Impeller OpenGLES）核对四套主题和浅深色渲染，记录见 `e3f9662`。这次集成未复做设备目检，真机 Vulkan 与功耗待验。
+- 背景分项 `python scripts/check.py --changed --base origin/main` 按共享着色器和资源注册选择全量主机检查。Flutter 静态分析通过，默认组 491 项通过、9 项条件跳过，直取专项 23 项通过。报告 `build/checks/report-333e29fbdfd94086aea9a936b350c242.json`。
+- 今日焦点卡依据 Antigravity 对话 `6077f40f-4dae-4635-9247-bc5aa2356f97` 中用户确认的 Pen 设计，集成 `29ca53f` 的 Flutter 实现、规范与测试。以背景集成提交 `e5bdc18` 为基线执行 `python scripts/check.py --changed --base HEAD`，静态分析通过，49 套默认测试 444 项通过、9 项条件跳过，直取专项 23 项通过。涵盖进度语义、浅深色、高对比度、减少动画、隐藏、后台与停用环境动效。报告 `build/checks/report-96a62c45690844028dc2680800c5594f.json`。本轮未进行设备视觉复验。
+
 ## 0.5 发布验证
 
 - 2026-11-30 按用户授权通过 [PR #12](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/12) 合入 `main`。发布候选 `f9869db` 与最终提交 `e5e3bd44d390c7b2b12b8583d368ff6c08c55ee0` 文件树一致。全量宿主检查通过，Flutter 静态分析 0 问题、默认组 485 项通过和 9 项跳过、直取组 23 项通过。PR 检查通过，精确主线提交的 `quality` 和 `dual-preview` 均成功。[主线 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46352156577)
