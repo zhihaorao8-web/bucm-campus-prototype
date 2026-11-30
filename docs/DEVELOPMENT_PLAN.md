@@ -4,7 +4,7 @@
 
 ## 原生校园登录与录播、图书馆重登
 
-2026-11-28 阶段 1（基线 `57bb8f6`）、阶段 2（基线 `60a87e7`）、阶段 3（基线 `9d25abe`）与 2026-11-29 **阶段 4（基线 `e6b4730`）**均已获用户审核通过，现已在 `zhihaorao8-web/research-login-session-auth` 进入**阶段 5（真机联调与自然跨天验收）**，阶段 2/3/4 的设备与真实校方待验项归口在阶段 5 核验：
+2026-11-28 阶段 1（基线 `57bb8f6`）、阶段 2（基线 `60a87e7`）、阶段 3（基线 `9d25abe`）与 2026-11-29 **阶段 4（基线 `e6b4730`）**均已获用户审核通过。**阶段 5（真机联调与自然跨天验收）**继续进行，阶段 2–4 的设备与真实校方待验项在本阶段分项验证。
 - 阶段 3 分项 1（`1765358`）：扩展 `AndroidManifest.xml`（`WRITE_EXTERNAL_STORAGE` `maxSdkVersion=28` 及 `com.tencent.wework`/`com.tencent.mm` 包可见性）、新增 [CampusLoginActions.java](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/CampusLoginActions.java) 与 [MainActivity.java](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/MainActivity.java) `cn.bucm.campus/login_actions` 通道（PNG 头与尺寸校验、`MediaStore` / legacy 相册导出、白名单客户端查询与唤起）、登记 [runtime_config.dart](../mobile/lib/config/runtime_config.dart) `AppChannels.loginActions` 并扩展 [campus_native_login.dart](../mobile/lib/platform/campus_native_login.dart) 的二维码/手机登录探测及受限 JS 动作。
 - 阶段 3 分项 2（`14515fb`）：在 [campus_login_forms.dart](../mobile/lib/ui/campus_login_forms.dart) 新增 `CampusQrForm` 与 `CampusMobileForm`，并在 [campus_login_forms_test.dart](../mobile/test/campus_login_forms_test.dart) 扩充至 13 项组件合成测试。
 - 阶段 3 分项 3（`ed23b3f`）：在 [campus_login_page.dart](../mobile/lib/ui/campus_login_page.dart) 接入原生扫码与手机号登录流程（保持 WebView 存活与生命周期回查、显式点击保存二维码与刷新/切换/取消/完成清理、手机图形验证码刷新/短信状态/多账号回退官方页、不保存手机号登录账密，与密码 `#PM1` 短信二次验证完全隔离），同步在 [campus_native_login.dart](../mobile/lib/platform/campus_native_login.dart) 改用 `getElementById` 选择标签并扩充 [campus_login_native_test.dart](../mobile/test/campus_login_native_test.dart)。
@@ -59,6 +59,10 @@ Codex 负责认证策略、存储、Android/WebView 接口和业务恢复，Anti
 ## Orca 派单配置
 
 2026-11-27 T3 Code 和 Orca 的分工已统一。已确认任务中的外观、UI/UX 和前端界面部分均派给 Antigravity。本机 `studentsAPP` 的「外观与前端派单」入口已通过配置回读和文档检查，等待阶段审核。[Orca 派单流程](PROJECT_MANAGEMENT.md#orca-多-agent-协作) · [验证记录](STATUS.md#2026-11-27-orca-派单配置)
+
+## 0.5 发布
+
+2026-11-30 校园认证改动及已完成的验收记录由 PR #12 合入 `main`（`e5e3bd4`），已公开预发布 Android `0.5` / `code17`。确切提交 CI、隔离 Android 验证、可信签名双包和四个远端附件核验通过。[发布验证](STATUS.md#05-发布验证)
 
 ## 0.42 发布
 

@@ -2,6 +2,13 @@
 
 更新：2026-11-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 0.5 发布验证
+
+- 2026-11-30 按用户授权通过 [PR #12](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/12) 合入 `main`。发布候选 `f9869db` 与最终提交 `e5e3bd44d390c7b2b12b8583d368ff6c08c55ee0` 文件树一致。全量宿主检查通过，Flutter 静态分析 0 问题、默认组 485 项通过和 9 项跳过、直取组 23 项通过。PR 检查通过，精确主线提交的 `quality` 和 `dual-preview` 均成功。[主线 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46352156577)
+- 在隔离 Android API 36.1 模拟器验证最终源码，`school_adapter_test.dart` 的 3 项合成用例通过，隔离 R8 XLS 用例 1/1 通过。隔离测试后重建正常包名双包。正常版从已核对摘要的公开 `0.42` 覆盖升级，切换到主机 GPU 并关闭模拟器 Vulkan 后完成离线冷启动，四个一级导航入口可见。设备 APK 摘要与最终上传的正常版一致。
+- 从同一干净提交以发布模式顺序构建双包。核对 `0.5` / `code17`、正常包名、debug 与 release 模式、兼容证书、固定 Flutter 引擎、公开资产及 ZIP 完整性。匿名 GitHub API 限额时，经授权登录的 GitHub CLI 读取同一精确运行与作业响应，原验证器仍执行同样的校验。
+- `v0.5` 已公开预发布。标签指向合入提交，四个附件的状态、大小和 SHA-256 与验签归档一致。真实学校阶段 5 验收继续按分项记录。[发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.5) · [附件明细](releases/0.5.md)
+
 ## 2026-11-30 0.5 发布准备
 
 用户授权保存当前进度、合入 `main` 并公开预发布 0.5。本次以阶段 5 真机隔夜复测后的 `ba600a1` 为功能基线，增加 `0.5` / `code17` 版本与发布说明。阶段 5 的待验项继续保留。 [发布说明](releases/0.5.md)
