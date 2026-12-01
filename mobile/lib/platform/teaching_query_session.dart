@@ -97,6 +97,9 @@ class TeachingQuerySession<T> extends ChangeNotifier {
   List<String> get terms => _terms;
   String? get selectedTerm => _selectedTerm;
   List<T> get records => _records;
+
+  @protected
+  Map<String, Object?> get queryMetadata => _queryMetadata;
   String get officialEntry {
     final queryAddress = _queryAddress;
     if (queryAddress != null) {
@@ -113,6 +116,7 @@ class TeachingQuerySession<T> extends ChangeNotifier {
   List<String> _terms = const [];
   String? _selectedTerm;
   List<T> _records = const [];
+  Map<String, Object?> _queryMetadata = const {};
   HeadlessInAppWebView? _view;
   InAppWebViewController? _web;
   Uri? _queryAddress;
@@ -142,6 +146,7 @@ class TeachingQuerySession<T> extends ChangeNotifier {
     _terms = const [];
     _selectedTerm = null;
     _records = const [];
+    _queryMetadata = const {};
     _queryAddress = null;
     _prefix = '';
   }
@@ -443,6 +448,7 @@ class TeachingQuerySession<T> extends ChangeNotifier {
     final generation = _generation;
     _selectedTerm = term;
     _records = const [];
+    _queryMetadata = const {};
     _set(TeachingQueryStatus.loading);
     try {
       final result = await _evaluate(
@@ -452,6 +458,10 @@ class TeachingQuerySession<T> extends ChangeNotifier {
         term,
       ).timeout(TeachingQueryPolicy.timeout);
       if (!_active(generation)) return;
+      final metadata = result['sources'];
+      if (metadata is Map) {
+        _queryMetadata = Map.unmodifiable(Map<String, Object?>.from(metadata));
+      }
       switch (result['status']) {
         case 'empty':
           _set(TeachingQueryStatus.empty);
@@ -476,7 +486,10 @@ class TeachingQuerySession<T> extends ChangeNotifier {
         _set(TeachingQueryStatus.unavailable);
       }
     } catch (_) {
-      if (_active(generation)) _set(TeachingQueryStatus.unsupported);
+      if (_active(generation)) {
+        _queryMetadata = const {};
+        _set(TeachingQueryStatus.unsupported);
+      }
     }
   }
 

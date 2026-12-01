@@ -18,4 +18,10 @@ class TeachingExamSession extends TeachingQuerySession<TeachingExam> {
           parseRow: TeachingExam.fromPayload,
         ),
       );
+
+  Map<TeachingExamCategory, TeachingExamStatus> get sourceStatuses => {
+    for (final category in TeachingExamCategory.values)
+      for (final status in TeachingExamStatus.values)
+        if (queryMetadata[category.name] == status.name) category: status,
+  };
 }

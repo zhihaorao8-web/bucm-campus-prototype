@@ -80,6 +80,22 @@ void main() {
     expect(row.course, '合成课程');
     expect(row.time, '2099-12-02 09:00-10:30');
     expect(row.room, isEmpty);
+    expect(row.category, TeachingExamCategory.finalExam);
+    final early = TeachingExam.fromPayload([
+      '提前考试合成课',
+      '2099-12-02 08:00-09:30',
+      '',
+      '示例教室',
+      '',
+      '',
+      'early',
+    ]);
+    expect(early.category, TeachingExamCategory.early);
+    expect(early.time, '2099-12-02 08:00-09:30');
+    expect(
+      () => TeachingExam.fromPayload(['合成课程', '', '', '', '', '', 'other']),
+      throwsFormatException,
+    );
     expect(
       () => TeachingExam.fromPayload(['', '', '', '', '', '']),
       throwsFormatException,
@@ -106,6 +122,7 @@ void main() {
       expect(states, [TeachingExamStatus.loading, TeachingExamStatus.idle]);
       expect(session.terms, isEmpty);
       expect(session.records, isEmpty);
+      expect(session.sourceStatuses, isEmpty);
       expect(session.selectedTerm, isNull);
       expect(
         session.allowsNavigation('https://webvpn.bucm.edu.cn/login'),
