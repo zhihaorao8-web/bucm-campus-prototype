@@ -7,7 +7,7 @@ import re
 MODULES = ('docs', 'schedule', 'storage', 'classroom', 'player', 'ui', 'adapter', 'tooling')
 FLUTTER_TESTS = {
     'adapter': ('schedule', 'classroom_policy', 'library_seat_navigation', 'library_seat_queries',
-                'campus_login_contract', 'campus_login_native', 'teaching_exam_session'),
+                'campus_login_contract', 'campus_login_native', 'teaching_exam_session', 'teaching_grade_session'),
     'schedule': ('schedule', 'schedule_difference', 'schedule_freshness', 'schedule_search',
                  'today_focus', 'week_grid', 'week_stack', 'weekday_tabs', 'course_colors'),
     'storage': ('atomic_file', 'schedule_recovery', 'classroom_library',
@@ -63,7 +63,7 @@ JAVA_SOURCES = {
     'ClassroomMediaTest': ('ClassroomMediaTransport',),
 }
 NODE_TESTS = {
-    'adapter': ('extract-test', 'school-viewport-test', 'export-nav-test', 'coverage-check-test', 'teaching-exam-test', 'library-seat-read-test', 'library-seat-write-test'),
+    'adapter': ('extract-test', 'school-viewport-test', 'export-nav-test', 'coverage-check-test', 'teaching-exam-test', 'teaching-grade-test', 'library-seat-read-test', 'library-seat-write-test'),
     'classroom': ('classroom-test', 'recording-api-test', 'recording-api-bridge-test', 'classroom-entry-test'),
     'player': ('classroom-player-test',),
 }
@@ -172,7 +172,7 @@ def make_plan(root, modules=(), changed=None, legacy=False, direct=False, all_ch
             elif path.startswith('assets/') and path.endswith(('.js', '.cjs')):
                 module = ('player' if path.endswith('/classroom-player.js') else
                           'classroom' if Path(path).name in ('classroom.js', 'classroom-entry.js', 'recording-api-bridge.js', 'recording-api.cjs')
-                          else 'adapter' if Path(path).name in ('extract.js', 'school-viewport.js', 'export-nav.js', 'coverage-check.js', 'teaching-exam.js', 'library-seat-read.js', 'library-seat-write.js') else None)
+                          else 'adapter' if Path(path).name in ('extract.js', 'school-viewport.js', 'export-nav.js', 'coverage-check.js', 'teaching-exam.js', 'teaching-portal.js', 'teaching-grade.js', 'library-seat-read.js', 'library-seat-write.js') else None)
                 if module:
                     selected.add(module)
                 else:

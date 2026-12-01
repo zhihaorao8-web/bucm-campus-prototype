@@ -4,6 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../assets/teaching-exam.js'), 'utf8');
+const portalSource = fs.readFileSync(path.join(__dirname, '../assets/teaching-portal.js'), 'utf8');
 const direct = 'https://jw.bucm.edu.cn';
 const vpn = 'https://webvpn.bucm.edu.cn';
 const tunnel = '/https/' + 'ab'.repeat(16);
@@ -76,7 +77,8 @@ async function run({origin = direct, prefix = '', command = 'query', selected = 
     body: {innerText: ''},
   };
   const location = new URL(origin + (command === 'portal' ? portalPath : prefix + documentPath));
-  const result = await vm.runInNewContext(`(async () => {${source}\n})()`, {
+  const script = command === 'portal' ? portalSource : source;
+  const result = await vm.runInNewContext(`(async () => {${script}\n})()`, {
     document, window, location, URL, origin, prefix, command, term: selected, setTimeout, clearTimeout,
   });
   assert.equal(window.open, original);
