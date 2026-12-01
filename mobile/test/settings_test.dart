@@ -1419,6 +1419,7 @@ void main() {
         ),
         (projectEntry, 'settings-route-项目信息'),
       ]) {
+        await reveal(tester, trigger);
         await tester.tap(trigger);
         await tester.pumpAndSettle();
         expect(find.byKey(ValueKey(routeKey)), findsOneWidget);

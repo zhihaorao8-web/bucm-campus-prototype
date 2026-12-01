@@ -36,6 +36,7 @@ import 'week_navigation.dart';
 import 'schedule_sync_card.dart';
 import 'schedule_search_page.dart';
 import 'teaching_exam_page.dart';
+import 'teaching_fitness_page.dart';
 import 'teaching_grade_page.dart';
 import 'app_theme.dart';
 
@@ -45,11 +46,13 @@ class AppShell extends ConsumerStatefulWidget {
     this.libraryReader,
     this.teachingExamSessionFactory,
     this.teachingGradeSessionFactory,
+    this.teachingFitnessSessionFactory,
   });
 
   final LibrarySeatReader? libraryReader;
   final TeachingExamSessionFactory? teachingExamSessionFactory;
   final TeachingGradeSessionFactory? teachingGradeSessionFactory;
+  final TeachingFitnessSessionFactory? teachingFitnessSessionFactory;
 
   @override
   ConsumerState<AppShell> createState() => _AppShellState();
@@ -261,6 +264,21 @@ class _AppShellState extends ConsumerState<AppShell>
             demo: demo,
             onExitDemo: _exitDemo,
             sessionFactory: widget.teachingGradeSessionFactory,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> openTeachingFitness() async {
+    if (demo || busy) return;
+    await runAction(
+      () => Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => TeachingFitnessPage(
+            demo: demo,
+            onExitDemo: _exitDemo,
+            sessionFactory: widget.teachingFitnessSessionFactory,
           ),
         ),
       ),
@@ -1087,6 +1105,23 @@ class _AppShellState extends ConsumerState<AppShell>
                         startAction: const AppIcon(AppIcons.book),
                         enabled: !busy && !demo,
                         onClick: openTeachingGrade,
+                      ),
+                      Divider(
+                        height: 1,
+                        thickness: 0.5,
+                        indent: AppSpace.comfortable,
+                        endIndent: AppSpace.comfortable,
+                        color: colors.outlineVariant,
+                      ),
+                      AppArrowPreference(
+                        key: const ValueKey('settings-teaching-fitness'),
+                        title: '体测成绩查询',
+                        summary: demo
+                            ? '退出示例后可查询本人体测成绩'
+                            : '查看本科教务系统体测成绩',
+                        startAction: const AppIcon(AppIcons.clock),
+                        enabled: !busy && !demo,
+                        onClick: openTeachingFitness,
                       ),
                     ],
                   ),
