@@ -135,19 +135,23 @@ void main() {
   float aspect = res.x / res.y;
   vec2 uv = frag / res;
   vec2 p = (uv - 0.5) * vec2(aspect, 1.0) * (0.75 / max(u_scale, 0.05));
-  float t = u_time * 0.06;
-
-  vec2 q = vec2(fbm(vec3(p, t)), fbm(vec3(p + vec2(5.2, 1.3), t)));
-  vec2 r = vec2(
-    fbm(vec3(p + 0.8 * u_warp * q + vec2(1.7, 9.2), t * 1.3)),
-    fbm(vec3(p + 0.8 * u_warp * q + vec2(8.3, 2.8), t * 1.3))
-  );
-  float f = fbm(vec3(p + 0.8 * u_warp * r, t * 0.8));
-
+  float t = u_time * 0.24;
   float a = radians(u_angle);
-  float sweep = dot(uv - 0.5, vec2(cos(a), sin(a)));
-  vec3 lab = paletteRamp5(0.5 + f * 0.85 + sweep * u_sweep);
-  lab.x += u_sheen * 0.08 * (smoothstep(0.05, 0.5, length(r)) - 0.4);
+  vec2 dir = vec2(cos(a), sin(a));
+  vec2 ortho = vec2(-dir.y, dir.x);
+  vec2 advQ = dir * (t * 0.26);
+  vec2 advR = ortho * (t * 0.18) - dir * (t * 0.12);
+
+  vec2 q = vec2(fbm(vec3(p + advQ, t)), fbm(vec3(p + advQ + vec2(5.2, 1.3), t)));
+  vec2 r = vec2(
+    fbm(vec3(p + advR + 0.85 * u_warp * q + vec2(1.7, 9.2), t * 1.25)),
+    fbm(vec3(p + advR + 0.85 * u_warp * q + vec2(8.3, 2.8), t * 1.25))
+  );
+  float f = fbm(vec3(p + 0.85 * u_warp * r, t * 0.85));
+
+  float sweep = dot(uv - 0.5, dir) + 0.055 * sin(t * 0.85);
+  vec3 lab = paletteRamp5(0.5 + f * 0.88 + sweep * u_sweep);
+  lab.x += u_sheen * 0.12 * (smoothstep(0.05, 0.52, length(r)) - 0.4);
   lab.x *= 1.0 - 0.36 * u_vignette * dot(uv - 0.5, uv - 0.5);
 
   vec3 srgb = linearToSrgb(oklabToLinear(lab));

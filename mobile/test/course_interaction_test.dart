@@ -29,6 +29,7 @@ Widget frame(
   double scale = 1,
 }) => ProviderScope(
   overrides: [
+    ambientMotionEnabledProvider.overrideWithValue(false),
     appearanceRepositoryProvider.overrideWithValue(
       MemoryAppearanceRepository(),
     ),

@@ -57,8 +57,10 @@ class _AppShellState extends ConsumerState<AppShell>
 
   int tab = 0, week = 0, day = schoolNow().weekday;
   int? _targetTab;
+  int _targetTabToken = 0;
   bool daily = false, demo = false, busy = false;
   double tabDrag = 0, _dockBottomInset = 0;
+  final _backdropScrubbing = ValueNotifier<bool>(false);
   final navigation = PageController();
   final dayController = ScrollController();
   final _libraryTabController = LibrarySeatTabController();
@@ -127,6 +129,7 @@ class _AppShellState extends ConsumerState<AppShell>
   @override
   void dispose() {
     ticker.cancel();
+    _backdropScrubbing.dispose();
     navigation.dispose();
     dayController.dispose();
     _libraryTabController.dispose();
@@ -263,6 +266,9 @@ class _AppShellState extends ConsumerState<AppShell>
     return Scaffold(
       body: QuietBackdrop(
         tab: _targetTab ?? tab,
+        positionListenable: navigation,
+        positionResolver: () => navigationPosition(navigation, tab),
+        scrubActiveListenable: _backdropScrubbing,
         child: MiuixScaffold(
           containerColor: Colors.transparent,
           content: (dockInsets) {
@@ -296,46 +302,66 @@ class _AppShellState extends ConsumerState<AppShell>
                       }
                     }
                   : null,
-              child: PageView(
-                key: const ValueKey('main-navigation-pager'),
-                controller: navigation,
-                allowImplicitScrolling: true,
-                scrollCacheExtent: const ScrollCacheExtent.viewport(
-                  _tabCount - 1,
-                ),
-                physics:
-                    appearance.swipePages &&
-                        !MediaQuery.disableAnimationsOf(context)
-                    ? const PageScrollPhysics()
-                    : const NeverScrollableScrollPhysics(),
-                onPageChanged: (value) => setState(() {
-                  tab = value;
-                  if (_targetTab == value) {
-                    _targetTab = null;
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (notification) {
+                  if (notification.depth != 0) return false;
+                  if (notification is ScrollStartNotification &&
+                      notification.dragDetails != null) {
+                    _targetTabToken++;
+                    if (!_backdropScrubbing.value) {
+                      _backdropScrubbing.value = true;
+                    }
+                    if (_targetTab != null) {
+                      setState(() => _targetTab = null);
+                    }
+                  } else if (notification is ScrollEndNotification) {
+                    if (_backdropScrubbing.value) {
+                      _backdropScrubbing.value = false;
+                    }
                   }
-                }),
-                children: [
-                  for (var index = 0; index < _tabCount; index++)
-                    RetainedNavigationPage(
-                      key: ValueKey('navigation-page-$index'),
-                      controller: navigation,
-                      index: index,
-                      selected: tab,
-                      child: MiuixScaffold(
-                        key: ValueKey('main-page-scaffold-$index'),
-                        containerColor: Colors.transparent,
-                        contentWindowInsets: EdgeInsets.fromLTRB(
-                          dockInsets.left,
-                          MediaQuery.paddingOf(context).top,
-                          dockInsets.right,
-                          dockInsets.bottom,
+                  return false;
+                },
+                child: PageView(
+                  key: const ValueKey('main-navigation-pager'),
+                  controller: navigation,
+                  allowImplicitScrolling: true,
+                  scrollCacheExtent: const ScrollCacheExtent.viewport(
+                    _tabCount - 1,
+                  ),
+                  physics:
+                      appearance.swipePages &&
+                          !MediaQuery.disableAnimationsOf(context)
+                      ? const PageScrollPhysics()
+                      : const NeverScrollableScrollPhysics(),
+                  onPageChanged: (value) => setState(() {
+                    tab = value;
+                    if (_targetTab == value) {
+                      _targetTab = null;
+                    }
+                  }),
+                  children: [
+                    for (var index = 0; index < _tabCount; index++)
+                      RetainedNavigationPage(
+                        key: ValueKey('navigation-page-$index'),
+                        controller: navigation,
+                        index: index,
+                        selected: tab,
+                        child: MiuixScaffold(
+                          key: ValueKey('main-page-scaffold-$index'),
+                          containerColor: Colors.transparent,
+                          contentWindowInsets: EdgeInsets.fromLTRB(
+                            dockInsets.left,
+                            MediaQuery.paddingOf(context).top,
+                            dockInsets.right,
+                            dockInsets.bottom,
+                          ),
+                          topBar: navigationHeader(index, stored, appearance),
+                          content: (insets) =>
+                              navigationPage(index, insets, stored),
                         ),
-                        topBar: navigationHeader(index, stored, appearance),
-                        content: (insets) =>
-                            navigationPage(index, insets, stored),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             );
           },
@@ -632,6 +658,10 @@ class _AppShellState extends ConsumerState<AppShell>
 
   void selectTab(int value) {
     if (!navigation.hasClients) return;
+    if (_backdropScrubbing.value) {
+      _backdropScrubbing.value = false;
+    }
+    final token = ++_targetTabToken;
     if (MediaQuery.disableAnimationsOf(context)) {
       if (_targetTab != null) setState(() => _targetTab = null);
       navigation.jumpToPage(value);
@@ -645,7 +675,9 @@ class _AppShellState extends ConsumerState<AppShell>
               curve: navigationCurve,
             )
             .whenComplete(() {
-              if (mounted && _targetTab == value) {
+              if (mounted &&
+                  _targetTabToken == token &&
+                  _targetTab == value) {
                 setState(() => _targetTab = null);
               }
             }),

@@ -36,19 +36,24 @@ float noise(vec2 point) {
 void main() {
   vec2 pixel = FlutterFragCoord().xy;
   vec2 uv = pixel / u_size;
-  vec2 drift = 0.038 * vec2(sin(u_time * 0.11), cos(u_time * 0.083) - 1.0);
+  float t = u_time * 0.42;
+  vec2 drift = vec2(0.082 * sin(t * 0.82), 0.064 * (cos(t * 0.66) - 1.0));
   vec2 offset = uv - 0.5;
   float turn = sin(u_rotation);
   float axis = cos(u_rotation);
   vec2 paperUv = vec2(axis * offset.x - turn * offset.y,
     turn * offset.x + axis * offset.y) + 0.5 + u_shift;
   vec2 p = paperUv + drift;
-  vec2 flow = vec2(noise(p * 3.9 + 5.1), noise(p * 4.4 - 6.4)) - 0.5;
-  vec2 stainUv = p + 0.39 * flow;
-  float broad = noise(stainUv * vec2(3.7, 4.9) + 21.0);
+  vec2 flow = vec2(
+    noise(p * 3.9 + 5.1 + vec2(t * 0.32, -t * 0.21)),
+    noise(p * 4.4 - 6.4 + vec2(-t * 0.24, t * 0.29))
+  ) - 0.5;
+  vec2 stainUv = p + (0.39 + 0.04 * sin(t * 0.70)) * flow;
+  float broad = noise(stainUv * vec2(3.7, 4.9) + 21.0 + vec2(t * 0.14, t * 0.09));
   float medium = noise(stainUv * vec2(10.0, 14.0) - 13.0);
   float fine = noise(stainUv * vec2(34.0, 51.0) + 3.0);
-  float contour = 0.43 - stainUv.x + 0.17 * sin(stainUv.y * 7.4 + 0.4)
+  float contour = 0.43 - stainUv.x + 0.17 * sin(stainUv.y * 7.4 + 0.4 + t * 0.68)
+    + 0.042 * sin(t * 0.92)
     + 0.41 * (broad - 0.5) + 0.19 * (medium - 0.5) + 0.075 * (fine - 0.5);
 
   float pale = smoothstep(-0.35, 0.25, contour);

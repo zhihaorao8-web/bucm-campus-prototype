@@ -27,8 +27,8 @@ enum BackdropTheme {
   BackdropTheme forBrightness(bool dark) =>
       supportsBrightness(dark) ? this : diffusion;
 
-  bool get animatesOnToday => switch (this) {
-    wisteriaHaze || moons || deepSea || inkOrbit => false,
+  bool get animates => switch (this) {
+    moons => false,
     _ => true,
   };
 
@@ -383,7 +383,7 @@ class BackdropStyleSpec {
         );
       case BackdropTheme.aurora:
         final intensity = switch (index) {
-          0 => dark ? 0.38 : 0.44,
+          0 => dark ? 0.42 : 0.50,
           1 => dark ? 0.30 : 0.34,
           2 => dark ? 0.34 : 0.38,
           _ => dark ? 0.34 : 0.36,
@@ -440,7 +440,7 @@ class BackdropStyleSpec {
           p1: field.$2,
           p2: field.$3,
           p3: field.$4,
-          p4: .46,
+          p4: .78,
         );
       case BackdropTheme.blueSky:
         final field = _skyFields[index];
@@ -479,6 +479,28 @@ class BackdropStyleSpec {
     }
   }
 
+  /// Linearly interpolates between two resolved backdrop specs along [t] (`0..1`).
+  static BackdropStyleSpec lerp(
+    BackdropStyleSpec a,
+    BackdropStyleSpec b,
+    double t,
+  ) {
+    if (t <= 0) return a;
+    if (t >= 1) return b;
+    final count = math.min(a.colors.length, b.colors.length);
+    return BackdropStyleSpec(
+      base: Color.lerp(a.base, b.base, t)!,
+      colors: [
+        for (var k = 0; k < count; k++) Color.lerp(a.colors[k], b.colors[k], t)!,
+      ],
+      p0: ui.lerpDouble(a.p0, b.p0, t)!,
+      p1: ui.lerpDouble(a.p1, b.p1, t)!,
+      p2: ui.lerpDouble(a.p2, b.p2, t)!,
+      p3: ui.lerpDouble(a.p3, b.p3, t)!,
+      p4: ui.lerpDouble(a.p4, b.p4, t)!,
+    );
+  }
+
   /// Smoothly interpolates between adjacent page sub-styles along [position]
   /// (`0.0..3.0`) for real-time cross-page backdrop transitions.
   static BackdropStyleSpec forPosition(
@@ -491,19 +513,6 @@ class BackdropStyleSpec {
     final i1 = clamped.ceil();
     final a = forTab(theme, dark, i0);
     if (i0 == i1) return a;
-    final b = forTab(theme, dark, i1);
-    final t = clamped - i0;
-    return BackdropStyleSpec(
-      base: Color.lerp(a.base, b.base, t)!,
-      colors: [
-        for (var k = 0; k < a.colors.length; k++)
-          Color.lerp(a.colors[k], b.colors[k], t)!,
-      ],
-      p0: ui.lerpDouble(a.p0, b.p0, t)!,
-      p1: ui.lerpDouble(a.p1, b.p1, t)!,
-      p2: ui.lerpDouble(a.p2, b.p2, t)!,
-      p3: ui.lerpDouble(a.p3, b.p3, t)!,
-      p4: ui.lerpDouble(a.p4, b.p4, t)!,
-    );
+    return lerp(a, forTab(theme, dark, i1), clamped - i0);
   }
 }

@@ -33,16 +33,17 @@ float cloudNoise(vec2 point) {
 void main() {
   vec2 pixel = FlutterFragCoord().xy;
   vec2 uv = pixel / u_size;
-  vec2 flow = uv + u_shift + vec2(u_time * 0.006, 0.0);
-  vec2 clouds = vec2(flow.x * 4.5 + flow.y * 1.8, flow.y * 5.4);
-  float mass = cloudNoise(clouds + 17.0);
-  float folds = cloudNoise(clouds * 2.3 - 6.3);
-  float fringe = cloudNoise(clouds * 5.4 + 8.0);
+  vec2 skyUv = uv + u_shift;
+  vec2 baseClouds = vec2(skyUv.x * 4.5 + skyUv.y * 1.8, skyUv.y * 5.4);
+  float mass = cloudNoise(baseClouds + 17.0 + vec2(u_time * 0.16, 0.0));
+  float folds = cloudNoise(baseClouds * 2.3 - 6.3 + vec2(u_time * 0.46, 0.08 * sin(u_time * 0.28)));
+  float fringe = cloudNoise(baseClouds * 5.4 + 8.0 + vec2(u_time * 1.25, -0.05 * sin(u_time * 0.35)));
   float billows = 0.61 * mass + 0.28 * folds + 0.11 * fringe;
-  float bank = 0.31 + 0.21 * flow.x + 0.048 * sin(5.8 * flow.x);
-  float envelope = 1.0 - smoothstep(0.04, 0.36, abs(flow.y - bank));
+  float bank = 0.31 + 0.21 * skyUv.x + 0.048 * sin(5.8 * skyUv.x + u_time * 0.22)
+    + 0.022 * sin(u_time * 0.34);
+  float envelope = 1.0 - smoothstep(0.04, 0.36, abs(skyUv.y - bank));
   float cloud = smoothstep(0.39, 0.67, billows + envelope * 0.29) * envelope;
-  float tier = smoothstep(0.10, 0.72, flow.y + 0.10 * flow.x);
+  float tier = smoothstep(0.10, 0.72, skyUv.y + 0.10 * skyUv.x);
   vec3 sky = mix(u_haze, mix(u_blue, u_horizon, tier), tier);
   vec3 mist = mix(u_haze, u_cloud, 0.62 + 0.33 * folds);
   vec3 color = mix(sky, mist, clamp(cloud * 1.22, 0.0, 1.0));

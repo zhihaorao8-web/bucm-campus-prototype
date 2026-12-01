@@ -3,7 +3,9 @@ import '../design/app_tokens.dart';
 import 'visual_policy.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show SchedulerPhase, Ticker;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/appearance_controller.dart';
 
@@ -76,10 +78,11 @@ class QuietSliverAppBar extends ConsumerWidget {
   }
 }
 
-/// Only Today uses a continuous ambient clock; reading pages stay still.
-/// Tab changes animate via [AppMotion.ambientChange] and
-/// [AppMotion.ambientChangeCurve] (brief pause then color bloom), while explicit
-/// [positionListenable] and [positionResolver] support direct position scrubbing.
+/// All visible, animation-enabled backdrops share a unified 1.0x continuous
+/// ambient clock and full Today motion amplitude (`BackdropTheme.moons` stays
+/// static). Tab switches trigger a smooth frame-integrated velocity boost
+/// (`AppMotion.ambientBoost`, `AppMotion.ambientBoostMultiplier`) paired with
+/// gentle palette/intensity adaptation via [AppMotion.ambientChange].
 class QuietBackdrop extends ConsumerStatefulWidget {
   const QuietBackdrop({
     super.key,
@@ -87,76 +90,377 @@ class QuietBackdrop extends ConsumerStatefulWidget {
     required this.child,
     this.positionListenable,
     this.positionResolver,
+    this.scrubActiveListenable,
     this.theme,
   });
   final int tab;
   final Widget child;
   final Listenable? positionListenable;
   final double Function()? positionResolver;
+  final ValueListenable<bool>? scrubActiveListenable;
   final BackdropTheme? theme;
+
+  @visibleForTesting
+  static ({double elapsedSeconds, double speedMultiplier, bool boostActive})?
+  debugMotionSnapshot(Element element) {
+    if (element is StatefulElement && element.state is _QuietBackdropState) {
+      final state = element.state as _QuietBackdropState;
+      return (
+        elapsedSeconds: state._elapsedSeconds,
+        speedMultiplier: state._currentSpeedMultiplier,
+        boostActive: state._boostActive,
+      );
+    }
+    return null;
+  }
+
   @override
   ConsumerState<QuietBackdrop> createState() => _QuietBackdropState();
 }
 
 class _QuietBackdropState extends ConsumerState<QuietBackdrop>
     with TickerProviderStateMixin, WidgetsBindingObserver {
-  late final AnimationController phase;
+  static const double _boostAttack = 0.15;
+  static const double _scrubBoostThreshold = 0.02;
+
+  late final Ticker _motionTicker;
+  final ValueNotifier<int> _clockTick = ValueNotifier<int>(0);
   late final AnimationController _tabTransition;
-  late double _fromPos;
-  late double _toPos;
-  double _lastPhaseValue = 0;
+  late final AnimationController _scrubHandoff;
+  BackdropTheme? _resolvedTheme;
+  bool? _resolvedDark;
+  BackdropStyleSpec? _fromSpec;
+  BackdropStyleSpec? _toSpec;
+  BackdropStyleSpec? _handoffSpec;
+  bool _wasScrubbing = false;
+  bool _instantMode = false;
+  bool _clockAllowed = false;
+  bool _boostActive = false;
+  double _boostProgress = 1.0;
+  double _boostFloor = 0.0;
+  int _scrubOriginTab = 0;
+  double _scrubStartPos = 0.0;
+  bool _scrubBoostFired = false;
+  Duration? _lastTickElapsed;
   double _elapsedSeconds = 0;
   ui.FragmentProgram? _program;
   ui.FragmentShader? _shader;
   bool _shaderFailed = false;
   bool foreground = true;
 
+  bool get _isScrubbing =>
+      widget.positionResolver != null &&
+      (widget.scrubActiveListenable == null ||
+          widget.scrubActiveListenable!.value);
+
   @override
   void initState() {
     super.initState();
-    _fromPos = widget.tab.toDouble();
-    _toPos = _fromPos;
-    phase = AnimationController(vsync: this, duration: AppMotion.ambient)
-      ..addListener(_advanceClock);
+    _motionTicker = createTicker(_onMotionTick);
     _tabTransition = AnimationController(
       vsync: this,
       duration: AppMotion.ambientChange,
       value: 1.0,
     );
+    _scrubHandoff = AnimationController(
+      vsync: this,
+      duration: AppMotion.ambientHandoff,
+      value: 1.0,
+    );
+    _wasScrubbing = _isScrubbing;
+    _scrubOriginTab = widget.tab;
+    _scrubStartPos = (widget.positionResolver?.call() ?? widget.tab.toDouble())
+        .clamp(0.0, 3.0);
+    widget.positionListenable?.addListener(_onPositionChanged);
+    widget.scrubActiveListenable?.addListener(_onScrubChanged);
     foreground =
         WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
   }
 
-  void _advanceClock() {
-    final current = phase.value;
-    var delta = current - _lastPhaseValue;
-    if (delta < 0) delta += 1.0;
-    _lastPhaseValue = current;
-    _elapsedSeconds += delta * AppMotion.ambient.inMilliseconds / 1000.0;
+  double get _currentBoostLevel {
+    if (!_boostActive || _boostProgress >= 1.0) return 0.0;
+    final u = _boostProgress.clamp(0.0, 1.0);
+    if (u <= _boostAttack) {
+      return 0.5 * (1.0 + _boostFloor) -
+          0.5 * (1.0 - _boostFloor) * math.cos(math.pi * u / _boostAttack);
+    }
+    return 0.5 *
+        (1.0 + math.cos(math.pi * (u - _boostAttack) / (1.0 - _boostAttack)));
+  }
+
+  static double _boostAntiderivative(double u, double floor) {
+    final clamped = u.clamp(0.0, 1.0);
+    if (clamped <= _boostAttack) {
+      return 0.5 * (1.0 + floor) * clamped -
+          (1.0 - floor) *
+              _boostAttack /
+              (2.0 * math.pi) *
+              math.sin(math.pi * clamped / _boostAttack);
+    }
+    final attackEnd = 0.5 * (1.0 + floor) * _boostAttack;
+    final decaySpan = 1.0 - _boostAttack;
+    final tail = clamped - _boostAttack;
+    return attackEnd +
+        0.5 * tail +
+        decaySpan / (2.0 * math.pi) * math.sin(math.pi * tail / decaySpan);
+  }
+
+  double _consumeBoostIntegral(double dt) {
+    if (!_boostActive || dt <= 0) return 0.0;
+    final durationSec = AppMotion.ambientBoost.inMicroseconds / 1e6;
+    if (durationSec <= 0) {
+      _boostActive = false;
+      _boostProgress = 1.0;
+      _boostFloor = 0.0;
+      return 0.0;
+    }
+    final u0 = _boostProgress.clamp(0.0, 1.0);
+    final u1 = (u0 + dt / durationSec).clamp(0.0, 1.0);
+    final integral =
+        (_boostAntiderivative(u1, _boostFloor) -
+            _boostAntiderivative(u0, _boostFloor)) *
+        durationSec;
+    _boostProgress = u1;
+    if (u1 >= 1.0) {
+      _boostActive = false;
+      _boostFloor = 0.0;
+    }
+    return integral;
+  }
+
+  double get _currentSpeedMultiplier {
+    if (!_clockAllowed || !_motionTicker.isActive) return 0.0;
+    return ui.lerpDouble(
+      1.0,
+      AppMotion.ambientBoostMultiplier,
+      _currentBoostLevel,
+    )!;
+  }
+
+  bool get _shouldRunMotionTicker => _clockAllowed;
+
+  void _startMotionTicker() {
+    if (_motionTicker.isActive) return;
+    final phase = WidgetsBinding.instance.schedulerPhase;
+    final inFrame =
+        phase.index > SchedulerPhase.idle.index &&
+        phase.index < SchedulerPhase.postFrameCallbacks.index;
+    _lastTickElapsed = inFrame ? Duration.zero : null;
+    _motionTicker.start();
+  }
+
+  void _stopMotionTicker({required bool clearBoost}) {
+    if (clearBoost) {
+      _boostActive = false;
+      _boostProgress = 1.0;
+      _boostFloor = 0.0;
+    }
+    if (_motionTicker.isActive) {
+      _motionTicker.stop();
+    }
+    _lastTickElapsed = null;
+  }
+
+  void _syncMotionTicker({bool clearBoostWhenDisallowed = false}) {
+    if (!_clockAllowed) {
+      _stopMotionTicker(clearBoost: clearBoostWhenDisallowed);
+      return;
+    }
+    if (_shouldRunMotionTicker) {
+      _startMotionTicker();
+    } else {
+      _stopMotionTicker(clearBoost: false);
+    }
+  }
+
+  void _triggerBoost() {
+    if (!_clockAllowed) return;
+    final current = _currentBoostLevel;
+    _boostFloor = current;
+    _boostProgress = 0.0;
+    _boostActive = true;
+    _syncMotionTicker();
+  }
+
+  void _onMotionTick(Duration elapsed) {
+    if (!_clockAllowed) {
+      _stopMotionTicker(clearBoost: true);
+      return;
+    }
+    final previous = _lastTickElapsed;
+    _lastTickElapsed = elapsed;
+    if (previous == null) return;
+    final dt = (elapsed - previous).inMicroseconds / 1e6;
+    if (dt <= 0) return;
+
+    final boostArea = _consumeBoostIntegral(dt);
+    final scaledDelta =
+        dt + (AppMotion.ambientBoostMultiplier - 1.0) * boostArea;
+    if (scaledDelta > 0) {
+      _elapsedSeconds += scaledDelta;
+      _clockTick.value++;
+    }
+  }
+
+  void _onPositionChanged() {
+    if (!_clockAllowed || !_isScrubbing || _scrubBoostFired) return;
+    final pos = (widget.positionResolver?.call() ?? widget.tab.toDouble()).clamp(
+      0.0,
+      3.0,
+    );
+    if ((pos - _scrubStartPos).abs() >= _scrubBoostThreshold) {
+      _scrubBoostFired = true;
+      _triggerBoost();
+    }
+  }
+
+  void _ensureResolvedStyle(BackdropTheme theme, bool dark) {
+    if (_resolvedTheme == theme && _resolvedDark == dark && _fromSpec != null) {
+      return;
+    }
+    _resolvedTheme = theme;
+    _resolvedDark = dark;
+    final spec = BackdropStyleSpec.forTab(theme, dark, widget.tab);
+    _fromSpec = spec;
+    _toSpec = spec;
+    _handoffSpec = null;
+    _tabTransition.value = 1.0;
+    _scrubHandoff.value = 1.0;
+  }
+
+  BackdropStyleSpec _resolveSpec(BackdropTheme theme, bool dark) {
+    _ensureResolvedStyle(theme, dark);
+    if (_isScrubbing) {
+      final pos = widget.positionResolver!().clamp(0.0, 3.0);
+      final liveSpec = BackdropStyleSpec.forPosition(theme, dark, pos);
+      if (_handoffSpec != null && _scrubHandoff.value < 1.0) {
+        final t = AppMotion.ambientChangeCurve.transform(_scrubHandoff.value);
+        return BackdropStyleSpec.lerp(_handoffSpec!, liveSpec, t);
+      }
+      return liveSpec;
+    }
+    final t = AppMotion.ambientChangeCurve.transform(_tabTransition.value);
+    return BackdropStyleSpec.lerp(_fromSpec!, _toSpec!, t);
+  }
+
+  static bool _isColorClose(Color a, Color b) =>
+      (a.a - b.a).abs() < 0.002 &&
+      (a.r - b.r).abs() < 0.002 &&
+      (a.g - b.g).abs() < 0.002 &&
+      (a.b - b.b).abs() < 0.002;
+
+  static bool _isSpecClose(BackdropStyleSpec a, BackdropStyleSpec b) {
+    if (a.colors.length != b.colors.length || !_isColorClose(a.base, b.base)) {
+      return false;
+    }
+    for (var i = 0; i < a.colors.length; i++) {
+      if (!_isColorClose(a.colors[i], b.colors[i])) return false;
+    }
+    return (a.p0 - b.p0).abs() < 0.005 &&
+        (a.p1 - b.p1).abs() < 0.005 &&
+        (a.p2 - b.p2).abs() < 0.005 &&
+        (a.p3 - b.p3).abs() < 0.005 &&
+        (a.p4 - b.p4).abs() < 0.005;
+  }
+
+  void _onScrubChanged() {
+    final theme = _resolvedTheme;
+    final dark = _resolvedDark;
+    if (theme == null || dark == null) return;
+    final nowScrubbing = _isScrubbing;
+    if (nowScrubbing == _wasScrubbing) return;
+    _wasScrubbing = nowScrubbing;
+    if (nowScrubbing) {
+      _scrubOriginTab = widget.tab;
+      _scrubStartPos = (widget.positionResolver?.call() ?? widget.tab.toDouble())
+          .clamp(0.0, 3.0);
+      _scrubBoostFired = false;
+      if (_tabTransition.isAnimating && !_instantMode) {
+        final t = AppMotion.ambientChangeCurve.transform(_tabTransition.value);
+        _handoffSpec = BackdropStyleSpec.lerp(_fromSpec!, _toSpec!, t);
+        _tabTransition.value = 1.0;
+        _scrubHandoff.forward(from: 0.0);
+      } else {
+        _handoffSpec = null;
+        _tabTransition.value = 1.0;
+        _scrubHandoff.value = 1.0;
+      }
+      return;
+    }
+
+    final pos = (widget.positionResolver?.call() ?? widget.tab.toDouble()).clamp(
+      0.0,
+      3.0,
+    );
+    var snapshotSpec = BackdropStyleSpec.forPosition(theme, dark, pos);
+    final handoffActive = _handoffSpec != null && _scrubHandoff.value < 1.0;
+    if (handoffActive) {
+      final t = AppMotion.ambientChangeCurve.transform(_scrubHandoff.value);
+      snapshotSpec = BackdropStyleSpec.lerp(_handoffSpec!, snapshotSpec, t);
+    }
+    _handoffSpec = null;
+    _scrubHandoff.value = 1.0;
+
+    final targetSpec = BackdropStyleSpec.forTab(theme, dark, widget.tab);
+    _toSpec = targetSpec;
+    final reachedTarget =
+        (!handoffActive && (pos - widget.tab).abs() < 0.005) ||
+        _isSpecClose(snapshotSpec, targetSpec);
+    if (_instantMode || reachedTarget) {
+      _fromSpec = targetSpec;
+      _tabTransition.value = 1.0;
+    } else {
+      _fromSpec = snapshotSpec;
+      _tabTransition.forward(from: 0.0);
+    }
+    if (!_instantMode && !_scrubBoostFired && widget.tab != _scrubOriginTab) {
+      _triggerBoost();
+    }
+    _scrubBoostFired = false;
   }
 
   @override
   void didUpdateWidget(QuietBackdrop oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.positionResolver != null) {
-      _tabTransition.stop();
-      _fromPos = _toPos = widget.tab.toDouble();
+    if (!identical(
+      oldWidget.positionListenable,
+      widget.positionListenable,
+    )) {
+      oldWidget.positionListenable?.removeListener(_onPositionChanged);
+      widget.positionListenable?.addListener(_onPositionChanged);
+    }
+    if (!identical(
+      oldWidget.scrubActiveListenable,
+      widget.scrubActiveListenable,
+    )) {
+      oldWidget.scrubActiveListenable?.removeListener(_onScrubChanged);
+      widget.scrubActiveListenable?.addListener(_onScrubChanged);
+      _wasScrubbing = _isScrubbing;
+    }
+    if (_isScrubbing) {
       return;
     }
-    if (widget.tab != oldWidget.tab) {
-      final current = _resolvePosition();
-      _fromPos = current;
-      _toPos = widget.tab.toDouble();
+    if (widget.tab != oldWidget.tab &&
+        _resolvedTheme != null &&
+        _resolvedDark != null) {
+      final theme = _resolvedTheme!;
+      final dark = _resolvedDark!;
+      final current = _resolveSpec(theme, dark);
+      final targetSpec = BackdropStyleSpec.forTab(theme, dark, widget.tab);
+      _fromSpec = current;
+      _toSpec = targetSpec;
       final instant =
           MediaQuery.disableAnimationsOf(context) ||
           !TickerMode.valuesOf(context).enabled;
       if (instant) {
-        _fromPos = _toPos;
+        _fromSpec = targetSpec;
         _tabTransition.value = 1.0;
+        _stopMotionTicker(clearBoost: true);
       } else {
         _tabTransition.forward(from: 0.0);
+        _triggerBoost();
       }
     }
   }
@@ -164,24 +468,30 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     foreground = state == AppLifecycleState.resumed;
+    if (!foreground) {
+      if (_tabTransition.isAnimating || _scrubHandoff.isAnimating) {
+        _fromSpec = _toSpec;
+        _handoffSpec = null;
+        _tabTransition.value = 1.0;
+        _scrubHandoff.value = 1.0;
+      }
+      _clockAllowed = false;
+      _stopMotionTicker(clearBoost: true);
+    }
     if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
     _shader?.dispose();
+    widget.positionListenable?.removeListener(_onPositionChanged);
+    widget.scrubActiveListenable?.removeListener(_onScrubChanged);
     WidgetsBinding.instance.removeObserver(this);
+    _scrubHandoff.dispose();
     _tabTransition.dispose();
-    phase.dispose();
+    _motionTicker.dispose();
+    _clockTick.dispose();
     super.dispose();
-  }
-
-  double _resolvePosition() {
-    if (widget.positionResolver != null) {
-      return widget.positionResolver!().clamp(0.0, 3.0);
-    }
-    final t = AppMotion.ambientChangeCurve.transform(_tabTransition.value);
-    return ui.lerpDouble(_fromPos, _toPos, t)!.clamp(0.0, 3.0);
   }
 
   @override
@@ -193,20 +503,16 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
     final activeTheme =
         widget.theme?.forBrightness(dark) ??
         settings.backdropForBrightness(dark);
-    final animate =
-        widget.tab == 0 &&
-        activeTheme.animatesOnToday &&
+    _ensureResolvedStyle(activeTheme, dark);
+    _instantMode =
+        policy.reducedMotion || !TickerMode.valuesOf(context).enabled;
+    _clockAllowed =
+        activeTheme.animates &&
         settings.aurora &&
         !contrast &&
-        !policy.reducedMotion &&
+        !_instantMode &&
         foreground &&
-        TickerMode.valuesOf(context).enabled &&
         ref.watch(ambientMotionEnabledProvider);
-    if (animate && !phase.isAnimating) {
-      _lastPhaseValue = phase.value;
-      phase.repeat();
-    }
-    if (!animate && phase.isAnimating) phase.stop();
 
     final shadersEnabled = ref.watch(backdropShadersEnabledProvider);
     final programAsync =
@@ -224,17 +530,22 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
       _shaderFailed = false;
     }
 
-    if ((policy.reducedMotion || !TickerMode.valuesOf(context).enabled) &&
-        _tabTransition.isAnimating) {
-      _fromPos = _toPos;
+    if (_instantMode &&
+        (_tabTransition.isAnimating || _scrubHandoff.isAnimating)) {
+      _fromSpec = _toSpec;
+      _handoffSpec = null;
       _tabTransition.value = 1.0;
+      _scrubHandoff.value = 1.0;
     }
+    _syncMotionTicker(clearBoostWhenDisallowed: true);
 
     final useShader = _shader != null && !_shaderFailed;
     final repaint = Listenable.merge([
-      phase,
+      _clockTick,
       _tabTransition,
+      _scrubHandoff,
       if (widget.positionListenable != null) widget.positionListenable!,
+      if (widget.scrubActiveListenable != null) widget.scrubActiveListenable!,
     ]);
 
     return Stack(
@@ -261,12 +572,13 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
                     painter: useShader
                         ? _ShaderBackdropPainter(
                             theme: activeTheme,
+                            tab: widget.tab,
                             shader: _shader!,
                             dark: dark,
                             grainEnabled: settings.paperTexture,
-                            positionResolver: _resolvePosition,
-                            timeResolver: () =>
-                                widget.tab == 0 ? _elapsedSeconds : 0.0,
+                            specResolver: () =>
+                                _resolveSpec(activeTheme, dark),
+                            timeResolver: () => _elapsedSeconds,
                             onShaderError: () {
                               if (!_shaderFailed && mounted) {
                                 WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -280,8 +592,9 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
                             theme: activeTheme,
                             tab: widget.tab,
                             dark: dark,
-                            phase: phase,
-                            positionResolver: _resolvePosition,
+                            timeResolver: () => _elapsedSeconds,
+                            specResolver: () =>
+                                _resolveSpec(activeTheme, dark),
                             repaint: repaint,
                           ),
                     child: const SizedBox.expand(),
@@ -310,20 +623,22 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
 class _ShaderBackdropPainter extends CustomPainter {
   _ShaderBackdropPainter({
     required this.theme,
+    required this.tab,
     required this.shader,
     required this.dark,
     required this.grainEnabled,
-    required this.positionResolver,
+    required this.specResolver,
     required this.timeResolver,
     required this.onShaderError,
     required Listenable repaint,
   }) : super(repaint: repaint);
 
   final BackdropTheme theme;
+  final int tab;
   final ui.FragmentShader shader;
   final bool dark;
   final bool grainEnabled;
-  final double Function() positionResolver;
+  final BackdropStyleSpec Function() specResolver;
   final double Function() timeResolver;
   final VoidCallback onShaderError;
 
@@ -345,8 +660,7 @@ class _ShaderBackdropPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    final pos = positionResolver();
-    final spec = BackdropStyleSpec.forPosition(theme, dark, pos);
+    final spec = specResolver();
     final time = timeResolver();
     try {
       switch (theme) {
@@ -418,7 +732,8 @@ class _ShaderBackdropPainter extends CustomPainter {
             shader.setFloat(18, time * spec.p4);
             _setSrgbColor(shader, 19, spec.base);
             shader.setFloat(22, spec.p3);
-          } else if (theme == BackdropTheme.blueSky) {
+          } else if (theme == BackdropTheme.wisteriaHaze ||
+              theme == BackdropTheme.blueSky) {
             shader.setFloat(18, time);
           }
         case BackdropTheme.moons ||
@@ -482,6 +797,7 @@ class _ShaderBackdropPainter extends CustomPainter {
   @override
   bool shouldRepaint(_ShaderBackdropPainter old) =>
       old.theme != theme ||
+      old.tab != tab ||
       old.shader != shader ||
       old.dark != dark ||
       old.grainEnabled != grainEnabled;
@@ -492,36 +808,40 @@ class _DiffusionBackdropPainter extends CustomPainter {
     required this.theme,
     required this.tab,
     required this.dark,
-    required this.phase,
-    required this.positionResolver,
+    required this.timeResolver,
+    required this.specResolver,
     required Listenable repaint,
   }) : super(repaint: repaint);
 
   final BackdropTheme theme;
   final int tab;
   final bool dark;
-  final Animation<double> phase;
-  final double Function() positionResolver;
+  final double Function() timeResolver;
+  final BackdropStyleSpec Function() specResolver;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final pos = positionResolver();
+    final spec = specResolver();
     if (theme != BackdropTheme.diffusion) {
       _ShaderBackdropPainter._paintGradientFallback(
         canvas,
         size,
-        BackdropStyleSpec.forPosition(theme, dark, pos),
+        spec,
         theme,
         dark,
       );
       return;
     }
-    _paintDiffusion(canvas, size, pos);
+    _paintDiffusion(canvas, size, spec);
   }
 
   // Broad elliptical fields overlap beyond the viewport: no visible orb edges.
   // Analytic falloff avoids adding a full-screen blur pass on every frame.
-  void _paintDiffusion(Canvas canvas, Size size, double pos) {
+  void _paintDiffusion(
+    Canvas canvas,
+    Size size,
+    BackdropStyleSpec spec,
+  ) {
     final bounds = Offset.zero & size;
     canvas.drawRect(
       bounds,
@@ -534,40 +854,30 @@ class _DiffusionBackdropPainter extends CustomPainter {
               : AppPalette.ambientBaseLight,
         ).createShader(bounds),
     );
-    final hues = AppPalette.ambientHuesAt(dark, pos);
-    final motionWeight = (1.0 - pos).clamp(0.0, 1.0);
-    final angle = motionWeight > 0 ? phase.value * math.pi * 2 : 0.0;
+    final hues = spec.colors;
+    final angle =
+        (timeResolver() / (AppMotion.ambient.inMilliseconds / 1000.0)) *
+        math.pi *
+        2;
     for (var i = 0; i < hues.length; i++) {
       final orbit = angle + i * math.pi / 2;
       final nimble = !dark && i.isOdd;
       final baseX = dark
-          ? const [-.06, 1.00, .06, .96][i]
-          : ui.lerpDouble(
-              const [.20, .82, .78, .22][i],
-              const [.42, .56, .58, .44][i],
-              motionWeight,
-            )!;
+          ? const [.18, .82, .22, .78][i]
+          : const [.42, .56, .58, .44][i];
       final baseY = dark
           ? const [.08, .32, .62, .92][i]
-          : ui.lerpDouble(
-              const [.16, .34, .74, .84][i],
-              const [.18, .36, .64, .82][i],
-              motionWeight,
-            )!;
-      final dx =
-          motionWeight *
-          (dark
-              ? .26 * math.sin(orbit) + .07 * math.cos(2 * angle + i)
-              : nimble
-              ? .34 * math.sin(orbit) + .14 * math.sin(2 * angle + i)
-              : .28 * math.sin(orbit) + .07 * math.cos(2 * angle + i));
-      final dy =
-          motionWeight *
-          (dark
-              ? .10 * math.cos(orbit) + .035 * math.sin(2 * angle + i)
-              : nimble
-              ? .16 * math.cos(2 * angle + i * .8) + .06 * math.sin(orbit)
-              : .13 * math.cos(orbit + i * .4) + .04 * math.sin(2 * angle + i));
+          : const [.18, .36, .64, .82][i];
+      final dx = dark
+          ? .30 * math.sin(orbit) + .09 * math.cos(2 * angle + i)
+          : nimble
+          ? .34 * math.sin(orbit) + .14 * math.sin(2 * angle + i)
+          : .28 * math.sin(orbit) + .07 * math.cos(2 * angle + i);
+      final dy = dark
+          ? .14 * math.cos(orbit) + .05 * math.sin(2 * angle + i)
+          : nimble
+          ? .16 * math.cos(2 * angle + i * .8) + .06 * math.sin(orbit)
+          : .13 * math.cos(orbit + i * .4) + .04 * math.sin(2 * angle + i);
       final center = Offset(
         size.width * (baseX + dx),
         size.height * (baseY + dy),
@@ -575,40 +885,26 @@ class _DiffusionBackdropPainter extends CustomPainter {
       final baseAlpha = dark
           ? const [.24, .21, .14, .16][i]
           : const [.34, .32, .30, .28][i];
-      final alpha = !dark
-          ? baseAlpha *
-                ui.lerpDouble(
-                  1.0,
-                  .86 + .14 * math.sin(2 * angle + i * 1.2),
-                  motionWeight,
-                )!
-          : baseAlpha;
+      final alpha = dark
+          ? baseAlpha * (.84 + .22 * math.sin(2 * angle + i * 1.15))
+          : baseAlpha * (.86 + .14 * math.sin(2 * angle + i * 1.2));
       final tilt =
-          motionWeight *
           (i.isEven ? 1 : -1) *
-          (dark ? .18 * math.sin(orbit) : .22 + .34 * math.sin(orbit));
+          (dark ? .26 * math.sin(orbit) : .22 + .34 * math.sin(orbit));
       final sx =
           size.width *
           (dark
-              ? .96 + motionWeight * .12 * math.cos(orbit)
-              : ui.lerpDouble(
-                  .80,
-                  nimble
-                      ? .58 + .16 * math.cos(2 * angle + i)
-                      : .78 + .12 * math.cos(orbit + i * .6),
-                  motionWeight,
-                )!);
+              ? .82 + .14 * math.cos(orbit)
+              : nimble
+              ? .58 + .16 * math.cos(2 * angle + i)
+              : .78 + .12 * math.cos(orbit + i * .6));
       final sy =
           size.height *
           (dark
-              ? .40 + motionWeight * .06 * math.sin(2 * angle + i)
-              : ui.lerpDouble(
-                  .36,
-                  nimble
-                      ? .25 + .07 * math.sin(orbit)
-                      : .33 + .06 * math.sin(2 * angle + i * .8),
-                  motionWeight,
-                )!);
+              ? .36 + .08 * math.sin(2 * angle + i)
+              : nimble
+              ? .25 + .07 * math.sin(orbit)
+              : .33 + .06 * math.sin(2 * angle + i * .8));
       canvas.save();
       canvas.translate(center.dx, center.dy);
       if (tilt != 0) canvas.rotate(tilt);

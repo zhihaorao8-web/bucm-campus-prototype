@@ -1,15 +1,23 @@
 import 'package:flutter/material.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/design/app_palette.dart';
+import 'package:campus_schedule/design/app_tokens.dart';
+import 'package:campus_schedule/ui/app_shell.dart';
+import 'package:campus_schedule/ui/appearance_page.dart';
 import 'package:campus_schedule/ui/quiet_backdrop.dart';
 import 'package:campus_schedule/ui/acrylic_surface.dart';
 import 'package:campus_schedule/ui/app_theme.dart';
+import 'package:campus_schedule/ui/schedule_search_page.dart';
+import 'package:campus_schedule/ui/settings_scaffold.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
+import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/domain/library_seats.dart';
+import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/platform/library_seat_reader.dart';
 import 'support/memory_appearance.dart';
 import 'ui_test.dart' show app;
@@ -74,12 +82,23 @@ void main() {
                 ),
               ),
             );
-            await tester.pumpAndSettle();
-            expect(
-              tester.binding.transientCallbackCount,
-              0,
-              reason: 'Reading pages must remain static',
-            );
+            await tester.pump();
+            if (lights) {
+              expect(
+                tester.binding.transientCallbackCount,
+                greaterThan(0),
+                reason:
+                    'Reading pages share continuous 1.0x backdrop motion when aurora is enabled',
+              );
+              expect(
+                QuietBackdrop.debugMotionSnapshot(
+                  tester.element(find.byType(QuietBackdrop)),
+                )!.speedMultiplier,
+                closeTo(1.0, .01),
+              );
+            } else {
+              expect(tester.binding.transientCallbackCount, 0);
+            }
             return (await tester.runAsync(() async {
               final render =
                   boundary.currentContext!.findRenderObject()!
@@ -107,20 +126,41 @@ void main() {
           }
 
           for (final size in [const Size(390, 844), const Size(320, 720)]) {
-            final lit = await pixels(size, true);
             final plain = await pixels(size, false);
+            final lit0 = await pixels(size, true);
+            await tester.pump(const Duration(milliseconds: 2500));
+            final lit1 = await pixels(size, true);
+            await tester.pump(const Duration(milliseconds: 2500));
+            final lit2 = await pixels(size, true);
+            final phases = [lit0, lit1, lit2];
             for (var i = 0; i < 4; i++) {
-              final difference = List.generate(
-                3,
-                (c) => (lit[i * 3 + c] - plain[i * 3 + c]).abs(),
-              ).reduce((a, b) => a + b);
+              final best = [
+                for (final sample in phases)
+                  List.generate(
+                    3,
+                    (c) => (sample[i * 3 + c] - plain[i * 3 + c]).abs(),
+                  ).reduce((a, b) => a + b),
+              ].reduce((a, b) => a > b ? a : b);
               expect(
-                difference,
+                best,
                 greaterThan(18),
                 reason:
                     '${brightness.name} light field must remain visible at body sample $i, $size',
               );
             }
+            final motionDelta = [
+              for (var i = 0; i < 4; i++)
+                List.generate(
+                  3,
+                  (c) => (lit1[i * 3 + c] - lit0[i * 3 + c]).abs(),
+                ).reduce((a, b) => a + b),
+            ].reduce((a, b) => a > b ? a : b);
+            expect(
+              motionDelta,
+              greaterThan(18),
+              reason:
+                  '${brightness.name} tab=$tab diffusion must visibly animate with Today amplitude ($size)',
+            );
           }
           await tester.pumpWidget(const SizedBox());
         },
@@ -266,7 +306,22 @@ void main() {
       expect(tester.binding.transientCallbackCount, 0);
       expect(find.byKey(const ValueKey('aurora-0')), findsOneWidget);
       await mount(tab: 1);
-      await tester.pumpAndSettle();
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      expect(
+        QuietBackdrop.debugMotionSnapshot(
+          tester.element(find.byType(QuietBackdrop)),
+        )!.speedMultiplier,
+        closeTo(1.0, .01),
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, 0);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      await mount(tab: 1, visible: false);
+      expect(tester.binding.transientCallbackCount, 0);
+      await mount(tab: 1, reduced: true);
       expect(tester.binding.transientCallbackCount, 0);
       await tester.pumpWidget(const SizedBox());
     },
@@ -341,13 +396,16 @@ void main() {
             await tester.tap(find.text('日'));
             await tester.pumpAndSettle();
             final tuesday = find.text('周二');
-            await tester.ensureVisible(tuesday);
+            await Scrollable.ensureVisible(
+              tester.element(tuesday),
+              alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+            );
             await tester.tap(tuesday);
             await tester.pumpAndSettle();
           }
           final header = find.byKey(ValueKey('topbar-$index'));
           final initial = tester.widget<MiuixTopAppBar>(header).blurTintAlpha;
-          expect(initial, closeTo(.04, .001));
+          expect(initial, closeTo(.04, .001), reason: page);
           expect(tester.widget<MiuixTopAppBar>(header).blurRadius, radius);
           expect(tester.widget<MiuixTopAppBar>(header).blurred, isTrue);
           await tester.drag(
@@ -830,7 +888,7 @@ void main() {
   );
 
   testWidgets(
-    'tab change holds previous backdrop color briefly then transitions smoothly with ambientChangeCurve',
+    'tab change starts smoothly without dead pause, avoids intermediate hue flash, and hands off mid-flight',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -850,7 +908,8 @@ void main() {
         );
         final colors = <int>[];
         for (final point in [
-          const Offset(.20, .20),
+          const Offset(.20, .14),
+          const Offset(.50, .18),
           const Offset(.80, .35),
           const Offset(.22, .72),
           const Offset(.78, .82),
@@ -872,6 +931,7 @@ void main() {
       for (final theme in [
         BackdropTheme.diffusion,
         BackdropTheme.grainGradient,
+        BackdropTheme.horizonGradient,
       ]) {
         tab.value = 0;
         final container = ProviderContainer(
@@ -916,13 +976,26 @@ void main() {
         final atZero = await samplePixels();
         expect(diff(before, atZero), 0);
 
-        await tester.pump(const Duration(milliseconds: 150));
-        final duringPause = await samplePixels();
-        expect(diff(before, duringPause), 0);
+        await tester.pump(const Duration(milliseconds: 110));
+        final earlyMove = await samplePixels();
+        expect(
+          diff(before, earlyMove),
+          greaterThan(0),
+          reason: '$theme must begin transitioning without an initial dead pause',
+        );
+        if (theme == BackdropTheme.horizonGradient) {
+          // Direct 0->3 blend must never pass through Tab 2's mint-green (G > B) sky.
+          expect(earlyMove[1], lessThanOrEqualTo(earlyMove[2]));
+          expect(earlyMove[4], lessThanOrEqualTo(earlyMove[5]));
+        }
 
-        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump(const Duration(milliseconds: 120));
         final midBloom = await samplePixels();
-        expect(diff(before, midBloom), greaterThan(0));
+        expect(diff(earlyMove, midBloom), greaterThan(0));
+        if (theme == BackdropTheme.horizonGradient) {
+          expect(midBloom[1], lessThanOrEqualTo(midBloom[2]));
+          expect(midBloom[4], lessThanOrEqualTo(midBloom[5]));
+        }
 
         await tester.pumpAndSettle();
         final settled = await samplePixels();
@@ -930,10 +1003,19 @@ void main() {
         expect(diff(midBloom, settled), greaterThan(0));
         expect(tester.binding.transientCallbackCount, 0);
 
-        tab.value = 2;
+        // Mid-flight interruption must preserve current visual state without snapping.
+        tab.value = 0;
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(milliseconds: 140));
+        final beforeInterrupt = await samplePixels();
         tab.value = 1;
+        await tester.pump();
+        final afterInterrupt = await samplePixels();
+        expect(
+          diff(beforeInterrupt, afterInterrupt),
+          0,
+          reason: '$theme interruption must hand off cleanly from current frame',
+        );
         await tester.pumpAndSettle();
         expect(tester.binding.transientCallbackCount, 0);
         expect(tester.takeException(), isNull);
@@ -979,6 +1061,847 @@ void main() {
       final reducedAfter = await samplePixels();
       expect(diff(reducedBefore, reducedAfter), greaterThan(0));
       expect(tester.binding.transientCallbackCount, 0);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'today motion visibly animates dynamic presets, keeps moons static, and preserves shader time on tab change',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final boundary = GlobalKey();
+
+      Future<List<int>> readSamples() async => (await tester.runAsync(() async {
+        final render =
+            boundary.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+        final image = await render.toImage();
+        final bytes = await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        );
+        final colors = <int>[];
+        for (final point in [
+          const Offset(.18, .16),
+          const Offset(.82, .28),
+          const Offset(.32, .52),
+          const Offset(.72, .76),
+          const Offset(.26, .84),
+        ]) {
+          final offset =
+              ((point.dy * image.height).floor() * image.width +
+                  (point.dx * image.width).floor()) *
+              4;
+          colors.addAll(bytes!.buffer.asUint8List(offset, 3));
+        }
+        image.dispose();
+        return colors;
+      }))!;
+
+      int diff(List<int> a, List<int> b) => [
+        for (var i = 0; i < a.length; i++) (a[i] - b[i]).abs(),
+      ].reduce((x, y) => x + y);
+
+      final dynamicVariants = <(BackdropTheme, bool)>[
+        (BackdropTheme.diffusion, true),
+        (BackdropTheme.grainGradient, false),
+        (BackdropTheme.grainGradient, true),
+        (BackdropTheme.aurora, false),
+        (BackdropTheme.aurora, true),
+        (BackdropTheme.horizonGradient, false),
+        (BackdropTheme.horizonGradient, true),
+        (BackdropTheme.wisteriaHaze, false),
+        (BackdropTheme.lagoon, false),
+        (BackdropTheme.peachSorbet, false),
+        (BackdropTheme.blueSky, false),
+        (BackdropTheme.deepSea, true),
+        (BackdropTheme.emeraldNight, true),
+        (BackdropTheme.inkOrbit, true),
+      ];
+
+      for (final (theme, dark) in dynamicVariants) {
+        final container = ProviderContainer(
+          overrides: [
+            currentAppearanceProvider.overrideWithValue(
+              const AppearanceSettings(aurora: true, paperTexture: false),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: appTheme(dark ? Brightness.dark : Brightness.light),
+              home: RepaintBoundary(
+                key: boundary,
+                child: QuietBackdrop(
+                  tab: 0,
+                  theme: theme,
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
+          ),
+        );
+        if (theme != BackdropTheme.diffusion) {
+          await tester.runAsync(
+            () => container.read(backdropProgramProvider(theme).future),
+          );
+        }
+        await tester.pump();
+        final t0 = await readSamples();
+        await tester.pump(const Duration(milliseconds: 2500));
+        final t2500 = await readSamples();
+        expect(
+          diff(t0, t2500),
+          greaterThan(12),
+          reason: '$theme dark=$dark must visibly animate on Today',
+        );
+      }
+
+      // Moons deliberately stays still on Today with zero active tickers.
+      final moonsContainer = ProviderContainer(
+        overrides: [
+          currentAppearanceProvider.overrideWithValue(
+            const AppearanceSettings(aurora: true, paperTexture: false),
+          ),
+        ],
+      );
+      addTearDown(moonsContainer.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: moonsContainer,
+          child: MaterialApp(
+            theme: appTheme(Brightness.dark),
+            home: RepaintBoundary(
+              key: boundary,
+              child: const QuietBackdrop(
+                tab: 0,
+                theme: BackdropTheme.moons,
+                child: SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(
+        () => moonsContainer.read(backdropProgramProvider(BackdropTheme.moons).future),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.binding.transientCallbackCount, 0);
+      final moons0 = await readSamples();
+      await tester.pump(const Duration(milliseconds: 2500));
+      final moons2500 = await readSamples();
+      expect(diff(moons0, moons2500), 0);
+
+      // Leaving Today must freeze shader u_time in place instead of snapping to 0.
+      await tester.pumpWidget(const SizedBox());
+      final tab = ValueNotifier<int>(0);
+      addTearDown(tab.dispose);
+      final continuityContainer = ProviderContainer(
+        overrides: [
+          currentAppearanceProvider.overrideWithValue(
+            const AppearanceSettings(aurora: true, paperTexture: false),
+          ),
+        ],
+      );
+      addTearDown(continuityContainer.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: continuityContainer,
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            home: ValueListenableBuilder<int>(
+              valueListenable: tab,
+              builder: (context, value, _) => RepaintBoundary(
+                key: boundary,
+                child: QuietBackdrop(
+                  tab: value,
+                  theme: BackdropTheme.lagoon,
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(
+        () => continuityContainer.read(
+          backdropProgramProvider(BackdropTheme.lagoon).future,
+        ),
+      );
+      await tester.pump();
+      final t0Today = await readSamples();
+      await tester.pump(const Duration(seconds: 3));
+      final liveToday = await readSamples();
+      expect(diff(t0Today, liveToday), greaterThan(12));
+      tab.value = 1;
+      await tester.pump();
+      final switchFrame0 = await readSamples();
+      expect(diff(liveToday, switchFrame0), lessThanOrEqualTo(3));
+      expect(diff(t0Today, switchFrame0), greaterThan(12));
+      await tester.pump(const Duration(milliseconds: 650));
+      final settledTab1 = await readSamples();
+      final settledSnap = QuietBackdrop.debugMotionSnapshot(
+        tester.element(find.byType(QuietBackdrop)),
+      )!;
+      expect(settledSnap.boostActive, isFalse);
+      expect(settledSnap.speedMultiplier, closeTo(1.0, .01));
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      await tester.pump(const Duration(milliseconds: 2500));
+      expect(diff(settledTab1, await readSamples()), greaterThan(12));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'scrub ending during unfinished handoff preserves first-frame continuity even when page aligns at destination',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final boundary = GlobalKey();
+      final tab = ValueNotifier<int>(0);
+      final position = ValueNotifier<double>(0.0);
+      final scrubActive = ValueNotifier<bool>(false);
+      addTearDown(tab.dispose);
+      addTearDown(position.dispose);
+      addTearDown(scrubActive.dispose);
+
+      Future<List<int>> samplePixels() async => (await tester.runAsync(() async {
+        final render =
+            boundary.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+        final image = await render.toImage();
+        final bytes = await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        );
+        final colors = <int>[];
+        for (final point in [
+          const Offset(.20, .14),
+          const Offset(.50, .18),
+          const Offset(.80, .35),
+          const Offset(.22, .72),
+          const Offset(.78, .82),
+        ]) {
+          final offset =
+              ((point.dy * image.height).floor() * image.width +
+                  (point.dx * image.width).floor()) *
+              4;
+          colors.addAll(bytes!.buffer.asUint8List(offset, 3));
+        }
+        image.dispose();
+        return colors;
+      }))!;
+
+      int diff(List<int> a, List<int> b) => [
+        for (var i = 0; i < a.length; i++) (a[i] - b[i]).abs(),
+      ].reduce((x, y) => x + y);
+
+      for (final theme in [
+        BackdropTheme.diffusion,
+        BackdropTheme.grainGradient,
+      ]) {
+        tab.value = 0;
+        position.value = 0.0;
+        scrubActive.value = false;
+        final container = ProviderContainer(
+          overrides: [
+            ambientMotionEnabledProvider.overrideWithValue(false),
+            currentAppearanceProvider.overrideWithValue(
+              const AppearanceSettings(aurora: true, paperTexture: false),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: appTheme(Brightness.light),
+              home: ValueListenableBuilder<int>(
+                valueListenable: tab,
+                builder: (context, value, _) => RepaintBoundary(
+                  key: boundary,
+                  child: QuietBackdrop(
+                    tab: value,
+                    theme: theme,
+                    positionListenable: position,
+                    positionResolver: () => position.value,
+                    scrubActiveListenable: scrubActive,
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        if (theme != BackdropTheme.diffusion) {
+          await tester.runAsync(
+            () => container.read(backdropProgramProvider(theme).future),
+          );
+        }
+        await tester.pumpAndSettle();
+        final settledTab0 = await samplePixels();
+
+        // Start a 0 -> 3 tap transition, then take over mid-flight while the
+        // physical page position is already aligned to destination tab 0.
+        tab.value = 3;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+
+        position.value = 0.0;
+        scrubActive.value = true;
+        tab.value = 0;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 25));
+
+        final beforeScrubEnd = await samplePixels();
+        expect(
+          diff(beforeScrubEnd, settledTab0),
+          greaterThan(8),
+          reason: '$theme handoff blend must still be unfinished before release',
+        );
+
+        // Ending the scrub at aligned pos == 0.0 must keep first-frame pixel
+        // continuity instead of snapping straight to targetSpec.
+        scrubActive.value = false;
+        await tester.pump();
+        final firstFrameAfterScrubEnd = await samplePixels();
+        expect(
+          diff(beforeScrubEnd, firstFrameAfterScrubEnd),
+          0,
+          reason:
+              '$theme must resume from the real blended handoff frame on release',
+        );
+        expect(diff(firstFrameAfterScrubEnd, settledTab0), greaterThan(8));
+        expect(tester.binding.transientCallbackCount, greaterThan(0));
+
+        await tester.pump(const Duration(milliseconds: 120));
+        final midContinue = await samplePixels();
+        expect(diff(firstFrameAfterScrubEnd, midContinue), greaterThan(0));
+        expect(
+          diff(midContinue, settledTab0),
+          lessThan(diff(firstFrameAfterScrubEnd, settledTab0)),
+        );
+
+        await tester.pumpAndSettle();
+        final afterSettle = await samplePixels();
+        expect(diff(afterSettle, settledTab0), 0);
+        expect(tester.binding.transientCallbackCount, 0);
+
+        // Normal settled scrub (no unfinished handoff) must end cleanly with zero tickers.
+        scrubActive.value = true;
+        await tester.pump();
+        position.value = 0.45;
+        await tester.pump();
+        position.value = 1.0;
+        tab.value = 1;
+        await tester.pump();
+        scrubActive.value = false;
+        await tester.pump();
+        expect(tester.binding.transientCallbackCount, 0);
+
+        // Sub-pixel settled offset within alignment threshold must also stop with zero tickers.
+        scrubActive.value = true;
+        await tester.pump();
+        position.value = 1.002;
+        await tester.pump();
+        scrubActive.value = false;
+        await tester.pump();
+        expect(tester.binding.transientCallbackCount, 0);
+
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+  );
+
+  testWidgets(
+    'all tabs share continuous 1.0x clock, boost smoothly to 1.9x across themes, and honor degradation',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final boundary = GlobalKey();
+      final tab = ValueNotifier<int>(0);
+      addTearDown(tab.dispose);
+
+      Future<List<int>> samplePixels() async => (await tester.runAsync(() async {
+        final render =
+            boundary.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+        final image = await render.toImage();
+        final bytes = await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        );
+        final colors = <int>[];
+        for (final point in [
+          const Offset(.20, .14),
+          const Offset(.50, .18),
+          const Offset(.80, .35),
+          const Offset(.22, .72),
+          const Offset(.78, .82),
+        ]) {
+          final offset =
+              ((point.dy * image.height).floor() * image.width +
+                  (point.dx * image.width).floor()) *
+              4;
+          colors.addAll(bytes!.buffer.asUint8List(offset, 3));
+        }
+        image.dispose();
+        return colors;
+      }))!;
+
+      int diff(List<int> a, List<int> b) => [
+        for (var i = 0; i < a.length; i++) (a[i] - b[i]).abs(),
+      ].reduce((x, y) => x + y);
+
+      ({double elapsedSeconds, double speedMultiplier, bool boostActive})
+      motion() => QuietBackdrop.debugMotionSnapshot(
+        tester.element(find.byType(QuietBackdrop)),
+      )!;
+
+      for (final theme in [
+        BackdropTheme.diffusion,
+        BackdropTheme.grainGradient,
+        BackdropTheme.lagoon,
+      ]) {
+        tab.value = 0;
+        final container = ProviderContainer(
+          overrides: [
+            currentAppearanceProvider.overrideWithValue(
+              const AppearanceSettings(aurora: true, paperTexture: false),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: appTheme(Brightness.light),
+              home: ValueListenableBuilder<int>(
+                valueListenable: tab,
+                builder: (context, value, _) => RepaintBoundary(
+                  key: boundary,
+                  child: QuietBackdrop(
+                    tab: value,
+                    theme: theme,
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        if (theme != BackdropTheme.diffusion) {
+          await tester.runAsync(
+            () => container.read(backdropProgramProvider(theme).future),
+          );
+        }
+        await tester.pump();
+
+        // Today steady ambient rate == 1.0x with no active boost.
+        final steadyStart = motion();
+        expect(steadyStart.boostActive, isFalse);
+        expect(steadyStart.speedMultiplier, closeTo(1.0, .01));
+        await tester.pump(const Duration(milliseconds: 200));
+        final steadyEnd = motion();
+        expect(
+          steadyEnd.elapsedSeconds - steadyStart.elapsedSeconds,
+          closeTo(.200, .005),
+        );
+
+        // Switching across all four tabs (0 -> 1 -> 2 -> 3 -> 0):
+        // frame-0 phase continuity -> 400ms / 1.9x boost -> smooth restore to 1.0x continuous motion.
+        for (final nextTab in [1, 2, 3, 0]) {
+          final beforeSwitch = await samplePixels();
+          final beforeElapsed = motion().elapsedSeconds;
+          tab.value = nextTab;
+          await tester.pump();
+          final frameZero = await samplePixels();
+          expect(
+            diff(beforeSwitch, frameZero),
+            lessThanOrEqualTo(2),
+            reason: '$theme -> tab $nextTab must preserve phase on frame 0',
+          );
+          expect(motion().elapsedSeconds, beforeElapsed);
+
+          await tester.pump(const Duration(milliseconds: 60));
+          final peak = motion();
+          expect(peak.boostActive, isTrue);
+          expect(
+            peak.speedMultiplier,
+            closeTo(AppMotion.ambientBoostMultiplier, .02),
+          );
+
+          await tester.pump(const Duration(milliseconds: 140));
+          expect(motion().elapsedSeconds - beforeElapsed, greaterThan(.30));
+          expect(diff(frameZero, await samplePixels()), greaterThan(0));
+
+          await tester.pump(const Duration(milliseconds: 450));
+          final restored = motion();
+          expect(restored.boostActive, isFalse);
+          expect(restored.speedMultiplier, closeTo(1.0, .01));
+
+          final steadyPixels0 = await samplePixels();
+          await tester.pump(const Duration(milliseconds: 200));
+          expect(
+            motion().elapsedSeconds - restored.elapsedSeconds,
+            closeTo(.200, .01),
+          );
+          await tester.pump(const Duration(milliseconds: 1500));
+          expect(
+            diff(steadyPixels0, await samplePixels()),
+            greaterThan(8),
+            reason: '$theme tab=$nextTab must continue animating smoothly at 1.0x',
+          );
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      }
+
+      // Moons stays completely static on all tabs.
+      tab.value = 0;
+      final moonsContainer = ProviderContainer(
+        overrides: [
+          currentAppearanceProvider.overrideWithValue(
+            const AppearanceSettings(aurora: true, paperTexture: false),
+          ),
+        ],
+      );
+      addTearDown(moonsContainer.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: moonsContainer,
+          child: MaterialApp(
+            theme: appTheme(Brightness.dark),
+            home: ValueListenableBuilder<int>(
+              valueListenable: tab,
+              builder: (context, value, _) => QuietBackdrop(
+                tab: value,
+                theme: BackdropTheme.moons,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(
+        () => moonsContainer.read(
+          backdropProgramProvider(BackdropTheme.moons).future,
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final nextTab in [1, 2, 3, 0]) {
+        tab.value = nextTab;
+        await tester.pump();
+        expect(motion().boostActive, isFalse);
+        await tester.pumpAndSettle();
+        expect(motion().elapsedSeconds, 0.0);
+        expect(tester.binding.transientCallbackCount, 0);
+      }
+      await tester.pumpWidget(const SizedBox());
+
+      // Background/resume during active boost on Today or reading tab clears boost,
+      // accumulates 0s while paused, and resumes cleanly at steady 1.0x without stale replay.
+      final position = ValueNotifier<double>(1.0);
+      final scrubActive = ValueNotifier<bool>(false);
+      addTearDown(position.dispose);
+      addTearDown(scrubActive.dispose);
+      for (final resumeToTab in [0, 2]) {
+        tab.value = 1;
+        position.value = 1.0;
+        scrubActive.value = false;
+        final bgContainer = ProviderContainer(
+          overrides: [
+            currentAppearanceProvider.overrideWithValue(
+              const AppearanceSettings(aurora: true, paperTexture: false),
+            ),
+          ],
+        );
+        addTearDown(bgContainer.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: bgContainer,
+            child: MaterialApp(
+              theme: appTheme(Brightness.light),
+              home: ValueListenableBuilder<int>(
+                valueListenable: tab,
+                builder: (context, value, _) => QuietBackdrop(
+                  tab: value,
+                  theme: BackdropTheme.grainGradient,
+                  positionListenable: position,
+                  positionResolver: () => position.value,
+                  scrubActiveListenable: scrubActive,
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.runAsync(
+          () => bgContainer.read(
+            backdropProgramProvider(BackdropTheme.grainGradient).future,
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        // Trigger a clean scrub commit boost (1 -> resumeToTab) at aligned position so no _tabTransition runs.
+        scrubActive.value = true;
+        await tester.pump();
+        position.value = resumeToTab.toDouble();
+        tab.value = resumeToTab;
+        await tester.pump();
+        scrubActive.value = false;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 80));
+        expect(motion().boostActive, isTrue);
+
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump();
+        expect(tester.binding.transientCallbackCount, 0);
+        expect(motion().boostActive, isFalse);
+        final pausedElapsed = motion().elapsedSeconds;
+        await tester.pump(const Duration(seconds: 3));
+        expect(motion().elapsedSeconds, pausedElapsed);
+
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump();
+        expect(motion().boostActive, isFalse);
+        expect(tester.binding.transientCallbackCount, greaterThan(0));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(motion().speedMultiplier, closeTo(1.0, .01));
+        expect(motion().elapsedSeconds - pausedElapsed, closeTo(.100, .005));
+        await tester.pumpWidget(const SizedBox());
+      }
+
+      // Degradation paths (reducedMotion, highContrast, aurora=false, hidden route): no boost & 0 tickers.
+      for (final mode in [
+        'reduced',
+        'contrast',
+        'auroraOff',
+        'hidden',
+      ]) {
+        tab.value = 0;
+        final degradeContainer = ProviderContainer(
+          overrides: [
+            currentAppearanceProvider.overrideWithValue(
+              AppearanceSettings(
+                aurora: mode != 'auroraOff',
+                paperTexture: false,
+                contrast: mode == 'contrast' ? 1 : 0,
+              ),
+            ),
+          ],
+        );
+        addTearDown(degradeContainer.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: degradeContainer,
+            child: MaterialApp(
+              theme: appTheme(Brightness.light),
+              home: MediaQuery(
+                data: MediaQueryData(
+                  disableAnimations: mode == 'reduced',
+                  highContrast: mode == 'contrast',
+                ),
+                child: TickerMode(
+                  enabled: mode != 'hidden',
+                  child: ValueListenableBuilder<int>(
+                    valueListenable: tab,
+                    builder: (context, value, _) => QuietBackdrop(
+                      tab: value,
+                      theme: BackdropTheme.grainGradient,
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.runAsync(
+          () => degradeContainer.read(
+            backdropProgramProvider(BackdropTheme.grainGradient).future,
+          ),
+        );
+        await tester.pump();
+        final startElapsed = motion().elapsedSeconds;
+        tab.value = 1;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 80));
+        expect(motion().boostActive, isFalse, reason: '$mode must not boost');
+        expect(motion().elapsedSeconds, startElapsed);
+        await tester.pumpAndSettle();
+        expect(tester.binding.transientCallbackCount, 0);
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+  );
+
+  testWidgets(
+    'full-screen subpages animate continuously while obscured AppShell and ThemePhonePreview stay frozen',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final container = ProviderContainer(
+        overrides: [
+          repositoryProvider.overrideWithValue(
+            MemoryRepository(weeklyPreviewData(DateTime.now())),
+          ),
+          appearanceRepositoryProvider.overrideWithValue(
+            MemoryAppearanceRepository(
+              const AppearanceSettings(
+                backdropTheme: BackdropTheme.diffusion,
+                paperTexture: false,
+              ),
+            ),
+          ),
+          appInfoProvider.overrideWith(
+            (ref) async => const AppPlatformInfo(
+              version: 'test',
+              build: '7',
+              sdk: 36,
+              systemAccent: 0xff00897b,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            locale: const Locale('zh', 'CN'),
+            supportedLocales: const [Locale('zh', 'CN')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            builder: (context, child) => MiuixThemeBridge(child: child!),
+            home: const AppShell(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      final shellBackdropFinder = find.descendant(
+        of: find.byType(AppShell, skipOffstage: false),
+        matching: find.byType(QuietBackdrop, skipOffstage: false),
+      );
+      ({double elapsedSeconds, double speedMultiplier, bool boostActive})
+      snapFor(Finder finder) =>
+          QuietBackdrop.debugMotionSnapshot(tester.element(finder.first))!;
+
+      expect(snapFor(shellBackdropFinder).speedMultiplier, closeTo(1.0, .01));
+
+      // Push AppearancePage (SettingsScaffold + static ThemePhonePreview).
+      Navigator.of(
+        tester.element(find.byType(AppShell)),
+      ).push(MaterialPageRoute<void>(builder: (_) => const AppearancePage()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 650));
+
+      final settingsBackdropFinder = find.descendant(
+        of: find.byType(SettingsScaffold),
+        matching: find.byType(QuietBackdrop),
+      );
+      final previewBackdropFinder = find.descendant(
+        of: find.byType(ThemePhonePreview),
+        matching: find.byType(QuietBackdrop),
+      );
+      expect(
+        identical(
+          tester.element(settingsBackdropFinder.first),
+          tester.element(previewBackdropFinder.first),
+        ),
+        isFalse,
+      );
+
+      final shellPausedAt = snapFor(shellBackdropFinder);
+      final settingsAt0 = snapFor(settingsBackdropFinder);
+      final previewAt0 = snapFor(previewBackdropFinder);
+      expect(shellPausedAt.speedMultiplier, 0.0);
+      expect(shellPausedAt.boostActive, isFalse);
+      expect(settingsAt0.speedMultiplier, closeTo(1.0, .01));
+      expect(previewAt0.speedMultiplier, 0.0);
+      expect(previewAt0.elapsedSeconds, 0.0);
+
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(
+        snapFor(shellBackdropFinder).elapsedSeconds,
+        shellPausedAt.elapsedSeconds,
+      );
+      expect(
+        snapFor(settingsBackdropFinder).elapsedSeconds - settingsAt0.elapsedSeconds,
+        closeTo(.250, .01),
+      );
+      expect(snapFor(previewBackdropFinder).elapsedSeconds, 0.0);
+
+      // Pop AppearancePage: AppShell resumes cleanly at 1.0x without phase jump or stale boost.
+      Navigator.of(tester.element(find.byType(AppearancePage))).pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 650));
+      final shellResumed = snapFor(shellBackdropFinder);
+      expect(shellResumed.boostActive, isFalse);
+      expect(shellResumed.speedMultiplier, closeTo(1.0, .01));
+      expect(
+        shellResumed.elapsedSeconds,
+        greaterThan(shellPausedAt.elapsedSeconds),
+      );
+
+      // Mount ScheduleSearchPage: full-screen search subpage animates at 1.0x too.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            repositoryProvider.overrideWithValue(
+              MemoryRepository(weeklyPreviewData(DateTime.now())),
+            ),
+            appearanceRepositoryProvider.overrideWithValue(
+              MemoryAppearanceRepository(
+                const AppearanceSettings(
+                  backdropTheme: BackdropTheme.diffusion,
+                  paperTexture: false,
+                ),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            home: ScheduleSearchPage(
+              semester: null,
+              hasRecordings: (_) => false,
+              onImport: () {},
+              demoData: weeklyPreviewData(DateTime.now()),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final searchFinder = find.byType(QuietBackdrop);
+      final searchAt0 = snapFor(searchFinder);
+      expect(searchAt0.speedMultiplier, closeTo(1.0, .01));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(
+        snapFor(searchFinder).elapsedSeconds - searchAt0.elapsedSeconds,
+        closeTo(.200, .01),
+      );
+      expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
   );
