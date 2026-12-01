@@ -16,6 +16,7 @@ if (signedOut(document)) return state('login');
 if (command === 'portal') {
   if (origin !== 'https://webvpn.bucm.edu.cn' || prefix ||
       !/^(?:\/|\/(?:[a-z0-9_-]+\/)?portal\/?)$/i.test(location.pathname)) return state('unsupported');
+  if (/^#\/?login(?:[/?]|$)/i.test(location.hash)) return state('login');
   const matches = [...document.querySelectorAll('a')].filter(a =>
     tidy(a.querySelector('h2')) === '本科教务系统' && a.getClientRects().length);
   if (!matches.length) return state('waiting');

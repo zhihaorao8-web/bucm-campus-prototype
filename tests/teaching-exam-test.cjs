@@ -16,7 +16,8 @@ const example = ['1', '示例校区', '2099-12-02 09:00-10:30', '合成课程', 
 
 async function run({origin = direct, prefix = '', command = 'query', selected = term,
   rows = [row(example)], pathAfter = resultPath, action = '', links = [], oldFirst = false,
-  destinationOrigin = origin, body = '', badTerm = false, invalidButton = false} = {}) {
+  destinationOrigin = origin, body = '', badTerm = false, invalidButton = false,
+  portalPath = '/'} = {}) {
   let submitted = 0;
   let load;
   const termFilter = {value: term, options: [{value: term}]};
@@ -74,7 +75,7 @@ async function run({origin = direct, prefix = '', command = 'query', selected = 
     })),
     body: {innerText: ''},
   };
-  const location = new URL(origin + (command === 'portal' ? '/' : prefix + queryPath));
+  const location = new URL(origin + (command === 'portal' ? portalPath : prefix + queryPath));
   const result = await vm.runInNewContext(`(async () => {${source}\n})()`, {
     document, window, location, URL, origin, prefix, command, term: selected, setTimeout, clearTimeout,
   });
@@ -98,6 +99,7 @@ async function main() {
   assert.equal((await run({action: 'https://unrelated.example'})).submitted, 0);
   const resource = await run({origin: vpn, command: 'portal', links: [vpn + tunnel + '/?wrdrecordvisit=1']});
   assert.deepEqual(resource.result, {status: 'resource', prefix: tunnel});
+  assert.equal((await run({origin: vpn, command: 'portal', portalPath: '/#/login'})).result.status, 'login');
   const rejected = await run({origin: vpn, command: 'portal', links: ['https://unrelated.example' + tunnel + '/']});
   assert.equal(rejected.result.status, 'unsupported');
   console.log('Teaching exam checks passed (terms, no stale result, query route, gateway, empty and malformed results)');

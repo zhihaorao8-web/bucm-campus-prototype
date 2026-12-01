@@ -142,6 +142,14 @@ class TeachingExamSession extends ChangeNotifier {
         onWebViewCreated: (web) {
           if (!created.isCompleted) created.complete(web);
         },
+        onLoadStop: (_, url) {
+          final address = url?.toString();
+          if (target == CampusLoginTarget.vpn &&
+              url?.host == target.host &&
+              campusLoginDocument(address)) {
+            fail(TeachingExamStatus.login);
+          }
+        },
         shouldOverrideUrlLoading: (web, action) async {
           if (!_active(generation)) return NavigationActionPolicy.CANCEL;
           final address = action.request.url?.toString();
