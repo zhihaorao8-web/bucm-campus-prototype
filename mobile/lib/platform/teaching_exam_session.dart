@@ -27,6 +27,25 @@ bool validExamTerm(String value) {
 
 final _resourcePrefix = RegExp(r'^/https/[a-f0-9]{24,128}$');
 final _vpnCasPath = RegExp(r'^/https/[a-f0-9]{24,128}/cas/login$');
+const _studentHome = '/jsxsd/framework/xsMain_bzy.html';
+final _vpnLegacyStudentHome = RegExp(
+  r'^/http/[a-f0-9]{24,128}/jsxsd/framework/xsMain_bzy\.html$',
+);
+
+/// Replace the observed legacy student-home redirect with the HTTPS teaching
+/// resource already selected from the portal. Never follow the HTTP tunnel.
+Uri? upgradeTeachingExamVpnStudentHome(String? address, String resourcePrefix) {
+  if (!_resourcePrefix.hasMatch(resourcePrefix) ||
+      !CampusLoginTarget.vpn.allows(address)) {
+    return null;
+  }
+  final uri = Uri.parse(address!);
+  if (uri.host != SchoolEndpoints.vpnHost ||
+      !_vpnLegacyStudentHome.hasMatch(uri.path)) {
+    return null;
+  }
+  return Uri.https(SchoolEndpoints.vpnHost, '$resourcePrefix$_studentHome');
+}
 
 /// WebVPN can send the selected undergraduate service through its CAS relay.
 /// A relay for any other service does not belong to the exam session.
@@ -46,12 +65,7 @@ bool teachingExamVpnServiceLogin(String? address) {
   return service.host == SchoolEndpoints.teachingHost &&
       !service.hasQuery &&
       !service.hasFragment &&
-      const {
-        '',
-        '/',
-        '/jsxsd/',
-        '/jsxsd/framework/xsMain_bzy.html',
-      }.contains(service.path);
+      const {'', '/', '/jsxsd/', _studentHome}.contains(service.path);
 }
 
 /// Foreground view ownership and official school form session for one exam page.
@@ -188,7 +202,9 @@ class TeachingExamSession extends ChangeNotifier {
         shouldOverrideUrlLoading: (web, action) async {
           if (!_active(generation)) return NavigationActionPolicy.CANCEL;
           final address = action.request.url?.toString();
-          final upgraded = target.upgradeSameHostHttps(address);
+          final upgraded = target == CampusLoginTarget.vpn
+              ? upgradeTeachingExamVpnStudentHome(address, _prefix)
+              : target.upgradeSameHostHttps(address);
           if (upgraded != null && action.isForMainFrame) {
             if (++httpsUpgrades <= CampusLoginPolicy.maxHttpsUpgrades) {
               await web.loadUrl(
@@ -205,8 +221,12 @@ class TeachingExamSession extends ChangeNotifier {
         },
         onCreateWindow: (_, _) async => false,
         onReceivedError: (_, request, _) {
-          if (request.isForMainFrame == true &&
-              target.upgradeSameHostHttps(request.url.toString()) == null) {
+          final address = request.url.toString();
+          final replaced =
+              target.upgradeSameHostHttps(address) != null ||
+              (target == CampusLoginTarget.vpn &&
+                  upgradeTeachingExamVpnStudentHome(address, _prefix) != null);
+          if (request.isForMainFrame == true && !replaced) {
             fail(TeachingExamStatus.unavailable);
           }
         },
@@ -320,7 +340,7 @@ class TeachingExamSession extends ChangeNotifier {
           }
         } else if (query == null &&
             current.host == target.host &&
-            current.path == '$_prefix/jsxsd/framework/xsMain_bzy.html') {
+            current.path == '$_prefix$_studentHome') {
           await _loadQuery(web, current.origin);
         } else if (campusLoginDocument(address) ||
             (_prefix.isNotEmpty && teachingExamVpnServiceLogin(address)) ||

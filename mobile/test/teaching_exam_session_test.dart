@@ -6,6 +6,39 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test(
+    'legacy WebVPN student-home redirect stays in the selected HTTPS tunnel',
+    () {
+      final prefix = '/https/${'ab' * 16}';
+      final legacy = 'https://webvpn.bucm.edu.cn/http/${'cd' * 16}';
+      const page = '/jsxsd/framework/xsMain_bzy.html';
+      final corrected = upgradeTeachingExamVpnStudentHome(
+        '$legacy$page?extra=1',
+        prefix,
+      );
+      expect(corrected.toString(), 'https://webvpn.bucm.edu.cn$prefix$page');
+      expect(upgradeTeachingExamVpnStudentHome('$legacy$page', ''), isNull);
+      expect(
+        upgradeTeachingExamVpnStudentHome('$legacy/jsxsd/other', prefix),
+        isNull,
+      );
+      expect(
+        upgradeTeachingExamVpnStudentHome(
+          '$legacy$page'.replaceFirst('https:', 'http:'),
+          prefix,
+        ),
+        isNull,
+      );
+      expect(
+        upgradeTeachingExamVpnStudentHome(
+          '$legacy$page'.replaceFirst('.edu.cn', '.edu.cn.example'),
+          prefix,
+        ),
+        isNull,
+      );
+    },
+  );
+
   test('WebVPN CAS relay accepts only the undergraduate HTTPS service', () {
     final route = 'https://webvpn.bucm.edu.cn/https/${'ab' * 16}/cas/login';
     String url(String service) =>
