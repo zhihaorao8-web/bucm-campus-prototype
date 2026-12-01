@@ -42,6 +42,14 @@ abstract final class ImportPolicy {
   static const viewportTimeout = Duration(seconds: 3);
 }
 
+abstract final class TeachingExamPolicy {
+  static const asset = 'assets/teaching-exam.js';
+  static const queryPath = '/jsxsd/xsks/xsksap_query';
+  static const resultPath = '/jsxsd/xsks/xsksap_list';
+  static const timeout = Duration(seconds: 20);
+  static const pollInterval = Duration(milliseconds: 300);
+}
+
 abstract final class LibrarySeatPolicy {
   static const _host = SchoolEndpoints.librarySeatHost;
   static const origin = 'https://$_host';

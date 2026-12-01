@@ -2,6 +2,12 @@
 
 更新：2026-12-01。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 2026-12-01 期末考试查询业务层
+
+- 用户审核通过阶段 1。本分项基于 `1d90206` 实现期末查询适配层，使用校方表单和新加载的同源结果框。桌面 Ego 本人授权会话中，读取脚本在直连与 WebVPN 均找到学期选项，提交相同的当前期末筛选后正确识别官方空结果。WebVPN 使用校方原有提交动作处理网关对表单地址的改写。
+- `node tests/teaching-exam-test.cjs` 通过。Flutter 的 `teaching_exam_session_test.dart` 和 `campus_login_contract_test.dart` 共 12 项通过，`flutter analyze --no-pub` 无问题。Flutter 检查通过本地 ASCII 路径联接访问同一工作树，以避开 Windows 中文工作区路径触发的分析服务异常。
+- 当前为平台与模型分项。Flutter 功能入口、Android 同会话联调、真实期末非空结果及完整学期逐项对照待验。
+
 ## 2026-12-01 本科教务与体测查询 WebVPN 核验
 
 - 以 `868c3af` 为工作基线。本人完成学校 WebVPN 认证后，桌面 Ego 从门户「本科教务系统」进入学生主页。三个查询的表单与结果 iframe 均在 WebVPN HTTPS 同源下运行，与直连所见的教务路径后缀和表头一致。
