@@ -96,6 +96,9 @@ class _FakeTeachingFitnessSession extends ChangeNotifier
   List<TeachingFitnessResult> get records => _currentRecords;
 
   @override
+  Map<String, Object?> get queryMetadata => const {};
+
+  @override
   String get officialEntry => _currentOfficialEntry ?? _currentTarget.entry;
 
   void emit({
@@ -320,6 +323,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
 
       expect(find.byType(TeachingFitnessPage), findsOneWidget);
+      expect(find.text('校内直连'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('teaching-fitness-route-menu')),
+          matching: find.text('校园网直连'),
+        ),
+        findsOneWidget,
+      );
       expect(sessions, hasLength(1));
       final session = sessions.single;
       expect(session.connectCalls, [CampusLoginTarget.teaching]);
@@ -334,6 +345,20 @@ void main() {
       expect(find.text('已就绪 · 2025-2026-1 学期'), findsOneWidget);
       expect(find.text('全部学期'), findsNothing);
       expect(find.text('体测计划'), findsNothing);
+      expect(
+        tester.getRect(find.byKey(const ValueKey('teaching-fitness-controls'))).top,
+        greaterThan(tester.getRect(find.byType(MiuixTopAppBar)).bottom + 80),
+      );
+      expect(find.byType(ChoiceChip), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('teaching-fitness-controls')),
+          matching: find.byKey(
+            const ValueKey('teaching-fitness-open-official'),
+          ),
+        ),
+        findsNothing,
+      );
       expect(session.queryCalls, isEmpty);
 
       await tester.binding.handlePopRoute();
@@ -479,6 +504,11 @@ void main() {
       expect(find.text('已就绪 · 2025-2026-1 学期'), findsOneWidget);
       expect(session.queryCalls, isEmpty);
 
+      final controlsFinder = find.byKey(
+        const ValueKey('teaching-fitness-controls'),
+      );
+      final beforeRect = tester.getRect(controlsFinder);
+
       queryGate = Completer<void>();
       final queryButton = find.byKey(
         const ValueKey('teaching-fitness-query-button'),
@@ -489,13 +519,15 @@ void main() {
       expect(session.queryCalls, ['2025-2026-1']);
       expect(find.text('正在查询 2025-2026-1 体测成绩'), findsOneWidget);
       expect(tester.widget<AppActionButton>(queryButton).onPressed, isNull);
+      final routeMenu = find.byKey(
+        const ValueKey('teaching-fitness-route-menu'),
+      );
+      expect(tester.widget<InkWell>(routeMenu).onTap, isNull);
+      await tester.tap(routeMenu, warnIfMissed: false);
+      await tester.pump();
       expect(
-        tester
-            .widget<ChoiceChip>(
-              find.byKey(const ValueKey('teaching-fitness-target-vpn')),
-            )
-            .onSelected,
-        isNull,
+        find.byKey(const ValueKey('teaching-fitness-route-menu-popup')),
+        findsNothing,
       );
 
       await tester.tap(queryButton, warnIfMissed: false);
@@ -503,7 +535,10 @@ void main() {
         find.byKey(const ValueKey('teaching-fitness-term-selector')),
       );
       await tester.pump();
-      expect(find.text('选择学年学期'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('teaching-fitness-term-menu')),
+        findsNothing,
+      );
       expect(session.queryCalls, ['2025-2026-1']);
 
       session.emit(
@@ -513,6 +548,27 @@ void main() {
       );
       queryGate.complete();
       await tester.pumpAndSettle();
+
+      final compactRect = tester.getRect(controlsFinder);
+      expect(compactRect.top, lessThan(beforeRect.top));
+      expect(compactRect.height, lessThan(beforeRect.height));
+      expect(
+        find.descendant(of: controlsFinder, matching: find.text('本科体测成绩')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: controlsFinder,
+          matching: find.byKey(
+            const ValueKey('teaching-fitness-open-official'),
+          ),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('teaching-fitness-open-official')),
+        findsOneWidget,
+      );
 
       expect(find.text('2025-2026-1 体测成绩'), findsOneWidget);
       expect(find.text('共 3 条记录'), findsOneWidget);
@@ -638,7 +694,7 @@ void main() {
         findsOneWidget,
       );
 
-      // Term switching hides old results and rejects unrequested/late emissions.
+      // Term switching hides old results, keeps compact mode, and rejects unrequested/late emissions.
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('teaching-fitness-term-selector')),
         -180,
@@ -649,7 +705,11 @@ void main() {
         find.byKey(const ValueKey('teaching-fitness-term-selector')),
       );
       await tester.pumpAndSettle();
-      expect(find.text('选择学年学期'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('teaching-fitness-term-menu')),
+        findsOneWidget,
+      );
+      expect(find.byType(BottomSheet), findsNothing);
       expect(find.text('全部学期'), findsNothing);
       await tester.tap(find.text('2024-2025-2').last);
       await tester.pumpAndSettle();
@@ -657,6 +717,11 @@ void main() {
       expect(card0, findsNothing);
       expect(find.text('2025年秋季合成体质健康测试'), findsNothing);
       expect(find.text('已就绪 · 2024-2025-2 学期'), findsOneWidget);
+      expect(tester.getRect(controlsFinder).top, lessThan(beforeRect.top - 80));
+      expect(
+        find.descendant(of: controlsFinder, matching: find.text('本科体测成绩')),
+        findsNothing,
+      );
       expect(session.queryCalls, ['2025-2026-1']);
 
       session.emit(
@@ -799,8 +864,18 @@ void main() {
         findsOneWidget,
       );
 
-      // Switch to WebVPN: clears old card and ignores stale direct-target emit.
+      // Switch to WebVPN via header menu: clears old card and ignores stale direct-target emit.
       vpnConnectGate = Completer<void>();
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-fitness-route-menu')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('teaching-fitness-route-menu-popup')),
+        findsOneWidget,
+      );
+      expect(find.text('校内直连'), findsNothing);
+      expect(find.text('校园网直连'), findsWidgets);
       await tester.tap(find.byKey(const ValueKey('teaching-fitness-target-vpn')));
       await tester.pump();
       expect(
@@ -1322,16 +1397,19 @@ void main() {
         expect(box.color != null, !expectedTranslucent);
 
         for (final key in const [
+          ValueKey('teaching-fitness-route-menu'),
           ValueKey('teaching-fitness-term-selector'),
           ValueKey('teaching-fitness-query-button'),
           ValueKey('teaching-fitness-open-official'),
         ]) {
           final target = find.byKey(key);
-          await tester.scrollUntilVisible(
-            target,
-            100,
-            scrollable: find.byType(Scrollable).first,
-          );
+          if (key != const ValueKey('teaching-fitness-route-menu')) {
+            await tester.scrollUntilVisible(
+              target,
+              100,
+              scrollable: find.byType(Scrollable).first,
+            );
+          }
           final size = tester.getSize(target);
           expect(size.height, greaterThanOrEqualTo(48));
         }
@@ -1346,7 +1424,13 @@ void main() {
           find.byKey(const ValueKey('teaching-fitness-term-selector')),
         );
         await tester.pumpAndSettle();
-        expect(find.text('选择学年学期'), findsOneWidget);
+        final menu = find.byKey(const ValueKey('teaching-fitness-term-menu'));
+        expect(menu, findsOneWidget);
+        final menuRect = tester.getRect(menu);
+        expect(menuRect.left, greaterThanOrEqualTo(0));
+        expect(menuRect.right, lessThanOrEqualTo(320));
+        expect(menuRect.top, greaterThanOrEqualTo(0));
+        expect(menuRect.bottom, lessThanOrEqualTo(720));
         await tester.tap(find.text('2024-2025-2').last);
         await tester.pumpAndSettle();
 

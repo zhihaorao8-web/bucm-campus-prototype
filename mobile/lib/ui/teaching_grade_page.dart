@@ -1,46 +1,67 @@
-import 'dart:async';
-
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../application/appearance_controller.dart';
 import '../design/app_tokens.dart';
 import '../domain/teaching_grade.dart';
-import '../platform/campus_login_navigation.dart';
-import '../platform/school_adapter.dart';
 import '../platform/teaching_grade_session.dart';
-import 'app_controls.dart';
 import 'app_icons.dart';
 import 'app_theme.dart';
-import 'campus_login_page.dart';
 import 'course_surface.dart';
-import 'school_loading_view.dart';
-import 'settings_scaffold.dart';
-import 'teaching_exam_page.dart';
+import 'teaching_query_view.dart';
 import 'visual_policy.dart';
 
 typedef TeachingGradeSessionFactory = TeachingGradeSession Function();
-typedef TeachingGradeLoginOpener =
-    Future<bool> Function(
-      BuildContext context, {
-      required CampusLoginTarget target,
-      required String reason,
-    });
+typedef TeachingGradeLoginOpener = TeachingQueryLoginOpener;
 typedef TeachingGradeOfficialPageBuilder =
-    Widget Function(
-      BuildContext context,
-      TeachingGradeSession session,
-      CampusLoginTarget target,
-    );
+    TeachingQueryOfficialPageBuilder<TeachingGradeSession>;
 
 /// Formats a school course-grade term option. Empty string represents official
 /// "all terms" (`全部学期`), whereas null in session state means unprepared.
 String formatTeachingGradeTerm(String term) => term.isEmpty ? '全部学期' : term;
 
+const _gradeKeys = TeachingQueryKeys('teaching-grade');
+
+final _gradeCopy = TeachingQueryCopy(
+  pageTitle: '课程成绩查询',
+  cardTitle: '本科课程成绩',
+  cardSubtitle: '仅本人点击查询，不保存在本机；不自动换算 GPA',
+  demoDetail: '合成示例模式下不访问学校教务系统，退出示例后可查询本人课程成绩。',
+  platformDetail: '课程成绩查询目前仅支持 Android。',
+  termFieldLabel: '开课学期',
+  termSheetTitle: '选择开课学期',
+  termUnreadyPlaceholder: '连接后获取学校可选学期',
+  queryLabel: '查询课程成绩',
+  queryingLabel: '正在查询课程成绩',
+  loginReason: '登录后返回课程成绩查询',
+  loginCancelledNotice: '已取消登录，未发起成绩查询',
+  loginSuccessNotice: '校园账号登录成功，正在准备可选学期',
+  loadingConnectSubtitle: '正在准备学校可选学期，不会自动提交成绩查询。',
+  loadingQuerySubtitle: '正在读取学校官方课程成绩记录，请稍候。',
+  loadingQueryTitle: (termLabel) => termLabel == '全部学期'
+      ? '正在查询全部学期课程成绩'
+      : '正在查询 $termLabel 课程成绩',
+  idleTitle: '准备课程成绩查询',
+  idleDetail: '默认使用校园网直连，校外可在右上角切换学校 WebVPN。连接后仅获取学校可选学期，点击「查询课程成绩」后才会读取成绩。',
+  readyTitle: (termLabel) => termLabel == null
+      ? '已获取可选学期'
+      : (termLabel == '全部学期' ? '已就绪 · 全部学期' : '已就绪 · $termLabel 学期'),
+  readyDetail: (targetLabel, termCount) =>
+      '已从$targetLabel获取 $termCount 个可选学期，点击「查询课程成绩」读取学校记录。',
+  loginDetail: (targetLabel) =>
+      '当前$targetLabel会话需要本人完成学校官方认证。登录返回后仅重新准备可选学期，不会自动发起成绩查询。',
+  emptyTitle: '未查询到课程成绩',
+  emptyDetail: (termLabel) =>
+      '${termLabel == '全部学期' ? '全部学期' : '$termLabel 学期'}在学校页面返回空记录。如需核对，可切换其他学期后重新查询，或打开学校页面确认。',
+  unavailableDetail: (targetLabel) =>
+      '连接$targetLabel失败或响应超时，请检查网络连接；校外可在右上角切换学校 WebVPN 后重试。',
+  unsupportedTitle: '暂时无法完整读取该学校页面',
+  unsupportedDetail:
+      '当前学校页面结构、表头或分页状态无法可靠完整读取，已停止自动解析，不会展示部分样本。请打开学校页面直接查看学校原始课程成绩。',
+  formatTerm: formatTeachingGradeTerm,
+);
+
 /// Read-only undergraduate course grade query page backed by [TeachingGradeSession].
 /// Never triggers automatic queries, persists school records, or infers GPA.
-class TeachingGradePage extends ConsumerStatefulWidget {
+class TeachingGradePage extends StatelessWidget {
   const TeachingGradePage({
     super.key,
     this.demo = false,
@@ -59,760 +80,36 @@ class TeachingGradePage extends ConsumerStatefulWidget {
   final bool autoConnect;
 
   @override
-  ConsumerState<TeachingGradePage> createState() => _TeachingGradePageState();
-}
-
-class _TeachingGradePageState extends ConsumerState<TeachingGradePage> {
-  TeachingGradeSession? _session;
-  CampusLoginTarget _target = CampusLoginTarget.teaching;
-  String? _selectedTerm;
-  String? _displayedResultTerm;
-  bool _connecting = false;
-  bool _querying = false;
-  bool _openingLogin = false;
-  bool _openingOfficial = false;
-  int _connectToken = 0;
-  int _queryToken = 0;
-  int _actionToken = 0;
-
-  bool get _canRunSession =>
-      widget.sessionFactory != null ||
-      defaultTargetPlatform == TargetPlatform.android;
-
-  bool get _isLoading =>
-      _connecting ||
-      _querying ||
-      _session?.status == TeachingQueryStatus.loading;
-
-  bool get _isBusy => _isLoading || _openingLogin || _openingOfficial;
-
-  TeachingQueryStatus get _effectiveStatus {
-    final session = _session;
-    if (session == null) return TeachingQueryStatus.idle;
-    if (_isLoading) return TeachingQueryStatus.loading;
-    final status = session.status;
-    if (status == TeachingQueryStatus.results ||
-        status == TeachingQueryStatus.empty) {
-      final sessionTerm = session.selectedTerm;
-      if (_displayedResultTerm == null ||
-          _displayedResultTerm != _selectedTerm ||
-          (sessionTerm != null && sessionTerm != _selectedTerm)) {
-        return TeachingQueryStatus.ready;
-      }
-    }
-    return status;
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    SchoolAdapter.sessionChanges.addListener(_onSchoolSessionChanged);
-    if (!widget.demo && _canRunSession) {
-      _initSession(scheduleConnect: widget.autoConnect);
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant TeachingGradePage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.demo && !widget.demo && _session == null && _canRunSession) {
-      _initSession(scheduleConnect: widget.autoConnect);
-    } else if (!oldWidget.demo && widget.demo && _session != null) {
-      _disposeSession();
-    }
-  }
-
-  void _initSession({required bool scheduleConnect}) {
-    final session = (widget.sessionFactory ?? TeachingGradeSession.new)();
-    _session = session;
-    _target =
-        session.target == CampusLoginTarget.vpn ||
-            session.target == CampusLoginTarget.teaching
-        ? session.target
-        : CampusLoginTarget.teaching;
-    session.addListener(_onSessionChanged);
-    _syncFromSession(bindResult: true);
-    if (scheduleConnect && session.status == TeachingQueryStatus.idle) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || widget.demo || !identical(_session, session)) return;
-        if (session.status == TeachingQueryStatus.idle && !_isBusy) {
-          unawaited(_connect(_target));
-        }
-      });
-    }
-  }
-
-  void _disposeSession() {
-    _connectToken++;
-    _queryToken++;
-    _actionToken++;
-    _connecting = false;
-    _querying = false;
-    _openingLogin = false;
-    _openingOfficial = false;
-    _selectedTerm = null;
-    _displayedResultTerm = null;
-    final session = _session;
-    _session = null;
-    if (session != null) {
-      session.removeListener(_onSessionChanged);
-      session.dispose();
-    }
-  }
-
-  @override
-  void dispose() {
-    SchoolAdapter.sessionChanges.removeListener(_onSchoolSessionChanged);
-    _disposeSession();
-    super.dispose();
-  }
-
-  void _onSchoolSessionChanged() {
-    _connectToken++;
-    _queryToken++;
-    _actionToken++;
-    _connecting = false;
-    _querying = false;
-    _selectedTerm = null;
-    _displayedResultTerm = null;
-    if (mounted) setState(() {});
-  }
-
-  void _onSessionChanged() {
-    if (!mounted || _session == null) return;
-    _syncFromSession(
-      bindResult:
-          !_connecting && !_querying && !_openingLogin && !_openingOfficial,
-    );
-    setState(() {});
-  }
-
-  void _syncFromSession({bool bindResult = false, String? queriedTerm}) {
-    final session = _session;
-    if (session == null) return;
-    final status = session.status;
-    final terms = session.terms;
-    final sessionTerm = session.selectedTerm;
-
-    if (session.target == CampusLoginTarget.teaching ||
-        session.target == CampusLoginTarget.vpn) {
-      _target = session.target;
-    }
-
-    switch (status) {
-      case TeachingQueryStatus.ready:
-        _displayedResultTerm = null;
-        if (_selectedTerm == null || !terms.contains(_selectedTerm)) {
-          _selectedTerm = (sessionTerm != null && terms.contains(sessionTerm))
-              ? sessionTerm
-              : (terms.isNotEmpty ? terms.first : null);
-        }
-      case TeachingQueryStatus.results:
-      case TeachingQueryStatus.empty:
-        if (sessionTerm != null && terms.contains(sessionTerm)) {
-          _selectedTerm ??= sessionTerm;
-        }
-        if (bindResult &&
-            _selectedTerm != null &&
-            (queriedTerm == null || queriedTerm == _selectedTerm) &&
-            (sessionTerm == null || sessionTerm == _selectedTerm)) {
-          _displayedResultTerm = _selectedTerm;
-        } else if (sessionTerm != null &&
-            _selectedTerm != null &&
-            sessionTerm != _selectedTerm) {
-          _displayedResultTerm = null;
-        }
-      case TeachingQueryStatus.idle:
-      case TeachingQueryStatus.loading:
-      case TeachingQueryStatus.login:
-      case TeachingQueryStatus.unavailable:
-      case TeachingQueryStatus.unsupported:
-        _displayedResultTerm = null;
-        if (terms.isEmpty) {
-          _selectedTerm = null;
-        } else if (_selectedTerm == null || !terms.contains(_selectedTerm)) {
-          _selectedTerm = (sessionTerm != null && terms.contains(sessionTerm))
-              ? sessionTerm
-              : terms.first;
-        }
-    }
-  }
-
-  Future<void> _connect(CampusLoginTarget target) async {
-    final session = _session;
-    if (!mounted || widget.demo || session == null) return;
-    final token = ++_connectToken;
-    _queryToken++;
-    setState(() {
-      _target = target;
-      _selectedTerm = null;
-      _displayedResultTerm = null;
-      _connecting = true;
-      _querying = false;
-    });
-    try {
-      await session.connect(target);
-    } finally {
-      if (mounted && token == _connectToken && identical(_session, session)) {
-        _connecting = false;
-        _syncFromSession();
-        setState(() {});
-      }
-    }
-  }
-
-  void _selectTarget(CampusLoginTarget target) {
-    if (target == _target ||
-        _querying ||
-        _openingLogin ||
-        _openingOfficial ||
-        widget.demo ||
-        _session == null) {
-      return;
-    }
-    unawaited(_connect(target));
-  }
-
-  void _selectTerm(String term) {
-    if (term == _selectedTerm) return;
-    setState(() {
-      _selectedTerm = term;
-      _displayedResultTerm = null;
-    });
-  }
-
-  Future<void> _pickTerm() async {
-    final session = _session;
-    if (_isBusy ||
-        session == null ||
-        session.status == TeachingQueryStatus.login ||
-        session.terms.isEmpty) {
-      return;
-    }
-    final picked = await showTeachingTermSheet(
-      context,
-      terms: session.terms,
-      selected: _selectedTerm,
-      title: '选择开课学期',
-      formatTerm: formatTeachingGradeTerm,
-    );
-    if (!mounted || picked == null) return;
-    _selectTerm(picked);
-  }
-
-  Future<void> _querySelectedTerm() async {
-    final session = _session;
-    final term = _selectedTerm;
-    if (_isBusy ||
-        session == null ||
-        term == null ||
-        session.status == TeachingQueryStatus.login ||
-        !session.terms.contains(term)) {
-      return;
-    }
-    final token = ++_queryToken;
-    setState(() {
-      _querying = true;
-      _displayedResultTerm = null;
-    });
-    try {
-      await session.query(term);
-    } finally {
-      if (mounted && token == _queryToken && identical(_session, session)) {
-        _querying = false;
-        _syncFromSession(bindResult: true, queriedTerm: term);
-        setState(() {});
-      }
-    }
-  }
-
-  void _cancel() {
-    final session = _session;
-    if (session == null) return;
-    _connectToken++;
-    _queryToken++;
-    setState(() {
-      _connecting = false;
-      _querying = false;
-      _displayedResultTerm = null;
-    });
-    session.cancel();
-  }
-
-  Future<void> _openLogin() async {
-    final session = _session;
-    if (!mounted ||
-        widget.demo ||
-        session == null ||
-        _openingLogin ||
-        _openingOfficial) {
-      return;
-    }
-    if (_isLoading) _cancel();
-    final target = _target;
-    final revision = SchoolAdapter.sessionChanges.value;
-    final action = ++_actionToken;
-    setState(() {
-      _openingLogin = true;
-      _displayedResultTerm = null;
-    });
-    var available = false;
-    try {
-      available =
-          await (widget.loginOpener?.call(
-                context,
-                target: target,
-                reason: '登录后返回课程成绩查询',
-              ) ??
-              openCampusLogin(
-                context,
-                target: target,
-                reason: '登录后返回课程成绩查询',
-                recoverSavedCredentials: false,
-              ));
-    } finally {
-      if (mounted) setState(() => _openingLogin = false);
-    }
-    if (!mounted ||
-        action != _actionToken ||
-        revision != SchoolAdapter.sessionChanges.value) {
-      return;
-    }
-    if (!available) {
-      showAppNotice(context, '已取消登录，未发起成绩查询');
-      return;
-    }
-    showAppNotice(context, '校园账号登录成功，正在准备可选学期', success: true);
-    await _connect(target);
-  }
-
-  Future<void> _openOfficialPage() async {
-    final session = _session;
-    if (!mounted ||
-        widget.demo ||
-        session == null ||
-        _openingOfficial ||
-        _openingLogin) {
-      return;
-    }
-    final target = _target;
-    final revision = SchoolAdapter.sessionChanges.value;
-    final action = ++_actionToken;
-    _connectToken++;
-    _queryToken++;
-    setState(() {
-      _openingOfficial = true;
-      _connecting = false;
-      _querying = false;
-      _displayedResultTerm = null;
-    });
-    try {
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(
-          builder: (routeContext) =>
-              widget.officialPageBuilder?.call(routeContext, session, target) ??
-              TeachingQueryOfficialPage(
-                session: session,
-                target: target,
-                icon: AppIcons.book,
-                reloadButtonKey: const ValueKey(
-                  'teaching-grade-official-reload',
-                ),
-                revealButtonKey: const ValueKey(
-                  'teaching-grade-official-reveal',
-                ),
-              ),
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _openingOfficial = false);
-    }
-    if (!mounted ||
-        action != _actionToken ||
-        revision != SchoolAdapter.sessionChanges.value) {
-      return;
-    }
-    setState(() {
-      _selectedTerm = null;
-      _displayedResultTerm = null;
-    });
-    await _connect(target);
-  }
-
-  @override
   Widget build(BuildContext context) {
-    if (widget.demo) {
-      return SettingsScaffold(
-        title: '课程成绩查询',
-        children: [
-          TeachingQueryNoticeCard(
-            cardKey: const ValueKey('teaching-grade-demo-card'),
-            icon: AppIcons.info,
-            title: '合成示例模式',
-            detail: '合成示例模式下不访问学校教务系统，退出示例后可查询本人课程成绩。',
-            actions: [
-              if (widget.onExitDemo != null)
-                AppActionButton(
-                  key: const ValueKey('teaching-grade-exit-demo'),
-                  label: '退出示例',
-                  icon: AppIcons.check,
-                  onPressed: widget.onExitDemo,
-                ),
-            ],
-          ),
-        ],
-      );
-    }
-
-    if (!_canRunSession || _session == null) {
-      return const SettingsScaffold(
-        title: '课程成绩查询',
-        children: [
-          TeachingQueryNoticeCard(
-            cardKey: ValueKey('teaching-grade-platform-card'),
-            icon: AppIcons.info,
-            title: '课程成绩查询',
-            detail: '课程成绩查询目前仅支持 Android。',
-          ),
-        ],
-      );
-    }
-
-    final session = _session!;
-    final status = _effectiveStatus;
-    final canPickTerm =
-        !_isBusy &&
-        status != TeachingQueryStatus.login &&
-        session.terms.isNotEmpty;
-    final canQuery =
-        !_isBusy &&
-        status != TeachingQueryStatus.login &&
-        _selectedTerm != null &&
-        session.terms.contains(_selectedTerm);
-
-    return SettingsScaffold(
-      title: '课程成绩查询',
-      children: [
-        _buildControlsCard(
-          context,
-          status: status,
-          canPickTerm: canPickTerm,
-          canQuery: canQuery,
-        ),
-        const SizedBox(height: AppSpace.lg),
-        _buildStatusBody(context, session: session, status: status),
-      ],
+    return TeachingQueryView<TeachingGrade, TeachingGradeSession>(
+      demo: demo,
+      onExitDemo: onExitDemo,
+      autoConnect: autoConnect,
+      icon: AppIcons.book,
+      keys: _gradeKeys,
+      copy: _gradeCopy,
+      sessionFactory: sessionFactory ?? TeachingGradeSession.new,
+      hasCustomSessionFactory: sessionFactory != null,
+      loginOpener: loginOpener,
+      officialPageBuilder: officialPageBuilder,
+      resultsBuilder: _buildGradeResults,
     );
   }
 
-  Widget _buildControlsCard(
-    BuildContext context, {
-    required TeachingQueryStatus status,
-    required bool canPickTerm,
-    required bool canQuery,
-  }) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final policy = AppVisualPolicy.of(
-      context,
-      ref.watch(currentAppearanceProvider),
-    );
-    final canSwitchTarget = !_querying && !_openingLogin && !_openingOfficial;
-    final selectedTerm = _selectedTerm;
-    final termDisplay = selectedTerm == null
-        ? '连接后获取学校可选学期'
-        : formatTeachingGradeTerm(selectedTerm);
-    final termSemantics = selectedTerm == null
-        ? '开课学期，尚未获取'
-        : '开课学期，$termDisplay，点击切换';
-
-    return QuietCard(
-      key: const ValueKey('teaching-grade-controls'),
-      cornerRadius: AppRadius.card,
-      insideMargin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(AppLayout.compactCardInset),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: colors.primaryContainer,
-                    borderRadius: BorderRadius.circular(AppRadius.small),
-                  ),
-                  child: AppIcon(AppIcons.book, size: 20, color: colors.primary),
-                ),
-                const SizedBox(width: AppSpace.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('本科课程成绩', style: theme.textTheme.titleMedium),
-                      const SizedBox(height: 2),
-                      Text(
-                        '仅本人点击查询，不保存在本机；不自动换算 GPA',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpace.lg),
-            Text(
-              '访问线路',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpace.sm),
-            Wrap(
-              spacing: AppSpace.sm,
-              runSpacing: AppSpace.sm,
-              children: [
-                ChoiceChip(
-                  key: const ValueKey('teaching-grade-target-teaching'),
-                  label: const Text('校内直连'),
-                  selected: _target == CampusLoginTarget.teaching,
-                  onSelected: canSwitchTarget
-                      ? (_) => _selectTarget(CampusLoginTarget.teaching)
-                      : null,
-                ),
-                ChoiceChip(
-                  key: const ValueKey('teaching-grade-target-vpn'),
-                  label: const Text('学校 WebVPN'),
-                  selected: _target == CampusLoginTarget.vpn,
-                  onSelected: canSwitchTarget
-                      ? (_) => _selectTarget(CampusLoginTarget.vpn)
-                      : null,
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpace.md),
-            TeachingTermSelector(
-              selectorKey: const ValueKey('teaching-grade-term-selector'),
-              fieldLabel: '开课学期',
-              displayText: termDisplay,
-              hasSelection: selectedTerm != null,
-              semanticsLabel: termSemantics,
-              enabled: canPickTerm,
-              highContrast: policy.highContrast,
-              onTap: _pickTerm,
-            ),
-            const SizedBox(height: AppSpace.md),
-            Wrap(
-              spacing: AppSpace.sm,
-              runSpacing: AppSpace.sm,
-              children: [
-                AppActionButton(
-                  key: const ValueKey('teaching-grade-query-button'),
-                  label: _querying ? '正在查询课程成绩' : '查询课程成绩',
-                  icon: AppIcons.search,
-                  onPressed: canQuery ? _querySelectedTerm : null,
-                ),
-                if (status != TeachingQueryStatus.loading)
-                  AppActionButton(
-                    key: const ValueKey('teaching-grade-open-official'),
-                    label: '打开学校页面',
-                    icon: AppIcons.globe,
-                    outlined: status != TeachingQueryStatus.unsupported,
-                    onPressed: (_openingOfficial || _openingLogin)
-                        ? null
-                        : _openOfficialPage,
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStatusBody(
+  Widget _buildGradeResults(
     BuildContext context, {
     required TeachingGradeSession session,
-    required TeachingQueryStatus status,
-  }) {
-    final policy = AppVisualPolicy.of(
-      context,
-      ref.watch(currentAppearanceProvider),
-    );
-    switch (status) {
-      case TeachingQueryStatus.loading:
-        final queryLabel = _selectedTerm == null
-            ? ''
-            : formatTeachingGradeTerm(_selectedTerm!);
-        return QuietCard(
-          key: const ValueKey('teaching-grade-loading-card'),
-          cornerRadius: AppRadius.card,
-          insideMargin: EdgeInsets.zero,
-          child: SchoolPageLoadingView(
-            compact: true,
-            animate: !policy.reducedMotion,
-            icon: AppIcons.book,
-            badge: _target.label,
-            title: _querying
-                ? (_selectedTerm == ''
-                      ? '正在查询全部学期课程成绩'
-                      : '正在查询 $queryLabel 课程成绩')
-                : '正在连接${_target.label}',
-            subtitle: _querying
-                ? '正在读取学校官方课程成绩记录，请稍候。'
-                : '正在准备学校可选学期，不会自动提交成绩查询。',
-            openSchoolButtonKey: const ValueKey('teaching-grade-open-official'),
-            onOpenSchoolPage: (_openingOfficial || _openingLogin)
-                ? null
-                : _openOfficialPage,
-            secondaryAction: AppActionButton(
-              key: const ValueKey('teaching-grade-cancel'),
-              label: '取消',
-              icon: AppIcons.close,
-              outlined: true,
-              onPressed: _cancel,
-            ),
-          ),
-        );
-
-      case TeachingQueryStatus.idle:
-        return TeachingQueryNoticeCard(
-          cardKey: const ValueKey('teaching-grade-idle-card'),
-          icon: AppIcons.book,
-          title: '准备课程成绩查询',
-          detail: '默认使用校内直连，校外可切换学校 WebVPN。连接后仅获取学校可选学期，点击「查询课程成绩」后才会读取成绩。',
-          actions: [
-            AppActionButton(
-              key: const ValueKey('teaching-grade-connect-button'),
-              label: '连接教务系统',
-              icon: AppIcons.sync,
-              onPressed: _isBusy ? null : () => unawaited(_connect(_target)),
-            ),
-          ],
-        );
-
-      case TeachingQueryStatus.ready:
-        final term = _selectedTerm;
-        final termTitle = term == null
-            ? '已获取可选学期'
-            : (term.isEmpty ? '已就绪 · 全部学期' : '已就绪 · $term 学期');
-        final filterLabel = term == null
-            ? '未选择'
-            : formatTeachingGradeTerm(term);
-        return TeachingQueryNoticeCard(
-          cardKey: const ValueKey('teaching-grade-ready-card'),
-          icon: AppIcons.calendar,
-          title: termTitle,
-          detail:
-              '已从${_target.label}获取 ${session.terms.length} 个可选学期，当前筛选为「$filterLabel」。点击上方「查询课程成绩」读取学校记录，切换学期后需再次点击查询。',
-        );
-
-      case TeachingQueryStatus.login:
-        return TeachingQueryNoticeCard(
-          cardKey: const ValueKey('teaching-grade-login-card'),
-          icon: AppIcons.info,
-          title: '需要登录校园账号',
-          detail: '当前${_target.label}会话需要本人完成学校官方认证。登录返回后仅重新准备可选学期，不会自动发起成绩查询。',
-          actions: [
-            AppActionButton(
-              key: const ValueKey('teaching-grade-login-button'),
-              label: '登录校园账号',
-              icon: AppIcons.globe,
-              onPressed: (_openingLogin || _openingOfficial)
-                  ? null
-                  : _openLogin,
-            ),
-          ],
-        );
-
-      case TeachingQueryStatus.empty:
-        final term = _displayedResultTerm ?? _selectedTerm ?? '';
-        final scopeText = term.isEmpty ? '全部学期' : '$term 学期';
-        return TeachingQueryNoticeCard(
-          cardKey: const ValueKey('teaching-grade-empty-card'),
-          icon: AppIcons.info,
-          title: '未查询到课程成绩',
-          detail: '$scopeText在学校页面返回空记录。如需核对，可切换其他学期后重新查询，或打开学校页面确认。',
-          actions: [
-            if (_selectedTerm != null && session.terms.contains(_selectedTerm))
-              AppActionButton(
-                key: const ValueKey('teaching-grade-requery-button'),
-                label: '重新查询',
-                icon: AppIcons.refresh,
-                outlined: true,
-                onPressed: _isBusy ? null : _querySelectedTerm,
-              ),
-          ],
-        );
-
-      case TeachingQueryStatus.unavailable:
-        final canRetryQuery =
-            session.terms.isNotEmpty &&
-            _selectedTerm != null &&
-            session.terms.contains(_selectedTerm);
-        return TeachingQueryNoticeCard(
-          cardKey: const ValueKey('teaching-grade-unavailable-card'),
-          icon: AppIcons.info,
-          errorTone: true,
-          title: '暂时无法连接学校服务',
-          detail: '连接${_target.label}失败或响应超时，请检查网络连接；校外可切换学校 WebVPN 后重试。',
-          actions: [
-            if (canRetryQuery)
-              AppActionButton(
-                key: const ValueKey('teaching-grade-retry-query'),
-                label: '重试查询',
-                icon: AppIcons.refresh,
-                onPressed: _isBusy ? null : _querySelectedTerm,
-              ),
-            AppActionButton(
-              key: const ValueKey('teaching-grade-reconnect'),
-              label: '重新连接',
-              icon: AppIcons.sync,
-              outlined: canRetryQuery,
-              onPressed: _isBusy ? null : () => unawaited(_connect(_target)),
-            ),
-          ],
-        );
-
-      case TeachingQueryStatus.unsupported:
-        return TeachingQueryNoticeCard(
-          cardKey: const ValueKey('teaching-grade-unsupported-card'),
-          icon: AppIcons.info,
-          errorTone: true,
-          title: '暂时无法完整读取该学校页面',
-          detail: '当前学校页面结构、表头或分页状态无法可靠完整读取，已停止自动解析，不会展示部分样本。请点击上方「打开学校页面」直接查看学校原始课程成绩。',
-          actions: [
-            AppActionButton(
-              key: const ValueKey('teaching-grade-reconnect'),
-              label: '重新连接',
-              icon: AppIcons.sync,
-              outlined: true,
-              onPressed: _isBusy ? null : () => unawaited(_connect(_target)),
-            ),
-          ],
-        );
-
-      case TeachingQueryStatus.results:
-        return _buildResults(context, session: session, policy: policy);
-    }
-  }
-
-  Widget _buildResults(
-    BuildContext context, {
-    required TeachingGradeSession session,
+    required String selectedTerm,
     required AppVisualPolicy policy,
+    required VoidCallback? onOpenOfficial,
+    required VoidCallback? onOpenLogin,
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final term = _displayedResultTerm ?? _selectedTerm ?? '';
-    final filterLabel = formatTeachingGradeTerm(term);
-    final headerTitle = term.isEmpty ? '全部学期课程成绩' : '$term 课程成绩';
+    final filterLabel = formatTeachingGradeTerm(selectedTerm);
+    final headerTitle = selectedTerm.isEmpty
+        ? '全部学期课程成绩'
+        : '$selectedTerm 课程成绩';
     final records = session.records;
 
     return Column(

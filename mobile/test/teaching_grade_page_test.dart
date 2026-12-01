@@ -96,6 +96,9 @@ class _FakeTeachingGradeSession extends ChangeNotifier
   List<TeachingGrade> get records => _currentRecords;
 
   @override
+  Map<String, Object?> get queryMetadata => const {};
+
+  @override
   String get officialEntry => _currentOfficialEntry ?? _currentTarget.entry;
 
   void emit({
@@ -317,6 +320,7 @@ void main() {
       final teachingCard = find.byKey(const ValueKey('teaching-exam-entry-card'));
       expect(examEntry, findsOneWidget);
       expect(gradeEntry, findsOneWidget);
+      expect(find.text('考试安排查询'), findsOneWidget);
       expect(
         find.descendant(of: teachingCard, matching: gradeEntry),
         findsOneWidget,
@@ -332,6 +336,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
 
       expect(find.byType(TeachingGradePage), findsOneWidget);
+      expect(find.text('校内直连'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('teaching-grade-route-menu')),
+          matching: find.text('校园网直连'),
+        ),
+        findsOneWidget,
+      );
       expect(sessions, hasLength(1));
       final session = sessions.single;
       expect(session.connectCalls, [CampusLoginTarget.teaching]);
@@ -350,6 +362,18 @@ void main() {
           matching: find.text('全部学期'),
         ),
         findsOneWidget,
+      );
+      expect(
+        tester.getRect(find.byKey(const ValueKey('teaching-grade-controls'))).top,
+        greaterThan(tester.getRect(find.byType(MiuixTopAppBar)).bottom + 80),
+      );
+      expect(find.byType(ChoiceChip), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('teaching-grade-controls')),
+          matching: find.byKey(const ValueKey('teaching-grade-open-official')),
+        ),
+        findsNothing,
       );
       expect(session.queryCalls, isEmpty);
 
@@ -474,6 +498,9 @@ void main() {
       expect(find.text('已就绪 · 全部学期'), findsOneWidget);
       expect(session.queryCalls, isEmpty);
 
+      final controlsFinder = find.byKey(const ValueKey('teaching-grade-controls'));
+      final beforeRect = tester.getRect(controlsFinder);
+
       queryGate = Completer<void>();
       final queryButton = find.byKey(
         const ValueKey('teaching-grade-query-button'),
@@ -484,13 +511,13 @@ void main() {
       expect(session.queryCalls, ['']);
       expect(find.text('正在查询全部学期课程成绩'), findsOneWidget);
       expect(tester.widget<AppActionButton>(queryButton).onPressed, isNull);
+      final routeMenu = find.byKey(const ValueKey('teaching-grade-route-menu'));
+      expect(tester.widget<InkWell>(routeMenu).onTap, isNull);
+      await tester.tap(routeMenu, warnIfMissed: false);
+      await tester.pump();
       expect(
-        tester
-            .widget<ChoiceChip>(
-              find.byKey(const ValueKey('teaching-grade-target-vpn')),
-            )
-            .onSelected,
-        isNull,
+        find.byKey(const ValueKey('teaching-grade-route-menu-popup')),
+        findsNothing,
       );
 
       await tester.tap(queryButton, warnIfMissed: false);
@@ -498,7 +525,10 @@ void main() {
         find.byKey(const ValueKey('teaching-grade-term-selector')),
       );
       await tester.pump();
-      expect(find.text('选择开课学期'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('teaching-grade-term-menu')),
+        findsNothing,
+      );
       expect(session.queryCalls, ['']);
 
       session.emit(
@@ -508,6 +538,25 @@ void main() {
       );
       queryGate.complete();
       await tester.pumpAndSettle();
+
+      final compactRect = tester.getRect(controlsFinder);
+      expect(compactRect.top, lessThan(beforeRect.top));
+      expect(compactRect.height, lessThan(beforeRect.height));
+      expect(
+        find.descendant(of: controlsFinder, matching: find.text('本科课程成绩')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: controlsFinder,
+          matching: find.byKey(const ValueKey('teaching-grade-open-official')),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('teaching-grade-open-official')),
+        findsOneWidget,
+      );
 
       expect(find.text('全部学期课程成绩'), findsOneWidget);
       expect(find.text('共 4 条记录'), findsOneWidget);
@@ -588,7 +637,7 @@ void main() {
         findsOneWidget,
       );
 
-      // Term switching clears displayed results and requires explicit click.
+      // Term switching clears displayed results, keeps compact mode and requires explicit click.
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('teaching-grade-term-selector')),
         -180,
@@ -599,13 +648,22 @@ void main() {
         find.byKey(const ValueKey('teaching-grade-term-selector')),
       );
       await tester.pumpAndSettle();
-      expect(find.text('选择开课学期'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('teaching-grade-term-menu')),
+        findsOneWidget,
+      );
+      expect(find.byType(BottomSheet), findsNothing);
       await tester.tap(find.text('2025-2026-2').last);
       await tester.pumpAndSettle();
 
       expect(card0, findsNothing);
       expect(find.text('合成中医基础理论'), findsNothing);
       expect(find.text('已就绪 · 2025-2026-2 学期'), findsOneWidget);
+      expect(tester.getRect(controlsFinder).top, lessThan(beforeRect.top - 80));
+      expect(
+        find.descendant(of: controlsFinder, matching: find.text('本科课程成绩')),
+        findsNothing,
+      );
       expect(session.queryCalls, ['']);
 
       await tester.tap(
@@ -653,6 +711,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(card0, findsNothing);
       expect(find.byKey(const ValueKey('teaching-grade-idle-card')), findsOneWidget);
+      expect(tester.getRect(controlsFinder).top, lessThan(beforeRect.top - 80));
+      expect(
+        find.descendant(of: controlsFinder, matching: find.text('本科课程成绩')),
+        findsNothing,
+      );
 
       await tester.pumpWidget(const SizedBox());
     },
@@ -739,6 +802,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('teaching-grade-card-0')), findsOneWidget);
 
+      await tester.tap(find.byKey(const ValueKey('teaching-grade-route-menu')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('teaching-grade-route-menu-popup')),
+        findsOneWidget,
+      );
+      expect(find.text('校内直连'), findsNothing);
+      expect(find.text('校园网直连'), findsWidgets);
       await tester.tap(find.byKey(const ValueKey('teaching-grade-target-vpn')));
       await tester.pumpAndSettle();
       expect(
@@ -747,6 +818,13 @@ void main() {
       );
       expect(find.byKey(const ValueKey('teaching-grade-card-0')), findsNothing);
       expect(find.text('已就绪 · 2026-2027-2 学期'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('teaching-grade-route-menu')),
+          matching: find.text('学校 WebVPN'),
+        ),
+        findsOneWidget,
+      );
       expect(session.queryCalls, ['', '']);
 
       await tester.tap(
@@ -1214,16 +1292,19 @@ void main() {
         expect(box.color != null, !expectedTranslucent);
 
         for (final key in const [
+          ValueKey('teaching-grade-route-menu'),
           ValueKey('teaching-grade-term-selector'),
           ValueKey('teaching-grade-query-button'),
           ValueKey('teaching-grade-open-official'),
         ]) {
           final target = find.byKey(key);
-          await tester.scrollUntilVisible(
-            target,
-            100,
-            scrollable: find.byType(Scrollable).first,
-          );
+          if (key != const ValueKey('teaching-grade-route-menu')) {
+            await tester.scrollUntilVisible(
+              target,
+              100,
+              scrollable: find.byType(Scrollable).first,
+            );
+          }
           final size = tester.getSize(target);
           expect(size.height, greaterThanOrEqualTo(48));
         }
@@ -1238,7 +1319,13 @@ void main() {
           find.byKey(const ValueKey('teaching-grade-term-selector')),
         );
         await tester.pumpAndSettle();
-        expect(find.text('选择开课学期'), findsOneWidget);
+        final menu = find.byKey(const ValueKey('teaching-grade-term-menu'));
+        expect(menu, findsOneWidget);
+        final menuRect = tester.getRect(menu);
+        expect(menuRect.left, greaterThanOrEqualTo(0));
+        expect(menuRect.right, lessThanOrEqualTo(320));
+        expect(menuRect.top, greaterThanOrEqualTo(0));
+        expect(menuRect.bottom, lessThanOrEqualTo(720));
         await tester.tap(find.text('2025-2026-2').last);
         await tester.pumpAndSettle();
 

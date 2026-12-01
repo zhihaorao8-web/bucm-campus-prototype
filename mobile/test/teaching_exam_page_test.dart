@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/application/schedule_controller.dart';
@@ -7,6 +8,7 @@ import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/domain/teaching_exam.dart';
 import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
+import 'package:campus_schedule/platform/school_adapter.dart';
 import 'package:campus_schedule/platform/teaching_exam_session.dart';
 import 'package:campus_schedule/ui/app_controls.dart';
 import 'package:campus_schedule/ui/app_icon_controls.dart';
@@ -18,6 +20,7 @@ import 'package:campus_schedule/ui/quiet_backdrop.dart';
 import 'package:campus_schedule/ui/school_loading_view.dart';
 import 'package:campus_schedule/ui/teaching_exam_page.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_miuix/miuix.dart';
@@ -36,19 +39,24 @@ class _FakeTeachingExamSession extends ChangeNotifier
     List<String> terms = const [],
     String? selectedTerm,
     List<TeachingExam> records = const [],
+    Map<TeachingExamCategory, TeachingExamStatus> sourceStatuses = const {},
     String? officialEntry,
   }) : _currentStatus = status,
        _currentTarget = target,
        _currentTerms = terms,
        _currentSelectedTerm = selectedTerm,
        _currentRecords = records,
-       _currentOfficialEntry = officialEntry;
+       _currentSourceStatuses = sourceStatuses,
+       _currentOfficialEntry = officialEntry {
+    SchoolAdapter.sessionChanges.addListener(_onSchoolSessionChanged);
+  }
 
   TeachingExamStatus _currentStatus;
   CampusLoginTarget _currentTarget;
   List<String> _currentTerms;
   String? _currentSelectedTerm;
   List<TeachingExam> _currentRecords;
+  Map<TeachingExamCategory, TeachingExamStatus> _currentSourceStatuses;
   String? _currentOfficialEntry;
   String _vpnPrefix = '';
 
@@ -59,6 +67,18 @@ class _FakeTeachingExamSession extends ChangeNotifier
 
   Future<void> Function(CampusLoginTarget target)? onConnect;
   Future<void> Function(String term)? onQuery;
+
+  void _onSchoolSessionChanged() {
+    if (disposed) return;
+    _currentTerms = const [];
+    _currentSelectedTerm = null;
+    _currentRecords = const [];
+    _currentSourceStatuses = const {};
+    _currentOfficialEntry = null;
+    _vpnPrefix = '';
+    _currentStatus = TeachingExamStatus.idle;
+    notifyListeners();
+  }
 
   @override
   TeachingExamStatus get status => _currentStatus;
@@ -76,6 +96,13 @@ class _FakeTeachingExamSession extends ChangeNotifier
   List<TeachingExam> get records => _currentRecords;
 
   @override
+  Map<String, Object?> get queryMetadata => const {};
+
+  @override
+  Map<TeachingExamCategory, TeachingExamStatus> get sourceStatuses =>
+      _currentSourceStatuses;
+
+  @override
   String get officialEntry => _currentOfficialEntry ?? _currentTarget.entry;
 
   void emit({
@@ -85,6 +112,7 @@ class _FakeTeachingExamSession extends ChangeNotifier
     String? selectedTerm,
     bool clearSelectedTerm = false,
     List<TeachingExam>? records,
+    Map<TeachingExamCategory, TeachingExamStatus>? sourceStatuses,
     String? officialEntry,
     String? vpnPrefix,
   }) {
@@ -98,6 +126,9 @@ class _FakeTeachingExamSession extends ChangeNotifier
       _currentSelectedTerm = selectedTerm;
     }
     if (records != null) _currentRecords = List.unmodifiable(records);
+    if (sourceStatuses != null) {
+      _currentSourceStatuses = Map.unmodifiable(sourceStatuses);
+    }
     if (officialEntry != null) _currentOfficialEntry = officialEntry;
     if (vpnPrefix != null) _vpnPrefix = vpnPrefix;
     notifyListeners();
@@ -123,6 +154,7 @@ class _FakeTeachingExamSession extends ChangeNotifier
     _currentTerms = const [];
     _currentSelectedTerm = null;
     _currentRecords = const [];
+    _currentSourceStatuses = const {};
     _currentOfficialEntry = null;
     _vpnPrefix = '';
     _currentStatus = TeachingExamStatus.loading;
@@ -138,6 +170,7 @@ class _FakeTeachingExamSession extends ChangeNotifier
     queryCalls.add(term);
     _currentSelectedTerm = term;
     _currentRecords = const [];
+    _currentSourceStatuses = const {};
     _currentStatus = TeachingExamStatus.loading;
     notifyListeners();
     if (onQuery != null) {
@@ -152,6 +185,7 @@ class _FakeTeachingExamSession extends ChangeNotifier
     _currentTerms = const [];
     _currentSelectedTerm = null;
     _currentRecords = const [];
+    _currentSourceStatuses = const {};
     _currentOfficialEntry = null;
     _vpnPrefix = '';
     _currentStatus = TeachingExamStatus.idle;
@@ -161,6 +195,7 @@ class _FakeTeachingExamSession extends ChangeNotifier
   @override
   void dispose() {
     disposed = true;
+    SchoolAdapter.sessionChanges.removeListener(_onSchoolSessionChanged);
     super.dispose();
   }
 }
@@ -210,12 +245,13 @@ Widget _wrapPage(
 
 const _sampleExams = <TeachingExam>[
   TeachingExam(
-    course: '合成中医基础理论',
-    time: '2099-01-12 第16周 周一 09:00-11:00（学校原文）',
+    course: '合成中医基础理论（提前）',
+    time: '2099-01-05 第15周 周一 09:00-11:00（学校原文）',
     campus: '良乡校区',
-    room: '教学楼A201',
-    examiner: '示例主考',
-    note: '闭卷笔试',
+    room: '教学楼A101',
+    examiner: '提前主考',
+    note: '随堂提前考试',
+    category: TeachingExamCategory.early,
   ),
   TeachingExam(
     course: '合成中药学',
@@ -229,7 +265,7 @@ const _sampleExams = <TeachingExam>[
 
 void main() {
   testWidgets(
-    'settings entry reaches exam page, prepares terms with zero auto query, disposes on pop and blocks demo mode',
+    'settings entry is renamed to 考试安排查询, prepares terms centered with zero auto query, disposes on pop and blocks demo mode',
     (tester) async {
       tester.view.physicalSize = const Size(390, 900);
       tester.view.devicePixelRatio = 1;
@@ -256,6 +292,8 @@ void main() {
 
       final entry = find.byKey(const ValueKey('settings-teaching-exam'));
       expect(entry, findsOneWidget);
+      expect(find.text('考试安排查询'), findsOneWidget);
+      expect(find.text('期末考试查询'), findsNothing);
       expect(tester.widget<AppArrowPreference>(entry).enabled, isTrue);
 
       await tester.tap(entry);
@@ -263,6 +301,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
 
       expect(find.byType(TeachingExamPage), findsOneWidget);
+      expect(find.text('考试安排查询'), findsWidgets);
+      expect(find.text('校内直连'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('teaching-exam-route-menu')),
+          matching: find.text('校园网直连'),
+        ),
+        findsOneWidget,
+      );
       expect(sessions, hasLength(1));
       final session = sessions.single;
       expect(session.connectCalls, [CampusLoginTarget.teaching]);
@@ -277,6 +324,30 @@ void main() {
       expect(find.text('已就绪 · 2026-2027-1 学期'), findsOneWidget);
       expect(session.queryCalls, isEmpty);
 
+      // Before first query, controls card is centered vertically in available viewport.
+      final controlsFinder = find.byKey(const ValueKey('teaching-exam-controls'));
+      final topBarRect = tester.getRect(find.byType(MiuixTopAppBar));
+      final controlsRect = tester.getRect(controlsFinder);
+      expect(controlsRect.top, greaterThan(topBarRect.bottom + 80));
+      expect(
+        controlsRect.center.dy,
+        closeTo((topBarRect.bottom + 880) / 2, 120),
+      );
+      expect(find.byType(ChoiceChip), findsNothing);
+      expect(
+        find.descendant(
+          of: controlsFinder,
+          matching: find.byKey(const ValueKey('teaching-exam-open-official')),
+        ),
+        findsNothing,
+      );
+      expect(
+        tester.widget<TextButton>(
+          find.byKey(const ValueKey('teaching-exam-open-official')),
+        ),
+        isA<TextButton>(),
+      );
+
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(TeachingExamPage), findsNothing);
@@ -290,7 +361,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.widget<AppArrowPreference>(entry).enabled, isFalse);
-      expect(find.text('退出示例后可查询本人期末考试安排'), findsOneWidget);
+      expect(find.text('退出示例后可查询本人考试安排'), findsOneWidget);
       await tester.tap(entry);
       await tester.pumpAndSettle();
       expect(find.byType(TeachingExamPage), findsNothing);
@@ -323,7 +394,7 @@ void main() {
   );
 
   testWidgets(
-    'idle guide, cancel during loading and explicit query with busy guard, raw time and term switching',
+    'centered pre-query collapses to two-control top card after query, resets on re-enter, shows dual categories and clears on term switch',
     (tester) async {
       tester.view.physicalSize = const Size(390, 900);
       tester.view.devicePixelRatio = 1;
@@ -334,31 +405,49 @@ void main() {
       Completer<void>? queryGate;
       late _FakeTeachingExamSession session;
 
+      Widget buildExamRoute() => TeachingExamPage(
+        autoConnect: false,
+        sessionFactory: () {
+          session = _FakeTeachingExamSession()
+            ..onConnect = (_) async {
+              final gate = connectGate;
+              if (gate != null) await gate.future;
+            }
+            ..onQuery = (_) async {
+              final gate = queryGate;
+              if (gate != null) await gate.future;
+            };
+          return session;
+        },
+      );
+
       await tester.pumpWidget(
         _wrapPage(
-          TeachingExamPage(
-            autoConnect: false,
-            sessionFactory: () {
-              session = _FakeTeachingExamSession()
-                ..onConnect = (_) async {
-                  final gate = connectGate;
-                  if (gate != null) await gate.future;
-                }
-                ..onQuery = (_) async {
-                  final gate = queryGate;
-                  if (gate != null) await gate.future;
-                };
-              return session;
-            },
+          Scaffold(
+            body: Builder(
+              builder: (context) => Center(
+                child: TextButton(
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(builder: (_) => buildExamRoute()),
+                  ),
+                  child: const Text('打开考试页'),
+                ),
+              ),
+            ),
           ),
         ),
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.text('打开考试页'));
+      await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('teaching-exam-idle-card')), findsOneWidget);
-      expect(find.text('准备期末考试查询'), findsOneWidget);
+      expect(find.text('准备考试安排查询'), findsOneWidget);
       expect(session.connectCalls, isEmpty);
       expect(session.queryCalls, isEmpty);
+      final idleBeforeTop = tester
+          .getRect(find.byKey(const ValueKey('teaching-exam-controls')))
+          .top;
 
       connectGate = Completer<void>();
       await tester.tap(find.byKey(const ValueKey('teaching-exam-connect-button')));
@@ -388,47 +477,105 @@ void main() {
       expect(find.byKey(const ValueKey('teaching-exam-ready-card')), findsOneWidget);
       expect(session.queryCalls, isEmpty);
 
+      final controlsFinder = find.byKey(const ValueKey('teaching-exam-controls'));
+      final beforeRect = tester.getRect(controlsFinder);
+
       queryGate = Completer<void>();
       final queryButton = find.byKey(const ValueKey('teaching-exam-query-button'));
       await tester.tap(queryButton);
       await tester.pump();
 
       expect(session.queryCalls, ['2026-2027-1']);
-      expect(find.text('正在查询 2026-2027-1 期末考试'), findsOneWidget);
+      expect(find.text('正在查询 2026-2027-1 考试安排'), findsOneWidget);
       expect(tester.widget<AppActionButton>(queryButton).onPressed, isNull);
+      final routeMenu = find.byKey(const ValueKey('teaching-exam-route-menu'));
+      expect(tester.widget<InkWell>(routeMenu).onTap, isNull);
+
+      await tester.tap(routeMenu, warnIfMissed: false);
+      await tester.pump();
       expect(
-        tester
-            .widget<ChoiceChip>(
-              find.byKey(const ValueKey('teaching-exam-target-vpn')),
-            )
-            .onSelected,
-        isNull,
+        find.byKey(const ValueKey('teaching-exam-route-menu-popup')),
+        findsNothing,
       );
 
       await tester.tap(queryButton, warnIfMissed: false);
       await tester.tap(find.byKey(const ValueKey('teaching-exam-term-selector')));
       await tester.pump();
-      expect(find.text('选择学年学期'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('teaching-exam-term-menu')),
+        findsNothing,
+      );
       expect(session.queryCalls, ['2026-2027-1']);
 
       session.emit(
         status: TeachingExamStatus.results,
         selectedTerm: '2026-2027-1',
         records: _sampleExams,
+        sourceStatuses: const {
+          TeachingExamCategory.early: TeachingExamStatus.results,
+          TeachingExamCategory.finalExam: TeachingExamStatus.results,
+        },
       );
       queryGate.complete();
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('teaching-exam-card-0')), findsOneWidget);
-      expect(find.byKey(const ValueKey('teaching-exam-card-1')), findsOneWidget);
-      expect(find.text('2026-2027-1 期末考试'), findsOneWidget);
+      final compactRect = tester.getRect(controlsFinder);
+      expect(compactRect.top, lessThan(beforeRect.top));
+      expect(compactRect.height, lessThan(beforeRect.height));
+      expect(
+        find.descendant(
+          of: controlsFinder,
+          matching: find.byKey(const ValueKey('teaching-exam-term-selector')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: controlsFinder, matching: queryButton),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: controlsFinder,
+          matching: find.text('本科考试安排'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: controlsFinder,
+          matching: find.byKey(const ValueKey('teaching-exam-open-official')),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('teaching-exam-open-official')),
+        findsOneWidget,
+      );
+
+      final card0 = find.byKey(const ValueKey('teaching-exam-card-0'));
+      final card1 = find.byKey(const ValueKey('teaching-exam-card-1'));
+      expect(card0, findsOneWidget);
+      expect(card1, findsOneWidget);
+      expect(
+        tester.getTopLeft(card0).dy,
+        lessThan(tester.getTopLeft(card1).dy),
+      );
+      expect(find.text('2026-2027-1 考试安排'), findsOneWidget);
       expect(find.text('共 2 条安排'), findsOneWidget);
-      expect(find.text('合成中医基础理论'), findsOneWidget);
-      expect(find.text('2099-01-12 第16周 周一 09:00-11:00（学校原文）'), findsOneWidget);
+      expect(
+        find.descendant(of: card0, matching: find.text('提前考试')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card1, matching: find.text('期末考试')),
+        findsOneWidget,
+      );
+      expect(find.text('合成中医基础理论（提前）'), findsOneWidget);
+      expect(find.text('2099-01-05 第15周 周一 09:00-11:00（学校原文）'), findsOneWidget);
       expect(find.text('良乡校区'), findsOneWidget);
-      expect(find.text('教学楼A201'), findsOneWidget);
-      expect(find.text('示例主考'), findsOneWidget);
-      expect(find.text('闭卷笔试'), findsOneWidget);
+      expect(find.text('教学楼A101'), findsOneWidget);
+      expect(find.text('提前主考'), findsOneWidget);
+      expect(find.text('随堂提前考试'), findsOneWidget);
       expect(find.text('合成中药学'), findsOneWidget);
       expect(find.text('2099-01-14 下午场'), findsOneWidget);
       expect(find.text('校区'), findsOneWidget);
@@ -436,29 +583,235 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('teaching-exam-term-selector')));
       await tester.pumpAndSettle();
-      expect(find.text('选择学年学期'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('teaching-exam-term-menu')),
+        findsOneWidget,
+      );
+      expect(find.byType(BottomSheet), findsNothing);
       await tester.tap(find.text('2025-2026-2').last);
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('teaching-exam-card-0')), findsNothing);
-      expect(find.text('合成中医基础理论'), findsNothing);
+      expect(card0, findsNothing);
+      expect(find.text('合成中医基础理论（提前）'), findsNothing);
       expect(find.text('已就绪 · 2025-2026-2 学期'), findsOneWidget);
+      // Stays in compact top layout after term switch once a query has occurred.
+      expect(tester.getRect(controlsFinder).top, closeTo(compactRect.top, 2));
       expect(session.queryCalls, ['2026-2027-1']);
 
-      await tester.tap(find.byKey(const ValueKey('teaching-exam-term-selector')));
+      // Leaving the page and re-entering resets to centered pre-query stage.
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await tester.tap(find.text('2026-2027-1').last);
+      expect(find.byType(TeachingExamPage), findsNothing);
+
+      connectGate = null;
+      await tester.tap(find.text('打开考试页'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('teaching-exam-card-0')), findsNothing);
-      expect(find.text('已就绪 · 2026-2027-1 学期'), findsOneWidget);
-      expect(session.queryCalls, ['2026-2027-1']);
+      expect(
+        tester.getRect(controlsFinder).top,
+        closeTo(idleBeforeTop, 2),
+      );
 
       await tester.pumpWidget(const SizedBox());
     },
   );
 
   testWidgets(
-    'empty state avoids unpublished wording, target switch clears old results and failures distinguish causes',
+    'anchored term popover stays inside bounds, flips near bottom, scrolls long lists, supports keyboard/Escape/system-back and instant reduced motion',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final longTerms = List.generate(
+        16,
+        (i) => '${2026 - i}-${2027 - i}-1',
+      );
+      late _FakeTeachingExamSession session;
+
+      // 1) Reduced motion performs layout transition immediately without multi-frame delay.
+      await tester.pumpWidget(
+        _wrapPage(
+          TeachingExamPage(
+            sessionFactory: () {
+              session = _FakeTeachingExamSession()
+                ..onConnect = (target) async {
+                  session.emit(
+                    status: TeachingExamStatus.ready,
+                    target: target,
+                    terms: longTerms,
+                    selectedTerm: longTerms.first,
+                  );
+                }
+                ..onQuery = (term) async {
+                  session.emit(
+                    status: TeachingExamStatus.empty,
+                    selectedTerm: term,
+                    sourceStatuses: const {
+                      TeachingExamCategory.early: TeachingExamStatus.empty,
+                      TeachingExamCategory.finalExam: TeachingExamStatus.empty,
+                    },
+                  );
+                };
+              return session;
+            },
+          ),
+          reduceMotion: true,
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      final controlsFinder = find.byKey(const ValueKey('teaching-exam-controls'));
+      final centeredTop = tester.getRect(controlsFinder).top;
+
+      await tester.tap(find.byKey(const ValueKey('teaching-exam-query-button')));
+      await tester.pump();
+      expect(tester.getRect(controlsFinder).top, lessThan(centeredTop - 100));
+
+      // 2) Focus trigger, open via keyboard, traverse with ArrowDown, cancel with Escape & restore focus.
+      final selectorFinder = find.byKey(
+        const ValueKey('teaching-exam-term-selector'),
+      );
+      final selectorNode = Focus.of(
+        tester.element(
+          find
+              .descendant(
+                of: selectorFinder,
+                matching: find.byType(ConstrainedBox),
+              )
+              .first,
+        ),
+      );
+      selectorNode.requestFocus();
+      await tester.pump();
+      expect(selectorNode.hasFocus, isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+
+      final menuFinder = find.byKey(const ValueKey('teaching-exam-term-menu'));
+      expect(menuFinder, findsOneWidget);
+      final selectorRect = tester.getRect(selectorFinder);
+      final menuRect = tester.getRect(menuFinder);
+      expect(menuRect.left, greaterThanOrEqualTo(0));
+      expect(menuRect.right, lessThanOrEqualTo(390));
+      expect(menuRect.top, greaterThanOrEqualTo(selectorRect.bottom));
+      expect(menuRect.bottom, lessThanOrEqualTo(900));
+
+      final selectedOptionFinder = find.descendant(
+        of: menuFinder,
+        matching: find.text(longTerms.first),
+      );
+      expect(
+        tester.getSemantics(selectedOptionFinder).flagsCollection.isSelected,
+        ui.Tristate.isTrue,
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(menuFinder, findsNothing);
+      expect(selectorNode.hasFocus, isTrue);
+
+      // 3) Open again and dismiss via system back without changing term.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(menuFinder, findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(menuFinder, findsNothing);
+      expect(
+        find.descendant(of: selectorFinder, matching: find.text(longTerms.first)),
+        findsOneWidget,
+      );
+
+      // 4) Open via keyboard, ArrowDown -> Enter selects second term.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(menuFinder, findsNothing);
+      expect(
+        find.descendant(of: selectorFinder, matching: find.text(longTerms[1])),
+        findsOneWidget,
+      );
+
+      // 5) Open by tap and scroll to the last term in the 16-item popover.
+      await tester.tap(selectorFinder);
+      await tester.pump();
+      expect(menuFinder, findsOneWidget);
+      final lastTermFinder = find.text(longTerms.last).last;
+      await tester.scrollUntilVisible(
+        lastTermFinder,
+        140,
+        scrollable: find
+            .descendant(of: menuFinder, matching: find.byType(Scrollable))
+            .first,
+      );
+      await tester.pump();
+      await tester.tap(lastTermFinder);
+      await tester.pump();
+      expect(menuFinder, findsNothing);
+      expect(
+        find.descendant(of: selectorFinder, matching: find.text(longTerms.last)),
+        findsOneWidget,
+      );
+
+      // 6) Near-bottom anchor in short viewport flips popover above anchor.
+      tester.view.physicalSize = const Size(390, 420);
+      addTearDown(tester.view.resetPhysicalSize);
+      final anchorKey = GlobalKey();
+      String? picked;
+      await tester.pumpWidget(
+        _wrapPage(
+          Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Builder(
+                  key: anchorKey,
+                  builder: (context) => ElevatedButton(
+                    onPressed: () async {
+                      picked = await showTeachingTermPopover(
+                        context: context,
+                        anchorContext: anchorKey.currentContext!,
+                        menuKey: const ValueKey('bottom-term-menu'),
+                        terms: longTerms,
+                        selected: longTerms.first,
+                      );
+                    },
+                    child: const Text('底部学期触发'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          reduceMotion: true,
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('底部学期触发'));
+      await tester.pump();
+
+      final bottomMenu = find.byKey(const ValueKey('bottom-term-menu'));
+      expect(bottomMenu, findsOneWidget);
+      final bottomAnchorRect = tester.getRect(find.text('底部学期触发'));
+      final bottomMenuRect = tester.getRect(bottomMenu);
+      expect(bottomMenuRect.bottom, lessThanOrEqualTo(bottomAnchorRect.top));
+      expect(bottomMenuRect.top, greaterThanOrEqualTo(0));
+      await tester.tap(find.text(longTerms[2]).last);
+      await tester.pump();
+      expect(picked, longTerms[2]);
+
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'dual-category empty, partial failure with results, zero-record source failure, and header route switch preserve safety',
     (tester) async {
       tester.view.physicalSize = const Size(390, 900);
       tester.view.devicePixelRatio = 1;
@@ -492,24 +845,85 @@ void main() {
                       status: TeachingExamStatus.empty,
                       selectedTerm: term,
                       records: const [],
+                      sourceStatuses: const {
+                        TeachingExamCategory.early: TeachingExamStatus.empty,
+                        TeachingExamCategory.finalExam:
+                            TeachingExamStatus.empty,
+                      },
                     );
                   } else if (queryStep == 2) {
+                    // One empty + one results: clean category badge, no unpublished copy.
                     session.emit(
                       status: TeachingExamStatus.results,
                       selectedTerm: term,
-                      records: [_sampleExams.first],
+                      records: [_sampleExams[1]],
+                      sourceStatuses: const {
+                        TeachingExamCategory.early: TeachingExamStatus.empty,
+                        TeachingExamCategory.finalExam:
+                            TeachingExamStatus.results,
+                      },
                     );
                   } else if (queryStep == 3) {
+                    // Partial failure: early unavailable, finalExam has records.
+                    session.emit(
+                      status: TeachingExamStatus.results,
+                      selectedTerm: term,
+                      records: [_sampleExams[1]],
+                      sourceStatuses: const {
+                        TeachingExamCategory.early:
+                            TeachingExamStatus.unavailable,
+                        TeachingExamCategory.finalExam:
+                            TeachingExamStatus.results,
+                      },
+                    );
+                  } else if (queryStep == 4) {
+                    // Partial failure: early has records, finalExam needs login.
+                    session.emit(
+                      status: TeachingExamStatus.results,
+                      selectedTerm: term,
+                      records: [_sampleExams[0]],
+                      sourceStatuses: const {
+                        TeachingExamCategory.early: TeachingExamStatus.results,
+                        TeachingExamCategory.finalExam:
+                            TeachingExamStatus.login,
+                      },
+                    );
+                  } else if (queryStep == 5) {
+                    // Partial failure: early results, finalExam unsupported.
+                    session.emit(
+                      status: TeachingExamStatus.results,
+                      selectedTerm: term,
+                      records: [_sampleExams[0]],
+                      sourceStatuses: const {
+                        TeachingExamCategory.early: TeachingExamStatus.results,
+                        TeachingExamCategory.finalExam:
+                            TeachingExamStatus.unsupported,
+                      },
+                    );
+                  } else if (queryStep == 6) {
+                    // Zero records + partial failure (early unavailable, finalExam empty).
                     session.emit(
                       status: TeachingExamStatus.unavailable,
                       selectedTerm: term,
                       records: const [],
+                      sourceStatuses: const {
+                        TeachingExamCategory.early:
+                            TeachingExamStatus.unavailable,
+                        TeachingExamCategory.finalExam:
+                            TeachingExamStatus.empty,
+                      },
                     );
                   } else {
+                    // Zero records + unsupported finalExam.
                     session.emit(
                       status: TeachingExamStatus.unsupported,
                       selectedTerm: term,
                       records: const [],
+                      sourceStatuses: const {
+                        TeachingExamCategory.early: TeachingExamStatus.empty,
+                        TeachingExamCategory.finalExam:
+                            TeachingExamStatus.unsupported,
+                      },
                     );
                   }
                 };
@@ -520,16 +934,121 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Step 1: both empty -> 没有考试安排.
       await tester.tap(find.byKey(const ValueKey('teaching-exam-query-button')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('teaching-exam-empty-card')), findsOneWidget);
-      expect(find.text('未查询到期末考试安排'), findsOneWidget);
+      expect(find.text('没有考试安排'), findsOneWidget);
       expect(find.textContaining('未发布'), findsNothing);
 
+      // Step 2: early empty + finalExam results.
       await tester.tap(find.byKey(const ValueKey('teaching-exam-requery-button')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('teaching-exam-card-0')), findsOneWidget);
+      expect(find.text('期末考试'), findsOneWidget);
+      expect(find.text('提前考试无安排'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('teaching-exam-partial-failure')),
+        findsNothing,
+      );
+      expect(find.textContaining('未发布'), findsNothing);
 
+      // Step 3: partial failure (early unavailable, finalExam results).
+      await tester.tap(find.byKey(const ValueKey('teaching-exam-query-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('teaching-exam-card-0')), findsOneWidget);
+      expect(find.text('合成中药学'), findsOneWidget);
+      final partialCard = find.byKey(
+        const ValueKey('teaching-exam-partial-failure'),
+      );
+      expect(partialCard, findsOneWidget);
+      expect(
+        find.descendant(of: partialCard, matching: find.textContaining('提前考试')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: partialCard,
+          matching: find.textContaining('暂时无法连接'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: partialCard,
+          matching: find.byKey(const ValueKey('teaching-exam-open-official')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('teaching-exam-open-official')),
+        findsOneWidget,
+      );
+
+      // Step 4: partial failure (early results, finalExam login).
+      await tester.tap(find.byKey(const ValueKey('teaching-exam-query-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('teaching-exam-card-0')), findsOneWidget);
+      expect(find.text('合成中医基础理论（提前）'), findsOneWidget);
+      expect(
+        find.descendant(of: partialCard, matching: find.textContaining('期末考试')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: partialCard,
+          matching: find.textContaining('需要登录认证'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: partialCard,
+          matching: find.byKey(const ValueKey('teaching-exam-login-button')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: partialCard,
+          matching: find.byKey(const ValueKey('teaching-exam-open-official')),
+        ),
+        findsOneWidget,
+      );
+
+      // Step 5: partial failure (early results, finalExam unsupported).
+      await tester.tap(find.byKey(const ValueKey('teaching-exam-query-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('teaching-exam-card-0')), findsOneWidget);
+      expect(find.text('合成中医基础理论（提前）'), findsOneWidget);
+      expect(
+        find.descendant(of: partialCard, matching: find.textContaining('期末考试')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: partialCard,
+          matching: find.textContaining('页面暂无法读取'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: partialCard,
+          matching: find.byKey(const ValueKey('teaching-exam-open-official')),
+        ),
+        findsOneWidget,
+      );
+
+      // Switch route via header menu -> clears old results, keeps compact mode.
+      await tester.tap(find.byKey(const ValueKey('teaching-exam-route-menu')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('teaching-exam-route-menu-popup')),
+        findsOneWidget,
+      );
+      expect(find.text('校内直连'), findsNothing);
+      expect(find.text('校园网直连'), findsWidgets);
       await tester.tap(find.byKey(const ValueKey('teaching-exam-target-vpn')));
       await tester.pumpAndSettle();
       expect(
@@ -538,25 +1057,62 @@ void main() {
       );
       expect(find.byKey(const ValueKey('teaching-exam-card-0')), findsNothing);
       expect(find.text('已就绪 · 2026-2027-2 学期'), findsOneWidget);
-      expect(session.queryCalls, ['2026-2027-1', '2026-2027-1']);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('teaching-exam-route-menu')),
+          matching: find.text('学校 WebVPN'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('teaching-exam-controls')),
+          matching: find.byKey(const ValueKey('teaching-exam-open-official')),
+        ),
+        findsNothing,
+      );
+      expect(session.queryCalls, [
+        '2026-2027-1',
+        '2026-2027-1',
+        '2026-2027-1',
+        '2026-2027-1',
+        '2026-2027-1',
+      ]);
 
+      // Step 6: zero records + partial source unavailable -> names 提前考试, never 没有考试安排.
       await tester.tap(find.byKey(const ValueKey('teaching-exam-query-button')));
       await tester.pumpAndSettle();
+      final unavailCard = find.byKey(
+        const ValueKey('teaching-exam-unavailable-card'),
+      );
+      expect(unavailCard, findsOneWidget);
+      expect(find.textContaining('没有考试安排'), findsNothing);
       expect(
-        find.byKey(const ValueKey('teaching-exam-unavailable-card')),
+        find.descendant(of: unavailCard, matching: find.textContaining('提前考试')),
         findsOneWidget,
       );
-      expect(find.text('暂时无法连接学校服务'), findsOneWidget);
       expect(find.byKey(const ValueKey('teaching-exam-retry-query')), findsOneWidget);
       expect(find.byKey(const ValueKey('teaching-exam-reconnect')), findsOneWidget);
-
-      await tester.tap(find.byKey(const ValueKey('teaching-exam-retry-query')));
-      await tester.pumpAndSettle();
       expect(
-        find.byKey(const ValueKey('teaching-exam-unsupported-card')),
+        find.descendant(
+          of: unavailCard,
+          matching: find.byKey(const ValueKey('teaching-exam-open-official')),
+        ),
         findsOneWidget,
       );
-      expect(find.text('暂时无法读取该学校页面'), findsOneWidget);
+
+      // Step 7: zero records + unsupported finalExam -> names 期末考试, prominent official button.
+      await tester.tap(find.byKey(const ValueKey('teaching-exam-retry-query')));
+      await tester.pumpAndSettle();
+      final unsupCard = find.byKey(
+        const ValueKey('teaching-exam-unsupported-card'),
+      );
+      expect(unsupCard, findsOneWidget);
+      expect(find.textContaining('没有考试安排'), findsNothing);
+      expect(
+        find.descendant(of: unsupCard, matching: find.textContaining('期末考试')),
+        findsOneWidget,
+      );
       expect(
         tester
             .widget<AppActionButton>(
@@ -566,14 +1122,251 @@ void main() {
         isFalse,
       );
 
+      // Defensive zero records even if session status emits empty while a source failed.
+      session.emit(
+        status: TeachingExamStatus.empty,
+        records: const [],
+        sourceStatuses: const {
+          TeachingExamCategory.early: TeachingExamStatus.login,
+          TeachingExamCategory.finalExam: TeachingExamStatus.empty,
+        },
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('没有考试安排'), findsNothing);
+      expect(find.byKey(const ValueKey('teaching-exam-login-card')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('teaching-exam-login-card')),
+          matching: find.textContaining('提前考试'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('teaching-exam-login-card')),
+          matching: find.byKey(const ValueKey('teaching-exam-open-official')),
+        ),
+        findsOneWidget,
+      );
+
+      // Connection-level failure without query sourceStatuses.
       session.emit(
         status: TeachingExamStatus.unavailable,
         terms: const [],
         clearSelectedTerm: true,
+        sourceStatuses: const {},
       );
       await tester.pumpAndSettle();
+      expect(find.text('暂时无法连接学校服务'), findsOneWidget);
       expect(find.byKey(const ValueKey('teaching-exam-retry-query')), findsNothing);
       expect(find.byKey(const ValueKey('teaching-exam-reconnect')), findsOneWidget);
+      expect(find.byKey(const ValueKey('teaching-exam-open-official')), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'switching terms clears stale query unavailable/unsupported errors and exam source notices without auto-querying while preserving login and connect failures',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      late _FakeTeachingExamSession session;
+      var connectStep = 0;
+      var queryStep = 0;
+
+      await tester.pumpWidget(
+        _wrapPage(
+          TeachingExamPage(
+            sessionFactory: () {
+              session = _FakeTeachingExamSession()
+                ..onConnect = (target) async {
+                  connectStep++;
+                  if (connectStep == 1) {
+                    session.emit(
+                      status: TeachingExamStatus.ready,
+                      target: target,
+                      terms: const ['2026-2027-1', '2025-2026-2'],
+                      selectedTerm: '2026-2027-1',
+                    );
+                  } else {
+                    session.emit(
+                      status: TeachingExamStatus.unavailable,
+                      target: target,
+                      terms: const [],
+                      clearSelectedTerm: true,
+                      sourceStatuses: const {},
+                    );
+                  }
+                }
+                ..onQuery = (term) async {
+                  queryStep++;
+                  if (queryStep == 1) {
+                    session.emit(
+                      status: TeachingExamStatus.unavailable,
+                      selectedTerm: term,
+                      records: const [],
+                      sourceStatuses: const {
+                        TeachingExamCategory.early:
+                            TeachingExamStatus.unavailable,
+                        TeachingExamCategory.finalExam:
+                            TeachingExamStatus.empty,
+                      },
+                    );
+                  } else if (queryStep == 2) {
+                    session.emit(
+                      status: TeachingExamStatus.unsupported,
+                      selectedTerm: term,
+                      records: const [],
+                      sourceStatuses: const {
+                        TeachingExamCategory.early: TeachingExamStatus.empty,
+                        TeachingExamCategory.finalExam:
+                            TeachingExamStatus.unsupported,
+                      },
+                    );
+                  } else {
+                    session.emit(
+                      status: TeachingExamStatus.login,
+                      selectedTerm: term,
+                      records: const [],
+                      sourceStatuses: const {
+                        TeachingExamCategory.early: TeachingExamStatus.login,
+                        TeachingExamCategory.finalExam:
+                            TeachingExamStatus.empty,
+                      },
+                    );
+                  }
+                };
+              return session;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final controlsFinder = find.byKey(const ValueKey('teaching-exam-controls'));
+      final selectorFinder = find.byKey(
+        const ValueKey('teaching-exam-term-selector'),
+      );
+      final menuFinder = find.byKey(const ValueKey('teaching-exam-term-menu'));
+      final queryButtonFinder = find.byKey(
+        const ValueKey('teaching-exam-query-button'),
+      );
+      final readyCardFinder = find.byKey(
+        const ValueKey('teaching-exam-ready-card'),
+      );
+      final unavailableCardFinder = find.byKey(
+        const ValueKey('teaching-exam-unavailable-card'),
+      );
+      final unsupportedCardFinder = find.byKey(
+        const ValueKey('teaching-exam-unsupported-card'),
+      );
+      final loginCardFinder = find.byKey(
+        const ValueKey('teaching-exam-login-card'),
+      );
+
+      Future<void> pickTerm(String term) async {
+        await tester.tap(selectorFinder);
+        await tester.pumpAndSettle();
+        expect(menuFinder, findsOneWidget);
+        await tester.tap(
+          find.descendant(of: menuFinder, matching: find.text(term)),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      // 1) Explicit query returns unavailable with exam sourceStatuses.
+      await tester.tap(queryButtonFinder);
+      await tester.pumpAndSettle();
+      expect(unavailableCardFinder, findsOneWidget);
+      expect(
+        find.descendant(
+          of: unavailableCardFinder,
+          matching: find.textContaining('提前考试'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('本科考试安排'), findsNothing);
+      final compactTop = tester.getRect(controlsFinder).top;
+      expect(session.queryCalls, ['2026-2027-1']);
+
+      // 2) Switching to another available term clears query error & source notice with zero auto-query.
+      await pickTerm('2025-2026-2');
+      expect(unavailableCardFinder, findsNothing);
+      expect(find.textContaining('提前考试'), findsNothing);
+      expect(readyCardFinder, findsOneWidget);
+      expect(find.text('已就绪 · 2025-2026-2 学期'), findsOneWidget);
+      expect(find.text('本科考试安排'), findsNothing);
+      expect(tester.getRect(controlsFinder).top, closeTo(compactTop, 2));
+      expect(session.queryCalls, ['2026-2027-1']);
+
+      // 3) Switching back to previously failed term without querying stays ready (no stale error resurrection).
+      await pickTerm('2026-2027-1');
+      expect(unavailableCardFinder, findsNothing);
+      expect(find.textContaining('提前考试'), findsNothing);
+      expect(readyCardFinder, findsOneWidget);
+      expect(find.text('已就绪 · 2026-2027-1 学期'), findsOneWidget);
+      expect(session.queryCalls, ['2026-2027-1']);
+
+      // 4) Explicit query on another term returns unsupported with exam sourceStatuses; switching clears it.
+      await pickTerm('2025-2026-2');
+      await tester.tap(queryButtonFinder);
+      await tester.pumpAndSettle();
+      expect(unsupportedCardFinder, findsOneWidget);
+      expect(
+        find.descendant(
+          of: unsupportedCardFinder,
+          matching: find.textContaining('期末考试'),
+        ),
+        findsOneWidget,
+      );
+      expect(session.queryCalls, ['2026-2027-1', '2025-2026-2']);
+
+      await pickTerm('2026-2027-1');
+      expect(unsupportedCardFinder, findsNothing);
+      expect(find.textContaining('期末考试'), findsNothing);
+      expect(readyCardFinder, findsOneWidget);
+      expect(find.text('已就绪 · 2026-2027-1 学期'), findsOneWidget);
+      expect(find.text('本科考试安排'), findsNothing);
+      expect(tester.getRect(controlsFinder).top, closeTo(compactTop, 2));
+      expect(session.queryCalls, ['2026-2027-1', '2025-2026-2']);
+
+      // 5) Auth-level (login) query error stays preserved and term picker remains disabled.
+      await tester.tap(queryButtonFinder);
+      await tester.pumpAndSettle();
+      expect(loginCardFinder, findsOneWidget);
+      expect(
+        find.descendant(
+          of: loginCardFinder,
+          matching: find.textContaining('提前考试'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(selectorFinder);
+      await tester.pumpAndSettle();
+      expect(menuFinder, findsNothing);
+      expect(loginCardFinder, findsOneWidget);
+
+      // 6) Connection-level failure stays preserved and cannot be cleared by term switching.
+      await tester.tap(find.byKey(const ValueKey('teaching-exam-route-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('teaching-exam-target-vpn')));
+      await tester.pumpAndSettle();
+      expect(unavailableCardFinder, findsOneWidget);
+      expect(find.text('暂时无法连接学校服务'), findsOneWidget);
+      await tester.tap(selectorFinder);
+      await tester.pumpAndSettle();
+      expect(menuFinder, findsNothing);
+      expect(find.text('暂时无法连接学校服务'), findsOneWidget);
+      expect(find.text('本科考试安排'), findsNothing);
+      expect(session.queryCalls, [
+        '2026-2027-1',
+        '2025-2026-2',
+        '2026-2027-1',
+      ]);
 
       await tester.pumpWidget(const SizedBox());
     },
@@ -713,7 +1506,11 @@ void main() {
                   session.emit(
                     status: TeachingExamStatus.results,
                     selectedTerm: term,
-                    records: [_sampleExams.first],
+                    records: [_sampleExams.last],
+                    sourceStatuses: const {
+                      TeachingExamCategory.early: TeachingExamStatus.empty,
+                      TeachingExamCategory.finalExam: TeachingExamStatus.results,
+                    },
                   );
                 };
               return session;
@@ -894,6 +1691,11 @@ void main() {
                     session.emit(
                       status: TeachingExamStatus.results,
                       selectedTerm: term,
+                      sourceStatuses: const {
+                        TeachingExamCategory.early: TeachingExamStatus.results,
+                        TeachingExamCategory.finalExam:
+                            TeachingExamStatus.unavailable,
+                      },
                       records: const [
                         TeachingExam(
                           course: '合成中医内科学长课程名称自动换行检查',
@@ -902,6 +1704,7 @@ void main() {
                           room: '东院教学楼报告厅',
                           examiner: '示例主考甲',
                           note: '请携带有效证件按学校公布时间入场',
+                          category: TeachingExamCategory.early,
                         ),
                       ],
                     );
@@ -967,16 +1770,19 @@ void main() {
         expect(box.color != null, !expectedTranslucent);
 
         for (final key in const [
+          ValueKey('teaching-exam-route-menu'),
           ValueKey('teaching-exam-term-selector'),
           ValueKey('teaching-exam-query-button'),
           ValueKey('teaching-exam-open-official'),
         ]) {
           final target = find.byKey(key);
-          await tester.scrollUntilVisible(
-            target,
-            100,
-            scrollable: find.byType(Scrollable).first,
-          );
+          if (key != const ValueKey('teaching-exam-route-menu')) {
+            await tester.scrollUntilVisible(
+              target,
+              100,
+              scrollable: find.byType(Scrollable).first,
+            );
+          }
           final size = tester.getSize(target);
           expect(size.height, greaterThanOrEqualTo(48));
         }
@@ -989,7 +1795,13 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('teaching-exam-term-selector')));
         await tester.pumpAndSettle();
-        expect(find.text('选择学年学期'), findsOneWidget);
+        final menu = find.byKey(const ValueKey('teaching-exam-term-menu'));
+        expect(menu, findsOneWidget);
+        final menuRect = tester.getRect(menu);
+        expect(menuRect.left, greaterThanOrEqualTo(0));
+        expect(menuRect.right, lessThanOrEqualTo(320));
+        expect(menuRect.top, greaterThanOrEqualTo(0));
+        expect(menuRect.bottom, lessThanOrEqualTo(720));
         await tester.tap(find.text('2025-2026-2').last);
         await tester.pumpAndSettle();
 
@@ -1013,6 +1825,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        expect(find.byKey(const ValueKey('teaching-exam-partial-failure')), findsOneWidget);
+        expect(find.text('提前考试'), findsOneWidget);
         expect(find.text('合成中医内科学长课程名称自动换行检查'), findsOneWidget);
         expect(find.text('2099-01-18 第17周 周一 08:30-10:30（闭卷）'), findsOneWidget);
         expect(tester.takeException(), isNull);

@@ -1081,10 +1081,10 @@ class _AppShellState extends ConsumerState<AppShell>
                     children: [
                       AppArrowPreference(
                         key: const ValueKey('settings-teaching-exam'),
-                        title: '期末考试查询',
+                        title: '考试安排查询',
                         summary: demo
-                            ? '退出示例后可查询本人期末考试安排'
-                            : '查看本科教务系统期末考试安排',
+                            ? '退出示例后可查询本人考试安排'
+                            : '查看本科教务系统考试安排',
                         startAction: const AppIcon(AppIcons.calendarWeek),
                         enabled: !busy && !demo,
                         onClick: openTeachingExam,

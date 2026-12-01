@@ -71,13 +71,17 @@ class AppActionButton extends StatelessWidget {
     required this.icon,
     required this.onPressed,
     this.outlined = false,
+    this.prominent = false,
+    this.expand = false,
     this.horizontalInset,
     this.iconSize = AppControl.icon,
-  });
+  }) : assert(!(outlined && prominent));
   final String label;
   final AppIconData icon;
   final VoidCallback? onPressed;
   final bool outlined;
+  final bool prominent;
+  final bool expand;
   final double? horizontalInset;
   final double iconSize;
 
@@ -92,33 +96,49 @@ class AppActionButton extends StatelessWidget {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppControl.radius),
     );
-    const minimum = Size(AppLayout.minTap, AppLayout.minTap);
-    return outlined
-        ? OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              minimumSize: minimum,
-              padding: padding,
-              shape: shape,
-              side: BorderSide(
-                color: Theme.of(
-                  context,
-                ).colorScheme.outlineVariant.withValues(alpha: .8),
-              ),
-            ),
-            onPressed: onPressed,
-            icon: AppIcon(icon, size: iconSize),
-            label: Text(label),
-          )
-        : FilledButton.tonalIcon(
-            style: FilledButton.styleFrom(
-              minimumSize: minimum,
-              padding: padding,
-              shape: shape,
-            ),
-            onPressed: onPressed,
-            icon: AppIcon(icon, size: iconSize),
-            label: Text(label),
-          );
+    final minimum = Size(
+      expand ? double.infinity : AppLayout.minTap,
+      AppLayout.minTap,
+    );
+    if (outlined) {
+      return OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          minimumSize: minimum,
+          padding: padding,
+          shape: shape,
+          side: BorderSide(
+            color: Theme.of(
+              context,
+            ).colorScheme.outlineVariant.withValues(alpha: .8),
+          ),
+        ),
+        onPressed: onPressed,
+        icon: AppIcon(icon, size: iconSize),
+        label: Text(label),
+      );
+    }
+    if (prominent) {
+      return FilledButton.icon(
+        style: FilledButton.styleFrom(
+          minimumSize: minimum,
+          padding: padding,
+          shape: shape,
+        ),
+        onPressed: onPressed,
+        icon: AppIcon(icon, size: iconSize),
+        label: Text(label),
+      );
+    }
+    return FilledButton.tonalIcon(
+      style: FilledButton.styleFrom(
+        minimumSize: minimum,
+        padding: padding,
+        shape: shape,
+      ),
+      onPressed: onPressed,
+      icon: AppIcon(icon, size: iconSize),
+      label: Text(label),
+    );
   }
 }
 
