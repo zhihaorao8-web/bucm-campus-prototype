@@ -524,7 +524,10 @@ void main() {
       const settings = AppearanceSettings();
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [currentAppearanceProvider.overrideWithValue(settings)],
+          overrides: [
+            ambientMotionEnabledProvider.overrideWithValue(false),
+            currentAppearanceProvider.overrideWithValue(settings),
+          ],
           child: MaterialApp(
             theme: appTheme(Brightness.dark, settings: settings),
             builder: (context, child) => MediaQuery(
@@ -631,7 +634,10 @@ void main() {
       );
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [currentAppearanceProvider.overrideWithValue(settings)],
+          overrides: [
+            ambientMotionEnabledProvider.overrideWithValue(false),
+            currentAppearanceProvider.overrideWithValue(settings),
+          ],
           child: MaterialApp(
             theme: appTheme(Brightness.dark, settings: settings),
             builder: (context, child) => MediaQuery(

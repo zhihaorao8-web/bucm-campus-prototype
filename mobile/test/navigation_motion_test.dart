@@ -853,38 +853,29 @@ void main() {
       expect(motion().boostActive, isFalse);
       expect(motion().speedMultiplier, closeTo(1.0, .01));
 
-      // 1. Bottom-bar tap 0 -> 3 -> 0 boosts cleanly and restores original Today speed.
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 60));
-      expect(motion().boostActive, isTrue);
-      expect(
-        motion().speedMultiplier,
-        closeTo(AppMotion.ambientBoostMultiplier, .02),
-      );
-      await tester.pumpAndSettle();
-      expect(dock().selected, 3);
-      expect(motion().boostActive, isFalse);
-      expect(motion().speedMultiplier, 0.0);
-      expect(tester.binding.transientCallbackCount, 0);
-
-      await tester.tap(find.byKey(const ValueKey('tab-0')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 60));
-      expect(motion().boostActive, isTrue);
-      expect(
-        motion().speedMultiplier,
-        closeTo(AppMotion.ambientBoostMultiplier, .02),
-      );
-      await tester.pump(const Duration(milliseconds: 550));
-      final restoredToday = motion();
-      expect(restoredToday.boostActive, isFalse);
-      expect(restoredToday.speedMultiplier, closeTo(1.0, .01));
-      await tester.pump(const Duration(milliseconds: 150));
-      expect(
-        motion().elapsedSeconds - restoredToday.elapsedSeconds,
-        closeTo(.150, .01),
-      );
+      // 1. Bottom-bar taps across all four tabs (0 -> 3 -> 2 -> 1 -> 0) boost cleanly and restore 1.0x.
+      for (final target in [3, 2, 1, 0]) {
+        final beforeSwitch = motion().elapsedSeconds;
+        await tester.tap(find.byKey(ValueKey('tab-$target')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(motion().boostActive, isTrue);
+        expect(
+          motion().speedMultiplier,
+          closeTo(AppMotion.ambientBoostMultiplier, .02),
+        );
+        await tester.pump(const Duration(milliseconds: 600));
+        final restored = motion();
+        expect(dock().selected, target);
+        expect(restored.boostActive, isFalse);
+        expect(restored.speedMultiplier, closeTo(1.0, .01));
+        expect(restored.elapsedSeconds, greaterThan(beforeSwitch));
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(
+          motion().elapsedSeconds - restored.elapsedSeconds,
+          closeTo(.150, .01),
+        );
+      }
 
       // 2. Horizontal swipe triggers at most once per drag, never stacks, and settles cleanly on cancel.
       final drag = await tester.startGesture(const Offset(340, 600));
@@ -914,17 +905,18 @@ void main() {
       expect(motion().boostActive, isFalse);
       expect(motion().speedMultiplier, closeTo(1.0, .01));
 
-      // 3. Fling swipe 0 -> 1, reading partial drag cancel, and slow drag (>400ms) commit 1 -> 2.
+      // 3. Fling swipe 0 -> 1, reading partial drag cancel, and single-shot swipe commit 1 -> 2.
       await tester.fling(
         find.byKey(const ValueKey('main-navigation-pager')),
         const Offset(-310, 0),
         900,
       );
-      await tester.pumpAndSettle();
+      for (var i = 0; i < 45; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
       expect(dock().selected, 1);
       expect(motion().boostActive, isFalse);
-      expect(motion().speedMultiplier, 0.0);
-      expect(tester.binding.transientCallbackCount, 0);
+      expect(motion().speedMultiplier, closeTo(1.0, .01));
 
       final readingCancelDrag = await tester.startGesture(
         const Offset(340, 600),
@@ -939,11 +931,12 @@ void main() {
         lessThanOrEqualTo(AppMotion.ambientBoostMultiplier + .01),
       );
       await readingCancelDrag.cancel();
-      await tester.pumpAndSettle();
+      for (var i = 0; i < 45; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
       expect(dock().selected, 1);
       expect(motion().boostActive, isFalse);
-      expect(motion().speedMultiplier, 0.0);
-      expect(tester.binding.transientCallbackCount, 0);
+      expect(motion().speedMultiplier, closeTo(1.0, .01));
 
       final singleShotDrag = await tester.startGesture(const Offset(340, 600));
       await singleShotDrag.moveBy(const Offset(-25, 0));
@@ -956,11 +949,12 @@ void main() {
       await singleShotDrag.up();
       await tester.pump();
       expect(motion().boostActive, isFalse);
-      await tester.pumpAndSettle();
+      for (var i = 0; i < 35; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
       expect(dock().selected, 2);
       expect(motion().boostActive, isFalse);
-      expect(motion().speedMultiplier, 0.0);
-      expect(tester.binding.transientCallbackCount, 0);
+      expect(motion().speedMultiplier, closeTo(1.0, .01));
 
       // 4. Rapid bounce-back (0 -> 3 -> 1 -> 3) & repeated tap (0 -> 3 -> 3) stay capped & monotonic.
       await tester.tap(find.byKey(const ValueKey('tab-0')));
@@ -987,10 +981,10 @@ void main() {
         );
         prevElapsed = snap.elapsedSeconds;
       }
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 600));
       expect(dock().selected, 3);
       expect(motion().boostActive, isFalse);
-      expect(tester.binding.transientCallbackCount, 0);
+      expect(motion().speedMultiplier, closeTo(1.0, .01));
 
       await tester.tap(find.byKey(const ValueKey('tab-0')));
       await tester.pump();
@@ -1005,10 +999,10 @@ void main() {
         motion().speedMultiplier,
         lessThanOrEqualTo(AppMotion.ambientBoostMultiplier + .01),
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 600));
       expect(dock().selected, 3);
       expect(motion().boostActive, isFalse);
-      expect(tester.binding.transientCallbackCount, 0);
+      expect(motion().speedMultiplier, closeTo(1.0, .01));
 
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

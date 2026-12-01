@@ -27,7 +27,7 @@ enum BackdropTheme {
   BackdropTheme forBrightness(bool dark) =>
       supportsBrightness(dark) ? this : diffusion;
 
-  bool get animatesOnToday => switch (this) {
+  bool get animates => switch (this) {
     moons => false,
     _ => true,
   };

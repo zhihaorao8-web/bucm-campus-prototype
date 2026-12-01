@@ -1,16 +1,23 @@
 import 'package:flutter/material.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/design/app_palette.dart';
 import 'package:campus_schedule/design/app_tokens.dart';
+import 'package:campus_schedule/ui/app_shell.dart';
+import 'package:campus_schedule/ui/appearance_page.dart';
 import 'package:campus_schedule/ui/quiet_backdrop.dart';
 import 'package:campus_schedule/ui/acrylic_surface.dart';
 import 'package:campus_schedule/ui/app_theme.dart';
+import 'package:campus_schedule/ui/schedule_search_page.dart';
+import 'package:campus_schedule/ui/settings_scaffold.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
+import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/domain/library_seats.dart';
+import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/platform/library_seat_reader.dart';
 import 'support/memory_appearance.dart';
 import 'ui_test.dart' show app;
@@ -75,12 +82,23 @@ void main() {
                 ),
               ),
             );
-            await tester.pumpAndSettle();
-            expect(
-              tester.binding.transientCallbackCount,
-              0,
-              reason: 'Reading pages must remain static',
-            );
+            await tester.pump();
+            if (lights) {
+              expect(
+                tester.binding.transientCallbackCount,
+                greaterThan(0),
+                reason:
+                    'Reading pages share continuous 1.0x backdrop motion when aurora is enabled',
+              );
+              expect(
+                QuietBackdrop.debugMotionSnapshot(
+                  tester.element(find.byType(QuietBackdrop)),
+                )!.speedMultiplier,
+                closeTo(1.0, .01),
+              );
+            } else {
+              expect(tester.binding.transientCallbackCount, 0);
+            }
             return (await tester.runAsync(() async {
               final render =
                   boundary.currentContext!.findRenderObject()!
@@ -108,20 +126,41 @@ void main() {
           }
 
           for (final size in [const Size(390, 844), const Size(320, 720)]) {
-            final lit = await pixels(size, true);
             final plain = await pixels(size, false);
+            final lit0 = await pixels(size, true);
+            await tester.pump(const Duration(milliseconds: 2500));
+            final lit1 = await pixels(size, true);
+            await tester.pump(const Duration(milliseconds: 2500));
+            final lit2 = await pixels(size, true);
+            final phases = [lit0, lit1, lit2];
             for (var i = 0; i < 4; i++) {
-              final difference = List.generate(
-                3,
-                (c) => (lit[i * 3 + c] - plain[i * 3 + c]).abs(),
-              ).reduce((a, b) => a + b);
+              final best = [
+                for (final sample in phases)
+                  List.generate(
+                    3,
+                    (c) => (sample[i * 3 + c] - plain[i * 3 + c]).abs(),
+                  ).reduce((a, b) => a + b),
+              ].reduce((a, b) => a > b ? a : b);
               expect(
-                difference,
+                best,
                 greaterThan(18),
                 reason:
                     '${brightness.name} light field must remain visible at body sample $i, $size',
               );
             }
+            final motionDelta = [
+              for (var i = 0; i < 4; i++)
+                List.generate(
+                  3,
+                  (c) => (lit1[i * 3 + c] - lit0[i * 3 + c]).abs(),
+                ).reduce((a, b) => a + b),
+            ].reduce((a, b) => a > b ? a : b);
+            expect(
+              motionDelta,
+              greaterThan(18),
+              reason:
+                  '${brightness.name} tab=$tab diffusion must visibly animate with Today amplitude ($size)',
+            );
           }
           await tester.pumpWidget(const SizedBox());
         },
@@ -267,7 +306,22 @@ void main() {
       expect(tester.binding.transientCallbackCount, 0);
       expect(find.byKey(const ValueKey('aurora-0')), findsOneWidget);
       await mount(tab: 1);
-      await tester.pumpAndSettle();
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      expect(
+        QuietBackdrop.debugMotionSnapshot(
+          tester.element(find.byType(QuietBackdrop)),
+        )!.speedMultiplier,
+        closeTo(1.0, .01),
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, 0);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      await mount(tab: 1, visible: false);
+      expect(tester.binding.transientCallbackCount, 0);
+      await mount(tab: 1, reduced: true);
       expect(tester.binding.transientCallbackCount, 0);
       await tester.pumpWidget(const SizedBox());
     },
@@ -1190,8 +1244,16 @@ void main() {
       final switchFrame0 = await readSamples();
       expect(diff(liveToday, switchFrame0), lessThanOrEqualTo(3));
       expect(diff(t0Today, switchFrame0), greaterThan(12));
-      await tester.pumpAndSettle();
-      expect(tester.binding.transientCallbackCount, 0);
+      await tester.pump(const Duration(milliseconds: 650));
+      final settledTab1 = await readSamples();
+      final settledSnap = QuietBackdrop.debugMotionSnapshot(
+        tester.element(find.byType(QuietBackdrop)),
+      )!;
+      expect(settledSnap.boostActive, isFalse);
+      expect(settledSnap.speedMultiplier, closeTo(1.0, .01));
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      await tester.pump(const Duration(milliseconds: 2500));
+      expect(diff(settledTab1, await readSamples()), greaterThan(12));
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -1362,7 +1424,7 @@ void main() {
   );
 
   testWidgets(
-    'page-switch speed boost accelerates smoothly across themes, restores speed, stops on reading pages, and honors degradation',
+    'all tabs share continuous 1.0x clock, boost smoothly to 1.9x across themes, and honor degradation',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -1459,81 +1521,56 @@ void main() {
           closeTo(.200, .005),
         );
 
-        // Today -> Reading (0 -> 1): immediate boost peak then full static settle.
-        final beforeSwitch01 = await samplePixels();
-        tab.value = 1;
-        await tester.pump();
-        final frameZero01 = await samplePixels();
-        expect(diff(beforeSwitch01, frameZero01), lessThanOrEqualTo(2));
-        await tester.pump(const Duration(milliseconds: 60));
-        final peak01 = motion();
-        expect(peak01.boostActive, isTrue);
-        expect(
-          peak01.speedMultiplier,
-          closeTo(AppMotion.ambientBoostMultiplier, .02),
-        );
-        await tester.pumpAndSettle();
-        final settledTab1 = motion();
-        expect(settledTab1.boostActive, isFalse);
-        expect(settledTab1.speedMultiplier, 0.0);
-        expect(tester.binding.transientCallbackCount, 0);
-        final pixelsTab1 = await samplePixels();
-        await tester.pump(const Duration(milliseconds: 2500));
-        expect(motion().elapsedSeconds, settledTab1.elapsedSeconds);
-        expect(diff(pixelsTab1, await samplePixels()), 0);
+        // Switching across all four tabs (0 -> 1 -> 2 -> 3 -> 0):
+        // frame-0 phase continuity -> 400ms / 1.9x boost -> smooth restore to 1.0x continuous motion.
+        for (final nextTab in [1, 2, 3, 0]) {
+          final beforeSwitch = await samplePixels();
+          final beforeElapsed = motion().elapsedSeconds;
+          tab.value = nextTab;
+          await tester.pump();
+          final frameZero = await samplePixels();
+          expect(
+            diff(beforeSwitch, frameZero),
+            lessThanOrEqualTo(2),
+            reason: '$theme -> tab $nextTab must preserve phase on frame 0',
+          );
+          expect(motion().elapsedSeconds, beforeElapsed);
 
-        // Reading -> Reading (1 -> 2): visible transient boost pulse then static 0 ticker.
-        tab.value = 2;
-        await tester.pump();
-        final frameZero12 = await samplePixels();
-        expect(diff(pixelsTab1, frameZero12), 0);
-        final startElapsed12 = motion().elapsedSeconds;
-        await tester.pump(const Duration(milliseconds: 60));
-        expect(motion().boostActive, isTrue);
-        expect(
-          motion().speedMultiplier,
-          closeTo(AppMotion.ambientBoostMultiplier, .02),
-        );
-        await tester.pump(const Duration(milliseconds: 140));
-        final midElapsed12 = motion().elapsedSeconds;
-        expect(midElapsed12 - startElapsed12, greaterThan(.22));
-        expect(diff(frameZero12, await samplePixels()), greaterThan(0));
-        await tester.pumpAndSettle();
-        final settledTab2 = motion();
-        expect(settledTab2.boostActive, isFalse);
-        expect(settledTab2.speedMultiplier, 0.0);
-        expect(tester.binding.transientCallbackCount, 0);
-        final pixelsTab2 = await samplePixels();
-        await tester.pump(const Duration(milliseconds: 2500));
-        expect(motion().elapsedSeconds, settledTab2.elapsedSeconds);
-        expect(diff(pixelsTab2, await samplePixels()), 0);
+          await tester.pump(const Duration(milliseconds: 60));
+          final peak = motion();
+          expect(peak.boostActive, isTrue);
+          expect(
+            peak.speedMultiplier,
+            closeTo(AppMotion.ambientBoostMultiplier, .02),
+          );
 
-        // Reading -> Today (2 -> 0): boosted clock delta, then exact restoration to 1.0x.
-        tab.value = 0;
-        await tester.pump();
-        final startElapsed20 = motion().elapsedSeconds;
-        await tester.pump(const Duration(milliseconds: 60));
-        expect(motion().boostActive, isTrue);
-        expect(
-          motion().speedMultiplier,
-          closeTo(AppMotion.ambientBoostMultiplier, .02),
-        );
-        await tester.pump(const Duration(milliseconds: 140));
-        expect(motion().elapsedSeconds - startElapsed20, greaterThan(.28));
-        await tester.pump(const Duration(milliseconds: 450));
-        final restored = motion();
-        expect(restored.boostActive, isFalse);
-        expect(restored.speedMultiplier, closeTo(1.0, .01));
-        await tester.pump(const Duration(milliseconds: 200));
-        expect(
-          motion().elapsedSeconds - restored.elapsedSeconds,
-          closeTo(.200, .01),
-        );
+          await tester.pump(const Duration(milliseconds: 140));
+          expect(motion().elapsedSeconds - beforeElapsed, greaterThan(.30));
+          expect(diff(frameZero, await samplePixels()), greaterThan(0));
+
+          await tester.pump(const Duration(milliseconds: 450));
+          final restored = motion();
+          expect(restored.boostActive, isFalse);
+          expect(restored.speedMultiplier, closeTo(1.0, .01));
+
+          final steadyPixels0 = await samplePixels();
+          await tester.pump(const Duration(milliseconds: 200));
+          expect(
+            motion().elapsedSeconds - restored.elapsedSeconds,
+            closeTo(.200, .01),
+          );
+          await tester.pump(const Duration(milliseconds: 1500));
+          expect(
+            diff(steadyPixels0, await samplePixels()),
+            greaterThan(8),
+            reason: '$theme tab=$nextTab must continue animating smoothly at 1.0x',
+          );
+        }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       }
 
-      // Moons stays completely static on tab switches and settle.
+      // Moons stays completely static on all tabs.
       tab.value = 0;
       final moonsContainer = ProviderContainer(
         overrides: [
@@ -1565,20 +1602,18 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      tab.value = 1;
-      await tester.pump();
-      expect(motion().boostActive, isFalse);
-      expect(motion().elapsedSeconds, 0.0);
-      await tester.pumpAndSettle();
-      tab.value = 0;
-      await tester.pump();
-      expect(motion().boostActive, isFalse);
-      await tester.pumpAndSettle();
-      expect(motion().elapsedSeconds, 0.0);
-      expect(tester.binding.transientCallbackCount, 0);
+      for (final nextTab in [1, 2, 3, 0]) {
+        tab.value = nextTab;
+        await tester.pump();
+        expect(motion().boostActive, isFalse);
+        await tester.pumpAndSettle();
+        expect(motion().elapsedSeconds, 0.0);
+        expect(tester.binding.transientCallbackCount, 0);
+      }
       await tester.pumpWidget(const SizedBox());
 
-      // Background/resume during active boost clears boost, accumulates 0s, never replays.
+      // Background/resume during active boost on Today or reading tab clears boost,
+      // accumulates 0s while paused, and resumes cleanly at steady 1.0x without stale replay.
       final position = ValueNotifier<double>(1.0);
       final scrubActive = ValueNotifier<bool>(false);
       addTearDown(position.dispose);
@@ -1619,7 +1654,8 @@ void main() {
             backdropProgramProvider(BackdropTheme.grainGradient).future,
           ),
         );
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
 
         // Trigger a clean scrub commit boost (1 -> resumeToTab) at aligned position so no _tabTransition runs.
         scrubActive.value = true;
@@ -1643,14 +1679,10 @@ void main() {
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
         await tester.pump();
         expect(motion().boostActive, isFalse);
+        expect(tester.binding.transientCallbackCount, greaterThan(0));
         await tester.pump(const Duration(milliseconds: 100));
-        if (resumeToTab == 0) {
-          expect(motion().speedMultiplier, closeTo(1.0, .01));
-          expect(motion().elapsedSeconds - pausedElapsed, closeTo(.100, .005));
-        } else {
-          expect(tester.binding.transientCallbackCount, 0);
-          expect(motion().elapsedSeconds, pausedElapsed);
-        }
+        expect(motion().speedMultiplier, closeTo(1.0, .01));
+        expect(motion().elapsedSeconds - pausedElapsed, closeTo(.100, .005));
         await tester.pumpWidget(const SizedBox());
       }
 
@@ -1715,6 +1747,162 @@ void main() {
         expect(tester.binding.transientCallbackCount, 0);
         await tester.pumpWidget(const SizedBox());
       }
+    },
+  );
+
+  testWidgets(
+    'full-screen subpages animate continuously while obscured AppShell and ThemePhonePreview stay frozen',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final container = ProviderContainer(
+        overrides: [
+          repositoryProvider.overrideWithValue(
+            MemoryRepository(weeklyPreviewData(DateTime.now())),
+          ),
+          appearanceRepositoryProvider.overrideWithValue(
+            MemoryAppearanceRepository(
+              const AppearanceSettings(
+                backdropTheme: BackdropTheme.diffusion,
+                paperTexture: false,
+              ),
+            ),
+          ),
+          appInfoProvider.overrideWith(
+            (ref) async => const AppPlatformInfo(
+              version: 'test',
+              build: '7',
+              sdk: 36,
+              systemAccent: 0xff00897b,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            locale: const Locale('zh', 'CN'),
+            supportedLocales: const [Locale('zh', 'CN')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            builder: (context, child) => MiuixThemeBridge(child: child!),
+            home: const AppShell(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      final shellBackdropFinder = find.descendant(
+        of: find.byType(AppShell, skipOffstage: false),
+        matching: find.byType(QuietBackdrop, skipOffstage: false),
+      );
+      ({double elapsedSeconds, double speedMultiplier, bool boostActive})
+      snapFor(Finder finder) =>
+          QuietBackdrop.debugMotionSnapshot(tester.element(finder.first))!;
+
+      expect(snapFor(shellBackdropFinder).speedMultiplier, closeTo(1.0, .01));
+
+      // Push AppearancePage (SettingsScaffold + static ThemePhonePreview).
+      Navigator.of(
+        tester.element(find.byType(AppShell)),
+      ).push(MaterialPageRoute<void>(builder: (_) => const AppearancePage()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 650));
+
+      final settingsBackdropFinder = find.descendant(
+        of: find.byType(SettingsScaffold),
+        matching: find.byType(QuietBackdrop),
+      );
+      final previewBackdropFinder = find.descendant(
+        of: find.byType(ThemePhonePreview),
+        matching: find.byType(QuietBackdrop),
+      );
+      expect(
+        identical(
+          tester.element(settingsBackdropFinder.first),
+          tester.element(previewBackdropFinder.first),
+        ),
+        isFalse,
+      );
+
+      final shellPausedAt = snapFor(shellBackdropFinder);
+      final settingsAt0 = snapFor(settingsBackdropFinder);
+      final previewAt0 = snapFor(previewBackdropFinder);
+      expect(shellPausedAt.speedMultiplier, 0.0);
+      expect(shellPausedAt.boostActive, isFalse);
+      expect(settingsAt0.speedMultiplier, closeTo(1.0, .01));
+      expect(previewAt0.speedMultiplier, 0.0);
+      expect(previewAt0.elapsedSeconds, 0.0);
+
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(
+        snapFor(shellBackdropFinder).elapsedSeconds,
+        shellPausedAt.elapsedSeconds,
+      );
+      expect(
+        snapFor(settingsBackdropFinder).elapsedSeconds - settingsAt0.elapsedSeconds,
+        closeTo(.250, .01),
+      );
+      expect(snapFor(previewBackdropFinder).elapsedSeconds, 0.0);
+
+      // Pop AppearancePage: AppShell resumes cleanly at 1.0x without phase jump or stale boost.
+      Navigator.of(tester.element(find.byType(AppearancePage))).pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 650));
+      final shellResumed = snapFor(shellBackdropFinder);
+      expect(shellResumed.boostActive, isFalse);
+      expect(shellResumed.speedMultiplier, closeTo(1.0, .01));
+      expect(
+        shellResumed.elapsedSeconds,
+        greaterThan(shellPausedAt.elapsedSeconds),
+      );
+
+      // Mount ScheduleSearchPage: full-screen search subpage animates at 1.0x too.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            repositoryProvider.overrideWithValue(
+              MemoryRepository(weeklyPreviewData(DateTime.now())),
+            ),
+            appearanceRepositoryProvider.overrideWithValue(
+              MemoryAppearanceRepository(
+                const AppearanceSettings(
+                  backdropTheme: BackdropTheme.diffusion,
+                  paperTexture: false,
+                ),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            home: ScheduleSearchPage(
+              semester: null,
+              hasRecordings: (_) => false,
+              onImport: () {},
+              demoData: weeklyPreviewData(DateTime.now()),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final searchFinder = find.byType(QuietBackdrop);
+      final searchAt0 = snapFor(searchFinder);
+      expect(searchAt0.speedMultiplier, closeTo(1.0, .01));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(
+        snapFor(searchFinder).elapsedSeconds - searchAt0.elapsedSeconds,
+        closeTo(.200, .01),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
     },
   );
 }
