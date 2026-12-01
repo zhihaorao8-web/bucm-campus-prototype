@@ -44,7 +44,7 @@ if (command === 'portal') {
   return {status: 'resource', prefix: [...roots][0]};
 }
 
-if (location.pathname !== queryPath) return state('unsupported');
+if (location.pathname !== queryPath) return state(command === 'terms' ? 'waiting' : 'unsupported');
 const form = document.getElementById('ksapQueryForm2');
 const frame = document.querySelector('iframe[name="fcenter2"]');
 const termSelect = form?.querySelector('select[name=xnxqid]');

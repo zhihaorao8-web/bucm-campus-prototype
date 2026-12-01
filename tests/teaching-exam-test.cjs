@@ -17,7 +17,7 @@ const example = ['1', '示例校区', '2099-12-02 09:00-10:30', '合成课程', 
 async function run({origin = direct, prefix = '', command = 'query', selected = term,
   rows = [row(example)], pathAfter = resultPath, action = '', links = [], oldFirst = false,
   destinationOrigin = origin, body = '', badTerm = false, invalidButton = false,
-  portalPath = '/'} = {}) {
+  portalPath = '/', documentPath = queryPath} = {}) {
   let submitted = 0;
   let load;
   const termFilter = {value: term, options: [{value: term}]};
@@ -75,7 +75,7 @@ async function run({origin = direct, prefix = '', command = 'query', selected = 
     })),
     body: {innerText: ''},
   };
-  const location = new URL(origin + (command === 'portal' ? portalPath : prefix + queryPath));
+  const location = new URL(origin + (command === 'portal' ? portalPath : prefix + documentPath));
   const result = await vm.runInNewContext(`(async () => {${source}\n})()`, {
     document, window, location, URL, origin, prefix, command, term: selected, setTimeout, clearTimeout,
   });
@@ -86,6 +86,9 @@ async function run({origin = direct, prefix = '', command = 'query', selected = 
 async function main() {
   const terms = await run({command: 'terms'});
   assert.deepEqual(terms, {result: {status: 'ready', terms: [term], selected: term}, submitted: 0});
+  const previousDocument = '/jsxsd/framework/xsMain_bzy.html';
+  assert.deepEqual(await run({command: 'terms', documentPath: previousDocument}), {result: {status: 'waiting'}, submitted: 0});
+  assert.deepEqual(await run({documentPath: previousDocument}), {result: {status: 'unsupported'}, submitted: 0});
   const populated = await run({oldFirst: true});
   assert.deepEqual(populated, {result: {status: 'results', records: [[example[3], example[2], example[1], '', '', '']]}, submitted: 1});
   assert.deepEqual(await run({origin: vpn, prefix: tunnel, action: resultPath, rows: [row(['未查询到数据'])]}), {result: {status: 'empty'}, submitted: 1});

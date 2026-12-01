@@ -117,6 +117,7 @@ class TeachingExamSession extends ChangeNotifier {
       final created = Completer<InAppWebViewController>();
       final failure = Completer<TeachingExamStatus>();
       var httpsUpgrades = 0;
+      String? committedAddress;
       void fail(TeachingExamStatus status) {
         if (_active(generation) && !failure.isCompleted) {
           failure.complete(status);
@@ -142,8 +143,11 @@ class TeachingExamSession extends ChangeNotifier {
         onWebViewCreated: (web) {
           if (!created.isCompleted) created.complete(web);
         },
+        onLoadStart: (_, _) => committedAddress = null,
+        onPageCommitVisible: (_, url) => committedAddress = url?.toString(),
         onLoadStop: (_, url) {
           final address = url?.toString();
+          committedAddress = address;
           if (target == CampusLoginTarget.vpn &&
               url?.host == target.host &&
               campusLoginDocument(address)) {
@@ -200,7 +204,13 @@ class TeachingExamSession extends ChangeNotifier {
           return TeachingExamStatus.idle;
         }
         _web = web;
-        return _discover(web, generation, target, failure);
+        return _discover(
+          web,
+          generation,
+          target,
+          failure,
+          () => committedAddress,
+        );
       }
 
       final result = await Future.any([
@@ -223,12 +233,16 @@ class TeachingExamSession extends ChangeNotifier {
     int generation,
     CampusLoginTarget target,
     Completer<TeachingExamStatus> failure,
+    String? Function() committedAddress,
   ) async {
     while (_active(generation) && !failure.isCompleted) {
       final uri = await web.getUrl();
       if (!_active(generation) || failure.isCompleted) break;
       final address = uri?.toString();
-      if (address != null && target.allows(address)) {
+      // Android can expose the next URL while the previous page still owns the DOM.
+      if (address != null &&
+          address == committedAddress() &&
+          target.allows(address)) {
         final current = Uri.parse(address);
         final query = _queryAddress;
         if (query != null &&
