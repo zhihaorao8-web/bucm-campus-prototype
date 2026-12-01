@@ -7,7 +7,7 @@
 - 基于 `728fcfc`，Antigravity Neon / high 实现设置页入口、查询页和受限官方页面回退，Codex 审阅并登记合成测试。认证回跳准备学期，切线或切学期撤下旧结果。仅在本人点击查询时提交期末表单，明确区分空结果、网络失败及无法读取。
 - Codex 复跑 `flutter analyze --no-pub` 无问题。`teaching_exam_page_test.dart`、`teaching_exam_session_test.dart`、`settings_test.dart` 和 `ui_test.dart` 共 52 项通过，包含 320dp、大字与浅深色降级，认证回跳无自动查询。文档及工具检查通过。设备结果单独记录。
 - 从 `145971b` 在纯 ASCII 路径的干净检出构建 0.5.2/code19 Android x64 debug APK，覆盖安装到 Pixel 8 API 36 模拟器，设备与本机 APK SHA-256 同为 `301a59641b8bab84c06e6d1cf356fa4ba041dccbb973f517c81a71c033a66aa8`。冷启动后设置入口可达，直连缺少有效会话时可打开学校登录页，系统返回取消后查询仍禁用。WebVPN 可切换并打开学校页面回退，初次准备仍显示连接失败。
-- 补充已完成加载的 WebVPN `/login` 识别和网关根页登录片段识别。Node 查询边界检查、Flutter 静态分析和 12 项考试查询合成测试通过。待在更新包复核实际网关登录状态。
+- 补充已完成加载的 WebVPN `/login` 识别和网关根页登录片段识别。Node 查询边界检查、Flutter 静态分析和 12 项考试查询合成测试通过。`bccde5f` 的 0.5.2/code19 Android x64 debug APK 覆盖安装后与设备 SHA-256 同为 `0122e5983bf63e2af8c717c18b7aa9cdf984e684b8190406e48b0e30d32da4f5`。WebVPN 由连接失败变为正确提示登录，可打开学校认证，取消后查询保持禁用。更新包也复验了直连未登录识别。模拟器内无有效 App 会话，待本人登录后核对双路径的学期就绪、手动查询和真实空结果。真实期末非空记录及完整验收继续待补。
 
 ## 2026-12-01 期末考试查询业务层
 
