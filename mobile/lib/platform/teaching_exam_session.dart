@@ -26,6 +26,33 @@ bool validExamTerm(String value) {
 }
 
 final _resourcePrefix = RegExp(r'^/https/[a-f0-9]{24,128}$');
+final _vpnCasPath = RegExp(r'^/https/[a-f0-9]{24,128}/cas/login$');
+
+/// WebVPN can send the selected undergraduate service through its CAS relay.
+/// A relay for any other service does not belong to the exam session.
+bool teachingExamVpnServiceLogin(String? address) {
+  if (!CampusLoginTarget.vpn.allows(address)) return false;
+  final uri = Uri.parse(address!);
+  if (uri.host != SchoolEndpoints.vpnHost || !_vpnCasPath.hasMatch(uri.path)) {
+    return false;
+  }
+  final services = uri.queryParametersAll['service'];
+  if (services == null ||
+      services.length != 1 ||
+      !CampusLoginTarget.teaching.allows(services.single)) {
+    return false;
+  }
+  final service = Uri.parse(services.single);
+  return service.host == SchoolEndpoints.teachingHost &&
+      !service.hasQuery &&
+      !service.hasFragment &&
+      const {
+        '',
+        '/',
+        '/jsxsd/',
+        '/jsxsd/framework/xsMain_bzy.html',
+      }.contains(service.path);
+}
 
 /// Foreground view ownership and official school form session for one exam page.
 /// It returns only business fields. Login always stays in the caller's visible route.
@@ -39,7 +66,9 @@ class TeachingExamSession extends ChangeNotifier {
   List<String> get terms => _terms;
   String? get selectedTerm => _selectedTerm;
   List<TeachingExam> get records => _records;
-  String get officialEntry => _queryAddress?.toString() ?? _target.entry;
+  String get officialEntry =>
+      _queryAddress?.toString() ??
+      (_prefix.isEmpty ? _target.entry : 'https://${_target.host}$_prefix/');
 
   TeachingExamStatus _status = TeachingExamStatus.idle;
   CampusLoginTarget _target = CampusLoginTarget.teaching;
@@ -98,7 +127,9 @@ class TeachingExamSession extends ChangeNotifier {
       return true;
     }
     return _prefix.isNotEmpty &&
-        (uri.path == _prefix || uri.path.startsWith('$_prefix/'));
+        (uri.path == _prefix ||
+            uri.path.startsWith('$_prefix/') ||
+            teachingExamVpnServiceLogin(address));
   }
 
   Future<void> connect(CampusLoginTarget target) async {
@@ -292,6 +323,7 @@ class TeachingExamSession extends ChangeNotifier {
             current.path == '$_prefix/jsxsd/framework/xsMain_bzy.html') {
           await _loadQuery(web, current.origin);
         } else if (campusLoginDocument(address) ||
+            (_prefix.isNotEmpty && teachingExamVpnServiceLogin(address)) ||
             (current.host == target.host && current.path == '/jsxsd/')) {
           // Wait for actual DOM evidence, so a CAS redirect with a valid session can finish.
           final isLogin = await web.evaluateJavascript(
@@ -301,7 +333,13 @@ class TeachingExamSession extends ChangeNotifier {
                 !!document.querySelector('input[type=password], #qrcode')))()
           ''',
           );
-          if (isLogin == true) return TeachingExamStatus.login;
+          if (isLogin == true) {
+            // The gateway is already authenticated. The resource's own form
+            // stays available through the visible official-page fallback.
+            return teachingExamVpnServiceLogin(address)
+                ? TeachingExamStatus.unsupported
+                : TeachingExamStatus.login;
+          }
         }
       }
       await Future<void>.delayed(TeachingExamPolicy.pollInterval);

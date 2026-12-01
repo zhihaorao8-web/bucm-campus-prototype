@@ -6,6 +6,35 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('WebVPN CAS relay accepts only the undergraduate HTTPS service', () {
+    final route = 'https://webvpn.bucm.edu.cn/https/${'ab' * 16}/cas/login';
+    String url(String service) =>
+        '$route?service=${Uri.encodeComponent(service)}';
+    expect(teachingExamVpnServiceLogin(url('https://jw.bucm.edu.cn/')), isTrue);
+    expect(
+      teachingExamVpnServiceLogin(url('https://jw.bucm.edu.cn/jsxsd/')),
+      isTrue,
+    );
+    for (final service in [
+      'http://jw.bucm.edu.cn/',
+      'https://jw.bucm.edu.cn.other.example/',
+      'https://qhz.bucm.edu.cn/',
+      'https://jw.bucm.edu.cn/other',
+      'https://jw.bucm.edu.cn/?other=1',
+    ]) {
+      expect(teachingExamVpnServiceLogin(url(service)), isFalse);
+    }
+    expect(
+      teachingExamVpnServiceLogin(
+        '${url('https://jw.bucm.edu.cn/')}&service=other',
+      ),
+      isFalse,
+    );
+    final inactive = TeachingExamSession();
+    addTearDown(inactive.dispose);
+    expect(inactive.allowsNavigation(url('https://jw.bucm.edu.cn/')), isFalse);
+  });
+
   test('exam values preserve school time and optional fields', () {
     final row = TeachingExam.fromPayload([
       '合成课程',
