@@ -46,9 +46,11 @@ abstract final class AppMotion {
   static const routeEnter = Duration(milliseconds: 280);
   static const routeExit = Duration(milliseconds: 220);
   static const ambient = Duration(seconds: 10);
-  static const ambientChange = Duration(milliseconds: 420);
+  static const ambientBoost = Duration(milliseconds: 400);
+  static const ambientBoostMultiplier = 1.9;
+  static const ambientChange = Duration(milliseconds: 560);
   static const ambientHandoff = Duration(milliseconds: 180);
-  static const Curve ambientChangeCurve = Cubic(0.22, 1.0, 0.36, 1.0);
+  static const Curve ambientChangeCurve = Curves.ease;
   static const title = Duration(milliseconds: 1350);
   static const wave = Duration(milliseconds: 2400);
   static const navigationCurve = Cubic(.23, 1, .32, 1);

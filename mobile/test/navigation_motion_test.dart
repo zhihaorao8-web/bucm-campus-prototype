@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/application/schedule_controller.dart';
+import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/design/backdrop_styles.dart';
 import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/ui/app_shell.dart';
@@ -683,15 +684,16 @@ void main() {
       expect(backdropTab(), 3);
       expect(dock().selected, lessThan(3));
       final mid1 = await sampleBackdrop();
-      expect(diff(mid1, atTab3), lessThan(diff(atTab0, atTab3)));
+      expect(diff(mid1, atTab0), greaterThan(0));
 
       await tester.tap(find.byKey(const ValueKey('tab-3')));
       await tester.pump();
       expect(backdropTab(), 3);
-      await tester.pump(const Duration(milliseconds: 70));
+      await tester.pump(const Duration(milliseconds: 150));
       expect(backdropTab(), 3);
       final mid2 = await sampleBackdrop();
       expect(diff(mid2, atTab3), lessThan(diff(mid1, atTab3)));
+      expect(diff(mid2, atTab3), lessThan(diff(atTab0, atTab3)));
       expect(diff(mid2, atTab0), greaterThan(diff(mid1, atTab0)));
       for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 40));
@@ -751,11 +753,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('tab-3')));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 35));
+      await tester.pump(const Duration(milliseconds: 60));
       final drag = await tester.startGesture(const Offset(60, 600));
       await drag.moveBy(const Offset(25, 0));
       await tester.pump();
-      await drag.moveBy(const Offset(600, 0));
+      await drag.moveBy(const Offset(950, 0));
       await tester.pump(const Duration(milliseconds: 16));
       expect(dock().position, closeTo(0, .005));
       expect(dock().selected, 0);
@@ -779,6 +781,235 @@ void main() {
       expect(dock().position, closeTo(0, .001));
       expect(diff(await sampleBackdrop(), atTab0), 0);
       expect(tester.binding.transientCallbackCount, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'AppShell page-switch speed boost covers tap, swipe, cancel, rapid bounce, and zero drag stacking',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final container = ProviderContainer(
+        overrides: [
+          repositoryProvider.overrideWithValue(
+            MemoryRepository(weeklyPreviewData(DateTime.now())),
+          ),
+          appearanceRepositoryProvider.overrideWithValue(
+            MemoryAppearanceRepository(
+              const AppearanceSettings(
+                swipePages: true,
+                backdropTheme: BackdropTheme.grainGradient,
+                paperTexture: false,
+              ),
+            ),
+          ),
+          appInfoProvider.overrideWith(
+            (ref) async => const AppPlatformInfo(
+              version: 'test',
+              build: '7',
+              sdk: 36,
+              systemAccent: 0xff00897b,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            locale: const Locale('zh', 'CN'),
+            supportedLocales: const [Locale('zh', 'CN')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            builder: (context, child) => MiuixThemeBridge(child: child!),
+            home: const AppShell(),
+          ),
+        ),
+      );
+      await tester.runAsync(
+        () => container.read(
+          backdropProgramProvider(BackdropTheme.grainGradient).future,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      ({double elapsedSeconds, double speedMultiplier, bool boostActive})
+      motion() => QuietBackdrop.debugMotionSnapshot(
+        tester.element(find.byType(QuietBackdrop)),
+      )!;
+      int backdropTab() =>
+          tester.widget<QuietBackdrop>(find.byType(QuietBackdrop)).tab;
+      GlassNavigation dock() =>
+          tester.widget<GlassNavigation>(find.byType(GlassNavigation));
+
+      expect(motion().boostActive, isFalse);
+      expect(motion().speedMultiplier, closeTo(1.0, .01));
+
+      // 1. Bottom-bar tap 0 -> 3 -> 0 boosts cleanly and restores original Today speed.
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(motion().boostActive, isTrue);
+      expect(
+        motion().speedMultiplier,
+        closeTo(AppMotion.ambientBoostMultiplier, .02),
+      );
+      await tester.pumpAndSettle();
+      expect(dock().selected, 3);
+      expect(motion().boostActive, isFalse);
+      expect(motion().speedMultiplier, 0.0);
+      expect(tester.binding.transientCallbackCount, 0);
+
+      await tester.tap(find.byKey(const ValueKey('tab-0')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(motion().boostActive, isTrue);
+      expect(
+        motion().speedMultiplier,
+        closeTo(AppMotion.ambientBoostMultiplier, .02),
+      );
+      await tester.pump(const Duration(milliseconds: 550));
+      final restoredToday = motion();
+      expect(restoredToday.boostActive, isFalse);
+      expect(restoredToday.speedMultiplier, closeTo(1.0, .01));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(
+        motion().elapsedSeconds - restoredToday.elapsedSeconds,
+        closeTo(.150, .01),
+      );
+
+      // 2. Horizontal swipe triggers at most once per drag, never stacks, and settles cleanly on cancel.
+      final drag = await tester.startGesture(const Offset(340, 600));
+      await drag.moveBy(const Offset(-25, 0));
+      await tester.pump();
+      var prevElapsed = motion().elapsedSeconds;
+      var sawSwipeBoost = false;
+      for (var i = 0; i < 4; i++) {
+        await drag.moveBy(const Offset(-35, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+        final snap = motion();
+        expect(snap.elapsedSeconds, greaterThanOrEqualTo(prevElapsed));
+        expect(
+          snap.speedMultiplier,
+          lessThanOrEqualTo(AppMotion.ambientBoostMultiplier + .01),
+        );
+        if (snap.boostActive) sawSwipeBoost = true;
+        prevElapsed = snap.elapsedSeconds;
+      }
+      expect(sawSwipeBoost, isTrue);
+      await drag.cancel();
+      for (var i = 0; i < 45; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(dock().selected, 0);
+      expect(dock().position, closeTo(0, .001));
+      expect(motion().boostActive, isFalse);
+      expect(motion().speedMultiplier, closeTo(1.0, .01));
+
+      // 3. Fling swipe 0 -> 1, reading partial drag cancel, and slow drag (>400ms) commit 1 -> 2.
+      await tester.fling(
+        find.byKey(const ValueKey('main-navigation-pager')),
+        const Offset(-310, 0),
+        900,
+      );
+      await tester.pumpAndSettle();
+      expect(dock().selected, 1);
+      expect(motion().boostActive, isFalse);
+      expect(motion().speedMultiplier, 0.0);
+      expect(tester.binding.transientCallbackCount, 0);
+
+      final readingCancelDrag = await tester.startGesture(
+        const Offset(340, 600),
+      );
+      await readingCancelDrag.moveBy(const Offset(-25, 0));
+      await tester.pump();
+      await readingCancelDrag.moveBy(const Offset(-70, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(motion().boostActive, isTrue);
+      expect(
+        motion().speedMultiplier,
+        lessThanOrEqualTo(AppMotion.ambientBoostMultiplier + .01),
+      );
+      await readingCancelDrag.cancel();
+      await tester.pumpAndSettle();
+      expect(dock().selected, 1);
+      expect(motion().boostActive, isFalse);
+      expect(motion().speedMultiplier, 0.0);
+      expect(tester.binding.transientCallbackCount, 0);
+
+      final singleShotDrag = await tester.startGesture(const Offset(340, 600));
+      await singleShotDrag.moveBy(const Offset(-25, 0));
+      await tester.pump();
+      await singleShotDrag.moveBy(const Offset(-240, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(motion().boostActive, isTrue);
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(motion().boostActive, isFalse);
+      await singleShotDrag.up();
+      await tester.pump();
+      expect(motion().boostActive, isFalse);
+      await tester.pumpAndSettle();
+      expect(dock().selected, 2);
+      expect(motion().boostActive, isFalse);
+      expect(motion().speedMultiplier, 0.0);
+      expect(tester.binding.transientCallbackCount, 0);
+
+      // 4. Rapid bounce-back (0 -> 3 -> 1 -> 3) & repeated tap (0 -> 3 -> 3) stay capped & monotonic.
+      await tester.tap(find.byKey(const ValueKey('tab-0')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      await tester.tap(find.byKey(const ValueKey('tab-1')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 25));
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      expect(backdropTab(), 3);
+      prevElapsed = motion().elapsedSeconds;
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 40));
+        final snap = motion();
+        expect(backdropTab(), 3);
+        expect(snap.elapsedSeconds, greaterThanOrEqualTo(prevElapsed));
+        expect(
+          snap.speedMultiplier,
+          lessThanOrEqualTo(AppMotion.ambientBoostMultiplier + .01),
+        );
+        prevElapsed = snap.elapsedSeconds;
+      }
+      await tester.pumpAndSettle();
+      expect(dock().selected, 3);
+      expect(motion().boostActive, isFalse);
+      expect(tester.binding.transientCallbackCount, 0);
+
+      await tester.tap(find.byKey(const ValueKey('tab-0')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      expect(backdropTab(), 3);
+      expect(
+        motion().speedMultiplier,
+        lessThanOrEqualTo(AppMotion.ambientBoostMultiplier + .01),
+      );
+      await tester.pumpAndSettle();
+      expect(dock().selected, 3);
+      expect(motion().boostActive, isFalse);
+      expect(tester.binding.transientCallbackCount, 0);
+
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

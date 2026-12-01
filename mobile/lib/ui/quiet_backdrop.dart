@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart' show SchedulerPhase, Ticker;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/appearance_controller.dart';
 
@@ -77,11 +78,10 @@ class QuietSliverAppBar extends ConsumerWidget {
   }
 }
 
-/// Only Today uses a continuous ambient clock; reading pages stay still.
-/// Tab changes interpolate directly between origin and destination specs via
-/// [AppMotion.ambientChange] and [AppMotion.ambientChangeCurve], while explicit
-/// [positionListenable], [positionResolver], and [scrubActiveListenable] support
-/// uninterrupted gesture scrubbing with smooth mid-flight handoff.
+/// Only Today uses a continuous ambient clock; reading pages stay still after
+/// completing any short page-switch speed boost. Tab switches trigger a smooth
+/// frame-integrated boost (`AppMotion.ambientBoost`, `AppMotion.ambientBoostMultiplier`)
+/// paired with gentle palette/intensity adaptation via [AppMotion.ambientChange].
 class QuietBackdrop extends ConsumerStatefulWidget {
   const QuietBackdrop({
     super.key,
@@ -98,13 +98,32 @@ class QuietBackdrop extends ConsumerStatefulWidget {
   final double Function()? positionResolver;
   final ValueListenable<bool>? scrubActiveListenable;
   final BackdropTheme? theme;
+
+  @visibleForTesting
+  static ({double elapsedSeconds, double speedMultiplier, bool boostActive})?
+  debugMotionSnapshot(Element element) {
+    if (element is StatefulElement && element.state is _QuietBackdropState) {
+      final state = element.state as _QuietBackdropState;
+      return (
+        elapsedSeconds: state._elapsedSeconds,
+        speedMultiplier: state._currentSpeedMultiplier,
+        boostActive: state._boostActive,
+      );
+    }
+    return null;
+  }
+
   @override
   ConsumerState<QuietBackdrop> createState() => _QuietBackdropState();
 }
 
 class _QuietBackdropState extends ConsumerState<QuietBackdrop>
     with TickerProviderStateMixin, WidgetsBindingObserver {
-  late final AnimationController phase;
+  static const double _boostAttack = 0.15;
+  static const double _scrubBoostThreshold = 0.02;
+
+  late final Ticker _motionTicker;
+  final ValueNotifier<int> _clockTick = ValueNotifier<int>(0);
   late final AnimationController _tabTransition;
   late final AnimationController _scrubHandoff;
   BackdropTheme? _resolvedTheme;
@@ -117,7 +136,14 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
   double _handoffMotionWeight = 0;
   bool _wasScrubbing = false;
   bool _instantMode = false;
-  double _lastPhaseValue = 0;
+  bool _clockAllowed = false;
+  bool _boostActive = false;
+  double _boostProgress = 1.0;
+  double _boostFloor = 0.0;
+  int _scrubOriginTab = 0;
+  double _scrubStartPos = 0.0;
+  bool _scrubBoostFired = false;
+  Duration? _lastTickElapsed;
   double _elapsedSeconds = 0;
   ui.FragmentProgram? _program;
   ui.FragmentShader? _shader;
@@ -132,19 +158,22 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
   @override
   void initState() {
     super.initState();
-    phase = AnimationController(vsync: this, duration: AppMotion.ambient)
-      ..addListener(_advanceClock);
+    _motionTicker = createTicker(_onMotionTick);
     _tabTransition = AnimationController(
       vsync: this,
       duration: AppMotion.ambientChange,
       value: 1.0,
-    );
+    )..addStatusListener((_) => _syncMotionTicker());
     _scrubHandoff = AnimationController(
       vsync: this,
       duration: AppMotion.ambientHandoff,
       value: 1.0,
-    );
+    )..addStatusListener((_) => _syncMotionTicker());
     _wasScrubbing = _isScrubbing;
+    _scrubOriginTab = widget.tab;
+    _scrubStartPos = (widget.positionResolver?.call() ?? widget.tab.toDouble())
+        .clamp(0.0, 3.0);
+    widget.positionListenable?.addListener(_onPositionChanged);
     widget.scrubActiveListenable?.addListener(_onScrubChanged);
     foreground =
         WidgetsBinding.instance.lifecycleState == null ||
@@ -152,12 +181,163 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
     WidgetsBinding.instance.addObserver(this);
   }
 
-  void _advanceClock() {
-    final current = phase.value;
-    var delta = current - _lastPhaseValue;
-    if (delta < 0) delta += 1.0;
-    _lastPhaseValue = current;
-    _elapsedSeconds += delta * AppMotion.ambient.inMilliseconds / 1000.0;
+  double get _currentBoostLevel {
+    if (!_boostActive || _boostProgress >= 1.0) return 0.0;
+    final u = _boostProgress.clamp(0.0, 1.0);
+    if (u <= _boostAttack) {
+      return 0.5 * (1.0 + _boostFloor) -
+          0.5 * (1.0 - _boostFloor) * math.cos(math.pi * u / _boostAttack);
+    }
+    return 0.5 *
+        (1.0 + math.cos(math.pi * (u - _boostAttack) / (1.0 - _boostAttack)));
+  }
+
+  static double _boostAntiderivative(double u, double floor) {
+    final clamped = u.clamp(0.0, 1.0);
+    if (clamped <= _boostAttack) {
+      return 0.5 * (1.0 + floor) * clamped -
+          (1.0 - floor) *
+              _boostAttack /
+              (2.0 * math.pi) *
+              math.sin(math.pi * clamped / _boostAttack);
+    }
+    final attackEnd = 0.5 * (1.0 + floor) * _boostAttack;
+    final decaySpan = 1.0 - _boostAttack;
+    final tail = clamped - _boostAttack;
+    return attackEnd +
+        0.5 * tail +
+        decaySpan / (2.0 * math.pi) * math.sin(math.pi * tail / decaySpan);
+  }
+
+  double _consumeBoostIntegral(double dt) {
+    if (!_boostActive || dt <= 0) return 0.0;
+    final durationSec = AppMotion.ambientBoost.inMicroseconds / 1e6;
+    if (durationSec <= 0) {
+      _boostActive = false;
+      _boostProgress = 1.0;
+      _boostFloor = 0.0;
+      return 0.0;
+    }
+    final u0 = _boostProgress.clamp(0.0, 1.0);
+    final u1 = (u0 + dt / durationSec).clamp(0.0, 1.0);
+    final integral =
+        (_boostAntiderivative(u1, _boostFloor) -
+            _boostAntiderivative(u0, _boostFloor)) *
+        durationSec;
+    _boostProgress = u1;
+    if (u1 >= 1.0) {
+      _boostActive = false;
+      _boostFloor = 0.0;
+    }
+    return integral;
+  }
+
+  double _currentBaseSpeed() {
+    if (!_clockAllowed || _resolvedTheme == null || _resolvedDark == null) {
+      return 0.0;
+    }
+    return _resolveVisualState(_resolvedTheme!, _resolvedDark!).motionWeight;
+  }
+
+  double get _currentSpeedMultiplier {
+    if (!_clockAllowed) return 0.0;
+    final baseSpeed = _currentBaseSpeed();
+    return ui.lerpDouble(
+      baseSpeed,
+      AppMotion.ambientBoostMultiplier,
+      _currentBoostLevel,
+    )!;
+  }
+
+  bool get _shouldRunMotionTicker {
+    if (!_clockAllowed) return false;
+    final ambientOnToday = widget.tab == 0 ||
+        _tabTransition.isAnimating ||
+        _scrubHandoff.isAnimating ||
+        _isScrubbing;
+    return _boostActive || ambientOnToday;
+  }
+
+  void _startMotionTicker() {
+    if (_motionTicker.isActive) return;
+    final phase = WidgetsBinding.instance.schedulerPhase;
+    final inFrame =
+        phase.index > SchedulerPhase.idle.index &&
+        phase.index < SchedulerPhase.postFrameCallbacks.index;
+    _lastTickElapsed = inFrame ? Duration.zero : null;
+    _motionTicker.start();
+  }
+
+  void _stopMotionTicker({required bool clearBoost}) {
+    if (clearBoost) {
+      _boostActive = false;
+      _boostProgress = 1.0;
+      _boostFloor = 0.0;
+    }
+    if (_motionTicker.isActive) {
+      _motionTicker.stop();
+    }
+    _lastTickElapsed = null;
+  }
+
+  void _syncMotionTicker({bool clearBoostWhenDisallowed = false}) {
+    if (!_clockAllowed) {
+      _stopMotionTicker(clearBoost: clearBoostWhenDisallowed);
+      return;
+    }
+    if (_shouldRunMotionTicker) {
+      _startMotionTicker();
+    } else {
+      _stopMotionTicker(clearBoost: false);
+    }
+  }
+
+  void _triggerBoost() {
+    if (!_clockAllowed) return;
+    final current = _currentBoostLevel;
+    _boostFloor = current;
+    _boostProgress = 0.0;
+    _boostActive = true;
+    _syncMotionTicker();
+  }
+
+  void _onMotionTick(Duration elapsed) {
+    if (!_clockAllowed) {
+      _stopMotionTicker(clearBoost: true);
+      return;
+    }
+    final previous = _lastTickElapsed;
+    _lastTickElapsed = elapsed;
+    if (previous == null) return;
+    final dt = (elapsed - previous).inMicroseconds / 1e6;
+    if (dt <= 0) return;
+
+    final baseSpeed = _currentBaseSpeed();
+    final boostArea = _consumeBoostIntegral(dt);
+    final scaledDelta =
+        baseSpeed * dt +
+        (AppMotion.ambientBoostMultiplier - baseSpeed) * boostArea;
+    if (scaledDelta > 0) {
+      _elapsedSeconds += scaledDelta;
+      _clockTick.value++;
+    } else if (_boostActive) {
+      _clockTick.value++;
+    }
+    if (!_shouldRunMotionTicker) {
+      _stopMotionTicker(clearBoost: false);
+    }
+  }
+
+  void _onPositionChanged() {
+    if (!_clockAllowed || !_isScrubbing || _scrubBoostFired) return;
+    final pos = (widget.positionResolver?.call() ?? widget.tab.toDouble()).clamp(
+      0.0,
+      3.0,
+    );
+    if ((pos - _scrubStartPos).abs() >= _scrubBoostThreshold) {
+      _scrubBoostFired = true;
+      _triggerBoost();
+    }
   }
 
   void _ensureResolvedStyle(BackdropTheme theme, bool dark) {
@@ -231,6 +411,10 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
     if (nowScrubbing == _wasScrubbing) return;
     _wasScrubbing = nowScrubbing;
     if (nowScrubbing) {
+      _scrubOriginTab = widget.tab;
+      _scrubStartPos = (widget.positionResolver?.call() ?? widget.tab.toDouble())
+          .clamp(0.0, 3.0);
+      _scrubBoostFired = false;
       if (_tabTransition.isAnimating && !_instantMode) {
         final t = AppMotion.ambientChangeCurve.transform(_tabTransition.value);
         _handoffSpec = BackdropStyleSpec.lerp(_fromSpec!, _toSpec!, t);
@@ -246,6 +430,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
         _tabTransition.value = 1.0;
         _scrubHandoff.value = 1.0;
       }
+      _syncMotionTicker();
       return;
     }
 
@@ -281,11 +466,23 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
       _fromMotionWeight = snapshotWeight;
       _tabTransition.forward(from: 0.0);
     }
+    if (!_instantMode && !_scrubBoostFired && widget.tab != _scrubOriginTab) {
+      _triggerBoost();
+    }
+    _scrubBoostFired = false;
+    _syncMotionTicker();
   }
 
   @override
   void didUpdateWidget(QuietBackdrop oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(
+      oldWidget.positionListenable,
+      widget.positionListenable,
+    )) {
+      oldWidget.positionListenable?.removeListener(_onPositionChanged);
+      widget.positionListenable?.addListener(_onPositionChanged);
+    }
     if (!identical(
       oldWidget.scrubActiveListenable,
       widget.scrubActiveListenable,
@@ -316,8 +513,10 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
         _fromSpec = targetSpec;
         _fromMotionWeight = targetWeight;
         _tabTransition.value = 1.0;
+        _stopMotionTicker(clearBoost: true);
       } else {
         _tabTransition.forward(from: 0.0);
+        _triggerBoost();
       }
     }
   }
@@ -325,17 +524,23 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     foreground = state == AppLifecycleState.resumed;
+    if (!foreground) {
+      _clockAllowed = false;
+      _stopMotionTicker(clearBoost: true);
+    }
     if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
     _shader?.dispose();
+    widget.positionListenable?.removeListener(_onPositionChanged);
     widget.scrubActiveListenable?.removeListener(_onScrubChanged);
     WidgetsBinding.instance.removeObserver(this);
     _scrubHandoff.dispose();
     _tabTransition.dispose();
-    phase.dispose();
+    _motionTicker.dispose();
+    _clockTick.dispose();
     super.dispose();
   }
 
@@ -351,19 +556,13 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
     _ensureResolvedStyle(activeTheme, dark);
     _instantMode =
         policy.reducedMotion || !TickerMode.valuesOf(context).enabled;
-    final animate =
-        widget.tab == 0 &&
+    _clockAllowed =
         activeTheme.animatesOnToday &&
         settings.aurora &&
         !contrast &&
         !_instantMode &&
         foreground &&
         ref.watch(ambientMotionEnabledProvider);
-    if (animate && !phase.isAnimating) {
-      _lastPhaseValue = phase.value;
-      phase.repeat();
-    }
-    if (!animate && phase.isAnimating) phase.stop();
 
     final shadersEnabled = ref.watch(backdropShadersEnabledProvider);
     final programAsync =
@@ -389,10 +588,11 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
       _tabTransition.value = 1.0;
       _scrubHandoff.value = 1.0;
     }
+    _syncMotionTicker(clearBoostWhenDisallowed: true);
 
     final useShader = _shader != null && !_shaderFailed;
     final repaint = Listenable.merge([
-      phase,
+      _clockTick,
       _tabTransition,
       _scrubHandoff,
       if (widget.positionListenable != null) widget.positionListenable!,
@@ -443,7 +643,8 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
                             theme: activeTheme,
                             tab: widget.tab,
                             dark: dark,
-                            phase: phase,
+                            timeResolver: () => _elapsedSeconds,
+                            boostResolver: () => _currentBoostLevel,
                             visualResolver: () =>
                                 _resolveVisualState(activeTheme, dark),
                             repaint: repaint,
@@ -659,7 +860,8 @@ class _DiffusionBackdropPainter extends CustomPainter {
     required this.theme,
     required this.tab,
     required this.dark,
-    required this.phase,
+    required this.timeResolver,
+    required this.boostResolver,
     required this.visualResolver,
     required Listenable repaint,
   }) : super(repaint: repaint);
@@ -667,7 +869,8 @@ class _DiffusionBackdropPainter extends CustomPainter {
   final BackdropTheme theme;
   final int tab;
   final bool dark;
-  final Animation<double> phase;
+  final double Function() timeResolver;
+  final double Function() boostResolver;
   final ({BackdropStyleSpec spec, double motionWeight}) Function()
   visualResolver;
 
@@ -707,8 +910,11 @@ class _DiffusionBackdropPainter extends CustomPainter {
         ).createShader(bounds),
     );
     final hues = visual.spec.colors;
-    final motionWeight = visual.motionWeight;
-    final angle = motionWeight > 0 ? phase.value * math.pi * 2 : 0.0;
+    final motionWeight = math.max(visual.motionWeight, boostResolver() * 0.34);
+    final angle =
+        (timeResolver() / (AppMotion.ambient.inMilliseconds / 1000.0)) *
+        math.pi *
+        2;
     for (var i = 0; i < hues.length; i++) {
       final orbit = angle + i * math.pi / 2;
       final nimble = !dark && i.isOdd;
