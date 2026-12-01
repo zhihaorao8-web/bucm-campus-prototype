@@ -122,7 +122,7 @@ void main() {
   vec2 uv = frag / res;
   float aspect = res.x / res.y;
   float x = (frag.x / res.x) * aspect;
-  float t = u_time * 0.09;
+  float t = u_time * 0.26;
   float xs = x / max(u_stretch, 0.05);
 
   vec3 bg = oklabToLinear(u_bg);
@@ -131,12 +131,14 @@ void main() {
 
   for (int i = 0; i < 3; i++) {
     float fi = float(i);
+    float driftSign = i == 1 ? -0.75 : 1.0;
+    float xp = xs + t * (0.24 - 0.05 * fi) * driftSign;
     float y0 = u_height - 0.07 * fi
-      + u_wave * 0.11 * snoise(vec3(xs * 0.8 + fi * 3.1, t, fi))
-      + u_wave * 0.04 * snoise(vec3(xs * 2.2, t * 1.6, fi + 4.0));
-    float fold = 0.55 + 0.45 * snoise(vec3(xs * 1.1 + fi * 5.0, t * 0.8, fi + 2.0));
+      + u_wave * 0.135 * snoise(vec3(xp * 0.8 + fi * 3.1, t * 0.9, fi))
+      + u_wave * 0.052 * snoise(vec3(xp * 2.1, t * 1.45, fi + 4.0));
+    float fold = 0.50 + 0.50 * snoise(vec3(xp * 1.15 + fi * 5.0, t * 1.1, fi + 2.0));
     float strength = fold * max(1.0 - 0.18 * fi, 0.25);
-    float hue = xs * 0.16 + t * 0.35 + fi * 0.33 + 0.08 * snoise(vec3(xs * 0.7, t, fi + 9.0));
+    float hue = xs * 0.16 + t * 0.32 + fi * 0.33 + 0.10 * snoise(vec3(xp * 0.7, t * 0.9, fi + 9.0));
 
     float d = uv.y - y0;
     float reach = max(u_spread * (0.75 + 0.3 * fi), 0.02);

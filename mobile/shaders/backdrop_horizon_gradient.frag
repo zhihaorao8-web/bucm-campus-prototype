@@ -137,20 +137,25 @@ void main() {
   vec2 fc = FlutterFragCoord().xy;
   vec2 frag = vec2(fc.x, res.y - fc.y);
   float aspect = res.x / res.y;
-  float t = u_time * 0.1;
+  float t = u_time * 0.42;
 
   vec2 p = vec2((frag.x / res.x - 0.5) * aspect, 1.0 - frag.y / res.y);
   float k = 1.66 * max(aspect / 1.6, 0.6) / max(u_curve, 0.05);
-  vec2 c = vec2(0.05 * sin(t * 0.7), -0.55 + 0.018 * sin(t * 1.1));
+  vec2 c = vec2(0.17 * sin(t * 0.65), -0.55 + 0.058 * sin(t * 0.95));
   float d = length(vec2((p.x - c.x) / k, p.y - c.y));
   d = mix(d, p.y - c.y, 0.55 * smoothstep(0.8, 1.35, d));
-  d += 0.022 * snoise(vec3(p * 1.1, t * 0.6));
+  d += 0.048 * snoise(vec3(p * vec2(1.2, 1.0) + vec2(t * 0.24, 0.0), t * 0.55));
   d -= (u_reach - 1.0) * 0.25;
 
   float x = clamp((d - 0.66) / max(0.7 * u_softness, 0.05), 0.0, 1.0);
   x = mix(x, x * x * (3.0 - 2.0 * x), 0.5);
 
-  vec3 srgb = linearToSrgb(oklabToLinear(rampSmooth5(x)));
+  vec3 lab = rampSmooth5(x);
+  float rimBand = smoothstep(0.0, 0.28, x) * (1.0 - smoothstep(0.42, 0.78, x));
+  float crown = 0.5 + 0.5 * cos(clamp((p.x - c.x * 1.4) * 2.6, -3.14159, 3.14159));
+  float crownMotion = smoothstep(0.0, 0.15, abs(t));
+  lab.x = clamp(lab.x + 0.028 * rimBand * (crown - 0.45) * crownMotion, 0.0, 1.0);
+  vec3 srgb = linearToSrgb(oklabToLinear(lab));
   srgb += (hash12(floor(fc)) - 0.5) * u_grain;
   srgb += (hash12(fc + 17.0) - 0.5) * (1.5 / 255.0);
   frag_color = vec4(clamp(srgb, 0.0, 1.0), 1.0);
