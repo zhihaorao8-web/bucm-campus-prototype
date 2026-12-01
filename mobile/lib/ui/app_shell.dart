@@ -35,12 +35,18 @@ import 'today_quote_banner.dart';
 import 'week_navigation.dart';
 import 'schedule_sync_card.dart';
 import 'schedule_search_page.dart';
+import 'teaching_exam_page.dart';
 import 'app_theme.dart';
 
 class AppShell extends ConsumerStatefulWidget {
-  const AppShell({super.key, this.libraryReader});
+  const AppShell({
+    super.key,
+    this.libraryReader,
+    this.teachingExamSessionFactory,
+  });
 
   final LibrarySeatReader? libraryReader;
+  final TeachingExamSessionFactory? teachingExamSessionFactory;
 
   @override
   ConsumerState<AppShell> createState() => _AppShellState();
@@ -223,6 +229,21 @@ class _AppShellState extends ConsumerState<AppShell>
           demoData: demoData,
           hasRecordings: hasRecordings,
           onImport: openImport,
+        ),
+      ),
+    );
+  }
+
+  Future<void> openTeachingExam() async {
+    if (demo || busy) return;
+    await runAction(
+      () => Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => TeachingExamPage(
+            demo: demo,
+            onExitDemo: _exitDemo,
+            sessionFactory: widget.teachingExamSessionFactory,
+          ),
         ),
       ),
     );
@@ -1013,6 +1034,22 @@ class _AppShellState extends ConsumerState<AppShell>
                     startAction: const AppIcon(AppIcons.mediaLibrary),
                     enabled: !busy && !demo && data.courses.isNotEmpty,
                     onClick: importClassroom,
+                  ),
+                ),
+                const SizedBox(height: AppSpace.md),
+                QuietCard(
+                  key: const ValueKey('teaching-exam-entry-card'),
+                  cornerRadius: AppRadius.card,
+                  insideMargin: EdgeInsets.zero,
+                  child: AppArrowPreference(
+                    key: const ValueKey('settings-teaching-exam'),
+                    title: '期末考试查询',
+                    summary: demo
+                        ? '退出示例后可查询本人期末考试安排'
+                        : '查看本科教务系统期末考试安排',
+                    startAction: const AppIcon(AppIcons.calendarWeek),
+                    enabled: !busy && !demo,
+                    onClick: openTeachingExam,
                   ),
                 ),
                 const SizedBox(height: AppSpace.xl),
