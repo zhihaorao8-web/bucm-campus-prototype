@@ -59,6 +59,11 @@ abstract final class TeachingGradePolicy {
   static const officialPath = '/jsxsd/kscj/cjcx_frm';
 }
 
+abstract final class TeachingFitnessPolicy {
+  static const asset = 'assets/teaching-fitness.js';
+  static const queryPath = '/jsxsd/tncs/findTccj.do';
+}
+
 abstract final class LibrarySeatPolicy {
   static const _host = SchoolEndpoints.librarySeatHost;
   static const origin = 'https://$_host';
