@@ -24,7 +24,7 @@ FLUTTER_TESTS = {
     'ui': ('ui', 'settings', 'appearance', 'quiet_design', 'liquid_glass', 'atmosphere', 'artistic_title',
            'app_icons', 'navigation_motion', 'schedule_motion', 'course_interaction',
            'classroom_ui_polish', 'quote_service', 'library_seat_queries', 'campus_login_forms',
-           'campus_login_native', 'school_loading_view', 'teaching_exam_page'),
+           'campus_login_native', 'school_loading_view', 'teaching_exam_page', 'teaching_grade_page'),
 }
 DIRECT_TESTS = ('test/classroom_api_reader_test.dart', 'test/classroom_direct_import_test.dart')
 DEBUG_FLOWS = {

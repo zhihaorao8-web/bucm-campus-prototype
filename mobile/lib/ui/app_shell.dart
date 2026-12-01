@@ -36,6 +36,7 @@ import 'week_navigation.dart';
 import 'schedule_sync_card.dart';
 import 'schedule_search_page.dart';
 import 'teaching_exam_page.dart';
+import 'teaching_grade_page.dart';
 import 'app_theme.dart';
 
 class AppShell extends ConsumerStatefulWidget {
@@ -43,10 +44,12 @@ class AppShell extends ConsumerStatefulWidget {
     super.key,
     this.libraryReader,
     this.teachingExamSessionFactory,
+    this.teachingGradeSessionFactory,
   });
 
   final LibrarySeatReader? libraryReader;
   final TeachingExamSessionFactory? teachingExamSessionFactory;
+  final TeachingGradeSessionFactory? teachingGradeSessionFactory;
 
   @override
   ConsumerState<AppShell> createState() => _AppShellState();
@@ -243,6 +246,21 @@ class _AppShellState extends ConsumerState<AppShell>
             demo: demo,
             onExitDemo: _exitDemo,
             sessionFactory: widget.teachingExamSessionFactory,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> openTeachingGrade() async {
+    if (demo || busy) return;
+    await runAction(
+      () => Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => TeachingGradePage(
+            demo: demo,
+            onExitDemo: _exitDemo,
+            sessionFactory: widget.teachingGradeSessionFactory,
           ),
         ),
       ),
@@ -1041,15 +1059,36 @@ class _AppShellState extends ConsumerState<AppShell>
                   key: const ValueKey('teaching-exam-entry-card'),
                   cornerRadius: AppRadius.card,
                   insideMargin: EdgeInsets.zero,
-                  child: AppArrowPreference(
-                    key: const ValueKey('settings-teaching-exam'),
-                    title: '期末考试查询',
-                    summary: demo
-                        ? '退出示例后可查询本人期末考试安排'
-                        : '查看本科教务系统期末考试安排',
-                    startAction: const AppIcon(AppIcons.calendarWeek),
-                    enabled: !busy && !demo,
-                    onClick: openTeachingExam,
+                  child: Column(
+                    children: [
+                      AppArrowPreference(
+                        key: const ValueKey('settings-teaching-exam'),
+                        title: '期末考试查询',
+                        summary: demo
+                            ? '退出示例后可查询本人期末考试安排'
+                            : '查看本科教务系统期末考试安排',
+                        startAction: const AppIcon(AppIcons.calendarWeek),
+                        enabled: !busy && !demo,
+                        onClick: openTeachingExam,
+                      ),
+                      Divider(
+                        height: 1,
+                        thickness: 0.5,
+                        indent: AppSpace.comfortable,
+                        endIndent: AppSpace.comfortable,
+                        color: colors.outlineVariant,
+                      ),
+                      AppArrowPreference(
+                        key: const ValueKey('settings-teaching-grade'),
+                        title: '课程成绩查询',
+                        summary: demo
+                            ? '退出示例后可查询本人课程成绩'
+                            : '查看本科教务系统课程成绩',
+                        startAction: const AppIcon(AppIcons.book),
+                        enabled: !busy && !demo,
+                        onClick: openTeachingGrade,
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: AppSpace.xl),

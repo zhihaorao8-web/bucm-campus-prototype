@@ -12,6 +12,7 @@ import '../domain/teaching_exam.dart';
 import '../platform/campus_login_navigation.dart';
 import '../platform/school_adapter.dart';
 import '../platform/teaching_exam_session.dart';
+import '../platform/teaching_query_session.dart';
 import '../platform/webview_identity.dart';
 import 'app_controls.dart';
 import 'app_icons.dart';
@@ -287,7 +288,7 @@ class _TeachingExamPageState extends ConsumerState<TeachingExamPage> {
         session.terms.isEmpty) {
       return;
     }
-    final picked = await _showExamTermSheet(
+    final picked = await showTeachingTermSheet(
       context,
       terms: session.terms,
       selected: _selectedTerm,
@@ -430,7 +431,7 @@ class _TeachingExamPageState extends ConsumerState<TeachingExamPage> {
       return SettingsScaffold(
         title: '期末考试查询',
         children: [
-          _NoticeCard(
+          TeachingQueryNoticeCard(
             cardKey: const ValueKey('teaching-exam-demo-card'),
             icon: AppIcons.info,
             title: '合成示例模式',
@@ -453,7 +454,7 @@ class _TeachingExamPageState extends ConsumerState<TeachingExamPage> {
       return const SettingsScaffold(
         title: '期末考试查询',
         children: [
-          _NoticeCard(
+          TeachingQueryNoticeCard(
             cardKey: ValueKey('teaching-exam-platform-card'),
             icon: AppIcons.info,
             title: '期末考试查询',
@@ -581,11 +582,17 @@ class _TeachingExamPageState extends ConsumerState<TeachingExamPage> {
               ],
             ),
             const SizedBox(height: AppSpace.md),
-            _buildTermSelector(
-              context,
-              session: session,
-              canPickTerm: canPickTerm,
-              policy: policy,
+            TeachingTermSelector(
+              selectorKey: const ValueKey('teaching-exam-term-selector'),
+              fieldLabel: '学年学期',
+              displayText: _selectedTerm ?? '连接后获取学校可选学期',
+              hasSelection: _selectedTerm != null,
+              semanticsLabel: _selectedTerm == null
+                  ? '学年学期，尚未获取'
+                  : '学年学期，$_selectedTerm，点击切换',
+              enabled: canPickTerm,
+              highContrast: policy.highContrast,
+              onTap: _pickTerm,
             ),
             const SizedBox(height: AppSpace.md),
             Wrap(
@@ -611,95 +618,6 @@ class _TeachingExamPageState extends ConsumerState<TeachingExamPage> {
               ],
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTermSelector(
-    BuildContext context, {
-    required TeachingExamSession session,
-    required bool canPickTerm,
-    required AppVisualPolicy policy,
-  }) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final termText = _selectedTerm ?? '连接后获取学校可选学期';
-    final fill = policy.highContrast
-        ? colors.surfaceContainerHighest
-        : colors.surfaceContainerHighest.withValues(alpha: .55);
-    final border = policy.highContrast ? colors.outline : colors.outlineVariant;
-
-    return Semantics(
-      button: true,
-      enabled: canPickTerm,
-      label: _selectedTerm == null ? '学年学期，尚未获取' : '学年学期，$_selectedTerm，点击切换',
-      child: Material(
-        color: fill,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.input),
-          side: BorderSide(width: policy.highContrast ? 1.1 : .7, color: border),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          key: const ValueKey('teaching-exam-term-selector'),
-          onTap: canPickTerm ? _pickTerm : null,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: AppLayout.minTap),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.md,
-                vertical: AppSpace.control,
-              ),
-              child: Row(
-                children: [
-                  AppIcon(
-                    AppIcons.calendar,
-                    size: AppControl.icon,
-                    color: canPickTerm
-                        ? colors.primary
-                        : colors.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: AppSpace.sm),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '学年学期',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          termText,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: _selectedTerm == null
-                                ? colors.onSurfaceVariant
-                                : colors.onSurface,
-                            fontWeight: _selectedTerm == null
-                                ? FontWeight.w400
-                                : FontWeight.w600,
-                            fontFeatures: tabularTime,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: AppSpace.sm),
-                  AppIcon(
-                    AppIcons.chevronDown,
-                    size: 18,
-                    color: canPickTerm
-                        ? colors.onSurfaceVariant
-                        : colors.onSurfaceVariant.withValues(alpha: .45),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ),
       ),
     );
@@ -746,7 +664,7 @@ class _TeachingExamPageState extends ConsumerState<TeachingExamPage> {
         );
 
       case TeachingExamStatus.idle:
-        return _NoticeCard(
+        return TeachingQueryNoticeCard(
           cardKey: const ValueKey('teaching-exam-idle-card'),
           icon: AppIcons.calendarWeek,
           title: '准备期末考试查询',
@@ -763,7 +681,7 @@ class _TeachingExamPageState extends ConsumerState<TeachingExamPage> {
 
       case TeachingExamStatus.ready:
         final term = _selectedTerm;
-        return _NoticeCard(
+        return TeachingQueryNoticeCard(
           cardKey: const ValueKey('teaching-exam-ready-card'),
           icon: AppIcons.calendar,
           title: term != null ? '已就绪 · $term 学期' : '已获取可选学期',
@@ -772,7 +690,7 @@ class _TeachingExamPageState extends ConsumerState<TeachingExamPage> {
         );
 
       case TeachingExamStatus.login:
-        return _NoticeCard(
+        return TeachingQueryNoticeCard(
           cardKey: const ValueKey('teaching-exam-login-card'),
           icon: AppIcons.info,
           title: '需要登录校园账号',
@@ -791,7 +709,7 @@ class _TeachingExamPageState extends ConsumerState<TeachingExamPage> {
 
       case TeachingExamStatus.empty:
         final term = _displayedResultTerm ?? _selectedTerm ?? '';
-        return _NoticeCard(
+        return TeachingQueryNoticeCard(
           cardKey: const ValueKey('teaching-exam-empty-card'),
           icon: AppIcons.info,
           title: '未查询到期末考试安排',
@@ -813,7 +731,7 @@ class _TeachingExamPageState extends ConsumerState<TeachingExamPage> {
             session.terms.isNotEmpty &&
             _selectedTerm != null &&
             session.terms.contains(_selectedTerm);
-        return _NoticeCard(
+        return TeachingQueryNoticeCard(
           cardKey: const ValueKey('teaching-exam-unavailable-card'),
           icon: AppIcons.info,
           errorTone: true,
@@ -838,7 +756,7 @@ class _TeachingExamPageState extends ConsumerState<TeachingExamPage> {
         );
 
       case TeachingExamStatus.unsupported:
-        return _NoticeCard(
+        return TeachingQueryNoticeCard(
           cardKey: const ValueKey('teaching-exam-unsupported-card'),
           icon: AppIcons.info,
           errorTone: true,
@@ -919,10 +837,117 @@ class _TeachingExamPageState extends ConsumerState<TeachingExamPage> {
   }
 }
 
-Future<String?> _showExamTermSheet(
+class TeachingTermSelector extends StatelessWidget {
+  const TeachingTermSelector({
+    super.key,
+    this.selectorKey,
+    required this.fieldLabel,
+    required this.displayText,
+    required this.hasSelection,
+    required this.semanticsLabel,
+    required this.enabled,
+    required this.highContrast,
+    required this.onTap,
+  });
+
+  final Key? selectorKey;
+  final String fieldLabel;
+  final String displayText;
+  final bool hasSelection;
+  final String semanticsLabel;
+  final bool enabled;
+  final bool highContrast;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final fill = highContrast
+        ? colors.surfaceContainerHighest
+        : colors.surfaceContainerHighest.withValues(alpha: .55);
+    final border = highContrast ? colors.outline : colors.outlineVariant;
+
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: semanticsLabel,
+      child: Material(
+        color: fill,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.input),
+          side: BorderSide(width: highContrast ? 1.1 : .7, color: border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: selectorKey,
+          onTap: enabled ? onTap : null,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: AppLayout.minTap),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.md,
+                vertical: AppSpace.control,
+              ),
+              child: Row(
+                children: [
+                  AppIcon(
+                    AppIcons.calendar,
+                    size: AppControl.icon,
+                    color: enabled ? colors.primary : colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: AppSpace.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          fieldLabel,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          displayText,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: hasSelection
+                                ? colors.onSurface
+                                : colors.onSurfaceVariant,
+                            fontWeight: hasSelection
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            fontFeatures: tabularTime,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.sm),
+                  AppIcon(
+                    AppIcons.chevronDown,
+                    size: 18,
+                    color: enabled
+                        ? colors.onSurfaceVariant
+                        : colors.onSurfaceVariant.withValues(alpha: .45),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<String?> showTeachingTermSheet(
   BuildContext context, {
   required List<String> terms,
   required String? selected,
+  String title = '选择学年学期',
+  String Function(String term)? formatTerm,
 }) => showQuietSheet<String>(
   context,
   builder: (sheetContext) {
@@ -960,7 +985,7 @@ Future<String?> _showExamTermSheet(
               Row(
                 children: [
                   Expanded(
-                    child: Text('选择学年学期', style: theme.textTheme.titleLarge),
+                    child: Text(title, style: theme.textTheme.titleLarge),
                   ),
                   IconButton(
                     tooltip: '关闭学期选择',
@@ -978,6 +1003,7 @@ Future<String?> _showExamTermSheet(
                       const SizedBox(height: AppSpace.sm),
                   itemBuilder: (_, index) {
                     final term = terms[index];
+                    final label = formatTerm?.call(term) ?? term;
                     final isSelected = term == selected;
                     return Semantics(
                       button: true,
@@ -1015,7 +1041,7 @@ Future<String?> _showExamTermSheet(
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      term,
+                                      label,
                                       style: theme.textTheme.titleMedium
                                           ?.copyWith(
                                             color: isSelected
@@ -1049,8 +1075,9 @@ Future<String?> _showExamTermSheet(
   },
 );
 
-class _NoticeCard extends StatelessWidget {
-  const _NoticeCard({
+class TeachingQueryNoticeCard extends StatelessWidget {
+  const TeachingQueryNoticeCard({
+    super.key,
     required this.cardKey,
     required this.icon,
     required this.title,
@@ -1281,23 +1308,31 @@ class _ExamFieldRow extends StatelessWidget {
   }
 }
 
+typedef TeachingExamOfficialPage = TeachingQueryOfficialPage;
+
 /// Visible official-page fallback route bounded strictly to [session.allowsNavigation].
-class TeachingExamOfficialPage extends StatefulWidget {
-  const TeachingExamOfficialPage({
+class TeachingQueryOfficialPage extends StatefulWidget {
+  const TeachingQueryOfficialPage({
     super.key,
     required this.session,
     required this.target,
+    this.icon = AppIcons.calendarWeek,
+    this.reloadButtonKey = const ValueKey('teaching-exam-official-reload'),
+    this.revealButtonKey = const ValueKey('teaching-exam-official-reveal'),
   });
 
-  final TeachingExamSession session;
+  final TeachingQuerySession<Object?> session;
   final CampusLoginTarget target;
+  final AppIconData icon;
+  final Key reloadButtonKey;
+  final Key revealButtonKey;
 
   @override
-  State<TeachingExamOfficialPage> createState() =>
-      _TeachingExamOfficialPageState();
+  State<TeachingQueryOfficialPage> createState() =>
+      _TeachingQueryOfficialPageState();
 }
 
-class _TeachingExamOfficialPageState extends State<TeachingExamOfficialPage> {
+class _TeachingQueryOfficialPageState extends State<TeachingQueryOfficialPage> {
   InAppWebViewController? _web;
   bool _loading = true;
   bool _revealWhileLoading = false;
@@ -1464,7 +1499,7 @@ class _TeachingExamOfficialPageState extends State<TeachingExamOfficialPage> {
             children: [
               if (allowReload)
                 AppActionButton(
-                  key: const ValueKey('teaching-exam-official-reload'),
+                  key: widget.reloadButtonKey,
                   label: '重新加载学校页面',
                   icon: AppIcons.refresh,
                   onPressed: _reloadOfficial,
@@ -1541,10 +1576,8 @@ class _TeachingExamOfficialPageState extends State<TeachingExamOfficialPage> {
                     child: SchoolPageLoadingView(
                       title: '正在连接${widget.target.label}',
                       subtitle: '加载完成后将显示学校官方页面，返回查询页后会自动重新准备可选学期。',
-                      icon: AppIcons.calendarWeek,
-                      openSchoolButtonKey: const ValueKey(
-                        'teaching-exam-official-reveal',
-                      ),
+                      icon: widget.icon,
+                      openSchoolButtonKey: widget.revealButtonKey,
                       openSchoolLabel: '立即显示网页',
                       onOpenSchoolPage: () =>
                           setState(() => _revealWhileLoading = true),
