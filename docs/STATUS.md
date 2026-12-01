@@ -5,7 +5,8 @@
 ## 2026-12-01 课程成绩查询业务层
 
 - 用户通过阶段 2 并授权课程成绩查询。基于 `c6b68d3` 把已有教务直连/WebVPN 导航和页面会话控制提取为期末、成绩共用的适配层，保留各自的官方表单和结果路径。原生准备只加载成绩筛选页，用户提交后才加载成绩结果。保留校方原值及状态，发现分页时转为官方页回退，待具备可验证分页样本再考虑自动翻页。
-- 期末与成绩 Node 合成检查通过。针对改动的 Flutter 静态分析无问题，`teaching_grade_session_test.dart`、`teaching_exam_session_test.dart` 和 `teaching_exam_page_test.dart` 共 16 项通过。待成绩界面集成、同学期 Android 真实样本对照。
+- 期末与成绩 Node 合成检查通过。针对改动的 Flutter 静态分析无问题，`teaching_grade_session_test.dart`、`teaching_exam_session_test.dart` 和 `teaching_exam_page_test.dart` 共 16 项通过。
+- Pixel 8 API 36 使用 `0d5fbcf` 业务层的临时验收入口和本人已授权的两条学校会话。直连与 WebVPN 分别准备学期、手动提交 `2025-2026-2`，各得 10 行。课名、学期、最终成绩、原始成绩、学分、绩点、考试性质、成绩标志和补重学期逐行一致。用同一模拟器另行打开学校官方成绩页，从全部 47 行中筛取同学期 10 行，逐字段对照一致。仅记录数量与对照结论，临时入口未进入仓库。正式设置入口的 Android 验收随界面集成补充。
 
 ## 2026-12-01 期末考试查询界面集成
 
