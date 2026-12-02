@@ -79,6 +79,7 @@ typedef TeachingQueryStatusNoticeBuilder<
       required VoidCallback onQuery,
       required VoidCallback onReconnect,
       required VoidCallback onLogin,
+      required Widget? loginRouteAction,
       required VoidCallback? onOpenOfficial,
     });
 
@@ -757,6 +758,7 @@ class _TeachingMenuItemTile<T> extends StatelessWidget {
 class TeachingQueryTabController extends ChangeNotifier {
   CampusLoginTarget _target = CampusLoginTarget.teaching;
   bool _canSwitchTarget = true;
+  bool _showRouteInLoginCard = false;
   Future<void> Function(BuildContext anchorContext)? _onOpenRouteMenu;
   bool _disposed = false;
 
@@ -766,22 +768,32 @@ class TeachingQueryTabController extends ChangeNotifier {
   void _sync({
     required CampusLoginTarget target,
     required bool canSwitchTarget,
+    required bool showRouteInLoginCard,
     required Future<void> Function(BuildContext anchorContext) onOpenRouteMenu,
   }) {
     if (_disposed) return;
     _onOpenRouteMenu = onOpenRouteMenu;
-    if (_target == target && _canSwitchTarget == canSwitchTarget) return;
+    if (_target == target &&
+        _canSwitchTarget == canSwitchTarget &&
+        _showRouteInLoginCard == showRouteInLoginCard) {
+      return;
+    }
     _target = target;
     _canSwitchTarget = canSwitchTarget;
+    _showRouteInLoginCard = showRouteInLoginCard;
     _notifySafe();
   }
 
   void _detach(Future<void> Function(BuildContext anchorContext) handler) {
     if (!identical(_onOpenRouteMenu, handler)) return;
     _onOpenRouteMenu = null;
-    final changed = _target != CampusLoginTarget.teaching || !_canSwitchTarget;
+    final changed =
+        _target != CampusLoginTarget.teaching ||
+        !_canSwitchTarget ||
+        _showRouteInLoginCard;
     _target = CampusLoginTarget.teaching;
     _canSwitchTarget = true;
+    _showRouteInLoginCard = false;
     if (changed) _notifySafe();
   }
 
@@ -843,6 +855,9 @@ class _TeachingQueryRouteMenuActionState
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
+        if (widget.controller._showRouteInLoginCard) {
+          return const SizedBox.shrink();
+        }
         final effectiveEnabled =
             widget.enabled && widget.controller.canSwitchTarget;
         return _TeachingRouteMenuButton(
@@ -953,6 +968,9 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
 
   bool get _isInactiveEmbedded => widget.embedded && !widget.active;
 
+  bool get _showRouteInLoginCard =>
+      _effectiveStatus == TeachingQueryStatus.login;
+
   bool get _canSwitchTargetNow =>
       !_isInactiveEmbedded &&
       !_querying &&
@@ -1020,6 +1038,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
           !_openingOfficial &&
           !widget.demo &&
           _canRunSession,
+      showRouteInLoginCard: _showRouteInLoginCard,
       onOpenRouteMenu: _openRouteMenuForAnchor,
     );
   }
@@ -1727,7 +1746,6 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         status != TeachingQueryStatus.login &&
         _selectedTerm != null &&
         terms.contains(_selectedTerm);
-    final canSwitchTarget = _canSwitchTargetNow;
     final compact = _hasSubmittedQuery;
 
     final alignedContent = ConstrainedBox(
@@ -1770,17 +1788,25 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       title: copy.pageTitle,
       scrollController: _effectiveScrollController,
       actions: [
-        _TeachingRouteMenuButton(
-          anchorKey: _routeMenuAnchorKey,
-          buttonKey: keys.routeMenu,
-          label: teachingTargetLabel(_target),
-          enabled: canSwitchTarget,
-          highContrast: policy.highContrast,
-          onTap: _openRouteMenu,
-        ),
+        if (!_showRouteInLoginCard) _buildRouteMenuButton(policy),
         DockPinButton(widget.dockFeature),
       ],
       fillChild: fillChild,
+    );
+  }
+
+  Widget _buildRouteMenuButton(
+    AppVisualPolicy policy, {
+    bool inToolbar = true,
+  }) {
+    return _TeachingRouteMenuButton(
+      anchorKey: _routeMenuAnchorKey,
+      buttonKey: widget.keys.routeMenu,
+      label: teachingTargetLabel(_target),
+      enabled: _canSwitchTargetNow,
+      highContrast: policy.highContrast,
+      onTap: _openRouteMenu,
+      inToolbar: inToolbar,
     );
   }
 
@@ -1945,6 +1971,9 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     final officialCallback = (_openingOfficial || _openingLogin)
         ? null
         : _openOfficialPage;
+    final loginRouteAction = status == TeachingQueryStatus.login
+        ? _buildRouteMenuButton(policy, inToolbar: false)
+        : null;
 
     if (session != null &&
         status != TeachingQueryStatus.loading &&
@@ -1962,6 +1991,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         onQuery: _querySelectedTerm,
         onReconnect: () => unawaited(_connect(_target)),
         onLogin: _openLogin,
+        loginRouteAction: loginRouteAction,
         onOpenOfficial: officialCallback,
       );
       if (custom != null) {
@@ -2064,6 +2094,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
                     ? null
                     : _openLogin,
               ),
+              ?loginRouteAction,
             ],
           ),
           const SizedBox(height: AppSpace.sm),
@@ -2222,6 +2253,7 @@ class _TeachingRouteMenuButton extends StatelessWidget {
     required this.enabled,
     required this.highContrast,
     required this.onTap,
+    this.inToolbar = true,
   });
 
   final Key anchorKey;
@@ -2230,6 +2262,7 @@ class _TeachingRouteMenuButton extends StatelessWidget {
   final bool enabled;
   final bool highContrast;
   final VoidCallback onTap;
+  final bool inToolbar;
 
   @override
   Widget build(BuildContext context) {
@@ -2237,7 +2270,7 @@ class _TeachingRouteMenuButton extends StatelessWidget {
     final colors = theme.colorScheme;
     final width = MediaQuery.sizeOf(context).width;
     final scale = MediaQuery.textScalerOf(context).scale(1.0);
-    final iconOnly = width < 340 || scale >= 1.6;
+    final iconOnly = inToolbar && (width < 340 || scale >= 1.6);
     final fill = highContrast
         ? colors.surfaceContainerHighest
         : colors.surfaceContainerHighest.withValues(alpha: .74);
@@ -2269,8 +2302,8 @@ class _TeachingRouteMenuButton extends StatelessWidget {
               constraints: BoxConstraints(
                 minWidth: AppLayout.minTap,
                 minHeight: AppLayout.minTap,
-                maxWidth: iconOnly ? 60 : 168,
-                maxHeight: 50,
+                maxWidth: inToolbar ? (iconOnly ? 60 : 168) : double.infinity,
+                maxHeight: inToolbar ? 50 : double.infinity,
               ),
               child: Padding(
                 padding: EdgeInsets.symmetric(
@@ -2310,10 +2343,12 @@ class _TeachingRouteMenuButton extends StatelessWidget {
         ),
       ),
     );
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(end: AppSpace.sm),
-      child: button,
-    );
+    return inToolbar
+        ? Padding(
+            padding: const EdgeInsetsDirectional.only(end: AppSpace.sm),
+            child: button,
+          )
+        : button;
   }
 }
 

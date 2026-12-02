@@ -1466,6 +1466,15 @@ void main() {
       await tester.tap(queryButtonFinder);
       await tester.pumpAndSettle();
       expect(loginCardFinder, findsOneWidget);
+      final routeMenu = find.byKey(const ValueKey('teaching-exam-route-menu'));
+      final login = find.byKey(const ValueKey('teaching-exam-login-button'));
+      expect(routeMenu, findsOneWidget);
+      expect(
+        find.descendant(of: loginCardFinder, matching: routeMenu),
+        findsOneWidget,
+      );
+      expect(tester.getRect(routeMenu).top, tester.getRect(login).top);
+      expect(tester.getRect(routeMenu).left - tester.getRect(login).right, 8);
       expect(
         find.descendant(
           of: loginCardFinder,
@@ -1479,11 +1488,15 @@ void main() {
       expect(loginCardFinder, findsOneWidget);
 
       // 6) Connection-level failure stays preserved and cannot be cleared by term switching.
-      await tester.tap(find.byKey(const ValueKey('teaching-exam-route-menu')));
+      await tester.tap(routeMenu);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('teaching-exam-target-vpn')));
       await tester.pumpAndSettle();
       expect(unavailableCardFinder, findsOneWidget);
+      expect(
+        tester.getRect(routeMenu).bottom,
+        lessThan(tester.getRect(controlsFinder).top),
+      );
       expect(find.text('暂时无法连接学校服务'), findsOneWidget);
       await tester.tap(selectorFinder);
       await tester.pumpAndSettle();
@@ -2603,12 +2616,43 @@ void main() {
 
         await tester.tap(connectBtn);
         await tester.pump();
+        session.emit(status: TeachingExamStatus.login);
+        await tester.pumpAndSettle();
+        final loginCard = find.byKey(
+          const ValueKey('teaching-exam-login-card'),
+        );
+        expect(routeMenu, findsOneWidget);
+        expect(
+          find.descendant(of: loginCard, matching: routeMenu),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(routeMenu);
+        await tester.pumpAndSettle();
+        expect(tester.getSize(routeMenu).width, greaterThanOrEqualTo(48));
+        expect(tester.getSize(routeMenu).height, greaterThanOrEqualTo(48));
+        expect(tester.getRect(routeMenu).right, lessThanOrEqualTo(320));
+        await tester.tap(routeMenu);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('teaching-exam-target-vpn')),
+        );
+        await tester.pump();
+        expect(session.connectCalls, [
+          CampusLoginTarget.teaching,
+          CampusLoginTarget.vpn,
+        ]);
+        expect(session.queryCalls, isEmpty);
         session.emit(
           status: TeachingExamStatus.ready,
           terms: const ['2026-2027-1'],
           selectedTerm: '2026-2027-1',
         );
         await tester.pumpAndSettle();
+        expect(loginCard, findsNothing);
+        expect(
+          tester.getRect(pin).left - tester.getRect(routeMenu).right,
+          greaterThanOrEqualTo(8),
+        );
         final queryBtn = find.byKey(
           const ValueKey('teaching-exam-query-button'),
         );
