@@ -5,7 +5,7 @@ import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/data/schedule_repository.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/school_adapter.dart';
-import 'package:campus_schedule/ui/week_grid.dart';
+import 'package:campus_schedule/ui/schedule/week_grid.dart';
 
 Course sample({
   String id = 'synthetic-1',

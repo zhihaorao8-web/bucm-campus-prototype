@@ -3,10 +3,10 @@ import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/application/quote_service.dart';
 import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/domain/schedule.dart';
-import 'package:campus_schedule/ui/app_shell.dart';
-import 'package:campus_schedule/ui/appearance_page.dart';
-import 'package:campus_schedule/ui/app_theme.dart';
-import 'package:campus_schedule/ui/quiet_backdrop.dart';
+import 'package:campus_schedule/ui/shell/app_shell.dart';
+import 'package:campus_schedule/ui/settings/appearance_page.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
+import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -219,6 +219,9 @@ void main() {
       expect(find.byKey(const ValueKey('today-quote-strip')), findsNothing);
       expect(find.text('先体验合成示例'), findsOneWidget);
       expect(tester.takeException(), isNull);
+      // Let the externally owned container run the shell provider's disposal.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(Duration.zero);
     },
   );
 

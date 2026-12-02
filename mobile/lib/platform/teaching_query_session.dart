@@ -6,7 +6,8 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import '../config/network_policy.dart';
 import 'campus_login_navigation.dart';
-import 'school_adapter.dart';
+import 'restricted_webview.dart';
+import 'session_epoch_guard.dart';
 
 enum TeachingQueryStatus {
   idle,
@@ -86,8 +87,10 @@ class TeachingQueryDefinition<T> {
 /// Page-owned session for a read-only undergraduate teaching service.
 /// Authentication stays in a visible official route and requests are explicit.
 class TeachingQuerySession<T> extends ChangeNotifier {
+  late final VoidCallback _stopSessionListener;
+
   TeachingQuerySession(this._definition) {
-    SchoolAdapter.sessionChanges.addListener(_sessionChanged);
+    _stopSessionListener = schoolSessionEpoch.listen(_sessionChanged);
   }
 
   final TeachingQueryDefinition<T> _definition;
@@ -207,19 +210,9 @@ class TeachingQuerySession<T> extends ChangeNotifier {
 
       final view = HeadlessInAppWebView(
         initialUrlRequest: URLRequest(url: WebUri(target.entry)),
-        initialSettings: InAppWebViewSettings(
+        initialSettings: restrictedWebViewSettings(
           preferredContentMode: UserPreferredContentMode.DESKTOP,
-          javaScriptEnabled: true,
-          domStorageEnabled: true,
-          useShouldOverrideUrlLoading: true,
-          allowFileAccess: false,
-          allowContentAccess: false,
-          thirdPartyCookiesEnabled: false,
-          saveFormData: false,
-          isInspectable: false,
-          javaScriptCanOpenWindowsAutomatically: false,
           supportMultipleWindows: true,
-          mixedContentMode: MixedContentMode.MIXED_CONTENT_NEVER_ALLOW,
         ),
         onWebViewCreated: (web) {
           if (!created.isCompleted) created.complete(web);
@@ -271,16 +264,11 @@ class TeachingQuerySession<T> extends ChangeNotifier {
             fail(TeachingQueryStatus.unavailable);
           }
         },
-        onReceivedServerTrustAuthRequest: (_, _) async {
+        onReceivedServerTrustAuthRequest: (web, challenge) async {
           fail(TeachingQueryStatus.unavailable);
-          return ServerTrustAuthResponse(
-            action: ServerTrustAuthResponseAction.CANCEL,
-          );
+          return cancelWebViewServerTrust(web, challenge);
         },
-        onPermissionRequest: (_, request) async => PermissionResponse(
-          resources: request.resources,
-          action: PermissionResponseAction.DENY,
-        ),
+        onPermissionRequest: denyWebViewPermission,
       );
       _view = view;
       Future<TeachingQueryStatus> start() async {
@@ -496,7 +484,7 @@ class TeachingQuerySession<T> extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    SchoolAdapter.sessionChanges.removeListener(_sessionChanged);
+    _stopSessionListener();
     _clear();
     super.dispose();
   }

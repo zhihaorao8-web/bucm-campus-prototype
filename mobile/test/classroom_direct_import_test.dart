@@ -7,7 +7,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:campus_schedule/platform/classroom_access.dart';
 import 'package:campus_schedule/platform/classroom_session_cache.dart';
 import 'package:campus_schedule/platform/test_diagnostics.dart';
-import 'package:campus_schedule/ui/classroom_course_page.dart';
+import 'package:campus_schedule/ui/classroom/classroom_course_page.dart';
 import 'classroom_name_merge_test.dart' as names;
 import 'classroom_recovery_page_test.dart' as fake;
 import 'support/memory_appearance.dart';

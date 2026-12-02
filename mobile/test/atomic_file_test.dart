@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/data/local_files.dart';
@@ -10,6 +11,50 @@ void main() {
     file = await applicationFile('synthetic.json', directory: folder);
   });
   tearDown(() async => folder.delete(recursive: true));
+
+  test('JSON reader checks the byte limit before decoding', () async {
+    await file.writeAsString('{"value":"时"}');
+    final length = await file.length();
+    expect(
+      await readBoundedJson(file, maxBytes: length, tooLargeMessage: 'too big'),
+      {'value': '时'},
+    );
+    await expectLater(
+      readBoundedJson(file, maxBytes: length - 1, tooLargeMessage: 'too big'),
+      throwsA(
+        isA<FormatException>().having((e) => e.message, 'message', 'too big'),
+      ),
+    );
+    await file.writeAsString('invalid');
+    await expectLater(
+      readBoundedJson(file, maxBytes: length, tooLargeMessage: 'too big'),
+      throwsFormatException,
+    );
+  });
+
+  test('queue preserves call order and continues after a failure', () async {
+    final queue = SerialTaskQueue();
+    final started = Completer<void>();
+    final release = Completer<void>();
+    final calls = <String>[];
+    final first = queue.run(() async {
+      calls.add('first');
+      started.complete();
+      await release.future;
+      throw StateError('synthetic failure');
+    });
+    final failure = expectLater(first, throwsStateError);
+    final second = queue.run(() async => calls.add('second'));
+    final drained = queue.pending;
+
+    await started.future;
+    expect(calls, ['first']);
+    release.complete();
+    await failure;
+    await drained;
+    expect(calls, ['first', 'second']);
+    await second;
+  });
 
   test('successful replacement preserves text and removes staging', () async {
     await file.writeAsString('synthetic old');

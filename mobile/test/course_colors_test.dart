@@ -1,6 +1,6 @@
 import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:campus_schedule/ui/course_colors.dart';
+import 'package:campus_schedule/ui/schedule/course_colors.dart';
 
 void main() {
   test(

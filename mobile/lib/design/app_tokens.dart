@@ -51,6 +51,8 @@ abstract final class AppMotion {
   static const ambientChange = Duration(milliseconds: 560);
   static const ambientHandoff = Duration(milliseconds: 180);
   static const Curve ambientChangeCurve = Curves.ease;
+  static const libraryFloorPress = Duration(milliseconds: 110);
+  static const libraryZoneHighlight = Duration(milliseconds: 560);
   static const title = Duration(milliseconds: 1350);
   static const wave = Duration(milliseconds: 2400);
   static const navigationCurve = Cubic(.23, 1, .32, 1);

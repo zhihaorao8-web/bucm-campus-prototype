@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 
@@ -27,5 +28,32 @@ Future<bool> writeAtomicText(
     return true;
   } finally {
     if (await pending.exists()) await pending.delete();
+  }
+}
+
+/// Read a length-checked JSON file. Callers own the decoded type and schema.
+Future<Object?> readBoundedJson(
+  File file, {
+  required int maxBytes,
+  required String tooLargeMessage,
+}) async {
+  if (await file.length() > maxBytes) {
+    throw FormatException(tooLargeMessage);
+  }
+  return jsonDecode(await file.readAsString());
+}
+
+/// Run writes in call order. An operation's failure reaches its caller, and
+/// the next operation still runs.
+class SerialTaskQueue {
+  Future<void> _tail = Future.value();
+
+  /// Wait for the operations queued at the time this future is obtained.
+  Future<void> get pending => _tail;
+
+  Future<void> run(Future<void> Function() task) {
+    final operation = _tail.then((_) => task());
+    _tail = operation.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return operation;
   }
 }

@@ -1,9 +1,37 @@
+import 'package:campus_schedule/application/classroom_bulk_import_queue.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/application/classroom_import_progress.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'schedule_test.dart' show sample;
 
 void main() {
+  test(
+    'normal pass finishes at the last task and retries only a snapshot of failures',
+    () {
+      final queue = ClassroomBulkImportQueue(3);
+      expect(queue.index, 0);
+      expect(queue.advance(), isTrue);
+      expect(queue.index, 1);
+      expect(queue.advance(), isTrue);
+      expect(queue.index, 2);
+      expect(queue.advance(), isFalse);
+      expect(queue.finished, isTrue);
+      final failed = [0, 2];
+      queue.retry(failed);
+      failed.clear();
+      expect(queue.finished, isFalse);
+      expect(queue.index, 0);
+      expect(queue.advance(), isTrue);
+      expect(queue.index, 2);
+      expect(queue.advance(), isFalse);
+      queue.retry([]);
+      expect(queue.finished, isTrue);
+      queue.retry([1]);
+      expect(queue.index, 1);
+      expect(queue.advance(), isFalse);
+    },
+  );
+
   test(
     'parenthesis variants share one task while different content stays separate',
     () {

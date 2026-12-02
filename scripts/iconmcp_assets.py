@@ -80,7 +80,7 @@ def generate_catalog(manifest):
     lines += ['', '  static const values = <AppIconData>[']
     lines += ['    ' + key + ',' for key in manifest['icons']]
     lines += ['  ];', '}', '']
-    (ROOT / 'mobile/lib/ui/app_icons.g.dart').write_text('\n'.join(lines), encoding='utf-8')
+    (ROOT / 'mobile/lib/ui/common/app_icons.g.dart').write_text('\n'.join(lines), encoding='utf-8')
 
 
 def main():

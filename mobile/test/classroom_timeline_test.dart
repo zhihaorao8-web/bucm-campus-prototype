@@ -3,12 +3,12 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
-import 'package:campus_schedule/ui/app_theme.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/data/classroom_library.dart';
 import 'package:campus_schedule/data/classroom_timeline.dart';
 import 'package:campus_schedule/domain/classroom.dart';
-import 'package:campus_schedule/ui/classroom_recording_timeline.dart';
+import 'package:campus_schedule/ui/classroom/classroom_recording_timeline.dart';
 import 'support/memory_appearance.dart';
 
 ClassroomArchive source(String id) => ClassroomArchive([

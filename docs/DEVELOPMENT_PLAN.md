@@ -2,6 +2,18 @@
 
 更新：2026-12-02。本页只维护当前状态，历史分项证据见[STATUS](STATUS.md)及 Git 历史。生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
+## 代码结构优化与精简
+
+基于 `2d17f72` 按四阶段渐进重构，聚焦解除循环导入、收敛跨文件样板、下沉纯计算及拆解巨型 UI 文件；不改动持久化契约、独立安全白名单及未开放业务范围。
+
+| 阶段 | 范围与交付 | 最小检查与审核点 |
+|---|---|---|
+| 1．零行为风险快赢 | 解除 `app_palette.dart`↔`backdrop_styles.dart` 与 `classroom_course_page.dart`↔`course_widgets.dart` 循环导入；合并图书馆时间换算并回流 `library_seat_map.dart` 色值与 `library_floor_overview.dart` 动效时长；将 `AppearanceSettings`/`FileAppearanceRepository` 迁入 `data/` 并在 `data/local_files.dart` 抽出 `readBoundedJson`/`SerialTaskQueue`；在 `platform/` 抽出 `restricted_webview.dart` 与 `session_epoch_guard.dart`（各业务 URL 白名单保持独立）。 | **已审核通过。** 提交 `60d3098`，循环导入与跨层反向依赖均为 0，WebView 初始配置 8 组全量一致，静态分析 0 问题，默认 537 通过/9 条件跳过，直取专项 23 通过。[阶段 1 验证](STATUS.md#2026-12-02-代码结构优化阶段-1) |
+| 2．瘦身 `AppShell` | 抽出 `application/recording_badge_provider.dart` 响应式录播角标控制器，以及 `TodayTabPage`、`ScheduleTabPage`、`MoreTabPage` 与 `shell_common.dart`（含 `ScheduleLoadErrorView`），让 `AppShell` 聚焦导航、目的地重映射、时钟与跨页背景（`app_shell.dart` 1,603 行 → 1,060 行）。 | **已审核通过。** 提交 `bd893b6`，循环导入与跨层反向依赖均为 0，26 处 Key 全量保留，静态分析 0 问题，默认 542 通过/9 条件跳过，直取专项 23 通过。[阶段 2 验证](STATUS.md#2026-12-03-代码结构优化阶段-2) |
+| 3．拆解图书馆 UI | 将时段归一化/预约裁剪/空闲区间、楼层分组/分区与座位筛选计数/预约分层下沉至纯 Dart `domain/`，拆分 `library_floor_overview.dart`（2,130 → 5 行桶）、`library_seat_sheets.dart`（1,533 → 4 行桶）与 `library_seat_query_page.dart`（2,607 → 1,519 行），抽出共享色板与抽屉基础件。 | **已审核通过。** 提交 `137d7f0`，循环导入、跨层反向依赖与 `domain/` Flutter 引入均为 0，47 处 Key 全量保留，双静态分析 0 问题，默认 546 通过/9 条件跳过，直取专项 23 通过。[阶段 3 验证](STATUS.md#2026-12-03-代码结构优化阶段-3) |
+| 4A．拆解 `ClassroomCoursePage` | 拆出 `application/classroom_bulk_import_queue.dart`、`ui/classroom/classroom_webview_shell.dart`、`ui/classroom/classroom_native_view.dart`、`ui/classroom/classroom_bulk_import_view.dart` 及两份私有协调分片（`classroom_document_reader.dart`、`classroom_webview_events.dart`），`classroom_course_page.dart` 由 2,810 行缩减至 1,483 行。 | **已审核通过。** 提交 `3b987cf`，循环导入与跨层反向依赖均为 0，全部 Key 与安全/缓存契约保留，静态分析 0 问题，默认 548 通过/9 条件跳过，直取专项 23 通过，补充 2 套课堂测试 7 通过。[阶段 4A 验证](STATUS.md#2026-12-03-代码结构优化阶段-4a) |
+| 4B．UI 目录按域归档 | 将 `mobile/lib/ui/` 全部 79 个平铺文件按域归档为 8 个子目录（`common/` 16、`shell/` 7、`schedule/` 12、`classroom/` 14、`library/` 18、`teaching/` 4、`auth/` 2、`settings/` 6，顶层平铺 0 个），同步更新导入、48 份单测/辅助、5 份集成测试、2 份生成脚本与文档链接（`design/` 核验已干净无过期探索稿）。 | **已审核通过。** 提交 `a631736`，指令路径归一化后与基线 0 逻辑差异，循环导入/跨层反向依赖/缺目标为 0，双静态分析 0 问题，默认 65 套 579 通过/9 跳过，直取 23 通过，Java 5 套、Node 14 套、工具 37 项、49 图标及 466 文档目标全通过。[阶段 4B 验证](STATUS.md#2026-12-03-代码结构优化阶段-4b) |
+
 ## 可自选常用入口的底栏
 
 用户选定方案 D 和嵌入式教务一级页方向，并授权开始阶段 1。基于 `5499f4b`，默认保留「今日／课表／更多」，本机可选一项常用功能放在「课表」与「更多」之间。设置从「今日」或「更多」顶栏进入，返回原页。
@@ -59,8 +71,8 @@
 
 2026-11-28 阶段 1（基线 `57bb8f6`）、阶段 2（基线 `60a87e7`）、阶段 3（基线 `9d25abe`）与 2026-11-29 **阶段 4（基线 `e6b4730`）**均已获用户审核通过。**阶段 5（真机联调与自然跨天验收）**继续进行，阶段 2–4 的设备与真实校方待验项在本阶段分项验证。
 - 阶段 3 分项 1（`1765358`）：扩展 `AndroidManifest.xml`（`WRITE_EXTERNAL_STORAGE` `maxSdkVersion=28` 及 `com.tencent.wework`/`com.tencent.mm` 包可见性）、新增 [CampusLoginActions.java](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/CampusLoginActions.java) 与 [MainActivity.java](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/MainActivity.java) `cn.bucm.campus/login_actions` 通道（PNG 头与尺寸校验、`MediaStore` / legacy 相册导出、白名单客户端查询与唤起）、登记 [runtime_config.dart](../mobile/lib/config/runtime_config.dart) `AppChannels.loginActions` 并扩展 [campus_native_login.dart](../mobile/lib/platform/campus_native_login.dart) 的二维码/手机登录探测及受限 JS 动作。
-- 阶段 3 分项 2（`14515fb`）：在 [campus_login_forms.dart](../mobile/lib/ui/campus_login_forms.dart) 新增 `CampusQrForm` 与 `CampusMobileForm`，并在 [campus_login_forms_test.dart](../mobile/test/campus_login_forms_test.dart) 扩充至 13 项组件合成测试。
-- 阶段 3 分项 3（`ed23b3f`）：在 [campus_login_page.dart](../mobile/lib/ui/campus_login_page.dart) 接入原生扫码与手机号登录流程（保持 WebView 存活与生命周期回查、显式点击保存二维码与刷新/切换/取消/完成清理、手机图形验证码刷新/短信状态/多账号回退官方页、不保存手机号登录账密，与密码 `#PM1` 短信二次验证完全隔离），同步在 [campus_native_login.dart](../mobile/lib/platform/campus_native_login.dart) 改用 `getElementById` 选择标签并扩充 [campus_login_native_test.dart](../mobile/test/campus_login_native_test.dart)。
+- 阶段 3 分项 2（`14515fb`）：在 [campus_login_forms.dart](../mobile/lib/ui/auth/campus_login_forms.dart) 新增 `CampusQrForm` 与 `CampusMobileForm`，并在 [campus_login_forms_test.dart](../mobile/test/campus_login_forms_test.dart) 扩充至 13 项组件合成测试。
+- 阶段 3 分项 3（`ed23b3f`）：在 [campus_login_page.dart](../mobile/lib/ui/auth/campus_login_page.dart) 接入原生扫码与手机号登录流程（保持 WebView 存活与生命周期回查、显式点击保存二维码与刷新/切换/取消/完成清理、手机图形验证码刷新/短信状态/多账号回退官方页、不保存手机号登录账密，与密码 `#PM1` 短信二次验证完全隔离），同步在 [campus_native_login.dart](../mobile/lib/platform/campus_native_login.dart) 改用 `getElementById` 选择标签并扩充 [campus_login_native_test.dart](../mobile/test/campus_login_native_test.dart)。
 - 阶段 3 规范同步（`9d25abe`）与阶段 2 基线：`962b173`（表单/容器与 11 项组件测试）、`1a0d228`（Android Keystore 凭据存储与代次防竞态）、`db460b0`（页面接入与端到端合成测试）、`6a29240`（`PrivacyDataPage` 独立清理入口）、`60a87e7`（阶段 2 规范同步）；Android 设备/模拟器运行时与本人授权真实校方页面核验仍按阶段 2/3 未实测边界单独保留。[阶段 1 验证记录](STATUS.md#2026-11-28-原生校园登录阶段-1) · [阶段 2 验证记录](STATUS.md#2026-11-28-原生校园登录阶段-2已审核通过) · [阶段 3 验证记录](STATUS.md#2026-11-28-原生校园登录阶段-3已审核通过)
 
 App 内原生校园登录页提供「账号密码」「企业微信扫码」「手机号」三种方式，默认选中账号密码。用户可勾选「保存账号密码」，默认不勾选。完成学校要求的全部验证后，App 才在本机加密保存账密。以后用户查看录播课程或图书馆座位，App 优先复用有效会话，确需登录且官方直连密码表单就绪时，自动回填并提交一次保存的账密。学校要求短信二次验证时，由本人在 App 内验证页继续完成。打开课表时显示本机已有课表，联网刷新由用户主动发起。课表刷新如因登录中断，登录成功后由用户重新点击刷新。

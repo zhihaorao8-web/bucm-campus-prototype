@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'app_palette.dart';
 
 /// Selectable background rendering themes for [QuietBackdrop].
 enum BackdropTheme {
@@ -365,9 +364,9 @@ class BackdropStyleSpec {
       case BackdropTheme.diffusion:
         return BackdropStyleSpec(
           base: dark
-              ? AppPalette.ambientBaseDark.first
-              : AppPalette.ambientBaseLight.first,
-          colors: AppPalette.ambientHues(dark, index),
+              ? BackdropDiffusionPalette.baseDark.first
+              : BackdropDiffusionPalette.baseLight.first,
+          colors: BackdropDiffusionPalette.hues(dark, index),
         );
       case BackdropTheme.grainGradient:
         final params = _grainParams[index];
@@ -395,7 +394,7 @@ class BackdropStyleSpec {
         ][index];
         return BackdropStyleSpec(
           base: (dark ? _grainDarkBases : _grainLightBases)[index],
-          colors: AppPalette.ambientHues(dark, index),
+          colors: BackdropDiffusionPalette.hues(dark, index),
           p0: intensity,
           p1: geometry.$1,
           p2: geometry.$2,
@@ -536,5 +535,78 @@ class BackdropStyleSpec {
     final a = forTab(theme, dark, backdropTabs[i0]);
     if (i0 == i1) return a;
     return lerp(a, forTab(theme, dark, backdropTabs[i1]), clamped - i0);
+  }
+}
+
+/// Base colors for the diffusion backdrop presets.
+abstract final class BackdropDiffusionPalette {
+  static const baseDark = [
+    Color(0xFF070D14),
+    Color(0xFF091313),
+    Color(0xFF0B0C14),
+  ];
+  static const baseLight = [
+    Color(0xFFFAFBFD),
+    Color(0xFFFCFDFF),
+    Color(0xFFFDFBF7),
+  ];
+  static List<Color> hues(bool dark, int tab) {
+    const todayDarkHues = [
+      Color(0xFF6CCFFF),
+      Color(0xFF7FE8CD),
+      Color(0xFFFFD1A6),
+      Color(0xFFB8BBFF),
+    ];
+    const todayLightHues = [
+      Color(0xFF6ECBFF),
+      Color(0xFF7BE3C9),
+      Color(0xFFA79FFF),
+      Color(0xFFFFBED1),
+    ];
+    // Reading pages use the same broad diffusion, with their existing palettes
+    // and a fixed phase. Only Today owns continuous ambient motion.
+    return dark
+        ? switch (tab) {
+            1 => const [
+              Color(0xFF6096FD),
+              Color(0xFF6ED7B4),
+              Color(0xFFCADFFF),
+              Color(0xFFB8BBFF),
+            ],
+            2 => const [
+              Color(0xFF60C6A8),
+              Color(0xFF72B8FF),
+              Color(0xFFC2E8DB),
+              Color(0xFFDCC8A2),
+            ],
+            3 => const [
+              Color(0xFFA882F5),
+              Color(0xFFF5C391),
+              Color(0xFFE1CEFA),
+              Color(0xFF72D0FF),
+            ],
+            _ => todayDarkHues,
+          }
+        : switch (tab) {
+            1 => const [
+              Color(0xFF78B0FF),
+              Color(0xFF7AE0C7),
+              Color(0xFFB5D6FF),
+              Color(0xFFB7B3FF),
+            ],
+            2 => const [
+              Color(0xFF6ED8BC),
+              Color(0xFF7CBEFF),
+              Color(0xFFA2DFCC),
+              Color(0xFF8FCFFF),
+            ],
+            3 => const [
+              Color(0xFFB398FF),
+              Color(0xFFFFC59F),
+              Color(0xFFE0CCFF),
+              Color(0xFF82D1FF),
+            ],
+            _ => todayLightHues,
+          };
   }
 }

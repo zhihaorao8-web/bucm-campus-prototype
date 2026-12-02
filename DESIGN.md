@@ -11,8 +11,8 @@
 | 固定配色 | [app_palette.dart](mobile/lib/design/app_palette.dart) / [backdrop_styles.dart](mobile/lib/design/backdrop_styles.dart) | 默认强调色、浅深色fallback、课程/环境光色板与多背景主题四页子样式色板（`BackdropTheme` / `BackdropStyleSpec`）。主题和默认外观引用同一强调色值 |
 | 基础/语义参数 | [app_tokens.dart](mobile/lib/design/app_tokens.dart) | AppSpace间距、AppLayout安全布局/触控、AppType字阶、AppRadius圆角、AppMotion时长/曲线 |
 | 组件参数 | 同文件AppHeader、AppSurface、AppControl | 顶栏、不同密度材质、维护按钮按用途取值，不以相同数值推断相同用途 |
-| 主题语义 | [app_theme.dart](mobile/lib/ui/app_theme.dart) | 正文、表面、主操作、异常优先使用Theme.colorScheme/textTheme；MIUIX经MiuixThemeBridge同步 |
-| 系统/偏好策略 | [visual_policy.dart](mobile/lib/ui/visual_policy.dart) | AppVisualPolicy统一高对比度、减少动画、透明材质与底栏模糊条件；不在页面重抄组合判断 |
+| 主题语义 | [app_theme.dart](mobile/lib/ui/common/app_theme.dart) | 正文、表面、主操作、异常优先使用Theme.colorScheme/textTheme；MIUIX经MiuixThemeBridge同步 |
+| 系统/偏好策略 | [visual_policy.dart](mobile/lib/ui/common/visual_policy.dart) | AppVisualPolicy统一高对比度、减少动画、透明材质与底栏模糊条件；不在页面重抄组合判断 |
 
 常用间距为4/8/12/16/24/32，保留已有6/10/20及具名18/22组件内边距；主内容左右24、设置子页16，底部32叠加安全区。字阶正文16、辅助14、标题17/22、普通页标题34/30、今日焦点时间38；窄周表9/10与B1展开标题40有独立用途。系统字号继续生效，不为塞入文字关闭缩放。
 

@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/platform/campus_native_login.dart';
-import 'package:campus_schedule/ui/app_controls.dart';
-import 'package:campus_schedule/ui/app_theme.dart';
-import 'package:campus_schedule/ui/campus_login_forms.dart';
+import 'package:campus_schedule/ui/common/app_controls.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
+import 'package:campus_schedule/ui/auth/campus_login_forms.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';

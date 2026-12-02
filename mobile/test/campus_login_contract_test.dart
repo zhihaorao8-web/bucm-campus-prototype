@@ -1,6 +1,10 @@
 import 'dart:async';
 
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
+import 'package:campus_schedule/platform/restricted_webview.dart';
+import 'package:campus_schedule/platform/session_epoch_guard.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // Test-only form values and routes. The fixture does not drive a real WebView.
@@ -133,6 +137,50 @@ String _loginUrl(String service) =>
     '$_cas?service=${Uri.encodeQueryComponent(service)}';
 
 void main() {
+  test('session snapshots invalidate on change and listeners can detach', () {
+    final changes = ValueNotifier(12);
+    addTearDown(changes.dispose);
+    final guard = SessionEpochGuard(changes);
+    final initial = guard.capture();
+    final seen = <int>[];
+    final stop = guard.listen(() => seen.add(guard.capture()));
+
+    expect(guard.isCurrent(initial), isTrue);
+    changes.value++;
+    expect(guard.isCurrent(initial), isFalse);
+    expect(guard.isCurrent(null), isFalse);
+    stop();
+    changes.value++;
+    expect(seen, [13]);
+    expect(guard.capture(), 14);
+  });
+
+  test('WebView opt-ins retain shared restrictions', () {
+    final settings = restrictedWebViewSettings(
+      preferredContentMode: UserPreferredContentMode.DESKTOP,
+      supportMultipleWindows: true,
+      useOnDownloadStart: true,
+      cacheEnabled: false,
+    );
+
+    expect(settings.preferredContentMode, UserPreferredContentMode.DESKTOP);
+    expect(settings.supportMultipleWindows, isTrue);
+    expect(settings.useOnDownloadStart, isTrue);
+    expect(settings.cacheEnabled, isFalse);
+    expect(settings.useShouldOverrideUrlLoading, isTrue);
+    expect(settings.javaScriptCanOpenWindowsAutomatically, isFalse);
+    expect(settings.allowFileAccess, isFalse);
+    expect(settings.allowContentAccess, isFalse);
+    expect(settings.allowFileAccessFromFileURLs, isFalse);
+    expect(settings.allowUniversalAccessFromFileURLs, isFalse);
+    expect(settings.thirdPartyCookiesEnabled, isFalse);
+    expect(settings.saveFormData, isFalse);
+    expect(settings.isInspectable, isFalse);
+    expect(
+      settings.mixedContentMode,
+      MixedContentMode.MIXED_CONTENT_NEVER_ALLOW,
+    );
+  });
   const classroom = CampusLoginTarget.classroom;
   const library = CampusLoginTarget.library;
 
