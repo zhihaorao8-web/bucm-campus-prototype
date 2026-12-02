@@ -40,6 +40,8 @@ class ProjectInfoPage extends ConsumerWidget {
       ),
       child: Text(text, style: TextStyle(color: colors.onSurfaceVariant)),
     );
+    Widget brandLogo(String asset) =>
+        Image.asset(asset, width: 28, height: 28, excludeFromSemantics: true);
     return SettingsScaffold(
       title: '项目信息',
       children: [
@@ -129,16 +131,16 @@ class ProjectInfoPage extends ConsumerWidget {
           onTap: () => open(context, 'developer'),
         ),
         const SizedBox(height: AppSpace.sm),
-        const _ProjectCard(
+        _ProjectCard(
           id: 'chatgpt',
           title: 'ChatGPT',
-          icon: AppIcon(AppIcons.code),
+          icon: brandLogo(AppAssets.chatGptIcon),
         ),
         const SizedBox(height: AppSpace.sm),
-        const _ProjectCard(
+        _ProjectCard(
           id: 'gemini',
           title: 'Gemini',
-          icon: AppIcon(AppIcons.palette),
+          icon: brandLogo(AppAssets.geminiIcon),
         ),
         const SizedBox(height: AppSpace.md),
         heading('项目仓库'),

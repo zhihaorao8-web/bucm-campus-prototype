@@ -998,11 +998,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(links, ['developer']);
       final repository = find.byKey(const ValueKey('project-card-repository'));
-      for (final (id, title) in [
-        ('developer', developerName),
-        ('chatgpt', 'ChatGPT'),
-        ('gemini', 'Gemini'),
-        ('repository', 'bucm-campus-prototype'),
+      for (final (id, title, brandAsset) in [
+        ('developer', developerName, null),
+        ('chatgpt', 'ChatGPT', AppAssets.chatGptIcon),
+        ('gemini', 'Gemini', AppAssets.geminiIcon),
+        ('repository', 'bucm-campus-prototype', null),
       ]) {
         final card = find.byKey(ValueKey('project-card-$id'));
         await reveal(tester, card);
@@ -1011,6 +1011,24 @@ void main() {
           find.descendant(of: card, matching: find.text(title)),
           findsOneWidget,
         );
+        if (brandAsset != null) {
+          final logo = find.descendant(of: card, matching: find.byType(Image));
+          expect(logo, findsOneWidget);
+          final image = tester.widget<Image>(logo);
+          expect(image.image, AssetImage(brandAsset));
+          await tester.runAsync(
+            () => precacheImage(image.image, tester.element(logo)),
+          );
+          await tester.pump();
+          expect(
+            tester
+                .widget<RawImage>(
+                  find.descendant(of: logo, matching: find.byType(RawImage)),
+                )
+                .image,
+            isNotNull,
+          );
+        }
       }
       final tile = find.descendant(
         of: repository,

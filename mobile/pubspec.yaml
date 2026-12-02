@@ -50,3 +50,5 @@ flutter:
     - assets/library-seat-write.js
     - assets/app-icon.png
     - assets/developer-avatar.png
+    - assets/chatgpt-icon.png
+    - assets/gemini-icon.png

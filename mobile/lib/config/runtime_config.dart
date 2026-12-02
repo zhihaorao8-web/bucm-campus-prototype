@@ -14,6 +14,8 @@ abstract final class AppAssets {
   static const recordingBridge = 'assets/recording-api-bridge.js';
   static const appIcon = 'assets/app-icon.png';
   static const developerAvatar = 'assets/developer-avatar.png';
+  static const chatGptIcon = 'assets/chatgpt-icon.png';
+  static const geminiIcon = 'assets/gemini-icon.png';
 }
 
 abstract final class AppChannels {

@@ -93,7 +93,7 @@ AppActionButton的busy/权限决定仍由调用方传onPressed。等待时禁用
 - 续播：先核对当次权限，再由本人选择继续或从头；仅本机元数据，不代表学校观看记录。具体阈值/保存生命周期由已有业务模块负责，UI不重写。
 - 更多、设置与品牌：「更多」依次排列「登录校园账号」「校园服务与教务查询」「课表与录播」。应用设置由「今日」或「更多」顶栏打开。图书馆、考试、成绩及体测页右上角可固定或移除底栏入口，从「更多」进入的独立页保留当前页面；从底栏取消固定后返回「更多」。独立图书馆页顶栏表面与滚动色调保持透明。应用显示名称统一为「小杏er」（Android 启动器标签在 `mobile/android/app/src/main/AndroidManifest.xml` 声明；Flutter 侧通过 `mobile/lib/config/runtime_config.dart` 的 `AppIdentity.displayName` 共享于 `MaterialApp.title`、`AppPlatformInfo` 默认名称、`ProjectInfoPage` 标题回退及 `ThemePhonePreview` 预览）。启动图标使用 `design/branding/app-icon.png`。
 - 教务查询顶栏的访问线路按钮与固定图钉间隔 `AppSpace.sm`，两者触控区至少 48dp。访问线路按钮采用淡描边，高对比度保留清晰边界。独立页与嵌入页共用触发器样式。
-- 项目信息显示应用名称、版本及构建身份。开发者、ChatGPT、Gemini 和仓库使用同一 `AcrylicSurface`，材质随 `AppVisualPolicy` 降级。开发者保留离线头像，仓库整卡打开 GitHub，卡片显示仓库名称和平台。
+- 项目信息显示应用名称、版本及构建身份。开发者、ChatGPT、Gemini 和仓库使用同一 `AcrylicSurface`，材质随 `AppVisualPolicy` 降级。开发者使用离线头像，ChatGPT 和 Gemini 使用保留配色的[官方产品标志](design/branding/README.md#项目信息中的产品标志)。仓库整卡打开 GitHub，卡片显示仓库名称和平台。
 
 ## 图标资源与开发使用
 
