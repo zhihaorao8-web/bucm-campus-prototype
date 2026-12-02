@@ -2243,12 +2243,12 @@ class _TeachingRouteMenuButton extends StatelessWidget {
         : colors.surfaceContainerHighest.withValues(alpha: .74);
     final border = highContrast
         ? colors.outline
-        : colors.outlineVariant.withValues(alpha: .85);
+        : colors.outlineVariant.withValues(alpha: .32);
     final fg = enabled
         ? colors.onSurface
         : colors.onSurfaceVariant.withValues(alpha: .48);
 
-    return Tooltip(
+    final button = Tooltip(
       message: '访问线路：$label',
       child: Semantics(
         button: true,
@@ -2309,6 +2309,10 @@ class _TeachingRouteMenuButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: AppSpace.sm),
+      child: button,
     );
   }
 }

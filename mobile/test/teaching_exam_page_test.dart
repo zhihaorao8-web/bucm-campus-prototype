@@ -2579,12 +2579,21 @@ void main() {
 
         await tester.tap(find.byKey(const ValueKey('tab-2')));
         await tester.pumpAndSettle();
-        expect(
-          tester
-              .getSize(find.byKey(const ValueKey('teaching-exam-route-menu')))
-              .height,
-          greaterThanOrEqualTo(48),
+        final routeMenu = find.byKey(
+          const ValueKey('teaching-exam-route-menu'),
         );
+        final pin = find.byKey(const ValueKey('dock-pin-exam'));
+        expect(tester.getSize(routeMenu).height, greaterThanOrEqualTo(48));
+        expect(tester.getSize(pin).height, greaterThanOrEqualTo(48));
+        expect(
+          tester.getRect(pin).left - tester.getRect(routeMenu).right,
+          greaterThanOrEqualTo(8),
+        );
+        final material = tester
+            .element(routeMenu)
+            .findAncestorWidgetOfExactType<Material>()!;
+        final shape = material.shape! as RoundedRectangleBorder;
+        expect(shape.side.color.a, scenario.hc ? 1.0 : lessThan(.5));
         final connectBtn = find.byKey(
           const ValueKey('teaching-exam-connect-button'),
         );
