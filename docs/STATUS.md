@@ -4,7 +4,7 @@
 
 ## 2026-12-03 代码结构优化阶段 4B
 
-- 用户已审核通过阶段 4A（`3b987cf`）。基于 `3b987cf`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 4B 由 Codex（`gpt-6.2-astra`，`high`）实施并经主 Agent 审核通过，**待用户审核**。
+- 用户已审核通过阶段 4A（`3b987cf`）与阶段 4B（`a631736`）。基于 `3b987cf`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 4B 由 Codex（`gpt-6.2-astra`，`high`）实施并经主 Agent 审核通过。
 - 将 `mobile/lib/ui/` 全部 79 个平铺 Dart 文件按域迁入 8 个子目录：`common/`（16）、`shell/`（7）、`schedule/`（12）、`classroom/`（14）、`library/`（18）、`teaching/`（4）、`auth/`（2）、`settings/`（6），顶层平铺文件清零；同步更新 `mobile/lib/main.dart`、48 份单测/辅助文件、全部 5 份 `mobile/integration_test/` 集成测试、`scripts/iconmcp_assets.py`、`scripts/generate_macintosh_hello_glyphs.py` 及 `DESIGN.md` / 文档内本地 Markdown 链接目标。核验 `design/` 目录已仅保留定稿母版与图标资产，无历史探索稿待删。
 - 语义与结构核对：全量 137 个 Dart 库文件及测试/集成测试在归一化 import/export/part 路径后与基线 `3b987cf` 为 **0 逻辑差异**；620 条本地依赖边 0 循环、0 跨层反向依赖、0 缺失目标、`domain/` 0 Flutter/`dart:ui` 引入；452 个源码输入文件与同源校验副本 SHA-256 逐字节一致。
 - 本机工作区直接运行 `python scripts/check.py --module docs --module tooling` 通过（466 个本地 Markdown 目标、37 项 Python 工具测试、49 个 IconMCP SVG 资产与合成样本全通过）。同源校验副本运行 `flutter analyze --no-pub integration_test/` 与全量 `python scripts/check.py --all --flutter <本机 Flutter>` 全部通过：双静态分析 0 问题，65 套默认 Flutter 测试 579 项通过、9 项条件跳过、0 失败，课堂直取专项 2 套 23 项通过，Java 5 套与 Node 14 套全通过。Android 设备/模拟器及真实学校会话未开展。
