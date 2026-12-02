@@ -2,6 +2,15 @@
 
 更新：2026-12-02。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 2026-12-03 代码结构优化阶段 3
+
+- 用户已审核通过阶段 2（`bd893b6`）。基于 `bd893b6`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 3 由 Codex（`gpt-6.2-astra`，`high`）实施并经主 Agent 逐文件审核通过，**待用户审核**。
+- 将图书馆纯领域计算下沉至纯 Dart `domain/`（零 Flutter/`dart:ui` 引入）：`domain/library_seats.dart` 承接 `libraryMinutesOnDate`/`normalizeLibraryHours`/`libraryBookedIntervalsOnDate`/`libraryFreeGapsOnDate`；新增 `domain/library_floor_layout.dart` 承接楼层分组与 2F/3F–5F 分区解析；新增 `domain/library_seat_projection.dart` 承接 `LibrarySeatListProjection` 与 `isFocusLibraryBooking`/`partitionLibraryBookings`（`library_seat_bookings.dart` 同步复用）。
+- 按职责拆解三份巨型图书馆 UI 文件并保留既有公开导出与全部 47 处 `ValueKey`/`PageStorageKey`：`library_floor_overview.dart`（2,130 → 5 行桶）拆至 `library_spatial_geometry.dart`、`library_spatial_transitions.dart`、`library_floor_list_view.dart`、`library_floor_schematic_view.dart`；`library_seat_sheets.dart`（1,533 → 4 行桶）拆至 `library_sheet_primitives.dart`、`library_area_sheet.dart`、`library_time_slot_sheet.dart`、`library_reservation_sheets.dart`；`library_seat_query_page.dart`（2,607 → 1,519 行）拆出 `library_seat_controls.dart` 与 `library_seat_status_cards.dart`；`library_seat_palette.dart` 解耦 `library_seat_map.dart`（1,047 → 834 行）与控制卡色板复用。
+- 在 `mobile/test/library_seat_queries_test.dart` 新增 4 项纯领域回归测试（时段合并/裁剪/空闲区间、楼层分组与重复槽位、座位状态筛选/选中独立性、预约焦点与历史分层）。
+- 结构与静态核对：131 个 Dart 文件 / 599 条本地导入边，循环导入 0、跨层反向依赖 0、`domain/` 引入 Flutter/`dart:ui` 为 0，47 处 Key 全量一致；54 个累计变更文件与同源校验副本 SHA-256 逐字节一致。
+- 在同源校验副本中执行 `flutter analyze --no-pub integration_test/liquid_glass_library_test.dart` 与 `python scripts/check.py --changed --flutter <本机 Flutter>` 全部通过：文档链接检查通过，双静态分析 0 问题；59 套默认 Flutter 测试 546 项通过、9 项条件跳过、0 失败；课堂直取专项 2 套 23 项通过、0 失败。Android 设备/模拟器及真实学校会话未开展。
+
 ## 2026-12-03 代码结构优化阶段 2
 
 - 用户已审核通过阶段 1（`60d3098`）。基于 `60d3098`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 2 由 Codex（`gpt-6.2-sol`，`high`）实施并经主 Agent 逐文件审核通过，**待用户审核**。

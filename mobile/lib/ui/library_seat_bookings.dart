@@ -10,17 +10,7 @@ import 'app_theme.dart';
 import 'course_surface.dart';
 import 'library_seat_map.dart';
 
-const _focusStatusMask = 2 | 4 | 64 | 256 | 1024 | 2048;
-const _endedStatusMask = 16 | 128 | 512 | 4096;
-
-/// Returns whether [row] is an active or upcoming reservation that belongs
-/// in the focus ticket section rather than recent history.
-bool isFocusLibraryBooking(LibraryBooking row, DateTime now) {
-  if (row.canRequestCancellation(now)) return true;
-  final status = row.status;
-  if (status == null) return false;
-  return (status & _focusStatusMask) != 0 && (status & _endedStatusMask) == 0;
-}
+export '../domain/library_seat_projection.dart' show isFocusLibraryBooking;
 
 DateTime _wallUtc(DateTime value) {
   final wall = value.isUtc ? schoolNow(value) : value;

@@ -2,128 +2,17 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../design/app_palette.dart';
 import '../design/app_tokens.dart';
 import '../domain/library_seats.dart';
 import 'app_icons.dart';
 import 'app_theme.dart';
 import 'course_surface.dart';
+import 'library_seat_palette.dart';
 
-@immutable
-class LibrarySeatTone {
-  const LibrarySeatTone({
-    required this.foreground,
-    required this.background,
-    required this.border,
-    required this.dot,
-  });
+export 'library_seat_palette.dart';
 
-  final Color foreground;
-  final Color background;
-  final Color border;
-  final Color dot;
-}
+export 'library_seat_controls.dart' show LibrarySeatGridControls;
 
-abstract final class LibrarySeatPalette {
-  static String statusLabel(LibrarySeatStatus status) => switch (status) {
-    LibrarySeatStatus.available => '空闲',
-    LibrarySeatStatus.partial => '半空闲',
-    LibrarySeatStatus.occupied => '使用中',
-    LibrarySeatStatus.closed => '不开放',
-    LibrarySeatStatus.viewOnly => '仅查看',
-  };
-
-  static LibrarySeatTone toneOf(
-    BuildContext context,
-    LibrarySeatStatus status, {
-    bool selected = false,
-  }) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final highContrast = MediaQuery.highContrastOf(context);
-
-    if (selected) {
-      return LibrarySeatTone(
-        foreground: colors.onPrimary,
-        background: colors.primary,
-        border: highContrast ? colors.onPrimary : colors.primary,
-        dot: colors.onPrimary,
-      );
-    }
-
-    if (highContrast) {
-      final dot = switch (status) {
-        LibrarySeatStatus.available =>
-          dark ? AppPalette.librarySeatAvailableDark : AppPalette.success,
-        LibrarySeatStatus.partial =>
-          dark
-              ? AppPalette.librarySeatPartialDark
-              : AppPalette.librarySeatPartialLight,
-        LibrarySeatStatus.occupied => colors.error,
-        LibrarySeatStatus.closed ||
-        LibrarySeatStatus.viewOnly => colors.onSurfaceVariant,
-      };
-      return LibrarySeatTone(
-        foreground: colors.onSurface,
-        background: colors.surface,
-        border: colors.outline,
-        dot: dot,
-      );
-    }
-
-    return switch (status) {
-      LibrarySeatStatus.available => LibrarySeatTone(
-        foreground: dark
-            ? AppPalette.librarySeatAvailableDark
-            : AppPalette.success,
-        background: dark
-            ? AppPalette.librarySeatAvailableSurfaceDark
-            : AppPalette.librarySeatAvailableSurfaceLight,
-        border:
-            (dark ? AppPalette.librarySeatAvailableDark : AppPalette.success)
-                .withValues(alpha: dark ? .35 : .28),
-        dot: dark ? AppPalette.librarySeatAvailableDark : AppPalette.success,
-      ),
-      LibrarySeatStatus.partial => LibrarySeatTone(
-        foreground: dark
-            ? AppPalette.librarySeatPartialDark
-            : AppPalette.librarySeatPartialLight,
-        background: dark
-            ? AppPalette.librarySeatPartialSurfaceDark
-            : AppPalette.librarySeatPartialSurfaceLight,
-        border:
-            (dark
-                    ? AppPalette.librarySeatPartialDark
-                    : AppPalette.librarySeatPartialLight)
-                .withValues(alpha: dark ? .38 : .32),
-        dot: dark
-            ? AppPalette.librarySeatPartialDark
-            : AppPalette.librarySeatPartialLight,
-      ),
-      LibrarySeatStatus.occupied => LibrarySeatTone(
-        foreground: colors.onSurfaceVariant,
-        background: dark
-            ? AppPalette.librarySeatOccupiedSurfaceDark
-            : colors.surfaceContainerHighest.withValues(alpha: .65),
-        border: dark
-            ? Colors.white.withValues(alpha: .12)
-            : colors.outlineVariant,
-        dot: colors.error,
-      ),
-      LibrarySeatStatus.closed || LibrarySeatStatus.viewOnly => LibrarySeatTone(
-        foreground: colors.onSurfaceVariant.withValues(alpha: .85),
-        background: dark
-            ? AppPalette.librarySeatInactiveSurfaceDark
-            : colors.surfaceContainerLow.withValues(alpha: .70),
-        border: dark
-            ? Colors.white.withValues(alpha: .08)
-            : colors.outlineVariant.withValues(alpha: .75),
-        dot: colors.outline,
-      ),
-    };
-  }
-}
 
 bool canUseLibraryFloorMap(List<LibrarySeat>? seats) =>
     seats != null && seats.any((seat) => seat.hasCoordinates);
@@ -708,108 +597,6 @@ class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class LibrarySeatGridControls extends StatelessWidget {
-  const LibrarySeatGridControls({
-    super.key,
-    required this.searchController,
-    required this.query,
-    required this.totalFilteredCount,
-    required this.segmentIndex,
-    required this.segmentCount,
-    required this.segmentLabels,
-    required this.onQueryChanged,
-    required this.onSegmentSelected,
-  });
-
-  final TextEditingController searchController;
-  final String query;
-  final int totalFilteredCount;
-  final int segmentIndex;
-  final int segmentCount;
-  final List<String> segmentLabels;
-  final ValueChanged<String> onQueryChanged;
-  final ValueChanged<int> onSegmentSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        CourseSurface(
-          dense: true,
-          radius: AppRadius.input,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: AppLayout.minTap),
-            child: TextField(
-              key: const ValueKey('library-seat-search'),
-              controller: searchController,
-              onChanged: onQueryChanged,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                hintText: '搜索座位号，如 2N018',
-                hintStyle: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-                border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: AppSpace.md,
-                  vertical: AppSpace.md,
-                ),
-                prefixIcon: const Padding(
-                  padding: EdgeInsets.all(12),
-                  child: AppIcon(AppIcons.search, size: AppControl.icon),
-                ),
-                suffixIcon: query.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: '清空搜索',
-                        icon: const AppIcon(
-                          AppIcons.close,
-                          size: AppControl.icon,
-                        ),
-                        onPressed: () {
-                          searchController.clear();
-                          onQueryChanged('');
-                        },
-                      ),
-              ),
-            ),
-          ),
-        ),
-        if (query.isEmpty && segmentCount > 1) ...[
-          const SizedBox(height: AppSpace.sm),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: AppSpace.xs),
-                  child: ChoiceChip(
-                    label: Text('全部 ($totalFilteredCount)'),
-                    selected: segmentIndex < 0,
-                    onSelected: (_) => onSegmentSelected(-1),
-                  ),
-                ),
-                for (var i = 0; i < segmentLabels.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(right: AppSpace.xs),
-                    child: ChoiceChip(
-                      label: Text(segmentLabels[i]),
-                      selected: segmentIndex == i,
-                      onSelected: (_) => onSegmentSelected(i),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ],
     );
   }
 }

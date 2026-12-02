@@ -1,28 +1,30 @@
 import 'dart:async';
 import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../application/library_seat_queries.dart';
 import '../design/app_tokens.dart';
+import '../domain/library_seat_projection.dart';
 import '../domain/library_seats.dart';
 import '../domain/schedule.dart';
 import '../platform/campus_login_navigation.dart';
 import '../platform/campus_native_login.dart';
 import '../platform/library_seat_reader.dart';
 import '../platform/session_epoch_guard.dart';
-import 'acrylic_surface.dart';
 import 'app_controls.dart';
 import 'app_icons.dart';
-import 'app_theme.dart';
 import 'campus_login_page.dart';
 import 'classroom_section_switch.dart';
 import 'course_surface.dart';
 import 'library_floor_overview.dart';
 import 'library_seat_bookings.dart';
+import 'library_seat_controls.dart';
 import 'library_seat_map.dart';
 import 'library_seat_page.dart';
 import 'library_seat_sheets.dart';
+import 'library_seat_status_cards.dart';
 import 'library_seat_time.dart';
 import 'quiet_backdrop.dart';
 import 'visual_policy.dart';
@@ -805,32 +807,14 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     setState(() => _selected = null);
   }
 
-  LibrarySeatStatus _seatStatus(
-    LibrarySeat seat,
-    TimeOfDay? start,
-    TimeOfDay? end,
-  ) {
-    if (start != null &&
-        end != null &&
-        libraryTimeMinutes(start) < libraryTimeMinutes(end)) {
-      return seat.statusOn(
-        _date,
-        libraryTimeMinutes(start),
-        libraryTimeMinutes(end),
-      );
-    }
-    return seat.viewOnly
-        ? LibrarySeatStatus.viewOnly
-        : LibrarySeatStatus.closed;
-  }
-
   @override
   Widget build(BuildContext context) {
     final canStepBack = _canStepBack;
     if (widget.embedded) {
       if (widget.demo) {
-        return _embeddedNotice(
-          context,
+        return LibraryEmbeddedNotice(
+          contentInsets: widget.contentInsets,
+          scrollController: widget.scrollController,
           title: '合成示例模式',
           detail: '合成示例模式下不访问学校图书馆预约，退出示例后可使用。',
           actions: [
@@ -844,8 +828,9 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
         );
       }
       if (!_canRunNativeQueries) {
-        return _embeddedNotice(
-          context,
+        return LibraryEmbeddedNotice(
+          contentInsets: widget.contentInsets,
+          scrollController: widget.scrollController,
           title: '图书馆座位预约',
           detail: '座位预约目前支持 Android。',
         );
@@ -862,8 +847,9 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
       );
     }
     final body = widget.demo
-        ? _embeddedNotice(
-            context,
+        ? LibraryEmbeddedNotice(
+            contentInsets: widget.contentInsets,
+            scrollController: widget.scrollController,
             title: '合成示例模式',
             detail: '合成示例模式下不访问学校图书馆预约，退出示例后可使用。',
             actions: [
@@ -934,62 +920,6 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     );
   }
 
-  Widget _embeddedNotice(
-    BuildContext context, {
-    required String title,
-    required String detail,
-    List<Widget> actions = const [],
-  }) {
-    final insets = widget.contentInsets ?? EdgeInsets.zero;
-    final colors = Theme.of(context).colorScheme;
-    final theme = Theme.of(context);
-    return CustomScrollView(
-      key: const PageStorageKey('library-tab-page'),
-      controller: widget.scrollController,
-      slivers: [
-        PinnedHeaderSliver(child: SizedBox(height: insets.top)),
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            AppSpace.lg + insets.left,
-            AppSpace.md,
-            AppSpace.lg + insets.right,
-            insets.bottom + AppSpace.xxl,
-          ),
-          sliver: SliverList.list(
-            children: [
-              if (actions.isNotEmpty)
-                _statusCard(
-                  context,
-                  title: title,
-                  detail: detail,
-                  actions: actions,
-                )
-              else
-                QuietCard(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpace.lg),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, style: theme.textTheme.titleMedium),
-                        const SizedBox(height: AppSpace.xs),
-                        Text(
-                          detail,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _content(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
@@ -1001,49 +931,20 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
         end != null &&
         libraryTimeMinutes(start) < libraryTimeMinutes(end);
 
-    final allEntries = <(LibrarySeat, LibrarySeatStatus)>[];
-    final filteredItems = <(LibrarySeat, LibrarySeatStatus)>[];
-    var availableCount = 0;
-    var partialCount = 0;
-    var occupiedCount = 0;
-    var unavailableCount = 0;
-    LibrarySeat? selectedSeat;
-
-    if (!_showBookings && seats != null) {
-      for (final seat in seats) {
-        final status = _seatStatus(seat, start, end);
-        allEntries.add((seat, status));
-        switch (status) {
-          case LibrarySeatStatus.available:
-            availableCount++;
-          case LibrarySeatStatus.partial:
-            partialCount++;
-          case LibrarySeatStatus.occupied:
-            occupiedCount++;
-          case LibrarySeatStatus.closed:
-          case LibrarySeatStatus.viewOnly:
-            unavailableCount++;
-        }
-        if (seat.id == _selected && status == LibrarySeatStatus.available) {
-          selectedSeat = seat;
-        }
-        if (_statusFilter == null || status == _statusFilter) {
-          filteredItems.add((seat, status));
-        }
-      }
-    }
-
     final hasFloorMap = canUseLibraryFloorMap(seats);
     final usingMap = hasFloorMap && _mapView;
     final trimmedQuery = _searchQuery.trim().toLowerCase();
-    final searchedItems = usingMap || trimmedQuery.isEmpty
-        ? filteredItems
-        : filteredItems
-              .where(
-                (entry) => entry.$1.label.toLowerCase().contains(trimmedQuery),
-              )
-              .toList();
-
+    final projection = LibrarySeatListProjection(
+      seats: _showBookings ? const [] : seats ?? const [],
+      date: _date,
+      startMinutes: start == null ? null : libraryTimeMinutes(start),
+      endMinutes: end == null ? null : libraryTimeMinutes(end),
+      selectedId: _selected,
+      filter: _statusFilter,
+      query: usingMap ? '' : trimmedQuery,
+    );
+    final selectedSeat = projection.selectedSeat;
+    final searchedItems = projection.searchMatches;
     final segmentCount =
         usingMap ||
             trimmedQuery.isNotEmpty ||
@@ -1081,17 +982,13 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     final gridRowCount = (gridItems.length / gridColumns).ceil();
 
     final now = _currentSchoolNow();
-    final bookingFocusRows = <LibraryBooking>[];
-    final bookingHistoryRows = <LibraryBooking>[];
-    if (_showBookings && page != null) {
-      for (final row in page.rows) {
-        if (isFocusLibraryBooking(row, now)) {
-          bookingFocusRows.add(row);
-        } else {
-          bookingHistoryRows.add(row);
-        }
-      }
-    }
+    final (
+      focus: bookingFocusRows,
+      history: bookingHistoryRows,
+    ) = partitionLibraryBookings(
+      _showBookings ? page?.rows ?? const [] : const [],
+      now,
+    );
     final bookingWidgets = <Widget>[
       for (final row in bookingFocusRows)
         LibraryBookingFocusTicket(
@@ -1170,29 +1067,13 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
         ),
         if (gridItems.isEmpty && trimmedQuery.isNotEmpty) ...[
           const SizedBox(height: AppSpace.md),
-          QuietCard(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpace.lg),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '未找到包含“${_searchQuery.trim()}”的座位',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      _searchController.clear();
-                      setState(() => _searchQuery = '');
-                    },
-                    child: const Text('清空搜索'),
-                  ),
-                ],
-              ),
-            ),
+          LibraryEmptySeatCard(
+            message: '未找到包含“${_searchQuery.trim()}”的座位',
+            actionLabel: '清空搜索',
+            onPressed: () {
+              _searchController.clear();
+              setState(() => _searchQuery = '');
+            },
           ),
         ] else if (gridRowCount > 0) ...[
           const SizedBox(height: AppSpace.md),
@@ -1264,16 +1145,28 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _seatControlsCard(
-                context,
+              LibrarySeatControls(
+                projection: projection,
+                availableAreas: _queries.areas,
+                start: _start,
+                end: _end,
+                today: dateOnly(_currentSchoolNow()),
+                date: _date,
+                activeZoneSlot: _activeZoneSlot,
+                busy: _busy,
+                area: _area,
+                statusFilter: _statusFilter,
+                selectSeatDate: _selectSeatDate,
+                onMapChanged: (value) => setState(() => _mapView = value),
+                backToFloorMap: _backToFloorMap,
+                chooseArea: _chooseArea,
+                chooseDate: _chooseDate,
+                chooseTimeSlot: _chooseTimeSlot,
+                toggleStatusFilter: _toggleStatusFilter,
                 floorGroup: activeFloorGroup,
                 seats: seats,
                 hasFloorMap: hasFloorMap,
                 usingMap: usingMap,
-                availableCount: availableCount,
-                partialCount: partialCount,
-                occupiedCount: occupiedCount,
-                unavailableCount: unavailableCount,
               ),
               if (_queries.loading && seats == null) ...[
                 const SizedBox(height: AppSpace.md),
@@ -1281,38 +1174,21 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
               ],
               if (seats != null && seats.isNotEmpty) ...[
                 const SizedBox(height: AppSpace.md),
-                if (filteredItems.isEmpty)
-                  QuietCard(
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpace.lg),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              _statusFilter == LibrarySeatStatus.partial
-                                  ? '当前时段暂无半空闲座位'
-                                  : '当前时段暂无空闲座位',
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () =>
-                                setState(() => _statusFilter = null),
-                            child: const Text('显示全部'),
-                          ),
-                        ],
-                      ),
-                    ),
+                if (projection.statusMatches.isEmpty)
+                  LibraryEmptySeatCard(
+                    message: _statusFilter == LibrarySeatStatus.partial
+                        ? '当前时段暂无半空闲座位'
+                        : '当前时段暂无空闲座位',
+                    actionLabel: '显示全部',
+                    onPressed: () => setState(() => _statusFilter = null),
                   )
                 else
                   LibrarySeatViewModeTransition(
                     usingMap: usingMap,
                     mapChild: LibrarySeatFloorMap(
                       key: ValueKey('library-floor-map-${_area?.id ?? ''}'),
-                      allSeats: allEntries,
-                      visibleSeats: filteredItems,
+                      allSeats: projection.entries,
+                      visibleSeats: projection.statusMatches,
                       selectedSeatId: _selected,
                       busy: _busy,
                       onSelectSeat: _handleSeatSelect,
@@ -1366,40 +1242,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
                 ),
               ),
               const SizedBox(height: AppSpace.sm),
-              CourseSurface(
-                key: const ValueKey('library-campus-network-notice'),
-                dense: true,
-                radius: AppRadius.input,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.md,
-                    vertical: AppSpace.sm,
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: AppIcon(
-                          AppIcons.info,
-                          size: 16,
-                          color: colors.primary,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpace.sm),
-                      Expanded(
-                        child: Text(
-                          '图书馆座位查询功能目前仅在校园网环境下开放',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                            height: 1.4,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              const LibraryCampusNetworkNotice(),
               if (_queries.loading ||
                   _queries.submitting ||
                   _openingOfficial) ...[
@@ -1420,15 +1263,22 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
               ],
               if (_queries.submission != null) ...[
                 const SizedBox(height: AppSpace.md),
-                _submissionCard(context, _queries.submission!),
+                LibrarySubmissionCard(
+                  state: _queries.submission!,
+                  busy: _busy,
+                  openBookingsFor: _openBookingsFor,
+                  clearSubmission: _queries.clearSubmission,
+                  openOfficial: _official,
+                  loadSeats: _loadSeats,
+                  authenticate: () => _authenticate(reason: '登录后核对本次预约记录'),
+                ),
               ],
               if (_queries.sessionCleared &&
                   !_queries.loading &&
                   !_queries.needsLogin &&
                   !_queries.failed) ...[
                 const SizedBox(height: AppSpace.md),
-                _statusCard(
-                  context,
+                LibrarySeatStatusCard(
                   title: '学校会话已清除',
                   detail: '点击后优先复用校园登录状态并自动获取座位；如需验证，将在学校官方页面完成后自动返回。',
                   actions: [
@@ -1455,8 +1305,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
                   _queries.submission?.kind !=
                       LibrarySubmissionKind.authInterrupted) ...[
                 const SizedBox(height: AppSpace.md),
-                _statusCard(
-                  context,
+                LibrarySeatStatusCard(
                   title: '需要登录学校账号',
                   detail: '点击后优先复用校园登录状态并自动获取座位；如需验证，将在学校官方页面完成后自动返回。',
                   isError: false,
@@ -1471,8 +1320,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
               ],
               if (_queries.failed) ...[
                 const SizedBox(height: AppSpace.md),
-                _statusCard(
-                  context,
+                LibrarySeatStatusCard(
                   title: '查询未完成',
                   detail: '未能读取学校座位或预约数据，请检查网络后重试，或打开学校预约网页查看。',
                   isError: true,
@@ -1512,7 +1360,15 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
                 ),
                 if (_queries.cancellation != null) ...[
                   const SizedBox(height: AppSpace.md),
-                  _cancellationCard(context, _queries.cancellation!),
+                  LibraryCancellationCard(
+                    result: _queries.cancellation!,
+                    needsLogin: _queries.needsLogin,
+                    busy: _busy,
+                    loading: _queries.loading,
+                    loadBookings: () => _loadBookings(_bookingPage),
+                    authenticate: _authenticate,
+                    openOfficial: _official,
+                  ),
                 ],
                 if (_queries.loading && page == null) ...[
                   const SizedBox(height: AppSpace.md),
@@ -1625,918 +1481,22 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
                       ),
                     ),
               child: showCapsule
-                  ? _selectedCapsule(context, selectedSeat, start, end)
+                  ? LibrarySelectedSeatCapsule(
+                      seat: selectedSeat,
+                      start: start,
+                      end: end,
+                      area: _area,
+                      date: _date,
+                      busy: _busy,
+                      clear: () => setState(() => _selected = null),
+                      confirm: () =>
+                          _confirmReservation(selectedSeat, start, end),
+                    )
                   : const SizedBox.shrink(key: ValueKey('library-no-capsule')),
             ),
           ),
         ),
       ],
-    );
-  }
-
-  Widget _statusCard(
-    BuildContext context, {
-    required String title,
-    required String detail,
-    required List<Widget> actions,
-    bool isError = false,
-  }) {
-    final colors = Theme.of(context).colorScheme;
-    final theme = Theme.of(context);
-    return QuietCard(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpace.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: isError ? colors.error : colors.primary,
-              ),
-            ),
-            const SizedBox(height: AppSpace.xs),
-            Text(
-              detail,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpace.md),
-            Wrap(
-              spacing: AppSpace.sm,
-              runSpacing: AppSpace.sm,
-              children: actions,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _seatControlsCard(
-    BuildContext context, {
-    required LibraryFloorGroup? floorGroup,
-    required List<LibrarySeat>? seats,
-    required bool hasFloorMap,
-    required bool usingMap,
-    required int availableCount,
-    required int partialCount,
-    required int occupiedCount,
-    required int unavailableCount,
-  }) {
-    final colors = Theme.of(context).colorScheme;
-    final theme = Theme.of(context);
-    final highContrast = MediaQuery.highContrastOf(context);
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    final List<LibraryArea> areas = _queries.areas ?? const [];
-    final start = _start, end = _end;
-    final invalidTimes =
-        start != null &&
-        end != null &&
-        libraryTimeMinutes(start) >= libraryTimeMinutes(end);
-    final today = dateOnly(_currentSchoolNow());
-    final tomorrow = calendarAdd(today, 1);
-    final timeLabel = start != null && end != null
-        ? '${formatLibraryTime(start)}–${formatLibraryTime(end)}'
-        : '选择时段';
-    final locatorSlots = floorGroup == null
-        ? {?_activeZoneSlot}
-        : resolveFloorZones(floorGroup).mapped.keys.toSet();
-    final surfaceColor = colors.surfaceContainerLow.withValues(
-      alpha: highContrast ? 1.0 : .82,
-    );
-    final borderColor = highContrast ? colors.outline : colors.outlineVariant;
-    final borderWidth = highContrast ? 1.0 : 0.7;
-
-    Widget surfaceControlButton({
-      required Key key,
-      required String label,
-      required AppIconData trailingIcon,
-      required VoidCallback? onTap,
-      AppIconData? leadingIcon,
-      String? trailingLabel,
-      double minHeight = 38,
-      TextStyle? textStyle,
-    }) {
-      return Material(
-        color: surfaceColor,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.small),
-          side: BorderSide(width: borderWidth, color: borderColor),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          key: key,
-          borderRadius: BorderRadius.circular(AppRadius.small),
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: minHeight),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.md,
-                vertical: 7,
-              ),
-              child: Row(
-                children: [
-                  if (leadingIcon != null) ...[
-                    AppIcon(leadingIcon, size: 16, color: colors.primary),
-                    const SizedBox(width: AppSpace.xs),
-                  ],
-                  Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style:
-                          textStyle ??
-                          theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: tabularTime,
-                          ),
-                    ),
-                  ),
-                  if (trailingLabel != null) ...[
-                    const SizedBox(width: AppSpace.xs),
-                    Text(
-                      trailingLabel,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(width: AppSpace.xs),
-                  AppIcon(
-                    trailingIcon,
-                    size: 16,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    Widget daySegment({
-      required String label,
-      required bool selected,
-      required VoidCallback? onTap,
-    }) {
-      return Semantics(
-        button: true,
-        selected: selected,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.small - 2),
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: reduced ? Duration.zero : AppMotion.segment,
-            curve: AppMotion.segmentCurve,
-            constraints: const BoxConstraints(minHeight: 34, minWidth: 52),
-            padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
-            decoration: BoxDecoration(
-              color: selected
-                  ? (highContrast
-                        ? colors.primary
-                        : colors.primaryContainer.withValues(alpha: 0.92))
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(AppRadius.small - 2),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              label,
-              maxLines: 1,
-              softWrap: false,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: selected
-                    ? (highContrast ? colors.onPrimary : colors.primary)
-                    : colors.onSurfaceVariant,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    Widget buildDayQuickSwitch({required bool expanded}) {
-      final todayCell = daySegment(
-        label: '今天',
-        selected: _date == today,
-        onTap: _busy ? null : () => unawaited(_selectSeatDate(today)),
-      );
-      final tomorrowCell = daySegment(
-        label: '明天',
-        selected: _date == tomorrow,
-        onTap: _busy ? null : () => unawaited(_selectSeatDate(tomorrow)),
-      );
-      return Material(
-        color: surfaceColor,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.small),
-          side: BorderSide(width: borderWidth, color: borderColor),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Padding(
-          padding: const EdgeInsets.all(2),
-          child: Row(
-            mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: expanded
-                ? [
-                    Expanded(child: todayCell),
-                    const SizedBox(width: 2),
-                    Expanded(child: tomorrowCell),
-                  ]
-                : [todayCell, const SizedBox(width: 2), tomorrowCell],
-          ),
-        ),
-      );
-    }
-
-    Widget viewModeToggle() => CourseSurface(
-      dense: true,
-      radius: AppRadius.small,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            key: const ValueKey('library-view-map'),
-            tooltip: hasFloorMap ? '平面选座图' : '当前区域暂无平面坐标',
-            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-            padding: EdgeInsets.zero,
-            style: IconButton.styleFrom(
-              backgroundColor: usingMap
-                  ? colors.primaryContainer
-                  : Colors.transparent,
-              foregroundColor: usingMap
-                  ? colors.primary
-                  : colors.onSurfaceVariant,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.small - 2),
-              ),
-            ),
-            onPressed: !_busy && hasFloorMap
-                ? () => setState(() => _mapView = true)
-                : null,
-            icon: const AppIcon(AppIcons.map, size: AppControl.icon),
-          ),
-          IconButton(
-            key: const ValueKey('library-view-grid'),
-            tooltip: '紧凑网格',
-            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-            padding: EdgeInsets.zero,
-            style: IconButton.styleFrom(
-              backgroundColor: !usingMap
-                  ? colors.primaryContainer
-                  : Colors.transparent,
-              foregroundColor: !usingMap
-                  ? colors.primary
-                  : colors.onSurfaceVariant,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.small - 2),
-              ),
-            ),
-            onPressed: !_busy ? () => setState(() => _mapView = false) : null,
-            icon: const AppIcon(AppIcons.grid, size: AppControl.icon),
-          ),
-        ],
-      ),
-    );
-
-    Widget groupDivider() => Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
-      child: Divider(
-        height: 1,
-        thickness: 0.6,
-        color: colors.outlineVariant.withValues(
-          alpha: highContrast ? 0.85 : 0.42,
-        ),
-      ),
-    );
-
-    return QuietCard(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpace.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Section 1: 空间定位与视图
-            if (floorGroup != null) ...[
-              SizedBox(
-                width: double.infinity,
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: AppSpace.sm,
-                  runSpacing: AppSpace.xs,
-                  children: [
-                    LibrarySpatialLocatorPill(
-                      floorKind: floorGroup.kind,
-                      activeSlots: locatorSlots,
-                      activeSlot: _activeZoneSlot,
-                      busy: _busy,
-                      onBackToFloorMap: _backToFloorMap,
-                    ),
-                    viewModeToggle(),
-                  ],
-                ),
-              ),
-              if (areas.isNotEmpty) const SizedBox(height: AppSpace.sm),
-            ],
-            if (areas.isNotEmpty) ...[
-              if (floorGroup != null)
-                surfaceControlButton(
-                  key: const ValueKey('library-area-picker'),
-                  label: _area?.label ?? areas.first.label,
-                  trailingIcon: AppIcons.chevronDown,
-                  minHeight: 42,
-                  textStyle: theme.textTheme.titleSmall,
-                  onTap: _busy ? null : () => _chooseArea(areas),
-                )
-              else
-                Row(
-                  children: [
-                    Expanded(
-                      child: surfaceControlButton(
-                        key: const ValueKey('library-area-picker'),
-                        label: _area?.label ?? areas.first.label,
-                        trailingIcon: AppIcons.chevronDown,
-                        minHeight: 42,
-                        textStyle: theme.textTheme.titleSmall,
-                        onTap: _busy ? null : () => _chooseArea(areas),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpace.sm),
-                    viewModeToggle(),
-                  ],
-                ),
-            ] else if (_queries.areas?.isEmpty == true) ...[
-              Text(
-                '暂无座位区域',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
-            groupDivider(),
-            // Section 2: 预约日期与时段（统一材质与高度）
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final stackDateRow =
-                    constraints.maxWidth < 285 ||
-                    MediaQuery.textScalerOf(context).scale(14) > 19.5;
-                final datePicker = surfaceControlButton(
-                  key: const ValueKey('library-date-picker'),
-                  leadingIcon: AppIcons.calendar,
-                  label: isoDate(_date),
-                  trailingIcon: AppIcons.chevronDown,
-                  onTap: _busy ? null : _chooseDate,
-                );
-                if (stackDateRow) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      IntrinsicHeight(
-                        child: buildDayQuickSwitch(expanded: true),
-                      ),
-                      const SizedBox(height: AppSpace.xs),
-                      datePicker,
-                    ],
-                  );
-                }
-                return IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      buildDayQuickSwitch(expanded: false),
-                      const SizedBox(width: AppSpace.sm),
-                      Expanded(child: datePicker),
-                    ],
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: AppSpace.xs),
-            surfaceControlButton(
-              key: const ValueKey('library-time-picker'),
-              leadingIcon: AppIcons.clock,
-              label: timeLabel,
-              trailingLabel: '调整',
-              trailingIcon: AppIcons.chevronRight,
-              onTap: _busy ? null : () => _chooseTimeSlot(),
-            ),
-            if (invalidTimes) ...[
-              const SizedBox(height: AppSpace.sm),
-              Text(
-                '结束时间须晚于开始时间。',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.error,
-                ),
-              ),
-            ] else if (seats != null &&
-                seats.isNotEmpty &&
-                (start == null || end == null)) ...[
-              const SizedBox(height: AppSpace.sm),
-              Text(
-                '所选日期暂无开放时段。',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
-            if (seats?.isEmpty == true) ...[
-              const SizedBox(height: AppSpace.sm),
-              Text(
-                '该日期暂无座位',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
-            if (seats != null && seats.isNotEmpty) ...[
-              groupDivider(),
-              // Section 3: 席位统计与筛选
-              _statusLegend(
-                context,
-                total: seats.length,
-                availableCount: availableCount,
-                partialCount: partialCount,
-                occupiedCount: occupiedCount,
-                unavailableCount: unavailableCount,
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _statusLegend(
-    BuildContext context, {
-    required int total,
-    required int availableCount,
-    required int partialCount,
-    required int occupiedCount,
-    required int unavailableCount,
-  }) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final highContrast = MediaQuery.highContrastOf(context);
-    final onlyAvailable = _statusFilter == LibrarySeatStatus.available;
-
-    Widget pill({
-      required LibrarySeatStatus status,
-      required String text,
-      VoidCallback? onTap,
-      bool active = false,
-    }) {
-      final tone = LibrarySeatPalette.toneOf(context, status);
-      return Semantics(
-        button: onTap != null,
-        selected: active,
-        child: Material(
-          color: active ? colors.primaryContainer : tone.background,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.small),
-            side: BorderSide(
-              width: active ? 1.2 : 0.7,
-              color: active ? colors.primary : tone.border,
-            ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(AppRadius.small),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.sm,
-                vertical: 5,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: tone.dot,
-                    ),
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    text,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: active ? colors.primary : tone.foreground,
-                      fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                      fontFeatures: tabularTime,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    final onlyAvailableToggle = Semantics(
-      button: true,
-      toggled: onlyAvailable,
-      child: Material(
-        color: onlyAvailable
-            ? (highContrast ? colors.primary : colors.primaryContainer)
-            : colors.surfaceContainerLow.withValues(
-                alpha: highContrast ? 1.0 : .82,
-              ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.small),
-          side: BorderSide(
-            width: onlyAvailable ? 1.2 : (highContrast ? 1.0 : 0.7),
-            color: onlyAvailable
-                ? colors.primary
-                : (highContrast ? colors.outline : colors.outlineVariant),
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          key: const ValueKey('library-only-available-toggle'),
-          borderRadius: BorderRadius.circular(AppRadius.small),
-          onTap: _busy
-              ? null
-              : () => _toggleStatusFilter(LibrarySeatStatus.available),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpace.sm,
-              vertical: 5,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (onlyAvailable) ...[
-                  AppIcon(
-                    AppIcons.check,
-                    size: 13,
-                    color: highContrast ? colors.onPrimary : colors.primary,
-                  ),
-                  const SizedBox(width: 4),
-                ],
-                Text(
-                  '仅看空闲',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: onlyAvailable
-                        ? (highContrast ? colors.onPrimary : colors.primary)
-                        : colors.onSurfaceVariant,
-                    fontWeight: onlyAvailable
-                        ? FontWeight.w700
-                        : FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-
-    return SizedBox(
-      width: double.infinity,
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: AppSpace.sm,
-        runSpacing: AppSpace.xs,
-        children: [
-          Wrap(
-            spacing: AppSpace.xs,
-            runSpacing: AppSpace.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(right: AppSpace.xs),
-                child: Text(
-                  '共 $total 席',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                    fontFeatures: tabularTime,
-                  ),
-                ),
-              ),
-              pill(
-                status: LibrarySeatStatus.available,
-                text: '空闲 $availableCount',
-                active: _statusFilter == LibrarySeatStatus.available,
-                onTap: () => _toggleStatusFilter(LibrarySeatStatus.available),
-              ),
-              pill(
-                status: LibrarySeatStatus.partial,
-                text: '半空闲 $partialCount',
-                active: _statusFilter == LibrarySeatStatus.partial,
-                onTap: () => _toggleStatusFilter(LibrarySeatStatus.partial),
-              ),
-              if (occupiedCount > 0)
-                pill(
-                  status: LibrarySeatStatus.occupied,
-                  text: '使用中 $occupiedCount',
-                ),
-              if (unavailableCount > 0)
-                pill(
-                  status: LibrarySeatStatus.closed,
-                  text: '不可用 $unavailableCount',
-                ),
-            ],
-          ),
-          onlyAvailableToggle,
-        ],
-      ),
-    );
-  }
-
-  Widget _submissionCard(BuildContext context, LibrarySubmissionState state) {
-    final request = state.request;
-    final slot =
-        '${request.areaLabel.isEmpty ? request.seatLabel : '${request.areaLabel} · ${request.seatLabel}'} · '
-        '${request.beginTimestamp}–${formatClockMinutes(request.endMinutes)}';
-    switch (state.kind) {
-      case LibrarySubmissionKind.confirmed:
-        final booking = state.booking!;
-        final labels = libraryBookingStatusLabels(booking.status);
-        final statusText = labels.isEmpty ? '已登记' : labels.join(' · ');
-        return _statusCard(
-          context,
-          title: '预约已核对',
-          detail:
-              '${booking.room.isEmpty ? booking.seat : '${booking.room} · ${booking.seat}'}'
-              '（${booking.begin} 至 ${booking.end}）\n状态：$statusText · 预约编号 ${booking.id}',
-          actions: [
-            AppActionButton(
-              label: '查看“我的预约”',
-              icon: AppIcons.chevronRight,
-              onPressed: _busy
-                  ? null
-                  : () => _openBookingsFor(request.date, reload: false),
-            ),
-            AppActionButton(
-              label: '继续浏览座位',
-              icon: AppIcons.refresh,
-              outlined: true,
-              onPressed: _busy ? null : _queries.clearSubmission,
-            ),
-          ],
-        );
-      case LibrarySubmissionKind.submittedUnverified:
-        final idNote = state.bookingId.isEmpty ? '' : '（编号 ${state.bookingId}）';
-        return _statusCard(
-          context,
-          title: '已提交预约，请核对“我的预约”',
-          detail: '学校已接收 $slot 的预约请求$idNote，但自动回查暂未确认记录。为避免重复预约，系统不会自动重发。',
-          actions: [
-            AppActionButton(
-              label: '去“我的预约”查单',
-              icon: AppIcons.chevronRight,
-              onPressed: _busy ? null : () => _openBookingsFor(request.date),
-            ),
-            AppActionButton(
-              label: '打开学校预约网页',
-              icon: AppIcons.chevronRight,
-              outlined: true,
-              onPressed: _busy ? null : _official,
-            ),
-          ],
-        );
-      case LibrarySubmissionKind.availabilityChanged:
-        return _statusCard(
-          context,
-          title: '余位已变化，未提交预约',
-          detail: '提交前复核显示 $slot 在所选时段已不可预约，已为你刷新最新座位列表，未向学校发送预约请求。',
-          isError: true,
-          actions: [
-            AppActionButton(
-              label: '关闭提示',
-              icon: AppIcons.check,
-              outlined: true,
-              onPressed: _queries.clearSubmission,
-            ),
-          ],
-        );
-      case LibrarySubmissionKind.rejected:
-        final schoolMsg = state.message.isEmpty
-            ? '学校平台未接受本次预约申请。'
-            : '学校返回：${state.message}。';
-        return _statusCard(
-          context,
-          title: '学校平台未受理预约',
-          detail: '$schoolMsg 已停止本次申请，不会自动重发；可核对余位或“我的预约”。',
-          isError: true,
-          actions: [
-            AppActionButton(
-              label: '去“我的预约”确认',
-              icon: AppIcons.chevronRight,
-              outlined: true,
-              onPressed: _busy ? null : () => _openBookingsFor(request.date),
-            ),
-            TextButton(
-              style: TextButton.styleFrom(
-                minimumSize: const Size(AppLayout.minTap, AppLayout.minTap),
-              ),
-              onPressed: _queries.clearSubmission,
-              child: const Text('关闭'),
-            ),
-          ],
-        );
-      case LibrarySubmissionKind.webRequired:
-        final reasonText = switch (state.reason) {
-          'captcha' => '当前学校系统启用了预约验证码',
-          'notice' => '当前区域要求确认预约须知',
-          'theme' => '当前区域要求填写预约主题',
-          'memo' => '当前区域要求填写预约备注',
-          _ => '当前学校规则要求在官方网页确认步骤',
-        };
-        return _statusCard(
-          context,
-          title: '需要前往学校网页完成确认',
-          detail: '$reasonText，请打开学校预约网页继续操作；原生端尚未发送写入请求。',
-          actions: [
-            AppActionButton(
-              label: '打开学校预约网页',
-              icon: AppIcons.chevronRight,
-              onPressed: _busy ? null : _official,
-            ),
-            TextButton(
-              style: TextButton.styleFrom(
-                minimumSize: const Size(AppLayout.minTap, AppLayout.minTap),
-              ),
-              onPressed: _queries.clearSubmission,
-              child: const Text('关闭'),
-            ),
-          ],
-        );
-      case LibrarySubmissionKind.precheckFailed:
-        return _statusCard(
-          context,
-          title: '未完成提交前核验，已停止提交',
-          detail: '未能读取学校最新余位或规则配置，本次尚未发送预约请求。请检查网络后重试，或打开学校预约网页查看。',
-          isError: true,
-          actions: [
-            AppActionButton(
-              label: '刷新座位',
-              icon: AppIcons.refresh,
-              onPressed: _busy
-                  ? null
-                  : () {
-                      _queries.clearSubmission();
-                      unawaited(_loadSeats());
-                    },
-            ),
-            AppActionButton(
-              label: '打开学校预约网页',
-              icon: AppIcons.chevronRight,
-              outlined: true,
-              onPressed: _busy ? null : _official,
-            ),
-          ],
-        );
-      case LibrarySubmissionKind.authInterrupted:
-        return _statusCard(
-          context,
-          title: '登录状态已中断，已停止本次提交',
-          detail: '学校认证已过期或中断，已清空当前数据。请重新登录后先核对“我的预约”与座位状态；系统不会自动重发写请求。',
-          actions: [
-            AppActionButton(
-              label: '登录校园账号',
-              icon: AppIcons.chevronRight,
-              onPressed: _busy
-                  ? null
-                  : () => _authenticate(reason: '登录后核对本次预约记录'),
-            ),
-          ],
-        );
-      case LibrarySubmissionKind.uncertain:
-        return _statusCard(
-          context,
-          title: '提交结果暂不明确，请先查单',
-          detail: '请求可能已送达学校但响应超时或连接中断。为避免重复预约，系统禁止自动重发，请先到“我的预约”核对。',
-          isError: true,
-          actions: [
-            AppActionButton(
-              label: '去“我的预约”查单',
-              icon: AppIcons.chevronRight,
-              onPressed: _busy ? null : () => _openBookingsFor(request.date),
-            ),
-            AppActionButton(
-              label: '打开学校预约网页',
-              icon: AppIcons.chevronRight,
-              outlined: true,
-              onPressed: _busy ? null : _official,
-            ),
-          ],
-        );
-    }
-  }
-
-  Widget _selectedCapsule(
-    BuildContext context,
-    LibrarySeat seat,
-    TimeOfDay start,
-    TimeOfDay end,
-  ) {
-    final colors = Theme.of(context).colorScheme;
-    final theme = Theme.of(context);
-    final duration = formatLibraryDuration(
-      libraryTimeMinutes(end) - libraryTimeMinutes(start),
-    );
-    final largeText =
-        MediaQuery.textScalerOf(context).scale(AppType.body) >
-        AppType.body * 1.3;
-    final details = Row(
-      children: [
-        Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _area == null ? seat.label : '${_area!.name} · ${seat.label}',
-                maxLines: largeText ? null : 1,
-                overflow: largeText
-                    ? TextOverflow.visible
-                    : TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontFeatures: tabularTime,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '${isoDate(_date)} ${formatLibraryTime(start)}–${formatLibraryTime(end)} · $duration',
-                maxLines: largeText ? null : 2,
-                overflow: largeText
-                    ? TextOverflow.visible
-                    : TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurface,
-                  fontFeatures: tabularTime,
-                ),
-              ),
-            ],
-          ),
-        ),
-        IconButton(
-          tooltip: '清除选择',
-          constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-          padding: EdgeInsets.zero,
-          visualDensity: VisualDensity.compact,
-          icon: const AppIcon(AppIcons.close, size: AppControl.icon),
-          onPressed: _busy ? null : () => setState(() => _selected = null),
-        ),
-      ],
-    );
-    final action = FilledButton(
-      style: FilledButton.styleFrom(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.md,
-          vertical: AppSpace.sm,
-        ),
-        minimumSize: const Size(0, 42),
-      ),
-      onPressed: _busy ? null : () => _confirmReservation(seat, start, end),
-      child: const Text('确认预约'),
-    );
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: AcrylicSurface(
-          key: const ValueKey('library-selected-capsule'),
-          radius: AppRadius.card,
-          blurKey: const ValueKey('library-selected-blur'),
-          liquidGlass: true,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpace.md,
-              vertical: AppSpace.sm,
-            ),
-            child: largeText
-                ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      details,
-                      const SizedBox(height: AppSpace.sm),
-                      Align(alignment: Alignment.centerRight, child: action),
-                    ],
-                  )
-                : Row(
-                    children: [
-                      Expanded(child: details),
-                      const SizedBox(width: AppSpace.xs),
-                      action,
-                    ],
-                  ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -2555,53 +1515,5 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
       return;
     }
     await _queries.cancelBooking(row, begin, end, page);
-  }
-
-  Widget _cancellationCard(
-    BuildContext context,
-    LibraryCancellationState result,
-  ) {
-    final (title, detail) = switch (result.status) {
-      LibraryWriteStatus.ok when result.removed => (
-        '取消已核对',
-        '学校接受了取消请求，已从当前预约列表移除。',
-      ),
-      LibraryWriteStatus.ok => ('学校已接受取消请求', '请刷新预约列表或到学校网页核对最终状态。'),
-      LibraryWriteStatus.notEligible => (
-        '当前无法取消',
-        '预约可能已开始、已结束、发生变更或不属于当前账号。请刷新后查看。',
-      ),
-      LibraryWriteStatus.rejected => ('学校拒绝取消', '请到学校网页查看该预约的状态和适用规则。'),
-      LibraryWriteStatus.webRequired => ('请在学校网页办理', '此预约需要在学校网页确认取消。'),
-      LibraryWriteStatus.precheckFailed => ('取消未提交', '未能读取最新预约。请刷新列表后再确认。'),
-      LibraryWriteStatus.login => ('学校会话已失效', '重新登录后请先查看预约状态。应用不会自动重发。'),
-      LibraryWriteStatus.uncertain => ('取消结果待核对', '暂未收到学校的明确答复。请先查单。应用不会自动重发。'),
-    };
-    return _statusCard(
-      context,
-      title: title,
-      detail: _queries.needsLogin
-          ? detail
-          : [result.booking.seat, detail].join(' · '),
-      isError: result.status != LibraryWriteStatus.ok,
-      actions: [
-        if (!_queries.needsLogin)
-          AppActionButton(
-            label: '核对预约',
-            icon: AppIcons.refresh,
-            onPressed: _busy || _queries.loading
-                ? null
-                : () => _loadBookings(_bookingPage),
-          ),
-        AppActionButton(
-          label: _queries.needsLogin ? '登录校园账号' : '打开学校预约网页',
-          icon: AppIcons.chevronRight,
-          outlined: true,
-          onPressed: _busy
-              ? null
-              : (_queries.needsLogin ? _authenticate : _official),
-        ),
-      ],
-    );
   }
 }
