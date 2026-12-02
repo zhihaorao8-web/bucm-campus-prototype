@@ -9,7 +9,7 @@
 官方页面本人认证 · 离线课表 · 本科教务查询 · 轻新课堂录播 · 图书馆选座
 
 <p>
-  <a href="https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.5.2"><img src="https://img.shields.io/badge/Release-v0.5.2%20Pre--release-4A7C9B?style=flat-square" alt="Release v0.5.2" /></a>
+  <a href="https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.6"><img src="https://img.shields.io/badge/Release-v0.6%20Pre--release-4A7C9B?style=flat-square" alt="Release v0.6" /></a>
   <img src="https://img.shields.io/badge/Platform-Android%208.0%2B-3D7A5A?style=flat-square" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/Flutter-3.47.9-3B6FA8?style=flat-square" alt="Flutter 3.47.9" />
   <img src="https://img.shields.io/badge/Privacy-零凭据记录%20·%20仅合成样本-6E665E?style=flat-square" alt="Privacy" />
@@ -170,14 +170,14 @@ flowchart LR
 
 ## 下载安装
 
-**当前版本为 `0.5.2` 预发布，适用于 Android 8.0 及以上。** 已安装同签名的 `0.5.1` 可直接覆盖升级。
+**小杏er `0.6` 已预发布，适用于 Android 8.0 及以上。** 已安装同签名的 `0.5.2` 可直接覆盖升级。
 
 | 安装包 | 适用场景 | 下载链接 |
 |---|---|---|
-| **正常版（release）** | 日常使用，关闭测试诊断与测试入口 | [下载 0.5.2 正常版 APK](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.5.2/campus-schedule-0.5.2-android-release.apk) |
-| **测试版（debug）** | 问题排查，内置可复制、可清空的白名单内存诊断 | [下载 0.5.2 测试版 APK](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.5.2/campus-schedule-0.5.2-android-debug.apk) |
+| **正常版（release）** | 日常使用，关闭测试诊断与测试入口 | [下载 0.6 正常版 APK](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.6/campus-schedule-0.6-android-release.apk) |
+| **测试版（debug）** | 问题排查，内置可复制、可清空的白名单内存诊断 | [下载 0.6 测试版 APK](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.6/campus-schedule-0.6-android-debug.apk) |
 
-[GitHub 发布页与 SHA-256 校验文件](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.5.2) · [0.5.2 详细版本说明](docs/releases/0.5.2.md) · [完整变更记录](CHANGELOG.md)
+[GitHub 发布页与 SHA-256 校验文件](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.6) · [0.6 详细版本说明](docs/releases/0.6.md) · [完整变更记录](CHANGELOG.md)
 
 > [!TIP]
 > 两个包来自同一源码，均启用已确认的录播目录直取路径；包名、版本与本机开发签名一致，可互相覆盖切换并保留本地数据。沿用既有 Flutter 预览版升级无需清数据（与早期 Java 原型包名不同）。当前仍使用开发签名，正式生产签名方案尚未建立。
@@ -199,11 +199,12 @@ flowchart LR
 |---|---|---|
 | **课表、导入与找课** | 官方 XLS 与稳定 DOM 各 31 条整学期逐项对照（0 差异）、单周切换保护、WebVPN 扫码回跳后手动继续导入、隔离 R8 XLS 实测、学期内离线找课 | 「无课表课程」独立列表待产品确认 |
 | **校园认证** | 真机原生密码与短信、本机加密保存、图书馆使用保存账密接续短信并恢复楼层查询 | 直连 CAS 扫码与手机号、录播自然失效后的重登、长期会话采样 |
+| **本科教务查询** | 模拟器和真机验证校园网直连与学校 WebVPN，全部学期课程成绩 47 条与校方逐字段核对 | 非空期末考试、真实课程成绩分页、有值体测单项及补测和免测样本 |
 | **轻新课堂与播放** | 校园直连目录取数、WebVPN 教学平台 CAS 回跳与原课时恢复、原生双流短时播放与本机续播；用户已确认真机听音与完整课时播放通过 | 水印全部组合、门户直连回跳、真实会话失效恢复、7 天自然跨天会话 |
 | **图书馆座位预约** | 模拟器真实校园会话下通过原生提交、非空查单、原生取消、三级空间示意图、双视图及退出会话清理 | 物理真机提交、查单与取消 |
 | **界面与材质** | 柔光亚克力、液态玻璃阶段 1–3、`0.41.1` 转场黑块修复、B1 艺术标题、`0.42` 新启动图标及精确 CI 双包核验通过 | 物理真机 Vulkan 渲染/性能/功耗、完整 TalkBack、系统预测返回 |
 
-精确源码 SHA、CI 记录、双包摘要与各阶段实测证据见 [STATUS](docs/STATUS.md)、[0.5.2 发布说明](docs/releases/0.5.2.md) 与 [当前开发进度](docs/DEVELOPMENT_PLAN.md)。
+精确源码 SHA、CI 记录、双包摘要与各阶段实测证据见 [STATUS](docs/STATUS.md)、[0.6 发布说明](docs/releases/0.6.md) 与 [当前开发进度](docs/DEVELOPMENT_PLAN.md)。
 
 ---
 
@@ -251,7 +252,7 @@ AndroidManifest.xml          应用唯一版本来源
 
 ### 分支说明
 
-- `main` 为 Flutter Android 主线。最新预发布 `v0.5.2` 新增八款 Flutter 背景，浅色和深色各自保存所选样式。
+- `main` 为 Flutter Android 主线。预发布 `v0.6` 将应用更名为「小杏er」，新增本科教务查询。
 - [`codex/legacy-java-prototype`](https://github.com/zhihaorao8-web/bucm-campus-prototype/tree/codex/legacy-java-prototype)：早期 Java 测试原型，固定保留原主线 `611ec8e` 与历史发布附件。
 - 日常功能迭代在独立工作分支推进，阶段进展见 [当前开发进度](docs/DEVELOPMENT_PLAN.md)。
 
