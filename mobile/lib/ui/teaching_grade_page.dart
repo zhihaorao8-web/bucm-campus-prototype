@@ -27,7 +27,7 @@ final _gradeCopy = TeachingQueryCopy(
   pageTitle: '课程成绩查询',
   cardTitle: '本科课程成绩',
   cardSubtitle: '仅本人点击查询，不保存在本机；不自动换算 GPA',
-  demoDetail: '合成示例模式下不访问学校教务系统，退出示例后可查询本人课程成绩。',
+  demoDetail: '退出示例后可查询本人课程成绩。',
   platformDetail: '课程成绩查询目前仅支持 Android。',
   termFieldLabel: '开课学期',
   termSheetTitle: '选择开课学期',

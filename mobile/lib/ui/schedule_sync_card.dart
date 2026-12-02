@@ -22,6 +22,13 @@ class ScheduleSyncCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final status = demo
+        ? '合成示例'
+        : semester == null
+        ? null
+        : updated == null
+        ? '更新时间未知'
+        : '更新于 ${schoolTimestamp(updated!)}';
     return QuietCard(
       key: const ValueKey('schedule-sync-card'),
       cornerRadius: AppRadius.card,
@@ -70,21 +77,17 @@ class ScheduleSyncCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  demo
-                      ? '正在体验合成示例，不代表本人同步状态'
-                      : semester == null
-                      ? '登录学校官方页面后，课表可保存在本机离线查看'
-                      : updated == null
-                      ? '本学期更新时间未知，已保存的课表可离线查看'
-                      : '本学期更新于 ${schoolTimestamp(updated!)}',
-                  style: TextStyle(
-                    color: colors.onSurfaceVariant,
-                    fontSize: AppType.secondary,
-                    fontFeatures: tabularTime,
+                if (status != null) ...[
+                  Text(
+                    status,
+                    style: TextStyle(
+                      color: colors.onSurfaceVariant,
+                      fontSize: AppType.secondary,
+                      fontFeatures: tabularTime,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
+                  const SizedBox(height: 16),
+                ],
                 FilledButton.tonalIcon(
                   key: const ValueKey('settings-import-schedule'),
                   style: FilledButton.styleFrom(

@@ -333,7 +333,7 @@ void main() {
       expect(
         tester.getSemantics(blur),
         matchesSemantics(
-          label: '模糊\n启用顶栏和底栏的背景模糊',
+          label: '模糊\n顶栏与底栏',
           hasToggledState: true,
           isToggled: true,
           hasEnabledState: true,
@@ -347,7 +347,7 @@ void main() {
       expect(
         tester.getSemantics(blur),
         matchesSemantics(
-          label: '模糊\n启用顶栏和底栏的背景模糊',
+          label: '模糊\n顶栏与底栏',
           hasToggledState: true,
           hasEnabledState: true,
           isEnabled: true,
@@ -364,7 +364,7 @@ void main() {
       expect(
         tester.getSemantics(find.byKey(const ValueKey('appearance-液态玻璃'))),
         matchesSemantics(
-          label: '液态玻璃\n悬浮底栏的高光与半透明玻璃效果',
+          label: '液态玻璃\n需要开启模糊与悬浮底栏',
           hasToggledState: true,
           isToggled: true,
           hasEnabledState: true,

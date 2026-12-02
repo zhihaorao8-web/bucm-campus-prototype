@@ -10,6 +10,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:campus_schedule/main.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/config/network_policy.dart';
+import 'package:campus_schedule/config/runtime_config.dart';
 import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/data/classroom_library.dart';
@@ -19,6 +20,7 @@ import 'package:campus_schedule/platform/campus_login_navigation.dart';
 import 'package:campus_schedule/platform/campus_native_login.dart';
 import 'package:campus_schedule/platform/school_adapter.dart';
 import 'package:campus_schedule/ui/app_icon_controls.dart';
+import 'package:campus_schedule/ui/acrylic_surface.dart';
 import 'package:campus_schedule/ui/app_icons.dart';
 import 'package:campus_schedule/ui/app_settings_page.dart';
 import 'package:campus_schedule/ui/app_shell.dart';
@@ -760,7 +762,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('schedule-sync-card')), findsOneWidget);
       expect(find.text('导入或刷新课表'), findsOneWidget);
-      expect(find.text('本学期更新时间未知，已保存的课表可离线查看'), findsOneWidget);
+      expect(find.text('更新时间未知'), findsOneWidget);
       for (final removed in [
         '体验合成示例',
         '导入结果',
@@ -777,7 +779,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('外观设置'), findsOneWidget);
       expect(find.text('隐私与数据'), findsOneWidget);
-      expect(find.text('退出学校会话、管理本地课表'), findsOneWidget);
+      expect(find.text('学校会话与本地课表'), findsOneWidget);
       expect(find.text('登录与隐私'), findsNothing);
       expect(find.text('退出学校会话'), findsNothing);
       expect(find.text('清空本地课表'), findsNothing);
@@ -789,15 +791,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text(
-          '默认不保存校园账号密码。仅当你主动勾选“保存账号密码”并完成学校全部验证后，应用才会使用本机加密保存一组账密，不上传课表或凭据。',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.text(
-          '退出学校会话、清除已保存的校园账号密码与清空本地课表相互独立确认；退出学校会话时会一并清除已保存账密，但不删除离线课表。',
-        ),
+        find.text('勾选「保存账号密码」并完成学校全部验证后，账号密码才会加密保存在本机。课表与凭据不会上传。'),
         findsOneWidget,
       );
       expect(find.text('学校会话'), findsOneWidget);
@@ -901,34 +895,27 @@ void main() {
     },
   );
   testWidgets(
-    'project page uses package metadata and real links/copy with browser fallback',
+    'project page uses translucent credit and repository cards with direct links',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final links = <String>[];
-      String? copied;
+      var browserAvailable = false;
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(appChannel, (call) async {
         if (call.method == 'openProjectLink') {
           links.add(call.arguments as String);
-          if (call.arguments == 'repository') {
+          if (call.arguments == 'repository' && !browserAvailable) {
             throw PlatformException(code: 'NO_BROWSER');
           }
         }
         return null;
       });
-      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String;
-        }
-        return null;
-      });
       addTearDown(() {
         messenger.setMockMethodCallHandler(appChannel, null);
-        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
       });
       final container = ProviderContainer(
         overrides: [
@@ -1010,15 +997,39 @@ void main() {
       await tester.tap(avatar);
       await tester.pumpAndSettle();
       expect(links, ['developer']);
-      await reveal(tester, find.text('bucm-campus-prototype'));
-      await tester.tap(find.text('bucm-campus-prototype'));
+      final repository = find.byKey(const ValueKey('project-card-repository'));
+      for (final (id, title) in [
+        ('developer', developerName),
+        ('chatgpt', 'ChatGPT'),
+        ('gemini', 'Gemini'),
+        ('repository', 'bucm-campus-prototype'),
+      ]) {
+        final card = find.byKey(ValueKey('project-card-$id'));
+        await reveal(tester, card);
+        expect(tester.widget(card), isA<AcrylicSurface>());
+        expect(
+          find.descendant(of: card, matching: find.text(title)),
+          findsOneWidget,
+        );
+      }
+      final tile = find.descendant(
+        of: repository,
+        matching: find.byType(ListTile),
+      );
+      expect(tester.getSize(tile).height, greaterThanOrEqualTo(48));
+      expect(find.text(AppLinks.repository), findsNothing);
+      expect(find.byKey(const ValueKey('copy-repository')), findsNothing);
+      await tester.tapAt(tester.getCenter(tile));
       await tester.pumpAndSettle();
       expect(links, ['developer', 'repository']);
-      expect(find.text('无法打开浏览器，可复制地址后访问'), findsOneWidget);
-      await reveal(tester, find.byKey(const ValueKey('copy-repository')));
-      await tester.tap(find.byKey(const ValueKey('copy-repository')));
+      expect(find.text('无法打开链接'), findsOneWidget);
+      browserAvailable = true;
+      await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
-      expect(copied, repositoryUrl);
+      await tester.tapAt(tester.getCenter(tile));
+      await tester.pumpAndSettle();
+      expect(links, ['developer', 'repository', 'repository']);
+      expect(find.text('无法打开链接'), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
@@ -1089,7 +1100,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('小杏er'), findsOneWidget);
       expect(find.text('校园课表'), findsNothing);
-      await reveal(tester, find.byKey(const ValueKey('copy-repository')));
+      await reveal(
+        tester,
+        find.byKey(const ValueKey('project-card-repository')),
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
@@ -1260,7 +1274,7 @@ void main() {
       await reveal(tester, syncCard);
       expect(find.text('退出示例后可通过学校官方页面登录'), findsOneWidget);
       expect(find.text('退出示例后导入本人课表'), findsOneWidget);
-      expect(find.text('退出示例后可导入本学期录播'), findsOneWidget);
+      expect(find.text('请先退出示例'), findsOneWidget);
       expect(rowEnabled('more-campus-login'), isFalse);
       expect(tester.widget<FilledButton>(scheduleCta).onPressed, isNull);
       expect(rowEnabled('settings-import-recordings'), isFalse);
@@ -1286,7 +1300,7 @@ void main() {
       await reveal(tester, syncCard);
       expect(find.text('2026-2027-1 学期'), findsOneWidget);
       expect(find.text('导入或刷新课表'), findsOneWidget);
-      expect(find.text('汇总当前学期课程的轻新课堂录播'), findsOneWidget);
+      expect(find.text('导入本学期录播'), findsOneWidget);
       expect(rowEnabled('more-campus-login'), isTrue);
       expect(tester.widget<FilledButton>(scheduleCta).onPressed, isNotNull);
       expect(rowEnabled('settings-import-recordings'), isTrue);

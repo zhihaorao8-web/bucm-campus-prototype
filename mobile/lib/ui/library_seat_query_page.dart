@@ -834,7 +834,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
         return _embeddedNotice(
           context,
           title: '合成示例模式',
-          detail: '合成示例模式下不访问学校图书馆预约，退出示例后可使用。',
+          detail: '示例模式不连接图书馆。',
           actions: [
             if (widget.onExitDemo != null)
               AppActionButton(
@@ -867,7 +867,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
         ? _embeddedNotice(
             context,
             title: '合成示例模式',
-            detail: '合成示例模式下不访问学校图书馆预约，退出示例后可使用。',
+            detail: '示例模式不连接图书馆。',
             actions: [
               if (widget.onExitDemo != null)
                 AppActionButton(
@@ -1438,7 +1438,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
                 _statusCard(
                   context,
                   title: '学校会话已清除',
-                  detail: '点击后优先复用校园登录状态并自动获取座位；如需验证，将在学校官方页面完成后自动返回。',
+                  detail: '必要时在学校页面完成验证。',
                   actions: [
                     AppActionButton(
                       label: '登录校园账号',
@@ -1466,7 +1466,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
                 _statusCard(
                   context,
                   title: '需要登录学校账号',
-                  detail: '点击后优先复用校园登录状态并自动获取座位；如需验证，将在学校官方页面完成后自动返回。',
+                  detail: '必要时在学校页面完成验证。',
                   isError: false,
                   actions: [
                     AppActionButton(

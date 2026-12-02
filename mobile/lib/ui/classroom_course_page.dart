@@ -2252,9 +2252,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
                                 ).colorScheme.onSurfaceVariant,
                               ),
                               const SizedBox(width: 12),
-                              const Expanded(
-                                child: Text('学校直播暂未开放\n开放后将在这里提供有权限的课堂直播。'),
-                              ),
+                              const Expanded(child: Text('学校直播暂未开放')),
                             ],
                           ),
                         ),
@@ -2267,8 +2265,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
                               compact: true,
                               icon: AppIcons.mediaLibrary,
                               title: connectionStatus.label,
-                              subtitle:
-                                  message ?? '正在连接学校课程平台并读取录播，如需也可直接打开学校页面。',
+                              subtitle: message,
                               openSchoolButtonKey: const ValueKey(
                                 'classroom-loading-open-school',
                               ),
@@ -2337,9 +2334,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
                                   ).colorScheme.onSurfaceVariant,
                                 ),
                                 const SizedBox(width: 10),
-                                const Expanded(
-                                  child: Text('合成示例不连接学校；请使用本人导入的课程。'),
-                                ),
+                                const Expanded(child: Text('示例模式不连接学校')),
                               ],
                             ),
                           ),
@@ -2695,7 +2690,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
               ),
             const Padding(
               padding: EdgeInsets.symmetric(vertical: AppSpace.lg),
-              child: Text('同学期同名课程的回放全部汇总，教师仅用于展示来源。未匹配项请检查课程名称或学校学期。'),
+              child: Text('同学期同名课程合并。匹配失败时请核对课程名与学期。'),
             ),
             for (final status in [
               ImportTaskStatus.running,

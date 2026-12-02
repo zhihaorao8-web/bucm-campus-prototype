@@ -33,7 +33,7 @@ final _examCopy = TeachingQueryCopy(
   pageTitle: '考试安排查询',
   cardTitle: '本科考试安排',
   cardSubtitle: '仅本人点击查询，不保存在本机；包含提前与期末考试',
-  demoDetail: '合成示例模式下不访问学校教务系统，退出示例后可查询本人考试安排。',
+  demoDetail: '退出示例后可查询本人考试安排。',
   platformDetail: '考试安排查询目前仅支持 Android。',
   termFieldLabel: '学年学期',
   termSheetTitle: '选择学年学期',

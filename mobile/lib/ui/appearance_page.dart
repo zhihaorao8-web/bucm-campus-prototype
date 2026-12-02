@@ -86,7 +86,7 @@ class AppearancePage extends ConsumerWidget {
     final activeBackdrop = p.backdropForBrightness(dark);
     Widget toggle(
       String title,
-      String summary,
+      String? summary,
       AppIconData icon,
       bool value,
       AppearanceSettings Function(AppearanceSettings, bool) change, {
@@ -94,7 +94,7 @@ class AppearancePage extends ConsumerWidget {
     }) => Semantics(
       container: true,
       excludeSemantics: true,
-      label: '$title\n$summary',
+      label: summary == null ? title : '$title\n$summary',
       toggled: value,
       enabled: ready && enabled,
       onTap: ready && enabled
@@ -231,7 +231,7 @@ class AppearancePage extends ConsumerWidget {
         settingsGroup([
           toggle(
             '左上角极光',
-            '可见页面柔光持续流转，切页时短暂加速；减少动画时静止，高对比度时关闭',
+            '高对比度时关闭',
             AppIcons.sun,
             p.aurora,
             (v, value) => v.copyWith(aurora: value),
@@ -277,7 +277,7 @@ class AppearancePage extends ConsumerWidget {
           ),
           toggle(
             '宣纸微纹理',
-            '轻微纸感，不影响文字和触控',
+            null,
             AppIcons.wallpaper,
             p.paperTexture,
             (v, value) => v.copyWith(paperTexture: value),
@@ -298,14 +298,14 @@ class AppearancePage extends ConsumerWidget {
           ),
           toggle(
             '显示周末列',
-            '周表扩展为七天；关闭时仍可在日视图查看周末',
+            '仅影响周视图',
             AppIcons.calendarWeek,
             p.showWeekend,
             (v, value) => v.copyWith(showWeekend: value),
           ),
           toggle(
             '在线一言',
-            '开启后在“今日”页随机请求公开一言接口（v1.hitokoto.cn），离线或失败时自动使用本地语录',
+            '需要联网，失败时显示本地语录',
             AppIcons.refresh,
             p.onlineQuotes,
             (v, value) => v.copyWith(onlineQuotes: value),
@@ -314,21 +314,21 @@ class AppearancePage extends ConsumerWidget {
         settingsGroup([
           toggle(
             '模糊',
-            '启用顶栏和底栏的背景模糊',
+            '顶栏与底栏',
             AppIcons.blur,
             p.blur,
             (v, value) => v.copyWith(blur: value),
           ),
           toggle(
             '悬浮底栏',
-            '使用 Apple 风格的悬浮底栏',
+            null,
             AppIcons.dock,
             p.floating,
             (v, value) => v.copyWith(floating: value),
           ),
           toggle(
             '液态玻璃',
-            '悬浮底栏的高光与半透明玻璃效果',
+            '需要开启模糊与悬浮底栏',
             AppIcons.droplet,
             p.glass,
             (v, value) => v.copyWith(glass: value),
@@ -338,7 +338,7 @@ class AppearancePage extends ConsumerWidget {
         settingsGroup([
           toggle(
             '预测性返回动画',
-            '子页面跟随系统返回手势预览（Android 14 及以上）',
+            'Android 14 及以上',
             AppIcons.swipe,
             p.predictiveBack,
             (v, value) => v.copyWith(predictiveBack: value),
@@ -346,14 +346,14 @@ class AppearancePage extends ConsumerWidget {
           ),
           toggle(
             '横移返回手势',
-            '从子页面左侧边缘右滑返回',
+            '从子页面左边缘右滑',
             AppIcons.swipe,
             p.swipeBack,
             (v, value) => v.copyWith(swipeBack: value),
           ),
           toggle(
             '页面切换手势',
-            '在主页面横向滑动切换底栏页面',
+            '横滑切换底栏页面',
             AppIcons.swapHorizontal,
             p.swipePages,
             (v, value) => v.copyWith(swipePages: value),
@@ -382,7 +382,7 @@ class _ScaleSettingState extends ConsumerState<_ScaleSetting> {
         ListTile(
           leading: const AppIcon(AppIcons.fontSize),
           title: const Text('界面缩放'),
-          subtitle: const Text('调整整体界面比例，保留系统字号设置'),
+          subtitle: const Text('保留系统字号设置'),
           trailing: Text('${(value * 100).round()}%'),
         ),
         Padding(

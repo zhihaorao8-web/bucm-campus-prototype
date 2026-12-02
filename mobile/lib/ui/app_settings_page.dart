@@ -34,7 +34,7 @@ class AppSettingsPage extends StatelessWidget {
               AppArrowPreference(
                 key: const ValueKey('settings-appearance-entry'),
                 title: '外观设置',
-                summary: '主题、颜色、底栏与界面缩放',
+                summary: '主题、底栏与缩放',
                 startAction: const AppIcon(AppIcons.palette),
                 onClick: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -52,7 +52,7 @@ class AppSettingsPage extends StatelessWidget {
               AppArrowPreference(
                 key: const ValueKey('privacy-data-entry'),
                 title: '隐私与数据',
-                summary: '退出学校会话、管理本地课表',
+                summary: '学校会话与本地课表',
                 startAction: const AppIcon(AppIcons.sliders),
                 onClick: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
@@ -73,7 +73,6 @@ class AppSettingsPage extends StatelessWidget {
           child: AppArrowPreference(
             key: const ValueKey('project-info-entry'),
             title: '项目信息',
-            summary: '应用版本、开发者与源代码',
             startAction: const AppIcon(AppIcons.info),
             onClick: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const ProjectInfoPage()),

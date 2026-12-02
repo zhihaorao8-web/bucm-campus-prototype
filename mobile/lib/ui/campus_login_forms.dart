@@ -375,7 +375,7 @@ class _CampusSmsFormState extends State<CampusSmsForm> {
                   Text('短信二次验证', style: theme.textTheme.titleMedium),
                   const SizedBox(height: AppSpace.xs),
                   Text(
-                    '学校要求完成短信验证后继续本次登录。请输入收到的 6 位短信验证码，验证码仅用于本次验证，离开页面后自动清除。',
+                    '输入 6 位短信验证码。离开本页后自动清除。',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
@@ -736,7 +736,7 @@ class CampusQrForm extends StatelessWidget {
           ),
         const SizedBox(height: AppSpace.md),
         Text(
-          '拉起客户端后，请在扫一扫中从相册选择刚保存的二维码；返回本页后会自动检查登录结果。',
+          '在「扫一扫」中选择已保存的二维码。返回后自动检查登录结果。',
           style: theme.textTheme.bodySmall?.copyWith(
             color: colors.onSurfaceVariant,
             height: 1.45,

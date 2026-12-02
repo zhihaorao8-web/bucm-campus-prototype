@@ -91,7 +91,8 @@ AppActionButton的busy/权限决定仍由调用方传onPressed。等待时禁用
 - 课堂：同学期完整名称匹配全部同名来源，教师只作标签。日期展示排序不改来源/原分页身份；统一导入任务区分未匹配、失败、取消与认证等待。录播默认、直播明确未开放。
 - 播放：默认PPT主画面、教师小窗，按实际来源切换；关闭/恢复小窗独立。横屏控件闲置隐藏，右侧画面抽屉≤半屏；暂停/缓冲/错误/无障碍时保持必要操作。预览取消、后台、时长变化时不提交旧拖动值。小窗避让水印/控件，空间不足时暂不绘制，保留原生画面生命周期。
 - 续播：先核对当次权限，再由本人选择继续或从头；仅本机元数据，不代表学校观看记录。具体阈值/保存生命周期由已有业务模块负责，UI不重写。
-- 更多、设置与品牌：「更多」依次排列「登录校园账号」「校园服务与教务查询」「课表与录播」。应用设置由「今日」或「更多」顶栏打开。图书馆、考试、成绩及体测页右上角可固定或移除底栏入口，从「更多」进入的独立页保留当前页面；从底栏取消固定后返回「更多」。独立图书馆页顶栏表面与滚动色调保持透明。应用显示名称统一为「小杏er」（Android 启动器标签在 `mobile/android/app/src/main/AndroidManifest.xml` 声明；Flutter 侧通过 `mobile/lib/config/runtime_config.dart` 的 `AppIdentity.displayName` 共享于 `MaterialApp.title`、`AppPlatformInfo` 默认名称、`ProjectInfoPage` 标题回退及 `ThemePhonePreview` 预览）。启动图标使用 `design/branding/app-icon.png`，离线开发者头像保留；项目信息显示实际包名称/版本/模式/源码，外链失败可复制地址。
+- 更多、设置与品牌：「更多」依次排列「登录校园账号」「校园服务与教务查询」「课表与录播」。应用设置由「今日」或「更多」顶栏打开。图书馆、考试、成绩及体测页右上角可固定或移除底栏入口，从「更多」进入的独立页保留当前页面；从底栏取消固定后返回「更多」。独立图书馆页顶栏表面与滚动色调保持透明。应用显示名称统一为「小杏er」（Android 启动器标签在 `mobile/android/app/src/main/AndroidManifest.xml` 声明；Flutter 侧通过 `mobile/lib/config/runtime_config.dart` 的 `AppIdentity.displayName` 共享于 `MaterialApp.title`、`AppPlatformInfo` 默认名称、`ProjectInfoPage` 标题回退及 `ThemePhonePreview` 预览）。启动图标使用 `design/branding/app-icon.png`。
+- 项目信息显示应用名称、版本及构建身份。开发者、ChatGPT、Gemini 和仓库使用同一 `AcrylicSurface`，材质随 `AppVisualPolicy` 降级。开发者保留离线头像，仓库整卡打开 GitHub，卡片显示仓库名称和平台。
 
 ## 图标资源与开发使用
 

@@ -1532,10 +1532,10 @@ class _AppShellState extends ConsumerState<AppShell>
                     key: const ValueKey('settings-import-recordings'),
                     title: '导入本学期录播',
                     summary: demo
-                        ? '退出示例后可导入本学期录播'
+                        ? '请先退出示例'
                         : data.courses.isEmpty
                         ? '请先导入本学期课表'
-                        : '汇总当前学期课程的轻新课堂录播',
+                        : null,
                     startAction: const AppIcon(AppIcons.mediaLibrary),
                     enabled: !busy && !demo && data.courses.isNotEmpty,
                     onClick: importClassroom,
