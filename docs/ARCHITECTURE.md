@@ -1,6 +1,6 @@
 # 架构与公共能力索引
 
-更新：2026-12-03，按当前分支源码核对。需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，交互见[DESIGN](../DESIGN.md)，验证见[STATUS](STATUS.md)。本页描述已有实现；拟拆分与删除见[工程优化计划](MAINTENANCE_PLAN.md)。
+更新：2026-12-03，按当前分支源码核对。需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，交互见[DESIGN](../DESIGN.md)，验证见[STATUS](STATUS.md)。本页描述已有实现；历史 A–F 清理台账见[工程优化计划](MAINTENANCE_PLAN.md)，当前进度见[开发进度](DEVELOPMENT_PLAN.md)。
 
 课堂连接/目录协议与排查见[CLASSROOM](CLASSROOM.md)，播放所有权/媒体边界与公开来源见[PLAYER](PLAYER.md)；不要从已删除的旧专项计划重新实现功能。
 
@@ -19,17 +19,17 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
   src/.../        7个共享Java核心唯一维护源；旧原型仅在历史分支保留
 ```
 
-页面调用应用状态、模型和平台接口；纯计算不依赖页面。现有目录不是严格依赖隔离：例如课堂页面仍管理WebView导航、认证展示和任务队列切换，不能据目录名宣称所有流程均已拆分；外观数据模型与文件仓库已归入 `data/appearance_repository.dart`。
+页面调用应用状态、模型和平台接口；纯计算不依赖页面。全仓当前 0 循环导入、0 跨层反向依赖、`domain/` 零 Flutter 引入；外观数据模型与文件仓库已归入 `data/appearance_repository.dart`，课堂/图书馆/主壳视图已按域拆解，部分大型页面协调器仍保留较大体量（见文末「结构边界与遗留大文件」）。
 
 ## 业务链路与数据所有权
 
 | 链路 | 入口与处理 | 提交/失败边界 |
 |---|---|---|
 | 课表导入 | `ui/schedule/import_page.dart` → 官方页面导航/导出 → `SchoolAdapter` → Android `MainActivity` → Java XLS/作息核心。DOM 备用由 `assets/coverage-check.js` 校验已加载的官方筛选文档，再于同一脚本调用 `assets/extract.js` 提取该文档。认证往返保留所选入口 | 回跳只恢复学校页面，用户再次点击自动导入或页面读取后才运行相应操作。取消、再遇认证、会话清除或超时均保留已有课表。DOM 选项变化尚未对应到新文档时保留旧课表。`ScheduleController` 先保存再发布状态；整批有效才替换同学期 |
-| 考试安排查询 | 更多 → `TeachingExamPage` → `TeachingExamSession`。共享教务会话和网关导航。`assets/teaching-exam.js` 读取学期选项，点击查询时分别提交提前考试与期末考试官方表单，校验各自同源结果框、筛选和表头。 | `TeachingExam.category` 标注来源，保留时间原文，能解析的时间按起始时刻排序。`TeachingExamSession.sourceStatuses` 单独提供各来源状态，供部分成功时保留记录并提示失败来源。切线、取消、离页或退出会话丢弃在途结果。合成检查见 `teaching-exam-test.cjs`、`teaching_exam_session_test.dart` 和 `teaching_exam_page_test.dart`。 |
-| 课程成绩查询 | 更多 → `TeachingGradePage` → `TeachingGradeSession`。与期末共用 `TeachingQuerySession<T>` 的导航、回跳与在途结果控制，以及学期选择和受限官方页组件。`assets/teaching-grade.js` 在准备时打开成绩筛选文档，本人提交单学期或全部学期后才读取新结果 iframe。 | 依据表头取字段，保留零分、空值、校方成绩标志及同名重修记录。无法确认分页完整性或筛选不符时提示无法读取，并提供官方页入口。合成检查见 `teaching-grade-test.cjs`、`teaching_grade_session_test.dart` 和 `teaching_grade_page_test.dart`。 |
-| 体测成绩查询 | 更多 → `TeachingFitnessPage` → `TeachingQueryView` → `TeachingFitnessSession`。共享教务会话、受限官方页和学期选择。`assets/teaching-fitness.js` 在本人点击查询后使用校方表单读取新 `fcenter` 结果。 | 按学期和表头核对体测计划、总成绩、等级和有值单项。仅显示学校提供的单位与状态。换学期、线路或会话后撤下旧结果。合成检查见 `teaching-fitness-test.cjs`、`teaching_fitness_session_test.dart` 和 `teaching_fitness_page_test.dart`。 |
-| 校园账号登录 | 设置或课表导入或图书馆 → `openCampusLogin` → `CampusLoginPage` → `CampusLoginContent`（隔离覆盖层下保持官方 WebView 存活）+ `CampusPasswordForm` / `CampusSmsForm` / `CampusQrForm` / `CampusMobileForm`（`ui/auth/campus_login_forms.dart`）；`platform/campus_login_navigation.dart` 管理各入口的 HTTPS 主文档域名、CAS 标签、`upgradeSameHostHttps`（教务 `:80` 跳回有界升级 HTTPS/:443）与同步/异步就绪判定；`platform/campus_native_login.dart`（`CampusNativeLogin`）管理同源顶层 CAS 表单探测/提交（账号密码、#PM1 短信二次验证、企业微信 `#qrcode` 图像提取与刷新、手机登录 `#loginMobile` 图形验证码刷新/短信发送/登录及 `#accountForm` 多账号检测）、服务票据（`ST-`）校验、分类错误/脱敏手机号解析、串行代次队列、`cn.bucm.campus/credentials` 通道 → Android `CampusCredentialStore` / `MainActivity`（`credentialGeneration` 防竞态）以及 `cn.bucm.campus/login_actions` 通道 → Android `CampusLoginActions` / `MainActivity`（PNG 边界校验 + `MediaStore` / legacy 相册保存与 `<queries>` 白名单拉起企业微信/微信） | 已有有效会话可跳过凭据保存；仅主动勾选「保存账号密码」、完成学校全部验证（含短信二次验证）且确认 `ST-` 回跳和目标就绪后才按未变更代次本机加密保存；手机号登录不保存账密；二维码仅响应明确点击保存至相册并在刷新/切页/取消/成功时清除；短信与图形验证码离开即清；阶段 4 用 `submitSavedRecovery` 在获准的前台直连录播或图书馆密码表单发出一次请求；未知页面/多账号选择/异常退回官方 WebView；发起方只接收目标可用或取消，自己保留业务上下文 |
+| 考试安排查询 | 更多（或固定到底栏第 3 席）→ `TeachingExamPage` → `TeachingExamSession`。共享教务会话和网关导航。`assets/teaching-exam.js` 读取学期选项，点击查询时分别提交提前考试与期末考试官方表单，校验各自同源结果框、筛选和表头。 | `TeachingExam.category` 标注来源，保留时间原文，能解析的时间按起始时刻排序。`TeachingExamSession.sourceStatuses` 单独提供各来源状态，供部分成功时保留记录并提示失败来源。切线、取消、离页或退出会话丢弃在途结果。合成检查见 `teaching-exam-test.cjs`、`teaching_exam_session_test.dart` 和 `teaching_exam_page_test.dart`。 |
+| 课程成绩查询 | 更多（或固定到底栏第 3 席）→ `TeachingGradePage` → `TeachingGradeSession`。与期末共用 `TeachingQuerySession<T>` 的导航、回跳与在途结果控制，以及学期选择和受限官方页组件。`assets/teaching-grade.js` 在准备时打开成绩筛选文档，本人提交单学期或全部学期后才读取新结果 iframe。 | 依据表头取字段，保留零分、空值、校方成绩标志及同名重修记录。无法确认分页完整性或筛选不符时提示无法读取，并提供官方页入口。合成检查见 `teaching-grade-test.cjs`、`teaching_grade_session_test.dart` 和 `teaching_grade_page_test.dart`。 |
+| 体测成绩查询 | 更多（或固定到底栏第 3 席）→ `TeachingFitnessPage` → `TeachingQueryView` → `TeachingFitnessSession`。共享教务会话、受限官方页和学期选择。`assets/teaching-fitness.js` 在本人点击查询后使用校方表单读取新 `fcenter` 结果。 | 按学期和表头核对体测计划、总成绩、等级和有值单项。仅显示学校提供的单位与状态。换学期、线路或会话后撤下旧结果。合成检查见 `teaching-fitness-test.cjs`、`teaching_fitness_session_test.dart` 和 `teaching_fitness_page_test.dart`。 |
+| 校园账号登录 | 「更多」/「应用设置」/课表导入/教务查询/图书馆 → `openCampusLogin` → `CampusLoginPage` → `CampusLoginContent`（隔离覆盖层下保持官方 WebView 存活）+ `CampusPasswordForm` / `CampusSmsForm` / `CampusQrForm` / `CampusMobileForm`（`ui/auth/campus_login_forms.dart`）；`platform/campus_login_navigation.dart` 管理各入口的 HTTPS 主文档域名、CAS 标签、`upgradeSameHostHttps`（教务 `:80` 跳回有界升级 HTTPS/:443）与同步/异步就绪判定；`platform/campus_native_login.dart`（`CampusNativeLogin`）管理同源顶层 CAS 表单探测/提交（账号密码、#PM1 短信二次验证、企业微信 `#qrcode` 图像提取与刷新、手机登录 `#loginMobile` 图形验证码刷新/短信发送/登录及 `#accountForm` 多账号检测）、服务票据（`ST-`）校验、分类错误/脱敏手机号解析、串行代次队列、`cn.bucm.campus/credentials` 通道 → Android `CampusCredentialStore` / `MainActivity`（`credentialGeneration` 防竞态）以及 `cn.bucm.campus/login_actions` 通道 → Android `CampusLoginActions` / `MainActivity`（PNG 边界校验 + `MediaStore` / legacy 相册保存与 `<queries>` 白名单拉起企业微信/微信） | 已有有效会话可跳过凭据保存；仅主动勾选「保存账号密码」、完成学校全部验证（含短信二次验证）且确认 `ST-` 回跳和目标就绪后才按未变更代次本机加密保存；手机号登录不保存账密；二维码仅响应明确点击保存至相册并在刷新/切页/取消/成功时清除；短信与图形验证码离开即清；前台重登通过 `submitSavedRecovery` 在获准的前台直连录播或图书馆密码表单发出一次请求；未知页面/多账号选择/异常退回官方 WebView；发起方只接收目标可用或取消，自己保留业务上下文 |
 | 录播导入 | `ui/classroom/classroom_import_page.dart` / `ClassroomCoursePage` → 官方上下文 → `ClassroomImportCoordinator`协调API或DOM收集结果 | `ClassroomArchive`校验所有来源完整分页，协调器按捕获的revision调用`ClassroomLibrary`整组保存；目录可读不代表认证有效 |
 | 播放 | 时间线保留来源课程ID、录播ID及原分页 → `ClassroomPlaybackPreparation` → 原生`ClassroomPlayback` / `ClassroomPlayerGroup`。`ClassroomCoursePage` 复用 `openCampusLogin` 处理直连和 WebVPN 门户认证，门户就绪后 `assets/classroom-entry.js` 跟随校方当前教学资源入口。隧道内教学平台自己的 CAS 表单在原官方 WebView 继续，由本人认证；`/cc/` 加载停滞走既有有界恢复。 | 一次点播最多打开一次独立认证页。前台查看单门课程目录或播放遇到官方直连 CAS 登录时可尝试一次保存凭据，批量导入与 WebVPN 走原有人工认证。认证完成后重新读取原来源与分页，播放脚本校验学期、来源、页码、公开状态与唯一录播 ID，原生准备仍执行当次访问检查。取消或切换账号即丢弃请求，准备器负责移交前的原生会话释放。 |
 | 退出会话 | `ui/settings/privacy_data_page.dart`（`PrivacyDataPage`）承载「隐私与数据」独立子页；各自确认后分别调用 `SchoolAdapter.clearSession`（经 `CampusNativeLogin.clearWithSession` 递增凭据代次并清除 Android 凭据/Cookies/WebStorage 及录播目录/进度，保留离线课表）、`CampusNativeLogin.clear()`（仅清除本机加密保存账密，保留会话与课表）或 `scheduleProvider.notifier.clear()`（清空本地课程，不影响会话与账密） | 缓存/存储/凭据 revision 与 Android `credentialGeneration` 阻止迟到回调写回；三项清理操作相互独立确认 |
@@ -56,7 +56,7 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 | 目录收集与提交 | `application/classroom_import_coordinator.dart`复用API读取器/来源集合，捕获revision、完整组提交及固定诊断 | `classroom_coordinator_test.dart`、`classroom_direct_import_test.dart`、`classroom_name_merge_test.dart` |
 | 录播角标与壳层视图 | `application/recording_badge_provider.dart`：`classroomLibraryProvider` 与 `recordingBadgeKeysProvider`（`RecordingBadgeController` 监听 `scheduleProvider` 与 `ClassroomLibrary.changes`，保留 150ms 防抖、revision 变更即清、迟到结果丢弃、前台恢复刷新与释放清理）；`ui/shell/app_shell.dart` 聚焦导航、目的地重映射、顶栏/控制器、路由入口与跨页背景，一级页与公共子视图拆至 `ui/shell/today_tab_page.dart`（`TodayTabPage`）、`ui/shell/schedule_tab_page.dart`（`ScheduleTabPage`）、`ui/shell/more_tab_page.dart`（`MoreTabPage`）及 `ui/shell/shell_common.dart`（含 `ScheduleLoadErrorView` 恢复备份与重试入口） | `recording_badge_test.dart`、`ui_test.dart`、`navigation_motion_test.dart`、`pinned_dock_preference_test.dart` |
 | 录播展示排序 | `data/classroom_timeline.dart`：`classroomTimeline`、`recordingsOnDate`；展示排序不改原始播放身份 | `classroom_timeline_test.dart` |
-| 路径探测/连接预算 | `platform/classroom_access.dart`、`classroom_read_progress.dart`；连接展示用`application/classroom_connection_status.dart` | `classroom_access_test.dart`、`classroom_read_progress_test.dart` |
+| 路径探测/连接预算 | `platform/classroom_access.dart`、`platform/classroom_read_progress.dart`；连接展示用`application/classroom_connection_status.dart` | `classroom_access_test.dart`、`classroom_read_progress_test.dart` |
 | 连接代次/读轮询 | `application/classroom_connection_coordinator.dart`拒绝迟到路由结果、取消或替换读轮询；页面仍检查生命周期/标签并显示认证 | `classroom_coordinator_test.dart`、`classroom_connection_test.dart`、`classroom_recovery_page_test.dart` |
 | 页面脚本桥接 | `platform/classroom_page_scripts.dart`统一资产加载、命令编码、响应容量与直取超时；不读取凭据、请求头或WebView存储 | `classroom_direct_import_test.dart`、`classroom_name_merge_test.dart`、`classroom_recovery_page_test.dart` |
 | 原生播放准备 | `application/classroom_playback_preparation.dart`封装begin/play/prepare与错误文案；未handoff由准备器dispose，移交后由播放器拥有会话 | `classroom_preparation_test.dart`、`classroom_player_test.dart` |
@@ -71,7 +71,7 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 | 校园登录导航 | `platform/campus_login_navigation.dart`：`CampusLoginTarget`（含 `library`）、`upgradeSameHostHttps`、`campusCasForm` | `settings_test.dart`、`campus_login_native_test.dart` |
 | 原生校园登录表单 | `ui/auth/campus_login_forms.dart`：`CampusPasswordForm`（默认不勾选保存、脱敏控制器、保留账号清密码）、`CampusSmsForm`（6 位验证、`onRequestCode` 可空）、`CampusQrForm`（纯白对比框、显式保存、过期/刷新、白名单客户端唤起与无客户端回退）、`CampusMobileForm`（脱敏控制器、纯白图形码及刷新、主动发送与倒计时）、`CampusLoginContent`（WebView 保活与隔离覆盖） | `campus_login_forms_test.dart`、`campus_login_native_test.dart` |
 | 原生校园登录与凭据 | `platform/campus_native_login.dart`：`CampusNativeLogin`（CAS 顶层表单同调用校验、QR/图形码 PNG Data URL 解码与限幅、分类错误/倒计时/脱敏手机号/多账号探测、`ST-` 回跳校验、代次防竞态串行队列与 `credentials`/`login_actions` 通道）、`CampusCredentials`；Android 宿主 `CampusCredentialStore`、`CampusLoginActions` 与 `MainActivity.credentialGeneration` | `campus_login_native_test.dart`、`settings_test.dart` |
-| 主题/材质/交互 | `app_theme.dart`、`AcrylicSurface`、`CourseSurface/QuietCard/QuietSheet`、`CoursePressable/CourseCardLink`、`navigation_motion.dart` | `quiet_design_test.dart`、`course_interaction_test.dart`、`navigation_motion_test.dart` |
+| 主题/材质/交互 | `ui/common/app_theme.dart`、`ui/common/liquid_glass_surface.dart`（公共液态玻璃底座，经 `ui/common/visual_policy.dart` 转场暂停保护，供 `GlassNavigation`、`AppSegmentIndicator` 与 `AcrylicSurface` 复用）、`ui/common/acrylic_surface.dart`、`ui/common/course_surface.dart`（`CourseSurface`/`QuietCard`/`QuietSheet`）、`ui/common/course_interaction.dart`（`CoursePressable`/`CourseCardLink`）、`ui/common/navigation_motion.dart` | `quiet_design_test.dart`、`liquid_glass_test.dart`、`course_interaction_test.dart`、`navigation_motion_test.dart`、`schedule_motion_test.dart`、`classroom_ui_polish_test.dart`、`today_focus_test.dart`、`library_seat_queries_test.dart`、`integration_test/liquid_glass_{test,controls_test,focus_test,library_test}.dart` |
 
 不得重新按设备时区计算教学周、模糊匹配课程，或仅按录播ID丢弃来源。Java导入校验和Dart缓存校验属于不同信任边界，保持各自防护，以合成契约样本约束一致性。
 
@@ -91,7 +91,7 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 | 公共网页脚本 | 根`assets/`为维护源，包括recording-api.cjs；prepare复制到Flutter/原生资产 |
 | Java共享核心 | `src/cn/bucm/campusprobe/`的`ScheduleParser`、`CourseTimes`、`CourseImportPlan`、`AcademicTerm`、`ExportWorkbook`、`SchoolExport`、`ClassroomMediaTransport`共7个文件 |
 | 生成资源 | `scripts/prepare_flutter.py`复制到被忽略的Flutter资产、原生共享源码、libs/许可目录；修改维护源后重新prepare，不编辑副本 |
-| 图标/字形 | 图标源与许可在`design/icons/iconmcp/`；`app_icons.g.dart`、`macintosh_hello_glyphs.g.dart`由各自生成工具维护 |
+| 图标/字形 | 图标源与许可在`design/icons/iconmcp/`；`ui/common/app_icons.g.dart`、`ui/common/macintosh_hello_glyphs.g.dart`由各自生成工具维护 |
 
 旧Java页面、提醒接收器、根构建器和专用res已移除，历史保留在codex/legacy-java-prototype；当前宿主在mobile/android。根Manifest仅为版本元数据；检查工具的JDK定位函数在scripts/java_tools.py，不依赖旧构建器。
 
@@ -109,15 +109,12 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 | classroom_limits.dart | 字段长度、模型/官方API分页边界、来源/记录上限、短时缓存、页面/桥接超时与阶段预算 |
 | playback_policy.dart | 毫秒续播阈值/时长容差、保存/轮询/准备间隔；模型与活动会话复用resumablePosition |
 | network_policy.dart | 固定官方入口及WebVPN已知路径、无凭据探测、课表导入等待、可选语录请求；入口不替代用途白名单 |
-| runtime_config.dart | AppAssets、AppChannels（含 `credentials`、`loginActions`）、AppFeatures、AppLinks；资源源文件仍由prepare复制，原生通道保持相同协议 |
+| runtime_config.dart | AppIdentity（`小杏er`）、AppAssets、AppChannels（含 `credentials`、`loginActions`）、AppFeatures、AppLinks；资源源文件仍由prepare复制，原生通道保持相同协议 |
 
 配置按职责维护，不能将媒体/认证/课表导出合成宽泛允许列表。Java/JS与Dart处于不同信任边界，协议页大小等仍有独立校验；涉及这些契约变化时需对应多语言合成测试及必要L3验证，不因集中常量跳过防护。业务配置不得导入UI或视觉令牌。
 
-## 尚未完成的结构整理
+## 结构边界与遗留大文件
 
-公共材质底座 `ui/common/liquid_glass_surface.dart` 读取现有外观与 `AppVisualPolicy`，共享 FragmentProgram、每实例持有并释放 FragmentShader，`ImageFilter.blur` 统一 `TileMode.clamp`。能力不足、加载中或加载失败使用普通模糊，高对比度或关闭材质使用不透明底；在路由转场、`CourseCardHero` 飞行、`ScheduleModeTransition` 及选座胶囊渐显期间通过 `ui/common/visual_policy.dart` 的 `BackdropTransitionBuilder`、`BackdropSuspensionScope` 与 `BackdropSuspensionAnimation` 暂停 `BackdropFilter` 与着色器采样，各表面（`GlassNavigation`、`AcrylicSurface`、`ClassroomSectionSwitch`、`QuietSliverAppBar`、`QuietSheet`、主/设置 `MiuixTopAppBar`）采用同层兄弟栈避免 `BackdropFilter` 或 `ClipRRect` 嵌套。输入为有界尺寸、前景 child 与可选 edgeDepth/refraction/blurKey，正文在滤镜之后绘制。调用入口为 `GlassNavigation` 选中透镜、`AppSegmentIndicator` 的可选液态分段层，以及 `AcrylicSurface` 的可选微折射变体。分段层由 `ScheduleModeSwitch`、`ClassroomSectionSwitch` 复用；亚克力变体由今日焦点卡、图书馆当前预约焦点票卡和选座胶囊显式开启，非定位前景决定自然高度，定位背景取得有界尺寸。父级继续拥有标签、焦点与回调。验证入口为 `liquid_glass`、`course_interaction`、`navigation_motion`、`schedule_motion`、`classroom_ui_polish`、`today_focus`、`library_seat_queries` 测试及 `integration_test/liquid_glass_{controls,focus,library}_test.dart`。
-
-- `ClassroomCoursePage`（`ui/classroom/classroom_course_page.dart`）已于阶段 4A 从 2,810 行缩减至 1,483 行：拆出纯 Dart 队列 `application/classroom_bulk_import_queue.dart`、多标签 WebView 壳与延迟释放辅助 `ui/classroom/classroom_webview_shell.dart`、单课原生视图 `ui/classroom/classroom_native_view.dart`、批量导入视图 `ui/classroom/classroom_bulk_import_view.dart` 及两个私有协调分片（`ui/classroom/classroom_document_reader.dart`、`ui/classroom/classroom_webview_events.dart`）。页面协调器继续拥有认证决策、播放准备、代次保护与独占会话交接。
-- D2已由data/local_files.dart共享文件定位和原子替换；各仓库仍拥有队列、业务备份与revision策略，不能在页面另写一套存储。
-- C阶段已收拢顶栏雾化、材质降级、通用控件与常用视觉参数；D1已集中续播阈值、分页上限、常用超时和公开路径；原生/JS边界保持独立验证。
-- 存储文件名、schema和旧键是兼容契约；移动常量不顺带更名或迁移真实用户数据。
+- **已完成结构重构（阶段 1–4B，`main@7114dc1`）**：全仓 137 个 Dart 文件 0 循环导入、0 跨层反向依赖；`mobile/lib/ui/` 79 个文件已按 8 个业务域分目录；`ClassroomCoursePage`（`ui/classroom/classroom_course_page.dart`）由 2,810 行缩减至 1,483 行（拆出纯 Dart 队列 `application/classroom_bulk_import_queue.dart`、`classroom_webview_shell.dart`、`classroom_native_view.dart`、`classroom_bulk_import_view.dart` 及两份私有协调分片）；`AppShell`（`ui/shell/app_shell.dart`）由 1,603 行缩减至 1,060 行；图书馆纯计算已下沉 `domain/`，`library_floor_overview.dart` 与 `library_seat_sheets.dart` 已转为桶导出。
+- **遗留较大文件（尚未排期拆分）**：`ui/teaching/teaching_query_view.dart`（约 2,932 行）、`ui/auth/campus_login_page.dart`（约 1,967 行）、`ui/library/library_seat_query_page.dart`（约 1,519 行）、`ui/classroom/classroom_course_page.dart`（约 1,483 行，仍拥有认证决策、播放准备、代次保护与独占会话交接）、`ui/auth/campus_login_forms.dart`（约 1,436 行）。
+- **兼容与安全边界**：各仓库继续拥有队列、业务备份与 revision 策略，存储文件名/schema/旧键不可顺带更名或迁移；安全白名单与跨语言校验边界不合并削弱。

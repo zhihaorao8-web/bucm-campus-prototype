@@ -1,10 +1,10 @@
 # 版本与协作规范
 
-更新：2026-12-02。当前源码版本为 0.6/code20，pubspec 为 0.6.0+20。唯一版本来源为根 AndroidManifest.xml。发布记录见[0.6](releases/0.6.md)、[0.5.2](releases/0.5.2.md)与[STATUS](STATUS.md)。
+更新：2026-12-03。当前源码版本为 0.6/code20，pubspec 为 0.6.0+20。唯一版本来源为根 AndroidManifest.xml。发布记录见[0.6](releases/0.6.md)、[0.5.2](releases/0.5.2.md)与[STATUS](STATUS.md)。
 
 ## 当前协作规则
 
-- main保存已经检查的主线，日常工作使用独立codex/分支，通过PR说明变更和验证后按授权合入。旧原型固定保留在codex/legacy-java-prototype（611ec8e）；不在日常分支重启旧产品范围。
+- main保存已经检查的主线，日常工作使用独立工作分支（推荐 `codex/` 前缀以在 push 时自动触发变更 CI；其他独立分支通过 PR 触发 CI），通过PR说明变更和验证后按授权合入。旧原型固定保留在codex/legacy-java-prototype（611ec8e）；不在日常分支重启旧产品范围。
 - 提交使用fix/feat/docs/test/chore等前缀；一个提交围绕一个目的。每个独立功能/UI分项检查后立即提交并普通推送，再开始下一项，只暂存相关内容。
 - 推送失败保留本地提交、报告未同步；不强推、不自动合并main、不改写发布标签或附件。同步不等于发布。
 - 工程优化阶段完成后停审。F1已实现下表分工，CI选择复用本地check_plan；实际运行结果记录精确SHA，不能把源码配置写成远端已通过。
@@ -14,7 +14,7 @@
 
 | 分支/触发 | 检查与构建 | 职责 |
 |---|---|---|
-| codex/feature-*、fix-*、docs-*等工作分支push | 与origin/main的共同祖先比较整条分支；按变更检查，默认不构建APK | 单项开发/修复/文档，不在main堆未验改动；前次运行被取消也不漏掉较早改动 |
+| `codex/**` 工作分支 push | 与origin/main的共同祖先比较整条分支；按变更检查，默认不构建APK（其他命名分支通过 PR 触发检查） | 单项开发/修复/文档，不在main堆未验改动；前次运行被取消也不漏掉较早改动 |
 | PR | 按PR基线SHA选择；检查精确head SHA，不构建APK | 评审功能与验证；此检查不是merge提交的集成验证 |
 | main push | 全量宿主检查通过后，独立dual-preview任务顺序双包 | 经授权合入的稳定集成线；预览仍不是发布附件 |
 | codex/release/<版本> push | 全量宿主检查及双包预览 | 冻结候选、只做发布修复，不自动创建标签/Release |
@@ -23,7 +23,7 @@
 
 quality固定为唯一质量任务名；先保存source/base精确SHA及测试计划，再安装所需工具，避免CI锁文件源地址归一化使测试选择误扩大。纯文档无需Flutter/JDK；未知共享配置保守全量。分流不跳过必要L3设备或发布验证；检查/详细构建日志在失败时仍上传，工作流仅contents:read，无自动发布权限。
 
-2026-11-22 通过 GitHub API 复核，`main` 的 `protected=false`，分支适用规则列表为空。**远端保护待授权应用。** 仓库模板要求 PR、最新 `quality` 和讨论解决，禁止强推与删除，并约束管理员。模板设置的必需批准数为 0，用户审核和合入授权仍按项目流程执行。[main 保护模板](../.github/main-protection.json) · [GitHub 保护 API](https://docs.github.com/en/rest/branches/branch-protection)
+2026-12-03 通过 GitHub API 复核，`main` 分支保护**已启用**（`protected=true`，强制要求 GitHub Actions 的 `quality` 检查通过，且对包括管理员在内的所有角色生效）。模板仍保留于[main 保护模板](../.github/main-protection.json)，用户审核与合入授权继续按项目流程执行。[GitHub 保护 API](https://docs.github.com/en/rest/branches/branch-protection)
 
 ## 版本与包身份
 
