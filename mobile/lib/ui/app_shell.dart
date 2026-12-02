@@ -2,7 +2,6 @@ import '../design/app_tokens.dart';
 import 'visual_policy.dart';
 import 'navigation_motion.dart';
 import 'app_controls.dart';
-import 'app_icon_controls.dart';
 import 'app_icons.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
@@ -11,6 +10,7 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_miuix/miuix.dart';
 import '../application/schedule_controller.dart';
+import '../application/recording_badge_provider.dart';
 import '../application/appearance_controller.dart';
 import '../data/demo_schedule.dart';
 import '../data/classroom_library.dart';
@@ -19,27 +19,23 @@ import '../platform/library_seat_reader.dart';
 import '../platform/campus_login_navigation.dart';
 import 'campus_login_page.dart';
 import 'course_widgets.dart';
-import 'course_surface.dart';
 import 'import_page.dart';
+import 'more_tab_page.dart';
+import 'schedule_tab_page.dart';
+import 'shell_common.dart';
+import 'today_tab_page.dart';
 import 'library_seat_query_page.dart';
-import 'week_grid.dart';
-import 'weekday_tabs.dart';
 import 'glass_navigation.dart';
 import 'app_settings_page.dart';
 import 'dock_customization_page.dart';
 import 'classroom_import_page.dart';
 import 'quiet_backdrop.dart';
 import 'macintosh_hello_title.dart';
-import 'today_focus.dart';
-import 'today_quote_banner.dart';
-import 'week_navigation.dart';
-import 'schedule_sync_card.dart';
 import 'schedule_search_page.dart';
 import 'teaching_exam_page.dart';
 import 'teaching_fitness_page.dart';
 import 'teaching_grade_page.dart';
 import 'teaching_query_view.dart';
-import 'app_theme.dart';
 
 enum AppDestination {
   today(id: 'today', title: '今日', backdropTab: 0, artisticTitle: true),
@@ -160,44 +156,9 @@ class _AppShellState extends ConsumerState<AppShell>
   String? selectedSemester;
   DateTime now = schoolNow();
   late final Timer ticker;
-  final classroomLibrary = ClassroomLibrary.shared;
-  Set<String> recordingKeys = {};
-  Timer? badgeTimer;
-  int badgeTicket = 0, badgeRevision = 0;
+  Set<String> get recordingKeys => ref.read(recordingBadgeKeysProvider);
   bool hasRecordings(Course course) =>
       !demo && recordingKeys.contains(ClassroomLibrary.key(course));
-  void refreshRecordingBadges() {
-    badgeTimer?.cancel();
-    final ticket = ++badgeTicket;
-    if (badgeRevision != classroomLibrary.revision) {
-      badgeRevision = classroomLibrary.revision;
-      if (mounted) setState(() => recordingKeys = {});
-    }
-    badgeTimer = Timer(const Duration(milliseconds: 150), () async {
-      if (!mounted || ticket != badgeTicket) return;
-      final saved = ref.read(scheduleProvider);
-      if (!saved.hasValue) return;
-      try {
-        final availability = await classroomLibrary.availability(
-          saved.requireValue.courses,
-        );
-        if (mounted && ticket == badgeTicket) {
-          setState(
-            () => recordingKeys = availability.entries
-                .where(
-                  (entry) => entry.value == RecordingAvailability.available,
-                )
-                .map((entry) => entry.key)
-                .toSet(),
-          );
-        }
-      } catch (_) {
-        if (mounted && ticket == badgeTicket) {
-          setState(() => recordingKeys = {});
-        }
-      }
-    });
-  }
 
   @override
   void initState() {
@@ -206,10 +167,10 @@ class _AppShellState extends ConsumerState<AppShell>
       ref.read(currentAppearanceProvider).pinnedDockFeature,
     );
     WidgetsBinding.instance.addObserver(this);
-    classroomLibrary.changes.addListener(refreshRecordingBadges);
-    ref.listenManual(scheduleProvider, (_, next) {
-      if (next.hasValue) refreshRecordingBadges();
-    }, fireImmediately: true);
+    // Keep badge refresh active while a pushed route covers the shell.
+    ref.listenManual(recordingBadgeKeysProvider, (_, _) {
+      if (mounted) setState(() {});
+    });
     ref.listenManual(currentAppearanceProvider, (_, next) {
       _syncDestinations(next.pinnedDockFeature, inBuild: false);
     });
@@ -228,9 +189,6 @@ class _AppShellState extends ConsumerState<AppShell>
     for (final controller in _teachingTabControllers.values) {
       controller.dispose();
     }
-    badgeTicket++;
-    badgeTimer?.cancel();
-    classroomLibrary.changes.removeListener(refreshRecordingBadges);
     for (final behavior in _scrollBehaviors.values) {
       behavior.state.dispose();
     }
@@ -321,7 +279,7 @@ class _AppShellState extends ConsumerState<AppShell>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      refreshRecordingBadges();
+      ref.read(recordingBadgeKeysProvider.notifier).refresh();
       setState(() => now = schoolNow());
     }
   }
@@ -511,25 +469,17 @@ class _AppShellState extends ConsumerState<AppShell>
     );
   }
 
-  Future<bool> confirm(String title, String detail) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(title),
-          content: Text(detail),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('确认'),
-            ),
-          ],
-        ),
-      ) ??
-      false;
+  Future<void> openMoreCampusLogin() => runAction(() async {
+    final opened = await openCampusLogin(
+      context,
+      target: CampusLoginTarget.teaching,
+      reason: '登录后返回更多',
+    );
+    if (mounted && opened) {
+      message('校园账号登录成功，教务系统已可访问', success: true);
+    }
+  });
+
   Future<void> runAction(Future<void> Function() action) async {
     if (busy) return;
     setState(() => busy = true);
@@ -879,49 +829,6 @@ class _AppShellState extends ConsumerState<AppShell>
     ),
   );
 
-  EdgeInsets pagePadding(
-    EdgeInsets insets, {
-    double horizontal = AppLayout.pageInset,
-  }) => EdgeInsets.fromLTRB(
-    horizontal + insets.left,
-    insets.top + AppSpace.md,
-    horizontal + insets.right,
-    insets.bottom + AppSpace.xxl,
-  );
-
-  Widget demoNotice() => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpace.lg),
-    child: Text(
-      '合成示例，仅用于体验界面，不是本人课表',
-      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
-    ),
-  );
-
-  Widget termSelector(ScheduleData data, String semester) =>
-      DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: semester,
-          isExpanded: true,
-          icon: const AppIcon(AppIcons.chevronDown),
-          items: data.semesters
-              .map(
-                (s) => DropdownMenuItem(
-                  value: s,
-                  child: Text(
-                    '$s 学期',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyLarge,
-                  ),
-                ),
-              )
-              .toList(),
-          onChanged: selectTerm,
-        ),
-      );
-
   Widget libraryTab(EdgeInsets insets) => LibrarySeatQueryPage(
     embedded: true,
     active: _isDestinationActive(AppDestination.library),
@@ -975,6 +882,28 @@ class _AppShellState extends ConsumerState<AppShell>
     tabController: _teachingTabControllers[AppDestination.fitness],
   );
 
+  Widget morePage(
+    ScheduleData data,
+    EdgeInsets insets,
+    AppearanceSettings appearance,
+  ) => MoreTabPage(
+    data: data,
+    insets: insets,
+    appearance: appearance,
+    scrollController: _pageControllers[AppDestination.more]!,
+    selectedSemester: selectedSemester,
+    busy: busy,
+    demo: demo,
+    onOpenDockCustomization: openDockCustomization,
+    onOpenLibraryPage: openLibraryPage,
+    onOpenTeachingExam: openTeachingExam,
+    onOpenTeachingGrade: openTeachingGrade,
+    onOpenTeachingFitness: openTeachingFitness,
+    onCampusLogin: openMoreCampusLogin,
+    onOpenImport: openImport,
+    onImportClassroom: importClassroom,
+  );
+
   Widget navigationPage(
     AppDestination destination,
     EdgeInsets insets,
@@ -997,57 +926,14 @@ class _AppShellState extends ConsumerState<AppShell>
             ),
             error: (error, stack) => destination == AppDestination.more
                 ? morePage(const ScheduleData(), insets, appearance)
-                : Padding(
-                    padding: const EdgeInsets.all(AppSpace.xl),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Text(
-                          '本地课表暂时无法读取，原文件已保留。重新导入成功后将替换无法读取的课表；也可在更多操作中恢复备份。',
-                        ),
-                        const SizedBox(height: 16),
-                        MiuixButton(
-                          colors: MiuixButtonDefaults.buttonColorsPrimary(
-                            context,
-                          ),
-                          onPressed: openImport,
-                          child: const Text('重新导入'),
-                        ),
-                        PopupMenuButton<String>(
-                          tooltip: '更多恢复操作',
-                          onSelected: (action) async {
-                            if (action == 'retry') {
-                              ref.invalidate(scheduleProvider);
-                              return;
-                            }
-                            if (!await confirm(
-                              '恢复备份',
-                              '将使用上一份有效备份替换当前课表，原文件仍保留。',
-                            )) {
-                              return;
-                            }
-                            try {
-                              await ref
-                                  .read(scheduleProvider.notifier)
-                                  .restoreBackup();
-                              if (mounted) message('已恢复备份课表');
-                            } catch (_) {
-                              if (mounted) {
-                                message('没有可恢复的备份，或恢复未成功。原文件已保留，请重新导入。');
-                              }
-                            }
-                          },
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(value: 'backup', child: Text('恢复备份')),
-                            PopupMenuItem(value: 'retry', child: Text('重新读取')),
-                          ],
-                          child: const Padding(
-                            padding: EdgeInsets.all(AppSpace.lg),
-                            child: Text('更多操作'),
-                          ),
-                        ),
-                      ],
-                    ),
+                : ScheduleLoadErrorView(
+                    onImport: openImport,
+                    onRetry: () => ref.invalidate(scheduleProvider),
+                    onRestoreBackup: () =>
+                        ref.read(scheduleProvider.notifier).restoreBackup(),
+                    onMessage: (text) {
+                      if (mounted) message(text);
+                    },
                   ),
             data: (saved) {
               final data = demo ? demoSchedule(now) : saved;
@@ -1065,14 +951,49 @@ class _AppShellState extends ConsumerState<AppShell>
                         'empty-page-${destination.backdropTab}',
                       ),
                       controller: _pageControllers[destination],
-                      padding: pagePadding(insets),
+                      padding: shellPagePadding(insets),
                       children: [
                         EmptySchedule(onImport: openImport, onDemo: startDemo),
                       ],
                     )
                   : destination == AppDestination.today
-                  ? home(data, courses, semester!, insets)
-                  : timetable(data, courses, semester!, insets);
+                  ? TodayTabPage(
+                      data: data,
+                      courses: courses,
+                      semester: semester!,
+                      insets: insets,
+                      scrollController: _pageControllers[AppDestination.today]!,
+                      now: now,
+                      demo: demo,
+                      onSelectTerm: selectTerm,
+                      hasRecordings: hasRecordings,
+                    )
+                  : ScheduleTabPage(
+                      data: data,
+                      courses: courses,
+                      semester: semester!,
+                      insets: insets,
+                      weeklyController: _pageControllers[AppDestination.schedule]!,
+                      dayController: dayController,
+                      now: now,
+                      demo: demo,
+                      week: week,
+                      day: day,
+                      daily: daily,
+                      onSelectTerm: selectTerm,
+                      onSetDaily: (value) => setState(() => daily = value),
+                      onSelectWeek: (value) => setState(() => week = value),
+                      onSelectCurrentWeek: (currentWeek) => setState(() {
+                        week = currentWeek;
+                        day = now.weekday;
+                      }),
+                      onSelectDay: (value) => setState(() => day = value),
+                      onOpenDay: (value) => setState(() {
+                        day = value;
+                        daily = true;
+                      }),
+                      hasRecordings: hasRecordings,
+                    );
             },
           ),
         },
@@ -1136,468 +1057,4 @@ class _AppShellState extends ConsumerState<AppShell>
       );
     }
   }
-
-  Widget home(
-    ScheduleData data,
-    List<Course> courses,
-    String semester,
-    EdgeInsets insets,
-  ) {
-    final today = occurrencesOn(courses, now);
-    final next = nextOccurrences(courses, now).firstOrNull;
-    final current = today.where((e) => e.activeAt(now)).length;
-    final teachingWeek = courses.first.weekAt(now);
-    final maxWeek = courses
-        .map((c) => c.maxWeek)
-        .reduce((a, b) => a > b ? a : b);
-    final colors = Theme.of(context).colorScheme;
-    return ListView(
-      key: const PageStorageKey('today-page'),
-      controller: _pageControllers[AppDestination.today],
-      padding: pagePadding(insets),
-      children: [
-        if (demo) demoNotice(),
-        const TodayQuoteBanner(),
-        const SizedBox(height: 14),
-        Wrap(
-          spacing: 12,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(
-              '${shortDate(now)}，星期${weekdays[now.weekday - 1]}',
-              style: Theme.of(context).textTheme.bodyLarge!.copyWith(
-                color: colors.onSurfaceVariant,
-                fontFeatures: tabularTime,
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.control,
-                vertical: AppSpace.xs,
-              ),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainer,
-                borderRadius: BorderRadius.circular(AppRadius.inset),
-                border: Border.all(color: colors.outlineVariant),
-              ),
-              child: Text(
-                teachingWeek >= 1 && teachingWeek <= maxWeek
-                    ? '第 $teachingWeek 教学周'
-                    : '非教学周',
-                style: TextStyle(
-                  fontSize: AppType.caption,
-                  color: colors.onSurfaceVariant,
-                  fontFeatures: tabularTime,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        termSelector(data, semester),
-        const SizedBox(height: 16),
-        if (next != null)
-          FocusCourseCard(event: next, now: now, overlaps: current)
-        else
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpace.xl),
-            child: Text(
-              '这个学期没有后续课程了',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-          ),
-        const SizedBox(height: 32),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                '今天的安排',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
-            Text('${today.map((e) => e.course.id).toSet().length} 门课'),
-          ],
-        ),
-        const SizedBox(height: 16),
-        if (today.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: AppSpace.xl),
-            child: Text('今天没有排课，留一点时间给自己。'),
-          ),
-        TodayCourseTimeline(
-          events: today,
-          now: now,
-          hasRecordings: hasRecordings,
-        ),
-        const SizedBox(height: 16),
-        Text(
-          data.isDemo
-              ? '所有课程均为合成示例'
-              : '已保存到本机 · 本学期${data.lastImportFor(semester) == null ? '更新时间未知' : '更新于 ${schoolTimestamp(data.lastImportFor(semester)!)}'}',
-          style: TextStyle(color: colors.onSurfaceVariant),
-        ),
-      ],
-    );
-  }
-
-  Widget timetable(
-    ScheduleData data,
-    List<Course> courses,
-    String semester,
-    EdgeInsets insets,
-  ) {
-    final first = courses.first;
-    final maximum = courses
-        .map((c) => c.maxWeek)
-        .reduce((a, b) => a > b ? a : b);
-    final currentWeek = first.weekAt(now);
-    final selectedWeek = (week == 0 || week > maximum ? currentWeek : week)
-        .clamp(1, maximum);
-    final monday = calendarAdd(first.termStart, (selectedWeek - 1) * 7);
-    final selectedDate = calendarAdd(monday, day - 1);
-    final events = occurrencesOn(courses, selectedDate);
-    final header = <Widget>[
-      if (demo) demoNotice(),
-      Row(
-        children: [
-          Expanded(child: termSelector(data, semester)),
-          const SizedBox(width: 8),
-          ScheduleModeSwitch(
-            daily: daily,
-            onChanged: (value) => setState(() => daily = value),
-          ),
-        ],
-      ),
-      WeekNavigation(
-        week: selectedWeek,
-        range:
-            '${monday.month}/${monday.day} – ${calendarAdd(monday, 6).month}/${calendarAdd(monday, 6).day}',
-        isCurrent: selectedWeek == currentWeek,
-        onPrevious: selectedWeek > 1
-            ? () => setState(() => week = selectedWeek - 1)
-            : null,
-        onNext: selectedWeek < maximum
-            ? () => setState(() => week = selectedWeek + 1)
-            : null,
-        onCurrent: () => setState(() {
-          week = currentWeek.clamp(1, maximum);
-          day = now.weekday;
-        }),
-      ),
-      if (currentWeek < 1 || currentWeek > maximum)
-        const Padding(
-          padding: EdgeInsets.only(top: AppSpace.sm),
-          child: Text('当前日期不在已导入的教学周范围内'),
-        ),
-    ];
-    final dailyView = ListView(
-      key: const PageStorageKey('timetable-day-page'),
-      controller: dayController,
-      padding: pagePadding(insets),
-      children: [
-        ...header,
-        const SizedBox(height: 16),
-        WeekdayTabs(
-          day: day,
-          onSelected: (value) => setState(() => day = value),
-        ),
-        const SizedBox(height: 24),
-        ScheduleContentTransition(
-          order:
-              selectedDate.millisecondsSinceEpoch ~/
-              Duration.millisecondsPerDay,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (events.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 40),
-                  child: Center(child: Text('这一天没有排课')),
-                ),
-              ...scheduleDayCourseRows(
-                events,
-                now: now,
-                hasRecordings: hasRecordings,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-
-    final padding = pagePadding(insets, horizontal: 8);
-    final weeklyView = CustomScrollView(
-      key: const PageStorageKey('timetable-page'),
-      controller: _pageControllers[AppDestination.schedule],
-      slivers: [
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            padding.left + AppSpace.sm,
-            padding.top,
-            padding.right + AppSpace.sm,
-            AppSpace.xs,
-          ),
-          sliver: SliverList.list(children: header),
-        ),
-        SliverLayoutBuilder(
-          builder: (context, constraints) {
-            // Fit the whole teaching day above the glass dock on normal phones.
-            // Large text/short viewports may scroll vertically, never horizontally.
-            final available =
-                constraints.viewportMainAxisExtent -
-                constraints.precedingScrollExtent -
-                padding.bottom;
-            final height = available < WeekGrid.minimumHeight(context)
-                ? WeekGrid.minimumHeight(context)
-                : available;
-            return SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                padding.left,
-                0,
-                padding.right,
-                padding.bottom,
-              ),
-              sliver: SliverToBoxAdapter(
-                child: SizedBox(
-                  height: height,
-                  child: ScheduleContentTransition(
-                    order:
-                        monday.millisecondsSinceEpoch ~/
-                        Duration.millisecondsPerDay,
-                    child: WeekGrid(
-                      courses: courses,
-                      hasRecordings: hasRecordings,
-                      monday: monday,
-                      today: now,
-                      onSelectDay: (value) => setState(() {
-                        day = value;
-                        daily = true;
-                      }),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-      ],
-    );
-    return ScheduleModeTransition(
-      daily: daily,
-      weekly: weeklyView,
-      dailyView: dailyView,
-    );
-  }
-
-  Widget morePage(
-    ScheduleData data,
-    EdgeInsets insets,
-    AppearanceSettings appearance,
-  ) {
-    final colors = Theme.of(context).colorScheme;
-    final semester = data.semesters.contains(selectedSemester)
-        ? selectedSemester
-        : data.semesters.firstOrNull;
-    final pinned = appearance.pinnedDockFeature;
-    final pinnedItem = GlassNavigation.pinnedItemFor(pinned);
-    final accountEnabled = !busy && !demo;
-    return FocusTraversalGroup(
-      child: CustomScrollView(
-        key: const PageStorageKey('more-page'),
-        controller: _pageControllers[AppDestination.more],
-        slivers: [
-          // The externally painted bar must count as viewport obstruction.
-          PinnedHeaderSliver(child: SizedBox(height: insets.top)),
-          SliverPadding(
-            padding: pagePadding(insets.copyWith(top: 0)),
-            sliver: SliverList.list(
-              children: [
-                sectionLabel('底栏定制'),
-                QuietCard(
-                  key: const ValueKey('more-dock-customization-card'),
-                  cornerRadius: AppRadius.card,
-                  insideMargin: EdgeInsets.zero,
-                  child: AppArrowPreference(
-                    key: const ValueKey('more-dock-customization'),
-                    title: '底栏常用入口',
-                    summary: pinnedItem != null
-                        ? '当前 4 席 · 已固定「${pinnedItem.label}」，点击更换或移除'
-                        : '当前 3 席 · 可选 1 项固定到「课表」与「更多」之间',
-                    startAction: Container(
-                      width: 36,
-                      height: 36,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: colors.primaryContainer,
-                        borderRadius: BorderRadius.circular(AppRadius.small),
-                      ),
-                      child: AppIcon(
-                        AppIcons.dock,
-                        size: 20,
-                        color: colors.primary,
-                      ),
-                    ),
-                    onClick: openDockCustomization,
-                  ),
-                ),
-                const SizedBox(height: AppSpace.xl),
-                sectionLabel('校园服务与教务查询'),
-                QuietCard(
-                  key: const ValueKey('teaching-exam-entry-card'),
-                  cornerRadius: AppRadius.card,
-                  insideMargin: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      AppArrowPreference(
-                        key: const ValueKey('more-library-seat'),
-                        title: '图书馆座位预约',
-                        summary: demo
-                            ? '退出示例后可预约图书馆座位'
-                            : pinned == PinnedDockFeature.library
-                            ? '已固定到底栏「图书馆」，仍可在此打开独立页'
-                            : '选座与我的预约 · 需校园网直连',
-                        startAction: const AppIcon(AppIcons.book),
-                        enabled: accountEnabled,
-                        onClick: openLibraryPage,
-                      ),
-                      Divider(
-                        height: 1,
-                        thickness: 0.5,
-                        indent: AppSpace.comfortable,
-                        endIndent: AppSpace.comfortable,
-                        color: colors.outlineVariant,
-                      ),
-                      AppArrowPreference(
-                        key: const ValueKey('settings-teaching-exam'),
-                        title: '考试安排查询',
-                        summary: demo
-                            ? '退出示例后可查询本人考试安排'
-                            : pinned == PinnedDockFeature.exam
-                            ? '已固定到底栏「考试」，仍可在此打开独立页'
-                            : '查看本科教务系统考试安排',
-                        startAction: const AppIcon(AppIcons.calendarWeek),
-                        enabled: accountEnabled,
-                        onClick: openTeachingExam,
-                      ),
-                      Divider(
-                        height: 1,
-                        thickness: 0.5,
-                        indent: AppSpace.comfortable,
-                        endIndent: AppSpace.comfortable,
-                        color: colors.outlineVariant,
-                      ),
-                      AppArrowPreference(
-                        key: const ValueKey('settings-teaching-grade'),
-                        title: '课程成绩查询',
-                        summary: demo
-                            ? '退出示例后可查询本人课程成绩'
-                            : pinned == PinnedDockFeature.grade
-                            ? '已固定到底栏「成绩」，仍可在此打开独立页'
-                            : '查看本科教务系统课程成绩',
-                        startAction: const AppIcon(AppIcons.book),
-                        enabled: accountEnabled,
-                        onClick: openTeachingGrade,
-                      ),
-                      Divider(
-                        height: 1,
-                        thickness: 0.5,
-                        indent: AppSpace.comfortable,
-                        endIndent: AppSpace.comfortable,
-                        color: colors.outlineVariant,
-                      ),
-                      AppArrowPreference(
-                        key: const ValueKey('settings-teaching-fitness'),
-                        title: '体测成绩查询',
-                        summary: demo
-                            ? '退出示例后可查询本人体测成绩'
-                            : pinned == PinnedDockFeature.fitness
-                            ? '已固定到底栏「体测」，仍可在此打开独立页'
-                            : '查看本科教务系统体测成绩',
-                        startAction: const AppIcon(AppIcons.clock),
-                        enabled: accountEnabled,
-                        onClick: openTeachingFitness,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpace.xl),
-                sectionLabel('账号与课表维护'),
-                QuietCard(
-                  key: const ValueKey('more-campus-account-card'),
-                  cornerRadius: AppRadius.card,
-                  insideMargin: EdgeInsets.zero,
-                  child: AppArrowPreference(
-                    key: const ValueKey('more-campus-login'),
-                    title: '登录校园账号',
-                    summary: demo
-                        ? '退出示例后可通过学校官方页面登录'
-                        : '北京中医药大学统一身份认证 · 官方页面登录',
-                    enabled: accountEnabled,
-                    startAction: Container(
-                      width: 36,
-                      height: 36,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(AppRadius.small),
-                      ),
-                      child: AppIcon(
-                        AppIcons.globe,
-                        size: 20,
-                        color: accountEnabled
-                            ? colors.primary
-                            : colors.onSurfaceVariant,
-                      ),
-                    ),
-                    onClick: () => runAction(() async {
-                      final opened = await openCampusLogin(
-                        context,
-                        target: CampusLoginTarget.teaching,
-                        reason: '登录后返回更多',
-                      );
-                      if (mounted && opened) {
-                        message('校园账号登录成功，教务系统已可访问', success: true);
-                      }
-                    }),
-                  ),
-                ),
-                const SizedBox(height: AppSpace.md),
-                ScheduleSyncCard(
-                  semester: semester,
-                  updated: semester == null
-                      ? null
-                      : data.lastImportFor(semester),
-                  demo: demo,
-                  onImport: busy ? null : openImport,
-                  footer: AppArrowPreference(
-                    key: const ValueKey('settings-import-recordings'),
-                    title: '导入本学期录播',
-                    summary: demo
-                        ? '退出示例后可导入本学期录播'
-                        : data.courses.isEmpty
-                        ? '请先导入本学期课表'
-                        : '汇总当前学期课程的轻新课堂录播',
-                    startAction: const AppIcon(AppIcons.mediaLibrary),
-                    enabled: !busy && !demo && data.courses.isNotEmpty,
-                    onClick: importClassroom,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget sectionLabel(String text) => Padding(
-    padding: const EdgeInsets.only(left: AppSpace.sm, bottom: AppSpace.md),
-    child: Text(
-      text,
-      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
-    ),
-  );
 }

@@ -2,6 +2,14 @@
 
 更新：2026-12-02。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 2026-12-03 代码结构优化阶段 2
+
+- 用户已审核通过阶段 1（`60d3098`）。基于 `60d3098`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 2 由 Codex（`gpt-6.2-sol`，`high`）实施并经主 Agent 逐文件审核通过，**待用户审核**。
+- 将 `AppShell` 中的手动录播角标防抖轮询迁至 `application/recording_badge_provider.dart`（`classroomLibraryProvider` + `recordingBadgeKeysProvider` / `RecordingBadgeController`，保留 150ms 防抖合并、revision 变更即清、迟到结果丢弃、前台恢复刷新与释放清理）；将内联的今日、课表、更多三个一级页及壳层公共子视图分别拆出至 `ui/today_tab_page.dart`、`ui/schedule_tab_page.dart`、`ui/more_tab_page.dart` 与 `ui/shell_common.dart`（含 `ScheduleLoadErrorView`）。`mobile/lib/ui/app_shell.dart` 由 1,603 行缩减至 1,060 行（减少 543 行 / 33.9%），26 处 `ValueKey`/`PageStorageKey` 及底栏重映射、滚动控制器和零自动连接契约全部保留。
+- 在 `mobile/test/recording_badge_test.dart` 新增 5 项角标 Provider 单元测试（目录与课表联动、150ms 防抖合并、revision 即清与在途丢弃、异常回空、释放清理），并在 `mobile/test/quote_service_test.dart` 显式推进外部容器的 `autoDispose` 释放。
+- 结构与静态核对：118 个 Dart 文件 / 538 条本地导入边，循环导入 0、跨层反向依赖 0、`domain/` 引入 Flutter/`dart:ui` 为 0；与独立验证副本 40 个变更文件 SHA-256 逐字节一致。
+- 在同源校验副本中执行 `python scripts/check.py --changed --flutter <本机 Flutter>` 全部通过：文档链接检查通过，`flutter analyze --no-pub` 0 问题；59 套默认 Flutter 测试 542 项通过、9 项条件跳过、0 失败；课堂直取专项 2 套 23 项通过、0 失败；定向复跑 `recording_badge_test.dart` 与 `quote_service_test.dart` 共 11 项通过。Android 设备/模拟器及真实学校会话未开展。
+
 ## 2026-12-02 代码结构优化阶段 1
 
 - 基于 `2d17f72`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），由 Codex（`gpt-6.2-sol`，`high`）实施并经主 Agent 逐文件审核通过，**待用户审核**。

@@ -219,6 +219,9 @@ void main() {
       expect(find.byKey(const ValueKey('today-quote-strip')), findsNothing);
       expect(find.text('先体验合成示例'), findsOneWidget);
       expect(tester.takeException(), isNull);
+      // Let the externally owned container run the shell provider's disposal.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(Duration.zero);
     },
   );
 
