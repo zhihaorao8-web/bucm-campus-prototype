@@ -2,6 +2,13 @@
 
 更新：2026-12-02。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 0.6 发布验证
+
+- 本科教务查询和「小杏er」改名经 [PR #21](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/21) 合入。PR 头提交 `b7b172e` 的质量检查通过，合入后的 `main@4134f01` 通过全量检查及双包预览。Flutter 静态分析无问题，默认 541 项通过、9 项条件跳过，专项 23 项通过。[PR 检查](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46817976282) · [主线 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46818945263)
+- 隔离 Android API 36.1 模拟器的 R8 合成 XLS 测试通过。随后从干净主线提交重建正式附件，核对 Android 标签「小杏er」、包名 `cn.bucm.campus_schedule`、`0.6` / `code20`、两种构建模式、兼容开发签名、ARM64/ARMv7/x86_64 引擎和公开资产。
+- 同一隔离模拟器从已校验的公开 `0.5.2` 覆盖升级到最终 `0.6` 正常版，安装时间保留，设备 APK 摘要与最终附件一致。模拟器以宿主 GPU 的 OpenGL ES 配置冷启动通过。
+- `v0.6` 已公开预发布。标签指向主线构建提交，四份远端附件的大小和 SHA-256 与本机一致。[GitHub 预发布](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.6) · [附件明细](releases/0.6.md)
+
 ## 2026-12-02 教务气泡菜单描边修复
 
 - 基于 `f71b595` 移除三项教务查询共享的访问线路、学期气泡外描边，保留圆角、阴影、标题分隔线和高对比选中态。
