@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,12 +40,7 @@ typedef TeachingQueryLoginOpener =
 
 typedef TeachingQueryOfficialPageBuilder<
   S extends TeachingQuerySession<Object?>
-> =
-    Widget Function(
-      BuildContext context,
-      S session,
-      CampusLoginTarget target,
-    );
+> = Widget Function(BuildContext context, S session, CampusLoginTarget target);
 
 typedef TeachingQueryResultsBuilder<T, S extends TeachingQuerySession<T>> =
     Widget Function(
@@ -215,7 +211,8 @@ Future<T?> showTeachingAnchoredMenu<T>({
 }) {
   if (options.isEmpty) return Future<T?>.value(null);
   final navigator = Navigator.of(context);
-  final overlayBox = navigator.overlay?.context.findRenderObject() as RenderBox?;
+  final overlayBox =
+      navigator.overlay?.context.findRenderObject() as RenderBox?;
   final anchorBox = anchorContext.findRenderObject() as RenderBox?;
   if (anchorBox == null || !anchorBox.hasSize) {
     return Future<T?>.value(null);
@@ -382,7 +379,10 @@ bool _shouldOpenBelow({
   const margin = AppSpace.md;
   const gap = 6.0;
   final safeTop = padding.top + margin;
-  final safeBottom = math.max(safeTop, viewportHeight - padding.bottom - margin);
+  final safeBottom = math.max(
+    safeTop,
+    viewportHeight - padding.bottom - margin,
+  );
   final spaceBelow = math.max(0.0, safeBottom - (anchorRect.bottom + gap));
   final spaceAbove = math.max(0.0, (anchorRect.top - gap) - safeTop);
   return spaceBelow >= 140.0 || spaceBelow >= spaceAbove;
@@ -414,7 +414,10 @@ class _TeachingMenuPositionDelegate extends SingleChildLayoutDelegate {
     final safeLeft = padding.left + _margin;
     final safeRight = math.max(safeLeft, size.width - padding.right - _margin);
     final safeTop = padding.top + _margin;
-    final safeBottom = math.max(safeTop, size.height - padding.bottom - _margin);
+    final safeBottom = math.max(
+      safeTop,
+      size.height - padding.bottom - _margin,
+    );
     final safeWidth = math.max(0.0, safeRight - safeLeft);
     final safeHeight = math.max(0.0, safeBottom - safeTop);
 
@@ -434,10 +437,9 @@ class _TeachingMenuPositionDelegate extends SingleChildLayoutDelegate {
     final spaceAbove = math.max(0.0, (anchorRect.top - _gap) - safeTop);
     final availableSide = openBelow ? spaceBelow : spaceAbove;
     final preferredCap = math.min(size.height * 0.48, 340.0);
-    final maxHeight = math.min(
-      preferredCap,
-      math.max(availableSide, math.min(120.0, safeHeight)),
-    ).clamp(0.0, safeHeight);
+    final maxHeight = math
+        .min(preferredCap, math.max(availableSide, math.min(120.0, safeHeight)))
+        .clamp(0.0, safeHeight);
 
     return BoxConstraints(
       minWidth: targetMinWidth,
@@ -452,7 +454,10 @@ class _TeachingMenuPositionDelegate extends SingleChildLayoutDelegate {
     final safeLeft = padding.left + _margin;
     final safeRight = math.max(safeLeft, size.width - padding.right - _margin);
     final safeTop = padding.top + _margin;
-    final safeBottom = math.max(safeTop, size.height - padding.bottom - _margin);
+    final safeBottom = math.max(
+      safeTop,
+      size.height - padding.bottom - _margin,
+    );
 
     final openBelow = _shouldOpenBelow(
       viewportHeight: size.height,
@@ -672,74 +677,188 @@ class _TeachingMenuItemTile<T> extends StatelessWidget {
         button: true,
         selected: selected,
         child: Padding(
-        key: itemContainerKey,
-        padding: const EdgeInsets.symmetric(vertical: 1),
-        child: Material(
-          color: fillColor,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.small),
-            side: selected && highContrast
-                ? BorderSide(width: 1.1, color: colors.outline)
-                : BorderSide.none,
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            key: option.itemKey,
-            autofocus: autofocus,
-            onTap: onTap,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: AppLayout.minTap),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpace.md,
-                  vertical: AppSpace.sm,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            option.label,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: foreground,
-                              fontWeight: selected
-                                  ? FontWeight.w600
-                                  : FontWeight.w500,
-                              fontFeatures: tabularTime,
-                            ),
-                          ),
-                          if (option.subtitle != null &&
-                              option.subtitle!.trim().isNotEmpty) ...[
-                            const SizedBox(height: 2),
+          key: itemContainerKey,
+          padding: const EdgeInsets.symmetric(vertical: 1),
+          child: Material(
+            color: fillColor,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.small),
+              side: selected && highContrast
+                  ? BorderSide(width: 1.1, color: colors.outline)
+                  : BorderSide.none,
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              key: option.itemKey,
+              autofocus: autofocus,
+              onTap: onTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: AppLayout.minTap),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.md,
+                    vertical: AppSpace.sm,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
                             Text(
-                              option.subtitle!,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
+                              option.label,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: foreground,
+                                fontWeight: selected
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                fontFeatures: tabularTime,
                               ),
                             ),
+                            if (option.subtitle != null &&
+                                option.subtitle!.trim().isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                option.subtitle!,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
-                    ),
-                    if (selected) ...[
-                      const SizedBox(width: AppSpace.sm),
-                      AppIcon(
-                        AppIcons.check,
-                        size: AppControl.icon,
-                        color: highContrast ? colors.onSurface : colors.primary,
-                      ),
+                      if (selected) ...[
+                        const SizedBox(width: AppSpace.sm),
+                        AppIcon(
+                          AppIcons.check,
+                          size: AppControl.icon,
+                          color: highContrast
+                              ? colors.onSurface
+                              : colors.primary,
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
           ),
         ),
       ),
-      ),
+    );
+  }
+}
+
+/// Bridges the embedded teaching tab's current route and busy state to the
+/// shell's top-bar route menu action without triggering eager connections.
+class TeachingQueryTabController extends ChangeNotifier {
+  CampusLoginTarget _target = CampusLoginTarget.teaching;
+  bool _canSwitchTarget = true;
+  Future<void> Function(BuildContext anchorContext)? _onOpenRouteMenu;
+  bool _disposed = false;
+
+  CampusLoginTarget get target => _target;
+  bool get canSwitchTarget => _canSwitchTarget;
+
+  void _sync({
+    required CampusLoginTarget target,
+    required bool canSwitchTarget,
+    required Future<void> Function(BuildContext anchorContext) onOpenRouteMenu,
+  }) {
+    if (_disposed) return;
+    _onOpenRouteMenu = onOpenRouteMenu;
+    if (_target == target && _canSwitchTarget == canSwitchTarget) return;
+    _target = target;
+    _canSwitchTarget = canSwitchTarget;
+    _notifySafe();
+  }
+
+  void _detach(Future<void> Function(BuildContext anchorContext) handler) {
+    if (!identical(_onOpenRouteMenu, handler)) return;
+    _onOpenRouteMenu = null;
+    final changed = _target != CampusLoginTarget.teaching || !_canSwitchTarget;
+    _target = CampusLoginTarget.teaching;
+    _canSwitchTarget = true;
+    if (changed) _notifySafe();
+  }
+
+  void _notifySafe() {
+    if (_disposed) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_disposed) notifyListeners();
+      });
+      return;
+    }
+    notifyListeners();
+  }
+
+  void openRouteMenu(BuildContext anchorContext) {
+    final handler = _onOpenRouteMenu;
+    if (_disposed || handler == null || !_canSwitchTarget) return;
+    unawaited(handler(anchorContext));
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _onOpenRouteMenu = null;
+    super.dispose();
+  }
+}
+
+/// Top-bar route switcher action bound to an embedded [TeachingQueryTabController].
+class TeachingQueryRouteMenuAction extends StatefulWidget {
+  const TeachingQueryRouteMenuAction({
+    super.key,
+    required this.controller,
+    required this.buttonKey,
+    required this.highContrast,
+    this.visible = true,
+    this.enabled = true,
+  });
+
+  final TeachingQueryTabController controller;
+  final Key buttonKey;
+  final bool highContrast;
+  final bool visible;
+  final bool enabled;
+
+  @override
+  State<TeachingQueryRouteMenuAction> createState() =>
+      _TeachingQueryRouteMenuActionState();
+}
+
+class _TeachingQueryRouteMenuActionState
+    extends State<TeachingQueryRouteMenuAction> {
+  final GlobalKey _anchorKey = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.visible) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: widget.controller,
+      builder: (context, _) {
+        final effectiveEnabled =
+            widget.enabled && widget.controller.canSwitchTarget;
+        return _TeachingRouteMenuButton(
+          anchorKey: _anchorKey,
+          buttonKey: widget.buttonKey,
+          label: teachingTargetLabel(widget.controller.target),
+          enabled: effectiveEnabled,
+          highContrast: widget.highContrast,
+          onTap: () {
+            if (!effectiveEnabled) return;
+            final anchorContext = _anchorKey.currentContext;
+            if (anchorContext != null) {
+              widget.controller.openRouteMenu(anchorContext);
+            }
+          },
+        );
+      },
     );
   }
 }
@@ -763,6 +882,11 @@ class TeachingQueryView<T, S extends TeachingQuerySession<T>>
     this.statusNoticeBuilder,
     this.resultsShowOfficialAction,
     required this.resultsBuilder,
+    this.embedded = false,
+    this.active = true,
+    this.scrollController,
+    this.contentInsets,
+    this.tabController,
   });
 
   final bool demo;
@@ -778,6 +902,11 @@ class TeachingQueryView<T, S extends TeachingQuerySession<T>>
   final TeachingQueryStatusNoticeBuilder<S>? statusNoticeBuilder;
   final bool Function(S session)? resultsShowOfficialAction;
   final TeachingQueryResultsBuilder<T, S> resultsBuilder;
+  final bool embedded;
+  final bool active;
+  final ScrollController? scrollController;
+  final EdgeInsets? contentInsets;
+  final TeachingQueryTabController? tabController;
 
   @override
   ConsumerState<TeachingQueryView<T, S>> createState() =>
@@ -788,7 +917,11 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     extends ConsumerState<TeachingQueryView<T, S>> {
   final GlobalKey _routeMenuAnchorKey = GlobalKey();
   final GlobalKey _termAnchorKey = GlobalKey();
-  final ScrollController _scrollController = ScrollController();
+  ScrollController? _ownedScrollController;
+
+  ScrollController get _effectiveScrollController =>
+      widget.scrollController ??
+      (_ownedScrollController ??= ScrollController());
 
   S? _session;
   CampusLoginTarget _target = CampusLoginTarget.teaching;
@@ -811,6 +944,25 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
   bool get _canRunSession =>
       widget.hasCustomSessionFactory ||
       defaultTargetPlatform == TargetPlatform.android;
+
+  bool get _effectiveAutoConnect =>
+      widget.embedded ? false : widget.autoConnect;
+
+  bool get _isInactiveEmbedded => widget.embedded && !widget.active;
+
+  bool get _canSwitchTargetNow =>
+      !_isInactiveEmbedded &&
+      !_querying &&
+      !_openingLogin &&
+      !_openingOfficial &&
+      !widget.demo &&
+      _canRunSession;
+
+  double get _noticeBottomInset => widget.embedded
+      ? ((widget.contentInsets?.bottom ?? 0) -
+                MediaQuery.paddingOf(context).bottom)
+            .clamp(0.0, 200.0)
+      : 0.0;
 
   bool get _isLoading =>
       _connecting ||
@@ -853,23 +1005,83 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     return status;
   }
 
+  Future<void> _openRouteMenuForAnchor(BuildContext anchorContext) =>
+      _openRouteMenu(anchorContext: anchorContext);
+
+  void _syncTabController() {
+    widget.tabController?._sync(
+      target: _target,
+      canSwitchTarget:
+          !_querying &&
+          !_openingLogin &&
+          !_openingOfficial &&
+          !widget.demo &&
+          _canRunSession,
+      onOpenRouteMenu: _openRouteMenuForAnchor,
+    );
+  }
+
+  S _ensureSession() {
+    final existing = _session;
+    if (existing != null) return existing;
+    final session = widget.sessionFactory();
+    _session = session;
+    session.addListener(_onSessionChanged);
+    return session;
+  }
+
   @override
   void initState() {
     super.initState();
     SchoolAdapter.sessionChanges.addListener(_onSchoolSessionChanged);
-    if (!widget.demo && _canRunSession) {
-      _initSession(scheduleConnect: widget.autoConnect);
+    if (!widget.embedded && !widget.demo && _canRunSession) {
+      _initSession(scheduleConnect: _effectiveAutoConnect);
+    } else {
+      _syncTabController();
     }
   }
 
   @override
   void didUpdateWidget(covariant TeachingQueryView<T, S> oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.tabController, widget.tabController)) {
+      oldWidget.tabController?._detach(_openRouteMenuForAnchor);
+    }
+    if (widget.embedded) {
+      if ((oldWidget.active && !widget.active) ||
+          (!oldWidget.demo && widget.demo)) {
+        _deactivateEmbedded();
+        return;
+      }
+      _syncTabController();
+      return;
+    }
     if (oldWidget.demo && !widget.demo && _session == null && _canRunSession) {
-      _initSession(scheduleConnect: widget.autoConnect);
+      _initSession(scheduleConnect: _effectiveAutoConnect);
     } else if (!oldWidget.demo && widget.demo && _session != null) {
       _disposeSession();
     }
+    _syncTabController();
+  }
+
+  void _deactivateEmbedded() {
+    _disposeSession();
+    _target = CampusLoginTarget.teaching;
+    final externalScroll = widget.scrollController;
+    if (externalScroll != null &&
+        externalScroll.hasClients &&
+        externalScroll.offset > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            widget.embedded &&
+            !widget.active &&
+            externalScroll.hasClients &&
+            externalScroll.offset > 0) {
+          externalScroll.jumpTo(0);
+        }
+      });
+    }
+    _syncTabController();
   }
 
   void _initSession({required bool scheduleConnect}) {
@@ -894,9 +1106,15 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     }
     session.addListener(_onSessionChanged);
     _syncFromSession();
+    _syncTabController();
     if (scheduleConnect && session.status == TeachingQueryStatus.idle) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || widget.demo || !identical(_session, session)) return;
+        if (!mounted ||
+            widget.demo ||
+            _isInactiveEmbedded ||
+            !identical(_session, session)) {
+          return;
+        }
         if (session.status == TeachingQueryStatus.idle && !_isBusy) {
           unawaited(_connect(_target));
         }
@@ -929,9 +1147,10 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
 
   @override
   void dispose() {
+    widget.tabController?._detach(_openRouteMenuForAnchor);
     SchoolAdapter.sessionChanges.removeListener(_onSchoolSessionChanged);
     _disposeSession();
-    _scrollController.dispose();
+    _ownedScrollController?.dispose();
     super.dispose();
   }
 
@@ -939,20 +1158,27 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     _connectToken++;
     _queryToken++;
     _actionToken++;
-    _acceptingConnect = false;
-    _queryOutcomeActive = false;
-    _dismissedQueryError = false;
-    _connecting = false;
-    _querying = false;
-    _selectedTerm = null;
-    _displayedResultTerm = null;
-    _allowedResultTerm = null;
+    if (widget.embedded) {
+      _disposeSession();
+      _target = CampusLoginTarget.teaching;
+    } else {
+      _acceptingConnect = false;
+      _queryOutcomeActive = false;
+      _dismissedQueryError = false;
+      _connecting = false;
+      _querying = false;
+      _selectedTerm = null;
+      _displayedResultTerm = null;
+      _allowedResultTerm = null;
+    }
+    _syncTabController();
     if (mounted) setState(() {});
   }
 
   void _onSessionChanged() {
-    if (!mounted || _session == null) return;
+    if (!mounted || _session == null || _isInactiveEmbedded) return;
     _syncFromSession();
+    _syncTabController();
     setState(() {});
   }
 
@@ -1033,8 +1259,10 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
   }
 
   Future<void> _connect(CampusLoginTarget target) async {
-    final session = _session;
-    if (!mounted || widget.demo || session == null) return;
+    if (!mounted || widget.demo || !_canRunSession || _isInactiveEmbedded) {
+      return;
+    }
+    final session = _session ?? _ensureSession();
     final token = ++_connectToken;
     _queryToken++;
     setState(() {
@@ -1048,12 +1276,17 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       _connecting = true;
       _querying = false;
     });
+    _syncTabController();
     try {
       await session.connect(target);
     } finally {
-      if (mounted && token == _connectToken && identical(_session, session)) {
+      if (mounted &&
+          !_isInactiveEmbedded &&
+          token == _connectToken &&
+          identical(_session, session)) {
         _connecting = false;
         _syncFromSession();
+        _syncTabController();
         setState(() {});
       }
     }
@@ -1061,29 +1294,29 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
 
   void _selectTarget(CampusLoginTarget target) {
     if (target == _target ||
+        _isInactiveEmbedded ||
         _querying ||
         _openingLogin ||
         _openingOfficial ||
         widget.demo ||
-        _session == null) {
+        !_canRunSession ||
+        (!widget.embedded && _session == null)) {
       return;
     }
     unawaited(_connect(target));
   }
 
-  Future<void> _openRouteMenu() async {
-    final canSwitchTarget =
-        !_querying && !_openingLogin && !_openingOfficial;
-    final anchorContext = _routeMenuAnchorKey.currentContext;
-    if (!canSwitchTarget ||
-        widget.demo ||
-        _session == null ||
-        anchorContext == null) {
+  Future<void> _openRouteMenu({BuildContext? anchorContext}) async {
+    final effectiveAnchor = anchorContext ?? _routeMenuAnchorKey.currentContext;
+    if (!_canSwitchTargetNow ||
+        effectiveAnchor == null ||
+        (!widget.embedded && _session == null)) {
       return;
     }
+    final action = _actionToken;
     final picked = await showTeachingAnchoredMenu<CampusLoginTarget>(
       context: context,
-      anchorContext: anchorContext,
+      anchorContext: effectiveAnchor,
       menuKey: widget.keys.routeMenuPopup,
       headerTitle: '访问线路',
       barrierLabel: '关闭访问线路菜单',
@@ -1105,12 +1338,17 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         ),
       ],
     );
-    if (!mounted || picked == null) return;
+    if (!mounted ||
+        picked == null ||
+        _isInactiveEmbedded ||
+        action != _actionToken) {
+      return;
+    }
     _selectTarget(picked);
   }
 
   void _selectTerm(String term) {
-    if (term == _selectedTerm) return;
+    if (_isInactiveEmbedded || term == _selectedTerm) return;
     final session = _session;
     final canDismissQueryError =
         _queryOutcomeActive &&
@@ -1130,13 +1368,15 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
   Future<void> _pickTerm() async {
     final session = _session;
     final anchorContext = _termAnchorKey.currentContext;
-    if (_isBusy ||
+    if (_isInactiveEmbedded ||
+        _isBusy ||
         session == null ||
         session.status == TeachingQueryStatus.login ||
         session.terms.isEmpty ||
         anchorContext == null) {
       return;
     }
+    final action = _actionToken;
     final picked = await showTeachingTermPopover(
       context: context,
       anchorContext: anchorContext,
@@ -1146,14 +1386,21 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       title: widget.copy.termSheetTitle,
       formatTerm: widget.copy.formatTerm,
     );
-    if (!mounted || picked == null) return;
+    if (!mounted ||
+        picked == null ||
+        _isInactiveEmbedded ||
+        action != _actionToken ||
+        !identical(_session, session)) {
+      return;
+    }
     _selectTerm(picked);
   }
 
   Future<void> _querySelectedTerm() async {
     final session = _session;
     final term = _selectedTerm;
-    if (_isBusy ||
+    if (_isInactiveEmbedded ||
+        _isBusy ||
         session == null ||
         term == null ||
         session.status == TeachingQueryStatus.login ||
@@ -1163,6 +1410,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     final token = ++_queryToken;
     final wasCompact = _hasSubmittedQuery;
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final scroll = _effectiveScrollController;
     setState(() {
       _hasSubmittedQuery = true;
       _queryOutcomeActive = true;
@@ -1172,14 +1420,13 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       _allowedResultTerm = term;
       _allowedResultRevision = SchoolAdapter.sessionChanges.value;
     });
-    if (!wasCompact &&
-        _scrollController.hasClients &&
-        _scrollController.offset > 0) {
+    _syncTabController();
+    if (!wasCompact && scroll.hasClients && scroll.offset > 0) {
       if (reducedMotion) {
-        _scrollController.jumpTo(0);
+        scroll.jumpTo(0);
       } else {
         unawaited(
-          _scrollController.animateTo(
+          scroll.animateTo(
             0,
             duration: AppMotion.segment,
             curve: AppMotion.segmentCurve,
@@ -1190,9 +1437,13 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     try {
       await session.query(term);
     } finally {
-      if (mounted && token == _queryToken && identical(_session, session)) {
+      if (mounted &&
+          !_isInactiveEmbedded &&
+          token == _queryToken &&
+          identical(_session, session)) {
         _querying = false;
         _syncFromSession(queriedTerm: term);
+        _syncTabController();
         setState(() {});
       }
     }
@@ -1214,12 +1465,14 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       _dismissedQueryError = false;
     });
     session.cancel();
+    _syncTabController();
   }
 
   Future<void> _openLogin() async {
     final session = _session;
     if (!mounted ||
         widget.demo ||
+        _isInactiveEmbedded ||
         session == null ||
         _openingLogin ||
         _openingOfficial) {
@@ -1236,6 +1489,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       _queryOutcomeActive = false;
       _dismissedQueryError = false;
     });
+    _syncTabController();
     var available = false;
     try {
       available =
@@ -1251,30 +1505,47 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
                 recoverSavedCredentials: false,
               ));
     } finally {
-      if (mounted) setState(() => _openingLogin = false);
+      if (mounted) {
+        setState(() => _openingLogin = false);
+        _syncTabController();
+      }
     }
     if (!mounted ||
+        _isInactiveEmbedded ||
         action != _actionToken ||
+        !identical(_session, session) ||
         revision != SchoolAdapter.sessionChanges.value) {
       return;
     }
+    final bottomInset = _noticeBottomInset;
     if (!available) {
-      showAppNotice(context, widget.copy.loginCancelledNotice);
+      showAppNotice(
+        context,
+        widget.copy.loginCancelledNotice,
+        bottomInset: bottomInset,
+      );
       return;
     }
-    showAppNotice(context, widget.copy.loginSuccessNotice, success: true);
+    showAppNotice(
+      context,
+      widget.copy.loginSuccessNotice,
+      success: true,
+      bottomInset: bottomInset,
+    );
     await _connect(target);
   }
 
   Future<void> _openOfficialPage() async {
-    final session = _session;
     if (!mounted ||
         widget.demo ||
-        session == null ||
+        _isInactiveEmbedded ||
+        !_canRunSession ||
         _openingOfficial ||
         _openingLogin) {
       return;
     }
+    final wasAcceptingConnect = _acceptingConnect;
+    final session = _session ?? _ensureSession();
     final target = _target;
     final revision = SchoolAdapter.sessionChanges.value;
     final action = ++_actionToken;
@@ -1290,6 +1561,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       _queryOutcomeActive = false;
       _dismissedQueryError = false;
     });
+    _syncTabController();
     try {
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
@@ -1305,11 +1577,22 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         ),
       );
     } finally {
-      if (mounted) setState(() => _openingOfficial = false);
+      if (mounted) {
+        setState(() => _openingOfficial = false);
+        _syncTabController();
+      }
     }
     if (!mounted ||
+        _isInactiveEmbedded ||
         action != _actionToken ||
+        !identical(_session, session) ||
         revision != SchoolAdapter.sessionChanges.value) {
+      return;
+    }
+    if (widget.embedded && !wasAcceptingConnect) {
+      _disposeSession();
+      setState(() {});
+      _syncTabController();
       return;
     }
     setState(() {
@@ -1322,49 +1605,101 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     await _connect(target);
   }
 
+  Widget _buildEmbeddedScrollBody({
+    Widget? fillChild,
+    List<Widget> children = const [],
+  }) {
+    final insets = widget.contentInsets ?? EdgeInsets.zero;
+    return FocusTraversalGroup(
+      child: CustomScrollView(
+        key: ValueKey('embedded-${widget.keys.prefix}-page'),
+        controller: _effectiveScrollController,
+        slivers: [
+          PinnedHeaderSliver(child: SizedBox(height: insets.top)),
+          if (fillChild != null)
+            SliverLayoutBuilder(
+              builder: (context, sliverConstraints) {
+                final minHeight = math.max(
+                  0.0,
+                  sliverConstraints.viewportMainAxisExtent -
+                      insets.top -
+                      AppSpace.md -
+                      insets.bottom -
+                      AppSpace.xxl,
+                );
+                return SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpace.lg + insets.left,
+                    AppSpace.md,
+                    AppSpace.lg + insets.right,
+                    insets.bottom + AppSpace.xxl,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: minHeight),
+                      child: fillChild,
+                    ),
+                  ),
+                );
+              },
+            )
+          else
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                AppSpace.lg + insets.left,
+                AppSpace.md,
+                AppSpace.lg + insets.right,
+                insets.bottom + AppSpace.xxl,
+              ),
+              sliver: SliverList.list(children: children),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final keys = widget.keys;
     final copy = widget.copy;
 
     if (widget.demo) {
-      return SettingsScaffold(
-        title: copy.pageTitle,
-        children: [
-          TeachingQueryNoticeCard(
-            cardKey: keys.demoCard,
-            icon: AppIcons.info,
-            title: '合成示例模式',
-            detail: copy.demoDetail,
-            actions: [
-              if (widget.onExitDemo != null)
-                AppActionButton(
-                  key: keys.exitDemo,
-                  label: '退出示例',
-                  icon: AppIcons.check,
-                  onPressed: widget.onExitDemo,
-                ),
-            ],
-          ),
+      final notice = TeachingQueryNoticeCard(
+        cardKey: keys.demoCard,
+        icon: AppIcons.info,
+        title: '合成示例模式',
+        detail: copy.demoDetail,
+        actions: [
+          if (widget.onExitDemo != null)
+            AppActionButton(
+              key: keys.exitDemo,
+              label: '退出示例',
+              icon: AppIcons.check,
+              onPressed: widget.onExitDemo,
+            ),
         ],
       );
+      if (widget.embedded) {
+        return _buildEmbeddedScrollBody(children: [notice]);
+      }
+      return SettingsScaffold(title: copy.pageTitle, children: [notice]);
     }
 
-    if (!_canRunSession || _session == null) {
-      return SettingsScaffold(
+    if (!_canRunSession || (!widget.embedded && _session == null)) {
+      final notice = TeachingQueryNoticeCard(
+        cardKey: keys.platformCard,
+        icon: AppIcons.info,
         title: copy.pageTitle,
-        children: [
-          TeachingQueryNoticeCard(
-            cardKey: keys.platformCard,
-            icon: AppIcons.info,
-            title: copy.pageTitle,
-            detail: copy.platformDetail,
-          ),
-        ],
+        detail: copy.platformDetail,
       );
+      if (widget.embedded) {
+        return _buildEmbeddedScrollBody(children: [notice]);
+      }
+      return SettingsScaffold(title: copy.pageTitle, children: [notice]);
     }
 
-    final session = _session!;
+    final session = _session;
+    final terms = session?.terms ?? const <String>[];
     final status = _effectiveStatus;
     final policy = AppVisualPolicy.of(
       context,
@@ -1372,14 +1707,16 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     );
     final canPickTerm =
         !_isBusy &&
+        !_isInactiveEmbedded &&
         status != TeachingQueryStatus.login &&
-        session.terms.isNotEmpty;
+        terms.isNotEmpty;
     final canQuery =
         !_isBusy &&
+        !_isInactiveEmbedded &&
         status != TeachingQueryStatus.login &&
         _selectedTerm != null &&
-        session.terms.contains(_selectedTerm);
-    final canSwitchTarget = !_querying && !_openingLogin && !_openingOfficial;
+        terms.contains(_selectedTerm);
+    final canSwitchTarget = _canSwitchTargetNow;
     final compact = _hasSubmittedQuery;
 
     final alignedContent = ConstrainedBox(
@@ -1405,10 +1742,22 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       ),
     );
     final alignment = compact ? Alignment.topCenter : Alignment.center;
+    final fillChild = policy.reducedMotion
+        ? Align(alignment: alignment, child: alignedContent)
+        : AnimatedAlign(
+            alignment: alignment,
+            duration: AppMotion.navigation,
+            curve: AppMotion.navigationCurve,
+            child: alignedContent,
+          );
+
+    if (widget.embedded) {
+      return _buildEmbeddedScrollBody(fillChild: fillChild);
+    }
 
     return SettingsScaffold(
       title: copy.pageTitle,
-      scrollController: _scrollController,
+      scrollController: _effectiveScrollController,
       actions: [
         _TeachingRouteMenuButton(
           anchorKey: _routeMenuAnchorKey,
@@ -1419,14 +1768,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
           onTap: _openRouteMenu,
         ),
       ],
-      fillChild: policy.reducedMotion
-          ? Align(alignment: alignment, child: alignedContent)
-          : AnimatedAlign(
-              alignment: alignment,
-              duration: AppMotion.navigation,
-              curve: AppMotion.navigationCurve,
-              child: alignedContent,
-            ),
+      fillChild: fillChild,
     );
   }
 
@@ -1576,22 +1918,24 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
 
   List<Widget> _buildStatusAndOfficialWidgets(
     BuildContext context, {
-    required S session,
+    required S? session,
     required TeachingQueryStatus status,
     required AppVisualPolicy policy,
   }) {
     final keys = widget.keys;
     final copy = widget.copy;
     final targetLabel = teachingTargetLabel(_target);
+    final terms = session?.terms ?? const <String>[];
     final canRetryQuery =
-        session.terms.isNotEmpty &&
+        terms.isNotEmpty &&
         _selectedTerm != null &&
-        session.terms.contains(_selectedTerm);
+        terms.contains(_selectedTerm);
     final officialCallback = (_openingOfficial || _openingLogin)
         ? null
         : _openOfficialPage;
 
-    if (status != TeachingQueryStatus.loading &&
+    if (session != null &&
+        status != TeachingQueryStatus.loading &&
         status != TeachingQueryStatus.results &&
         widget.statusNoticeBuilder != null) {
       final custom = widget.statusNoticeBuilder!(
@@ -1685,7 +2029,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
           _TeachingReadyStrip(
             key: keys.readyCard,
             title: copy.readyTitle(termLabel),
-            detail: copy.readyDetail(targetLabel, session.terms.length),
+            detail: copy.readyDetail(targetLabel, terms.length),
           ),
           const SizedBox(height: AppSpace.xs),
           Center(child: _buildLowWeightOfficialButton(context, policy)),
@@ -1725,8 +2069,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
             title: copy.emptyTitle,
             detail: copy.emptyDetail(termLabel),
             actions: [
-              if (_selectedTerm != null &&
-                  session.terms.contains(_selectedTerm))
+              if (_selectedTerm != null && terms.contains(_selectedTerm))
                 AppActionButton(
                   key: keys.requeryButton,
                   label: '重新查询',
@@ -1804,8 +2147,9 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         ];
 
       case TeachingQueryStatus.results:
+        final activeSession = session!;
         final includesOfficial =
-            widget.resultsShowOfficialAction?.call(session) ?? false;
+            widget.resultsShowOfficialAction?.call(activeSession) ?? false;
         return [
           if (!includesOfficial) ...[
             const SizedBox(height: AppSpace.xs),
@@ -1818,7 +2162,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
             const SizedBox(height: AppSpace.md),
           widget.resultsBuilder(
             context,
-            session: session,
+            session: activeSession,
             selectedTerm: _displayedResultTerm ?? _selectedTerm ?? '',
             policy: policy,
             onOpenOfficial: officialCallback,
@@ -2363,7 +2707,11 @@ class _TeachingQueryOfficialPageState extends State<TeachingQueryOfficialPage> {
           child: defaultTargetPlatform != TargetPlatform.android
               ? _buildUnsupportedPlatform(context)
               : !trustedEntry
-              ? _buildRecovery(context, '当前学校入口来源不受信任，已停止加载。', allowReload: false)
+              ? _buildRecovery(
+                  context,
+                  '当前学校入口来源不受信任，已停止加载。',
+                  allowReload: false,
+                )
               : _error != null
               ? _buildRecovery(context, _error!)
               : _buildWebContent(context, initialUrl, routeLabel),
@@ -2553,9 +2901,7 @@ class _TeachingQueryOfficialPageState extends State<TeachingQueryOfficialPage> {
       }
       if (action.isForMainFrame || action.hasGesture == true) {
         if (mounted) {
-          setState(
-            () => _blockedNotice = '已拦截非学校官方 HTTPS 页面，仅允许访问当前线路的学校入口。',
-          );
+          setState(() => _blockedNotice = '已拦截非学校官方 HTTPS 页面，仅允许访问当前线路的学校入口。');
           showAppNotice(context, '已拦截非学校官方 HTTPS 页面');
         }
       }

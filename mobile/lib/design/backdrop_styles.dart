@@ -96,9 +96,8 @@ class BackdropStyleSpec {
   final List<Color> colors;
   final double p0, p1, p2, p3, p4;
 
-  static double _toLinear(double c) => c <= 0.04045
-      ? c / 12.92
-      : math.pow((c + 0.055) / 1.055, 2.4).toDouble();
+  static double _toLinear(double c) =>
+      c <= 0.04045 ? c / 12.92 : math.pow((c + 0.055) / 1.055, 2.4).toDouble();
 
   static double _cbrt(double v) =>
       v < 0 ? -math.pow(-v, 1 / 3).toDouble() : math.pow(v, 1 / 3).toDouble();
@@ -491,7 +490,8 @@ class BackdropStyleSpec {
     return BackdropStyleSpec(
       base: Color.lerp(a.base, b.base, t)!,
       colors: [
-        for (var k = 0; k < count; k++) Color.lerp(a.colors[k], b.colors[k], t)!,
+        for (var k = 0; k < count; k++)
+          Color.lerp(a.colors[k], b.colors[k], t)!,
       ],
       p0: ui.lerpDouble(a.p0, b.p0, t)!,
       p1: ui.lerpDouble(a.p1, b.p1, t)!,
@@ -514,5 +514,27 @@ class BackdropStyleSpec {
     final a = forTab(theme, dark, i0);
     if (i0 == i1) return a;
     return lerp(a, forTab(theme, dark, i1), clamped - i0);
+  }
+
+  /// Smoothly interpolates between adjacent page sub-styles listed in
+  /// [backdropTabs] along a continuous page [position]
+  /// (`0.0..backdropTabs.length - 1`).
+  static BackdropStyleSpec forSlotPosition(
+    BackdropTheme theme,
+    bool dark,
+    List<int> backdropTabs,
+    double position,
+  ) {
+    assert(backdropTabs.isNotEmpty);
+    if (backdropTabs.length == 1) {
+      return forTab(theme, dark, backdropTabs.first);
+    }
+    final maxPos = (backdropTabs.length - 1).toDouble();
+    final clamped = position.clamp(0.0, maxPos);
+    final i0 = clamped.floor();
+    final i1 = clamped.ceil();
+    final a = forTab(theme, dark, backdropTabs[i0]);
+    if (i0 == i1) return a;
+    return lerp(a, forTab(theme, dark, backdropTabs[i1]), clamped - i0);
   }
 }

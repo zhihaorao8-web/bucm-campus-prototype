@@ -19,6 +19,7 @@ import 'package:campus_schedule/ui/app_shell.dart';
 import 'package:campus_schedule/ui/app_theme.dart';
 import 'package:campus_schedule/ui/campus_login_page.dart';
 import 'package:campus_schedule/ui/course_surface.dart';
+import 'package:campus_schedule/ui/dock_customization_page.dart';
 import 'package:campus_schedule/ui/quiet_backdrop.dart';
 import 'package:campus_schedule/ui/school_loading_view.dart';
 import 'package:campus_schedule/ui/teaching_exam_page.dart';
@@ -215,7 +216,10 @@ Widget _wrapPage(
     ),
   ],
   child: MaterialApp(
-    theme: appTheme(dark ? Brightness.dark : Brightness.light, settings: settings),
+    theme: appTheme(
+      dark ? Brightness.dark : Brightness.light,
+      settings: settings,
+    ),
     locale: const Locale('zh', 'CN'),
     supportedLocales: const [Locale('zh', 'CN')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -295,17 +299,19 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('tab-3')), findsOneWidget);
-      expect(find.byKey(const ValueKey('tab-4')), findsNothing);
+      expect(find.byKey(const ValueKey('tab-2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tab-3')), findsNothing);
 
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
 
       final gradeEntry = find.byKey(const ValueKey('settings-teaching-grade'));
       final fitnessEntry = find.byKey(
         const ValueKey('settings-teaching-fitness'),
       );
-      final teachingCard = find.byKey(const ValueKey('teaching-exam-entry-card'));
+      final teachingCard = find.byKey(
+        const ValueKey('teaching-exam-entry-card'),
+      );
       expect(gradeEntry, findsOneWidget);
       expect(fitnessEntry, findsOneWidget);
       expect(
@@ -346,7 +352,9 @@ void main() {
       expect(find.text('全部学期'), findsNothing);
       expect(find.text('体测计划'), findsNothing);
       expect(
-        tester.getRect(find.byKey(const ValueKey('teaching-fitness-controls'))).top,
+        tester
+            .getRect(find.byKey(const ValueKey('teaching-fitness-controls')))
+            .top,
         greaterThan(tester.getRect(find.byType(MiuixTopAppBar)).bottom + 80),
       );
       expect(find.byType(ChoiceChip), findsNothing);
@@ -370,7 +378,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('先体验合成示例'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
 
       expect(tester.widget<AppArrowPreference>(fitnessEntry).enabled, isFalse);
@@ -401,7 +409,9 @@ void main() {
       );
       expect(find.text('合成示例模式'), findsOneWidget);
       expect(demoFactoryCalls, 0);
-      await tester.tap(find.byKey(const ValueKey('teaching-fitness-exit-demo')));
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-fitness-exit-demo')),
+      );
       await tester.pump();
       expect(exitedDemo, 1);
 
@@ -684,7 +694,10 @@ void main() {
         find.descendant(of: card2, matching: find.text('未填写')),
         findsOneWidget,
       );
-      expect(find.descendant(of: card2, matching: find.text('0')), findsNothing);
+      expect(
+        find.descendant(of: card2, matching: find.text('0')),
+        findsNothing,
+      );
       expect(
         find.descendant(of: card2, matching: find.text('免测')),
         findsOneWidget,
@@ -741,7 +754,10 @@ void main() {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(paths, (_) async => folder!.path);
-      messenger.setMockMethodCallHandler(SchoolAdapter.channel, (_) async => null);
+      messenger.setMockMethodCallHandler(
+        SchoolAdapter.channel,
+        (_) async => null,
+      );
       messenger.setMockMethodCallHandler(
         CampusNativeLogin.channel,
         (_) async => null,
@@ -876,7 +892,9 @@ void main() {
       );
       expect(find.text('校内直连'), findsNothing);
       expect(find.text('校园网直连'), findsWidgets);
-      await tester.tap(find.byKey(const ValueKey('teaching-fitness-target-vpn')));
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-fitness-target-vpn')),
+      );
       await tester.pump();
       expect(
         find.byKey(const ValueKey('teaching-fitness-card-0')),
@@ -906,10 +924,10 @@ void main() {
       );
       vpnConnectGate.complete();
       await tester.pumpAndSettle();
-      expect(
-        session.connectCalls,
-        [CampusLoginTarget.teaching, CampusLoginTarget.vpn],
-      );
+      expect(session.connectCalls, [
+        CampusLoginTarget.teaching,
+        CampusLoginTarget.vpn,
+      ]);
       expect(find.text('已就绪 · 2025-2026-2 学期'), findsOneWidget);
       expect(session.queryCalls, ['2025-2026-1', '2025-2026-1']);
 
@@ -1098,24 +1116,25 @@ void main() {
         _wrapPage(
           TeachingFitnessPage(
             sessionFactory: () {
-              session = _FakeTeachingFitnessSession(target: CampusLoginTarget.vpn)
-                ..onConnect = (target) async {
-                  session.emit(
-                    status: TeachingQueryStatus.ready,
-                    target: target,
-                    terms: const ['2025-2026-1'],
-                    selectedTerm: '2025-2026-1',
-                    officialEntry: officialUrl,
-                    vpnPrefix: vpnPrefix,
-                  );
-                }
-                ..onQuery = (term) async {
-                  session.emit(
-                    status: TeachingQueryStatus.results,
-                    selectedTerm: term,
-                    records: [_sampleResults.first],
-                  );
-                };
+              session =
+                  _FakeTeachingFitnessSession(target: CampusLoginTarget.vpn)
+                    ..onConnect = (target) async {
+                      session.emit(
+                        status: TeachingQueryStatus.ready,
+                        target: target,
+                        terms: const ['2025-2026-1'],
+                        selectedTerm: '2025-2026-1',
+                        officialEntry: officialUrl,
+                        vpnPrefix: vpnPrefix,
+                      );
+                    }
+                    ..onQuery = (term) async {
+                      session.emit(
+                        status: TeachingQueryStatus.results,
+                        selectedTerm: term,
+                        records: [_sampleResults.first],
+                      );
+                    };
               return session;
             },
           ),
@@ -1210,18 +1229,15 @@ void main() {
       await tester.pump();
       platform.views.last.failLoad(officialUrl);
       await tester.pumpAndSettle();
-      expect(
-        find.text('学校页面加载失败，请检查网络连接或返回查询页切换线路。'),
-        findsOneWidget,
-      );
+      expect(find.text('学校页面加载失败，请检查网络连接或返回查询页切换线路。'), findsOneWidget);
 
       await tester.tap(find.text('返回查询').first);
       await tester.pumpAndSettle();
       expect(find.byType(TeachingQueryOfficialPage), findsNothing);
-      expect(
-        session.connectCalls,
-        [CampusLoginTarget.vpn, CampusLoginTarget.vpn],
-      );
+      expect(session.connectCalls, [
+        CampusLoginTarget.vpn,
+        CampusLoginTarget.vpn,
+      ]);
       expect(session.queryCalls, ['2025-2026-1']);
       expect(
         find.byKey(const ValueKey('teaching-fitness-card-0')),
@@ -1457,7 +1473,10 @@ void main() {
         expect(find.text('8.2秒'), findsOneWidget);
         expect(find.text('215cm'), findsOneWidget);
         expect(find.text('缺测'), findsOneWidget);
-        expect(find.descendant(of: card0, matching: find.text('0')), findsNWidgets(2));
+        expect(
+          find.descendant(of: card0, matching: find.text('0')),
+          findsNWidgets(2),
+        );
 
         final card1 = find.byKey(const ValueKey('teaching-fitness-card-1'));
         await tester.scrollUntilVisible(
@@ -1474,4 +1493,236 @@ void main() {
       },
     );
   }
+
+  Widget wrapPinnedShell(
+    AppShell shell, {
+    required MemoryAppearanceRepository appearanceRepo,
+  }) => ProviderScope(
+    overrides: [
+      ambientMotionEnabledProvider.overrideWithValue(false),
+      repositoryProvider.overrideWithValue(
+        MemoryRepository(const ScheduleData()),
+      ),
+      appearanceRepositoryProvider.overrideWithValue(appearanceRepo),
+      appInfoProvider.overrideWith(
+        (ref) async => const AppPlatformInfo(
+          version: 'test',
+          build: '7',
+          sdk: 36,
+          systemAccent: 0xff00897b,
+        ),
+      ),
+    ],
+    child: MaterialApp(
+      theme: appTheme(Brightness.light),
+      locale: const Locale('zh', 'CN'),
+      supportedLocales: const [Locale('zh', 'CN')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(
+          context,
+        ).copyWith(padding: const EdgeInsets.only(top: 24, bottom: 20)),
+        child: MiuixThemeBridge(child: child!),
+      ),
+      home: shell,
+    ),
+  );
+
+  testWidgets(
+    'pinned fitness tab preserves zero auto connect/query/auth, supports manual connect/query/route switch and invalidates on leave/replace/remove',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 960);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var factoryCalls = 0;
+      var loginCalls = 0;
+      Completer<void>? queryGate;
+      Completer<bool>? loginGate;
+      final sessions = <_FakeTeachingFitnessSession>[];
+      final appearanceRepo = MemoryAppearanceRepository(
+        const AppearanceSettings(
+          swipePages: true,
+          pinnedDockFeature: PinnedDockFeature.none,
+        ),
+      );
+
+      await tester.pumpWidget(
+        wrapPinnedShell(
+          AppShell(
+            teachingFitnessSessionFactory: () {
+              factoryCalls++;
+              final session = _FakeTeachingFitnessSession()
+                ..onConnect = (_) async {}
+                ..onQuery = (_) async {
+                  await queryGate?.future;
+                };
+              sessions.add(session);
+              return session;
+            },
+            teachingLoginOpener:
+                (context, {required target, required reason}) async {
+                  loginCalls++;
+                  return await (loginGate?.future ?? Future.value(false));
+                },
+          ),
+          appearanceRepo: appearanceRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Pin fitness from 更多 -> DockCustomizationPage.
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('more-dock-customization')));
+      await tester.pumpAndSettle();
+      expect(find.byType(DockCustomizationPage), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('dock-option-fitness')));
+      await tester.pumpAndSettle();
+      final applyBtn = find.byKey(const ValueKey('dock-manage-apply'));
+      await tester.ensureVisible(applyBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(applyBtn);
+      await tester.pumpAndSettle();
+      expect(appearanceRepo.value.pinnedDockFeature, PinnedDockFeature.fitness);
+      expect(find.byKey(const ValueKey('dock-tab-fitness')), findsOneWidget);
+      expect(factoryCalls, 0);
+      expect(loginCalls, 0);
+
+      // Pass-through tab-3 -> tab-0 -> tab-3 never activates fitness.
+      await tester.tap(find.byKey(const ValueKey('tab-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pumpAndSettle();
+      expect(factoryCalls, 0);
+
+      // Select 体测 tab -> idle, 0 auto calls -> explicit connect -> ready -> explicit query.
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('teaching-fitness-idle-card')),
+        findsOneWidget,
+      );
+      expect(factoryCalls, 0);
+
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-fitness-connect-button')),
+      );
+      await tester.pump();
+      expect(factoryCalls, 1);
+      expect(sessions[0].connectCalls, [CampusLoginTarget.teaching]);
+      expect(sessions[0].queryCalls, isEmpty);
+
+      sessions[0].emit(
+        status: TeachingQueryStatus.ready,
+        terms: const ['2025-2026-1', '2024-2025-2'],
+        selectedTerm: '2025-2026-1',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('已就绪 · 2025-2026-1 学期'), findsOneWidget);
+      expect(sessions[0].queryCalls, isEmpty);
+
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-fitness-query-button')),
+      );
+      await tester.pump();
+      expect(sessions[0].queryCalls, ['2025-2026-1']);
+      sessions[0].emit(
+        status: TeachingQueryStatus.results,
+        selectedTerm: '2025-2026-1',
+        records: [_sampleResults.first],
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2025年秋季合成体质健康测试'), findsOneWidget);
+
+      // Top-bar route switch clears old results without auto-query.
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-fitness-route-menu')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-fitness-target-vpn')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(sessions[0].connectCalls, [
+        CampusLoginTarget.teaching,
+        CampusLoginTarget.vpn,
+      ]);
+      expect(sessions[0].queryCalls, ['2025-2026-1']);
+      expect(
+        find.byKey(const ValueKey('teaching-fitness-card-0')),
+        findsNothing,
+      );
+
+      // Leaving during in-flight query disposes session & drops late completion.
+      sessions[0].emit(
+        status: TeachingQueryStatus.ready,
+        target: CampusLoginTarget.vpn,
+        terms: const ['2025-2026-1'],
+        selectedTerm: '2025-2026-1',
+      );
+      await tester.pumpAndSettle();
+      queryGate = Completer<void>();
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-fitness-query-button')),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pumpAndSettle();
+      expect(sessions[0].disposed, isTrue);
+      queryGate.complete();
+      queryGate = null;
+      await tester.pumpAndSettle();
+
+      // Standalone entry from 更多 still works while pinned.
+      final standaloneFitness = find.byKey(
+        const ValueKey('settings-teaching-fitness'),
+      );
+      await tester.ensureVisible(standaloneFitness);
+      await tester.pumpAndSettle();
+      await tester.tap(standaloneFitness);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byType(TeachingFitnessPage), findsOneWidget);
+      expect(factoryCalls, 2);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(sessions[1].disposed, isTrue);
+
+      // Pending login opener discarded when removed back to 3 slots.
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-fitness-connect-button')),
+      );
+      await tester.pump();
+      sessions[2].emit(status: TeachingQueryStatus.login);
+      await tester.pumpAndSettle();
+      loginGate = Completer<bool>();
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-fitness-login-button')),
+      );
+      await tester.pump();
+      expect(loginCalls, 1);
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AppShell)),
+      );
+      await container
+          .read(appearanceProvider.notifier)
+          .change((v) => v.copyWith(pinnedDockFeature: PinnedDockFeature.none));
+      await tester.pumpAndSettle();
+      expect(sessions[2].disposed, isTrue);
+      expect(find.byKey(const ValueKey('tab-3')), findsNothing);
+      loginGate.complete(true);
+      loginGate = null;
+      await tester.pumpAndSettle();
+      expect(factoryCalls, 3);
+
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }

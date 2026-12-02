@@ -14,10 +14,12 @@ class RetainedNavigationPage extends StatefulWidget {
     required this.index,
     required this.selected,
     required this.child,
+    this.positionOverride,
   });
   final PageController controller;
   final int index, selected;
   final Widget child;
+  final double? positionOverride;
   @override
   State<RetainedNavigationPage> createState() => _RetainedNavigationPageState();
 }
@@ -33,7 +35,9 @@ class _RetainedNavigationPageState extends State<RetainedNavigationPage>
       animation: widget.controller,
       child: widget.child,
       builder: (context, child) {
-        final position = navigationPosition(widget.controller, widget.selected);
+        final position =
+            widget.positionOverride ??
+            navigationPosition(widget.controller, widget.selected);
         final selected = widget.index == widget.selected;
         return Offstage(
           offstage: (position - widget.index).abs() >= .99999,

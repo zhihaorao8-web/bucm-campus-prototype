@@ -73,15 +73,18 @@ class AppActionButton extends StatelessWidget {
     this.outlined = false,
     this.prominent = false,
     this.expand = false,
+    this.destructive = false,
     this.horizontalInset,
     this.iconSize = AppControl.icon,
-  }) : assert(!(outlined && prominent));
+  }) : assert(!(outlined && prominent)),
+       assert(!(destructive && prominent));
   final String label;
   final AppIconData icon;
   final VoidCallback? onPressed;
   final bool outlined;
   final bool prominent;
   final bool expand;
+  final bool destructive;
   final double? horizontalInset;
   final double iconSize;
 
@@ -100,20 +103,26 @@ class AppActionButton extends StatelessWidget {
       expand ? double.infinity : AppLayout.minTap,
       AppLayout.minTap,
     );
+    final colors = Theme.of(context).colorScheme;
     if (outlined) {
       return OutlinedButton.icon(
         style: OutlinedButton.styleFrom(
           minimumSize: minimum,
           padding: padding,
           shape: shape,
+          foregroundColor: destructive ? colors.error : null,
           side: BorderSide(
-            color: Theme.of(
-              context,
-            ).colorScheme.outlineVariant.withValues(alpha: .8),
+            color: destructive
+                ? colors.error.withValues(alpha: onPressed == null ? .28 : .52)
+                : colors.outlineVariant.withValues(alpha: .8),
           ),
         ),
         onPressed: onPressed,
-        icon: AppIcon(icon, size: iconSize),
+        icon: AppIcon(
+          icon,
+          size: iconSize,
+          color: destructive && onPressed != null ? colors.error : null,
+        ),
         label: Text(label),
       );
     }

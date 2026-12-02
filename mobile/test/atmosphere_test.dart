@@ -176,30 +176,31 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final boundary = GlobalKey();
-      Future<List<int>> samplePixels() async => (await tester.runAsync(() async {
-        final render =
-            boundary.currentContext!.findRenderObject()!
-                as RenderRepaintBoundary;
-        final image = await render.toImage();
-        final bytes = await image.toByteData(
-          format: ui.ImageByteFormat.rawRgba,
-        );
-        final colors = <int>[];
-        for (final point in [
-          const Offset(.22, .18),
-          const Offset(.75, .36),
-          const Offset(.28, .62),
-          const Offset(.72, .80),
-        ]) {
-          final offset =
-              ((point.dy * image.height).floor() * image.width +
-                  (point.dx * image.width).floor()) *
-              4;
-          colors.addAll(bytes!.buffer.asUint8List(offset, 3));
-        }
-        image.dispose();
-        return colors;
-      }))!;
+      Future<List<int>> samplePixels() async =>
+          (await tester.runAsync(() async {
+            final render =
+                boundary.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary;
+            final image = await render.toImage();
+            final bytes = await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            );
+            final colors = <int>[];
+            for (final point in [
+              const Offset(.22, .18),
+              const Offset(.75, .36),
+              const Offset(.28, .62),
+              const Offset(.72, .80),
+            ]) {
+              final offset =
+                  ((point.dy * image.height).floor() * image.width +
+                      (point.dx * image.width).floor()) *
+                  4;
+              colors.addAll(bytes!.buffer.asUint8List(offset, 3));
+            }
+            image.dispose();
+            return colors;
+          }))!;
 
       await tester.pumpWidget(
         ProviderScope(
@@ -228,18 +229,21 @@ void main() {
         expect(
           minChannel,
           greaterThan(175),
-          reason: 'Airy light diffusion sample $i should stay high-key ($r,$g,$b)',
+          reason:
+              'Airy light diffusion sample $i should stay high-key ($r,$g,$b)',
         );
         expect(
           chroma,
           greaterThan(6),
-          reason: 'Airy light diffusion sample $i should stay gently tinted ($r,$g,$b)',
+          reason:
+              'Airy light diffusion sample $i should stay gently tinted ($r,$g,$b)',
         );
       }
       expect(
         maxChroma,
         inInclusiveRange(22, 75),
-        reason: 'Light diffusion should stay luminous without turning neon ($maxChroma)',
+        reason:
+            'Light diffusion should stay luminous without turning neon ($maxChroma)',
       );
       await tester.pump(const Duration(milliseconds: 2500));
       final t1 = await samplePixels();
@@ -377,6 +381,7 @@ void main() {
             MemoryRepository(weeklyPreviewData(DateTime.now())),
             dark: dark,
             libraryReader: _AtmosphereLibraryReader(),
+            pinnedDockFeature: PinnedDockFeature.library,
           ),
         );
         await tester.pumpAndSettle();
@@ -388,7 +393,7 @@ void main() {
           (1, 'timetable-page'),
           (1, 'timetable-day-page'),
           (2, 'library-tab-page'),
-          (3, 'settings-page'),
+          (3, 'more-page'),
         ]) {
           await tester.tap(find.byKey(ValueKey('tab-$index')));
           await tester.pumpAndSettle();
@@ -437,6 +442,35 @@ void main() {
         }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
+
+        // 3-slot default mode still renders 更多 using stable topbar-3 field & blur.
+        await tester.pumpWidget(
+          app(
+            MemoryRepository(weeklyPreviewData(DateTime.now())),
+            dark: dark,
+            pinnedDockFeature: PinnedDockFeature.none,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('tab-2')));
+        await tester.pumpAndSettle();
+        final moreHeader = find.byKey(const ValueKey('topbar-3'));
+        final moreInitial = tester
+            .widget<MiuixTopAppBar>(moreHeader)
+            .blurTintAlpha;
+        expect(moreInitial, closeTo(.04, .001));
+        expect(tester.widget<MiuixTopAppBar>(moreHeader).blurred, isTrue);
+        await tester.drag(
+          find.byKey(const PageStorageKey('more-page')),
+          const Offset(0, -240),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<MiuixTopAppBar>(moreHeader).blurTintAlpha,
+          greaterThan(moreInitial),
+        );
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
       },
     );
   }
@@ -465,6 +499,21 @@ void main() {
             )!;
             expect(mid.colors[k].toARGB32(), expected.toARGB32());
           }
+        }
+        // In 3-slot mode [0, 1, 3], midpoint 1.5 interpolates directly between
+        // Schedule (1) and More (3) without mixing Library (2).
+        final directMid = BackdropStyleSpec.forSlotPosition(theme, dark, const [
+          0,
+          1,
+          3,
+        ], 1.5);
+        final expectedDirect = BackdropStyleSpec.lerp(specs[1], specs[3], 0.5);
+        expect(directMid.base.toARGB32(), expectedDirect.base.toARGB32());
+        for (var k = 0; k < directMid.colors.length; k++) {
+          expect(
+            directMid.colors[k].toARGB32(),
+            expectedDirect.colors[k].toARGB32(),
+          );
         }
       }
     }
@@ -793,6 +842,7 @@ void main() {
         app(
           MemoryRepository(weeklyPreviewData(DateTime.now())),
           libraryReader: _AtmosphereLibraryReader(),
+          pinnedDockFeature: PinnedDockFeature.library,
         ),
       );
       await tester.pumpAndSettle();
@@ -898,31 +948,32 @@ void main() {
       final tab = ValueNotifier<int>(0);
       addTearDown(tab.dispose);
 
-      Future<List<int>> samplePixels() async => (await tester.runAsync(() async {
-        final render =
-            boundary.currentContext!.findRenderObject()!
-                as RenderRepaintBoundary;
-        final image = await render.toImage();
-        final bytes = await image.toByteData(
-          format: ui.ImageByteFormat.rawRgba,
-        );
-        final colors = <int>[];
-        for (final point in [
-          const Offset(.20, .14),
-          const Offset(.50, .18),
-          const Offset(.80, .35),
-          const Offset(.22, .72),
-          const Offset(.78, .82),
-        ]) {
-          final offset =
-              ((point.dy * image.height).floor() * image.width +
-                  (point.dx * image.width).floor()) *
-              4;
-          colors.addAll(bytes!.buffer.asUint8List(offset, 3));
-        }
-        image.dispose();
-        return colors;
-      }))!;
+      Future<List<int>> samplePixels() async =>
+          (await tester.runAsync(() async {
+            final render =
+                boundary.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary;
+            final image = await render.toImage();
+            final bytes = await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            );
+            final colors = <int>[];
+            for (final point in [
+              const Offset(.20, .14),
+              const Offset(.50, .18),
+              const Offset(.80, .35),
+              const Offset(.22, .72),
+              const Offset(.78, .82),
+            ]) {
+              final offset =
+                  ((point.dy * image.height).floor() * image.width +
+                      (point.dx * image.width).floor()) *
+                  4;
+              colors.addAll(bytes!.buffer.asUint8List(offset, 3));
+            }
+            image.dispose();
+            return colors;
+          }))!;
 
       int diff(List<int> a, List<int> b) => [
         for (var i = 0; i < a.length; i++) (a[i] - b[i]).abs(),
@@ -981,7 +1032,8 @@ void main() {
         expect(
           diff(before, earlyMove),
           greaterThan(0),
-          reason: '$theme must begin transitioning without an initial dead pause',
+          reason:
+              '$theme must begin transitioning without an initial dead pause',
         );
         if (theme == BackdropTheme.horizonGradient) {
           // Direct 0->3 blend must never pass through Tab 2's mint-green (G > B) sky.
@@ -1014,7 +1066,8 @@ void main() {
         expect(
           diff(beforeInterrupt, afterInterrupt),
           0,
-          reason: '$theme interruption must hand off cleanly from current frame',
+          reason:
+              '$theme interruption must hand off cleanly from current frame',
         );
         await tester.pumpAndSettle();
         expect(tester.binding.transientCallbackCount, 0);
@@ -1189,7 +1242,9 @@ void main() {
         ),
       );
       await tester.runAsync(
-        () => moonsContainer.read(backdropProgramProvider(BackdropTheme.moons).future),
+        () => moonsContainer.read(
+          backdropProgramProvider(BackdropTheme.moons).future,
+        ),
       );
       await tester.pumpAndSettle();
       expect(tester.binding.transientCallbackCount, 0);
@@ -1273,31 +1328,32 @@ void main() {
       addTearDown(position.dispose);
       addTearDown(scrubActive.dispose);
 
-      Future<List<int>> samplePixels() async => (await tester.runAsync(() async {
-        final render =
-            boundary.currentContext!.findRenderObject()!
-                as RenderRepaintBoundary;
-        final image = await render.toImage();
-        final bytes = await image.toByteData(
-          format: ui.ImageByteFormat.rawRgba,
-        );
-        final colors = <int>[];
-        for (final point in [
-          const Offset(.20, .14),
-          const Offset(.50, .18),
-          const Offset(.80, .35),
-          const Offset(.22, .72),
-          const Offset(.78, .82),
-        ]) {
-          final offset =
-              ((point.dy * image.height).floor() * image.width +
-                  (point.dx * image.width).floor()) *
-              4;
-          colors.addAll(bytes!.buffer.asUint8List(offset, 3));
-        }
-        image.dispose();
-        return colors;
-      }))!;
+      Future<List<int>> samplePixels() async =>
+          (await tester.runAsync(() async {
+            final render =
+                boundary.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary;
+            final image = await render.toImage();
+            final bytes = await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            );
+            final colors = <int>[];
+            for (final point in [
+              const Offset(.20, .14),
+              const Offset(.50, .18),
+              const Offset(.80, .35),
+              const Offset(.22, .72),
+              const Offset(.78, .82),
+            ]) {
+              final offset =
+                  ((point.dy * image.height).floor() * image.width +
+                      (point.dx * image.width).floor()) *
+                  4;
+              colors.addAll(bytes!.buffer.asUint8List(offset, 3));
+            }
+            image.dispose();
+            return colors;
+          }))!;
 
       int diff(List<int> a, List<int> b) => [
         for (var i = 0; i < a.length; i++) (a[i] - b[i]).abs(),
@@ -1366,7 +1422,8 @@ void main() {
         expect(
           diff(beforeScrubEnd, settledTab0),
           greaterThan(8),
-          reason: '$theme handoff blend must still be unfinished before release',
+          reason:
+              '$theme handoff blend must still be unfinished before release',
         );
 
         // Ending the scrub at aligned pos == 0.0 must keep first-frame pixel
@@ -1434,31 +1491,32 @@ void main() {
       final tab = ValueNotifier<int>(0);
       addTearDown(tab.dispose);
 
-      Future<List<int>> samplePixels() async => (await tester.runAsync(() async {
-        final render =
-            boundary.currentContext!.findRenderObject()!
-                as RenderRepaintBoundary;
-        final image = await render.toImage();
-        final bytes = await image.toByteData(
-          format: ui.ImageByteFormat.rawRgba,
-        );
-        final colors = <int>[];
-        for (final point in [
-          const Offset(.20, .14),
-          const Offset(.50, .18),
-          const Offset(.80, .35),
-          const Offset(.22, .72),
-          const Offset(.78, .82),
-        ]) {
-          final offset =
-              ((point.dy * image.height).floor() * image.width +
-                  (point.dx * image.width).floor()) *
-              4;
-          colors.addAll(bytes!.buffer.asUint8List(offset, 3));
-        }
-        image.dispose();
-        return colors;
-      }))!;
+      Future<List<int>> samplePixels() async =>
+          (await tester.runAsync(() async {
+            final render =
+                boundary.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary;
+            final image = await render.toImage();
+            final bytes = await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            );
+            final colors = <int>[];
+            for (final point in [
+              const Offset(.20, .14),
+              const Offset(.50, .18),
+              const Offset(.80, .35),
+              const Offset(.22, .72),
+              const Offset(.78, .82),
+            ]) {
+              final offset =
+                  ((point.dy * image.height).floor() * image.width +
+                      (point.dx * image.width).floor()) *
+                  4;
+              colors.addAll(bytes!.buffer.asUint8List(offset, 3));
+            }
+            image.dispose();
+            return colors;
+          }))!;
 
       int diff(List<int> a, List<int> b) => [
         for (var i = 0; i < a.length; i++) (a[i] - b[i]).abs(),
@@ -1563,7 +1621,8 @@ void main() {
           expect(
             diff(steadyPixels0, await samplePixels()),
             greaterThan(8),
-            reason: '$theme tab=$nextTab must continue animating smoothly at 1.0x',
+            reason:
+                '$theme tab=$nextTab must continue animating smoothly at 1.0x',
           );
         }
         expect(tester.takeException(), isNull);
@@ -1676,7 +1735,9 @@ void main() {
         await tester.pump(const Duration(seconds: 3));
         expect(motion().elapsedSeconds, pausedElapsed);
 
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
         await tester.pump();
         expect(motion().boostActive, isFalse);
         expect(tester.binding.transientCallbackCount, greaterThan(0));
@@ -1687,12 +1748,7 @@ void main() {
       }
 
       // Degradation paths (reducedMotion, highContrast, aurora=false, hidden route): no boost & 0 tickers.
-      for (final mode in [
-        'reduced',
-        'contrast',
-        'auroraOff',
-        'hidden',
-      ]) {
+      for (final mode in ['reduced', 'contrast', 'auroraOff', 'hidden']) {
         tab.value = 0;
         final degradeContainer = ProviderContainer(
           overrides: [
@@ -1847,7 +1903,8 @@ void main() {
         shellPausedAt.elapsedSeconds,
       );
       expect(
-        snapFor(settingsBackdropFinder).elapsedSeconds - settingsAt0.elapsedSeconds,
+        snapFor(settingsBackdropFinder).elapsedSeconds -
+            settingsAt0.elapsedSeconds,
         closeTo(.250, .01),
       );
       expect(snapFor(previewBackdropFinder).elapsedSeconds, 0.0);
@@ -1901,6 +1958,93 @@ void main() {
         snapFor(searchFinder).elapsedSeconds - searchAt0.elapsedSeconds,
         closeTo(.200, .01),
       );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'AppShell preserves QuietBackdrop field and 1.0x continuous clock across 3<->4 remapping',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final repo = MemoryAppearanceRepository(
+        const AppearanceSettings(
+          backdropTheme: BackdropTheme.diffusion,
+          paperTexture: false,
+          pinnedDockFeature: PinnedDockFeature.none,
+        ),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          repositoryProvider.overrideWithValue(
+            MemoryRepository(weeklyPreviewData(DateTime.now())),
+          ),
+          appearanceRepositoryProvider.overrideWithValue(repo),
+          appInfoProvider.overrideWith(
+            (ref) async => const AppPlatformInfo(
+              version: 'test',
+              build: '7',
+              sdk: 36,
+              systemAccent: 0xff00897b,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            locale: const Locale('zh', 'CN'),
+            supportedLocales: const [Locale('zh', 'CN')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            builder: (context, child) => MiuixThemeBridge(child: child!),
+            home: const AppShell(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      ({double elapsedSeconds, double speedMultiplier, bool boostActive})
+      motion() => QuietBackdrop.debugMotionSnapshot(
+        tester.element(find.byType(QuietBackdrop)),
+      )!;
+      int backdropTab() =>
+          tester.widget<QuietBackdrop>(find.byType(QuietBackdrop)).tab;
+
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 650));
+      expect(backdropTab(), 3);
+      expect(motion().boostActive, isFalse);
+      expect(motion().speedMultiplier, closeTo(1.0, .01));
+
+      for (final nextPinned in [
+        PinnedDockFeature.library,
+        PinnedDockFeature.exam,
+        PinnedDockFeature.grade,
+        PinnedDockFeature.fitness,
+        PinnedDockFeature.none,
+      ]) {
+        final before = motion().elapsedSeconds;
+        await container
+            .read(appearanceProvider.notifier)
+            .change((v) => v.copyWith(pinnedDockFeature: nextPinned));
+        await tester.pump();
+        expect(backdropTab(), 3);
+        expect(motion().boostActive, isFalse);
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(motion().elapsedSeconds - before, closeTo(.200, .02));
+        expect(motion().speedMultiplier, closeTo(1.0, .01));
+      }
+
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

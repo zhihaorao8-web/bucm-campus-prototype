@@ -9,7 +9,9 @@ import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/design/backdrop_styles.dart';
+import 'package:campus_schedule/domain/library_seats.dart';
 import 'package:campus_schedule/platform/app_platform.dart';
+import 'package:campus_schedule/platform/library_seat_reader.dart';
 import 'package:campus_schedule/ui/app_shell.dart';
 import 'package:campus_schedule/ui/app_theme.dart';
 import 'package:campus_schedule/ui/glass_navigation.dart';
@@ -39,6 +41,7 @@ void main() {
             MemoryRepository(weeklyPreviewData(DateTime.now())),
             dark: dark,
             scale: scale,
+            pinnedDockFeature: PinnedDockFeature.library,
           ),
         );
         await tester.pumpAndSettle();
@@ -73,14 +76,14 @@ void main() {
           expect(tester.getSize(target).height, closeTo(targetHeight, .5));
         }
         await tester.pumpAndSettle();
-        final settingsTitle = find.descendant(
+        final moreTitle = find.descendant(
           of: find.byKey(
-            const PageStorageKey('settings-page'),
+            const PageStorageKey('more-page'),
             skipOffstage: false,
           ),
-          matching: find.text('登录校园账号', skipOffstage: false),
+          matching: find.text('底栏常用入口', skipOffstage: false),
         );
-        final settingsY = tester.getTopLeft(settingsTitle).dy;
+        final moreY = tester.getTopLeft(moreTitle).dy;
         await tester.tap(find.byKey(const ValueKey('tab-0')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('tab-3')));
@@ -88,8 +91,8 @@ void main() {
         for (var frame = 0; frame < 13; frame++) {
           await tester.pump(const Duration(milliseconds: 20));
           expect(
-            tester.getTopLeft(settingsTitle).dy,
-            closeTo(settingsY, .5),
+            tester.getTopLeft(moreTitle).dy,
+            closeTo(moreY, .5),
             reason:
                 'Cold non-adjacent destination must already have its final insets',
           );
@@ -103,7 +106,11 @@ void main() {
       },
     );
   }
-  Future<void> mount(WidgetTester tester, {bool reduced = false}) async {
+  Future<void> mount(
+    WidgetTester tester, {
+    bool reduced = false,
+    PinnedDockFeature pinned = PinnedDockFeature.library,
+  }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -112,6 +119,7 @@ void main() {
       app(
         MemoryRepository(weeklyPreviewData(DateTime.now())),
         reduceMotion: reduced,
+        pinnedDockFeature: pinned,
       ),
     );
     await tester.pumpAndSettle();
@@ -357,6 +365,25 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
 
+      await tester.pumpWidget(
+        app(
+          MemoryRepository(weeklyPreviewData(DateTime.now())),
+          dark: true,
+          scale: 2.0,
+          pinnedDockFeature: PinnedDockFeature.library,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final pinnedLabels = GlassNavigation.labelsFor(PinnedDockFeature.library);
+      for (var i = 0; i < pinnedLabels.length; i++) {
+        final tabSize = tester.getSize(find.byKey(ValueKey('tab-$i')));
+        expect(tabSize.width, greaterThanOrEqualTo(48));
+        expect(tabSize.height, greaterThanOrEqualTo(48));
+        expect(find.text(pinnedLabels[i]), findsWidgets);
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+
       tester.view.physicalSize = const Size(600, 844);
       tester.view.devicePixelRatio = 1;
       var selected = 0;
@@ -430,6 +457,7 @@ void main() {
                   swipePages: true,
                   backdropTheme: BackdropTheme.grainGradient,
                   paperTexture: false,
+                  pinnedDockFeature: PinnedDockFeature.library,
                 ),
               ),
             ),
@@ -453,9 +481,9 @@ void main() {
               supportedLocales: const [Locale('zh', 'CN')],
               localizationsDelegates: GlobalMaterialLocalizations.delegates,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  disableAnimations: reduced,
-                ),
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(disableAnimations: reduced),
                 child: MiuixThemeBridge(child: child!),
               ),
               home: const AppShell(),
@@ -470,33 +498,35 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      Future<List<int>> sampleBackdrop() async => (await tester.runAsync(() async {
-        final boundaryFinder = find.descendant(
-          of: find.byType(QuietBackdrop),
-          matching: find.byType(RepaintBoundary),
-        );
-        final render =
-            tester.renderObject(boundaryFinder.first) as RenderRepaintBoundary;
-        final image = await render.toImage();
-        final bytes = await image.toByteData(
-          format: ui.ImageByteFormat.rawRgba,
-        );
-        final colors = <int>[];
-        for (final point in [
-          const Offset(.20, .20),
-          const Offset(.80, .35),
-          const Offset(.22, .72),
-          const Offset(.78, .82),
-        ]) {
-          final offset =
-              ((point.dy * image.height).floor() * image.width +
-                  (point.dx * image.width).floor()) *
-              4;
-          colors.addAll(bytes!.buffer.asUint8List(offset, 3));
-        }
-        image.dispose();
-        return colors;
-      }))!;
+      Future<List<int>> sampleBackdrop() async =>
+          (await tester.runAsync(() async {
+            final boundaryFinder = find.descendant(
+              of: find.byType(QuietBackdrop),
+              matching: find.byType(RepaintBoundary),
+            );
+            final render =
+                tester.renderObject(boundaryFinder.first)
+                    as RenderRepaintBoundary;
+            final image = await render.toImage();
+            final bytes = await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            );
+            final colors = <int>[];
+            for (final point in [
+              const Offset(.20, .20),
+              const Offset(.80, .35),
+              const Offset(.22, .72),
+              const Offset(.78, .82),
+            ]) {
+              final offset =
+                  ((point.dy * image.height).floor() * image.width +
+                      (point.dx * image.width).floor()) *
+                  4;
+              colors.addAll(bytes!.buffer.asUint8List(offset, 3));
+            }
+            image.dispose();
+            return colors;
+          }))!;
 
       int diff(List<int> a, List<int> b) => [
         for (var i = 0; i < a.length; i++) (a[i] - b[i]).abs(),
@@ -596,6 +626,7 @@ void main() {
                 swipePages: true,
                 backdropTheme: BackdropTheme.grainGradient,
                 paperTexture: false,
+                pinnedDockFeature: PinnedDockFeature.library,
               ),
             ),
           ),
@@ -631,33 +662,35 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      Future<List<int>> sampleBackdrop() async => (await tester.runAsync(() async {
-        final boundaryFinder = find.descendant(
-          of: find.byType(QuietBackdrop),
-          matching: find.byType(RepaintBoundary),
-        );
-        final render =
-            tester.renderObject(boundaryFinder.first) as RenderRepaintBoundary;
-        final image = await render.toImage();
-        final bytes = await image.toByteData(
-          format: ui.ImageByteFormat.rawRgba,
-        );
-        final colors = <int>[];
-        for (final point in [
-          const Offset(.20, .20),
-          const Offset(.80, .35),
-          const Offset(.22, .72),
-          const Offset(.78, .82),
-        ]) {
-          final offset =
-              ((point.dy * image.height).floor() * image.width +
-                  (point.dx * image.width).floor()) *
-              4;
-          colors.addAll(bytes!.buffer.asUint8List(offset, 3));
-        }
-        image.dispose();
-        return colors;
-      }))!;
+      Future<List<int>> sampleBackdrop() async =>
+          (await tester.runAsync(() async {
+            final boundaryFinder = find.descendant(
+              of: find.byType(QuietBackdrop),
+              matching: find.byType(RepaintBoundary),
+            );
+            final render =
+                tester.renderObject(boundaryFinder.first)
+                    as RenderRepaintBoundary;
+            final image = await render.toImage();
+            final bytes = await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            );
+            final colors = <int>[];
+            for (final point in [
+              const Offset(.20, .20),
+              const Offset(.80, .35),
+              const Offset(.22, .72),
+              const Offset(.78, .82),
+            ]) {
+              final offset =
+                  ((point.dy * image.height).floor() * image.width +
+                      (point.dx * image.width).floor()) *
+                  4;
+              colors.addAll(bytes!.buffer.asUint8List(offset, 3));
+            }
+            image.dispose();
+            return colors;
+          }))!;
 
       int diff(List<int> a, List<int> b) => [
         for (var i = 0; i < a.length; i++) (a[i] - b[i]).abs(),
@@ -805,6 +838,7 @@ void main() {
                 swipePages: true,
                 backdropTheme: BackdropTheme.grainGradient,
                 paperTexture: false,
+                pinnedDockFeature: PinnedDockFeature.library,
               ),
             ),
           ),
@@ -1008,4 +1042,477 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets(
+    '3-slot default navigation supports tap, swipe, lens tracking and reduced motion',
+    (tester) async {
+      await mount(tester, pinned: PinnedDockFeature.none);
+      expect(find.byKey(const ValueKey('tab-2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tab-3')), findsNothing);
+      expect(
+        tester
+            .widget<Semantics>(find.byKey(const ValueKey('tab-2')))
+            .properties
+            .label,
+        '更多',
+      );
+
+      final dock = find.byType(GlassNavigation);
+      final lens = find.descendant(
+        of: dock,
+        matching: find.byKey(const ValueKey('dock-lens')),
+      );
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassNavigation>(dock).selected, 2);
+      expect(
+        tester.getCenter(lens).dx,
+        closeTo(tester.getCenter(find.byKey(const ValueKey('tab-2'))).dx, 1),
+      );
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AppShell)),
+      );
+      await container
+          .read(appearanceProvider.notifier)
+          .change((p) => p.copyWith(swipePages: true));
+      await tester.pumpAndSettle();
+      await tester.fling(
+        find.byKey(const ValueKey('main-navigation-pager')),
+        const Offset(310, 0),
+        900,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassNavigation>(dock).selected, 1);
+
+      await tester.pumpWidget(const SizedBox());
+      await mount(tester, reduced: true, pinned: PinnedDockFeature.none);
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pump();
+      expect(tester.widget<GlassNavigation>(dock).selected, 2);
+      expect(tester.widget<GlassNavigation>(dock).position, 2);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    '3<->4 dock remapping preserves PageController, scroll offsets, lazy library, swipe direction and fallback',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var areaCalls = 0;
+      final reader = _MotionLibraryReader(() => areaCalls++);
+      final appearanceRepo = MemoryAppearanceRepository(
+        const AppearanceSettings(
+          swipePages: true,
+          pinnedDockFeature: PinnedDockFeature.none,
+        ),
+      );
+
+      await tester.pumpWidget(
+        app(
+          MemoryRepository(weeklyPreviewData(DateTime.now())),
+          scale: 1.5,
+          libraryReader: reader,
+          appearanceRepository: appearanceRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AppShell)),
+      );
+      final dockFinder = find.byType(GlassNavigation);
+      final lensFinder = find.descendant(
+        of: dockFinder,
+        matching: find.byKey(const ValueKey('dock-lens')),
+      );
+
+      // Scroll Today, Schedule, and More to distinct offsets.
+      await tester.drag(
+        find.byKey(const PageStorageKey('today-page')),
+        const Offset(0, -180),
+      );
+      await tester.pumpAndSettle();
+      final todayOffset = tester
+          .widget<ListView>(find.byKey(const PageStorageKey('today-page')))
+          .controller!
+          .offset;
+      expect(todayOffset, greaterThan(50));
+
+      await tester.tap(find.byKey(const ValueKey('tab-1')));
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const PageStorageKey('timetable-page')),
+        const Offset(0, -160),
+      );
+      await tester.pumpAndSettle();
+      final scheduleOffset = tester
+          .widget<ScrollView>(
+            find.byKey(const PageStorageKey('timetable-page')),
+          )
+          .controller!
+          .offset;
+      expect(scheduleOffset, greaterThan(50));
+
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const PageStorageKey('more-page')),
+        const Offset(0, -150),
+      );
+      await tester.pumpAndSettle();
+      final moreOffset = tester
+          .widget<CustomScrollView>(
+            find.byKey(const PageStorageKey('more-page')),
+          )
+          .controller!
+          .offset;
+      expect(moreOffset, greaterThan(50));
+      expect(areaCalls, 0);
+
+      // Repeated 3 -> 4 -> 3 -> 4 remaps while on 更多 keep 更多 active and preserve offsets.
+      for (final nextPinned in [
+        PinnedDockFeature.library,
+        PinnedDockFeature.none,
+        PinnedDockFeature.library,
+      ]) {
+        await container
+            .read(appearanceProvider.notifier)
+            .change((v) => v.copyWith(pinnedDockFeature: nextPinned));
+        await tester.pumpAndSettle();
+        final expectedIndex = nextPinned == PinnedDockFeature.library ? 3 : 2;
+        final dock = tester.widget<GlassNavigation>(dockFinder);
+        expect(dock.selected, expectedIndex);
+        expect(dock.position, closeTo(expectedIndex.toDouble(), .001));
+        expect(tester.widget<QuietBackdrop>(find.byType(QuietBackdrop)).tab, 3);
+        expect(
+          tester.getCenter(lensFinder).dx,
+          closeTo(
+            tester.getCenter(find.byKey(const ValueKey('dock-tab-more'))).dx,
+            1,
+          ),
+        );
+        expect(
+          tester
+              .widget<CustomScrollView>(
+                find.byKey(const PageStorageKey('more-page')),
+              )
+              .controller!
+              .offset,
+          closeTo(moreOffset, .5),
+        );
+        expect(areaCalls, 0);
+      }
+
+      // Immediately tapping 图书馆 (tab-2) after 3 -> 4 must switch and lazily load once.
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassNavigation>(dockFinder).selected, 2);
+      expect(
+        tester
+            .widget<Semantics>(find.byKey(const ValueKey('tab-2')))
+            .properties
+            .selected,
+        isTrue,
+      );
+      expect(tester.widget<QuietBackdrop>(find.byType(QuietBackdrop)).tab, 2);
+      expect(areaCalls, 1);
+
+      // Swipe right from 图书馆 -> 课表, then left -> 图书馆 -> 更多.
+      await tester.fling(
+        find.byKey(const ValueKey('main-navigation-pager')),
+        const Offset(310, 0),
+        900,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassNavigation>(dockFinder).selected, 1);
+      expect(
+        tester
+            .widget<ScrollView>(
+              find.byKey(const PageStorageKey('timetable-page')),
+            )
+            .controller!
+            .offset,
+        closeTo(scheduleOffset, .5),
+      );
+
+      await tester.fling(
+        find.byKey(const ValueKey('main-navigation-pager')),
+        const Offset(-310, 0),
+        900,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassNavigation>(dockFinder).selected, 2);
+      expect(areaCalls, 1);
+
+      // Unpinning while currently on 图书馆 safely falls back to 更多 (index 2).
+      await container
+          .read(appearanceProvider.notifier)
+          .change((v) => v.copyWith(pinnedDockFeature: PinnedDockFeature.none));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('tab-3')), findsNothing);
+      expect(tester.widget<GlassNavigation>(dockFinder).selected, 2);
+      expect(
+        tester
+            .widget<Semantics>(find.byKey(const ValueKey('tab-2')))
+            .properties
+            .selected,
+        isTrue,
+      );
+      expect(tester.widget<QuietBackdrop>(find.byType(QuietBackdrop)).tab, 3);
+
+      // Swiping right from 更多 in 3-slot mode returns to 课表, then 今日.
+      await tester.fling(
+        find.byKey(const ValueKey('main-navigation-pager')),
+        const Offset(310, 0),
+        900,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassNavigation>(dockFinder).selected, 1);
+      await tester.tap(find.byKey(const ValueKey('tab-0')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ListView>(find.byKey(const PageStorageKey('today-page')))
+            .controller!
+            .offset,
+        closeTo(todayOffset, .5),
+      );
+
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'reduced motion 3<->4 dock remapping updates dock and backdrop instantly without exceptions',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var areaCalls = 0;
+      final reader = _MotionLibraryReader(() => areaCalls++);
+      final appearanceRepo = MemoryAppearanceRepository(
+        const AppearanceSettings(
+          swipePages: true,
+          pinnedDockFeature: PinnedDockFeature.none,
+        ),
+      );
+
+      await tester.pumpWidget(
+        app(
+          MemoryRepository(weeklyPreviewData(DateTime.now())),
+          reduceMotion: true,
+          libraryReader: reader,
+          appearanceRepository: appearanceRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pump();
+      final moreFinder = find.byKey(const PageStorageKey('more-page'));
+      await tester.drag(moreFinder, const Offset(0, -180));
+      await tester.pump();
+      final moreOffset = tester
+          .widget<CustomScrollView>(moreFinder)
+          .controller!
+          .offset;
+      expect(moreOffset, greaterThan(40));
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AppShell)),
+      );
+      final dockFinder = find.byType(GlassNavigation);
+      for (final nextPinned in [
+        PinnedDockFeature.library,
+        PinnedDockFeature.none,
+        PinnedDockFeature.library,
+      ]) {
+        await container
+            .read(appearanceProvider.notifier)
+            .change((v) => v.copyWith(pinnedDockFeature: nextPinned));
+        await tester.pump();
+        await tester.pump();
+        final expectedIndex = nextPinned == PinnedDockFeature.library ? 3 : 2;
+        final dock = tester.widget<GlassNavigation>(dockFinder);
+        expect(dock.selected, expectedIndex);
+        expect(dock.position, closeTo(expectedIndex.toDouble(), .001));
+        expect(tester.widget<QuietBackdrop>(find.byType(QuietBackdrop)).tab, 3);
+        expect(
+          tester.widget<CustomScrollView>(moreFinder).controller!.offset,
+          closeTo(moreOffset, .5),
+        );
+      }
+      expect(areaCalls, 0);
+
+      // Switch to 图书馆 under reduced motion, then unpin back to 3-slot default.
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pump();
+      expect(tester.widget<GlassNavigation>(dockFinder).selected, 2);
+      expect(tester.widget<GlassNavigation>(dockFinder).position, 2);
+      expect(areaCalls, 1);
+
+      await container
+          .read(appearanceProvider.notifier)
+          .change((v) => v.copyWith(pinnedDockFeature: PinnedDockFeature.none));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('tab-3')), findsNothing);
+      expect(tester.widget<GlassNavigation>(dockFinder).selected, 2);
+      expect(tester.widget<GlassNavigation>(dockFinder).position, 2);
+      expect(tester.widget<QuietBackdrop>(find.byType(QuietBackdrop)).tab, 3);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    '4<->4 same-length replacements preserve scroll, backdrop and inactive pass-through across exam, grade and fitness',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      expect(GlassNavigation.labelsFor(PinnedDockFeature.none), [
+        '今日',
+        '课表',
+        '更多',
+      ]);
+      expect(GlassNavigation.labelsFor(PinnedDockFeature.library), [
+        '今日',
+        '课表',
+        '图书馆',
+        '更多',
+      ]);
+      expect(GlassNavigation.labelsFor(PinnedDockFeature.exam), [
+        '今日',
+        '课表',
+        '考试',
+        '更多',
+      ]);
+      expect(GlassNavigation.labelsFor(PinnedDockFeature.grade), [
+        '今日',
+        '课表',
+        '成绩',
+        '更多',
+      ]);
+      expect(GlassNavigation.labelsFor(PinnedDockFeature.fitness), [
+        '今日',
+        '课表',
+        '体测',
+        '更多',
+      ]);
+
+      var areaCalls = 0;
+      final reader = _MotionLibraryReader(() => areaCalls++);
+      final appearanceRepo = MemoryAppearanceRepository(
+        const AppearanceSettings(
+          swipePages: true,
+          pinnedDockFeature: PinnedDockFeature.library,
+        ),
+      );
+
+      await tester.pumpWidget(
+        app(
+          MemoryRepository(weeklyPreviewData(DateTime.now())),
+          libraryReader: reader,
+          appearanceRepository: appearanceRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AppShell)),
+      );
+      final dockFinder = find.byType(GlassNavigation);
+
+      // Pass-through 0 -> 3 and rapid interruption 0 -> 2 -> 3 -> 0 never triggers library loading.
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pump(const Duration(milliseconds: 25));
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pumpAndSettle();
+      expect(areaCalls, 0);
+
+      final moreFinder = find.byKey(const PageStorageKey('more-page'));
+      await tester.drag(moreFinder, const Offset(0, -150));
+      await tester.pumpAndSettle();
+      final moreOffset = tester
+          .widget<CustomScrollView>(moreFinder)
+          .controller!
+          .offset;
+      expect(moreOffset, greaterThan(40));
+
+      for (final (feature, id) in [
+        (PinnedDockFeature.exam, 'exam'),
+        (PinnedDockFeature.grade, 'grade'),
+        (PinnedDockFeature.fitness, 'fitness'),
+        (PinnedDockFeature.library, 'library'),
+      ]) {
+        await container
+            .read(appearanceProvider.notifier)
+            .change((v) => v.copyWith(pinnedDockFeature: feature));
+        await tester.pumpAndSettle();
+        expect(find.byKey(ValueKey('dock-tab-$id')), findsOneWidget);
+        expect(tester.widget<GlassNavigation>(dockFinder).selected, 3);
+        expect(tester.widget<QuietBackdrop>(find.byType(QuietBackdrop)).tab, 3);
+        expect(
+          tester.widget<CustomScrollView>(moreFinder).controller!.offset,
+          closeTo(moreOffset, .5),
+        );
+      }
+      expect(areaCalls, 0);
+
+      // Replacing active slot-2 feature falls back cleanly to 更多 and keeps new slot-2 inactive.
+      await container
+          .read(appearanceProvider.notifier)
+          .change((v) => v.copyWith(pinnedDockFeature: PinnedDockFeature.exam));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassNavigation>(dockFinder).selected, 2);
+
+      await container
+          .read(appearanceProvider.notifier)
+          .change(
+            (v) => v.copyWith(pinnedDockFeature: PinnedDockFeature.library),
+          );
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassNavigation>(dockFinder).selected, 3);
+      expect(tester.widget<QuietBackdrop>(find.byType(QuietBackdrop)).tab, 3);
+      expect(areaCalls, 0);
+
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+}
+
+class _MotionLibraryReader extends LibrarySeatReader {
+  _MotionLibraryReader(this._onAreas);
+
+  final VoidCallback _onAreas;
+
+  @override
+  Future<List<LibraryArea>> areas() async {
+    _onAreas();
+    return const [LibraryArea('32', '二层北区', '图书馆二层')];
+  }
+
+  @override
+  Future<List<LibrarySeat>> seats(String area, DateTime date) async => const [];
+
+  @override
+  Future<void> reset() async {}
 }

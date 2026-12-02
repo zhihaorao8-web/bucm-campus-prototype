@@ -22,12 +22,20 @@ Widget app(
   double colorContrast = 0,
   bool reduceMotion = false,
   LibrarySeatReader? libraryReader,
+  PinnedDockFeature pinnedDockFeature = PinnedDockFeature.none,
+  MemoryAppearanceRepository? appearanceRepository,
 }) => ProviderScope(
   overrides: [
     ambientMotionEnabledProvider.overrideWithValue(false),
     repositoryProvider.overrideWithValue(repo),
     appearanceRepositoryProvider.overrideWithValue(
-      MemoryAppearanceRepository(AppearanceSettings(contrast: colorContrast)),
+      appearanceRepository ??
+          MemoryAppearanceRepository(
+            AppearanceSettings(
+              contrast: colorContrast,
+              pinnedDockFeature: pinnedDockFeature,
+            ),
+          ),
     ),
     appInfoProvider.overrideWith(
       (ref) async => const AppPlatformInfo(
@@ -83,12 +91,12 @@ void main() {
             .offset,
         greaterThan(100),
       );
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
       expect(
         tester
             .widget<CustomScrollView>(
-              find.byKey(const PageStorageKey('settings-page')),
+              find.byKey(const PageStorageKey('more-page')),
             )
             .controller!
             .offset,
@@ -135,11 +143,11 @@ void main() {
             (filter.child! as DecoratedBox).decoration as BoxDecoration;
         expect(material.color!.a, 1);
         expect(material.gradient, isNull);
-        await tester.tap(find.byKey(const ValueKey('tab-3')));
+        await tester.tap(find.byKey(const ValueKey('tab-2')));
         await tester.pumpAndSettle();
         expect(
           tester
-              .widget<Semantics>(find.byKey(const ValueKey('tab-3')))
+              .widget<Semantics>(find.byKey(const ValueKey('tab-2')))
               .properties
               .selected,
           isTrue,
@@ -163,24 +171,25 @@ void main() {
       expect(dock.left, greaterThan(0));
       expect(dock.right, lessThan(390));
       expect(dock.bottom, lessThanOrEqualTo(832));
-      for (var i = 0; i < 4; i++) {
+      expect(find.byKey(const ValueKey('tab-3')), findsNothing);
+      for (var i = 0; i < 3; i++) {
         final bounds = tester.getSize(find.byKey(ValueKey('tab-$i')));
         expect(bounds.width, greaterThanOrEqualTo(48));
         expect(bounds.height, greaterThanOrEqualTo(48));
       }
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
       final selected = tester.widget<Semantics>(
-        find.byKey(const ValueKey('tab-3')),
+        find.byKey(const ValueKey('tab-2')),
       );
       expect(selected.properties.selected, isTrue);
-      final footer = find.text('项目信息');
+      final footer = find.byKey(const ValueKey('settings-import-recordings'));
       await tester.scrollUntilVisible(
         footer,
         200,
         scrollable: find
             .descendant(
-              of: find.byKey(const PageStorageKey('settings-page')),
+              of: find.byKey(const PageStorageKey('more-page')),
               matching: find.byType(Scrollable),
             )
             .first,
@@ -232,7 +241,7 @@ void main() {
   }
   for (final scale in [1.5, 2.0]) {
     testWidgets(
-      'small phone and large system text ($scale) keep all 4 navigation labels usable',
+      'small phone and large system text ($scale) keep 3-slot and 4-slot navigation labels usable',
       (tester) async {
         tester.view.physicalSize = const Size(320, 720);
         tester.view.devicePixelRatio = 1;
@@ -256,20 +265,50 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('tab-2')));
         await tester.pumpAndSettle();
+        expect(find.byKey(const PageStorageKey('more-page')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('more-dock-customization')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const ValueKey('more-settings-button')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('settings-route-应用设置')),
+          findsOneWidget,
+        );
+        expect(find.text('外观设置'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+
+        // 4-slot dock with pinned library also fits 320dp and large text.
+        await tester.pumpWidget(
+          app(
+            MemoryRepository(const ScheduleData()),
+            scale: scale,
+            pinnedDockFeature: PinnedDockFeature.library,
+          ),
+        );
+        await tester.pumpAndSettle();
+        for (var i = 0; i < 4; i++) {
+          final bounds = tester.getSize(find.byKey(ValueKey('tab-$i')));
+          expect(bounds.width, greaterThanOrEqualTo(48));
+          expect(bounds.height, greaterThanOrEqualTo(48));
+        }
+        for (final label in GlassNavigation.labelsFor(
+          PinnedDockFeature.library,
+        )) {
+          expect(find.text(label), findsWidgets);
+        }
+        await tester.ensureVisible(find.text('先体验合成示例'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('先体验合成示例'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('tab-2')));
+        await tester.pumpAndSettle();
         expect(find.text('合成示例模式'), findsOneWidget);
         await tester.tap(find.byKey(const ValueKey('tab-3')));
         await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(
-          find.text('外观设置'),
-          120,
-          scrollable: find
-              .descendant(
-                of: find.byKey(const PageStorageKey('settings-page')),
-                matching: find.byType(Scrollable),
-              )
-              .first,
-        );
-        expect(find.text('外观设置'), findsOneWidget);
+        expect(find.byKey(const PageStorageKey('more-page')), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       },

@@ -172,7 +172,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
       onOpenOfficial: _tabOfficialCallback,
     );
     if (!widget.embedded) {
-      if (defaultTargetPlatform == TargetPlatform.android) {
+      if (!widget.demo && _canRunNativeQueries) {
         _started = true;
         unawaited(_loadAreas());
       }
@@ -861,7 +861,21 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
         ),
       );
     }
-    final body = defaultTargetPlatform == TargetPlatform.android
+    final body = widget.demo
+        ? _embeddedNotice(
+            context,
+            title: '合成示例模式',
+            detail: '合成示例模式下不访问学校图书馆预约，退出示例后可使用。',
+            actions: [
+              if (widget.onExitDemo != null)
+                AppActionButton(
+                  label: '退出示例',
+                  icon: AppIcons.check,
+                  onPressed: widget.onExitDemo,
+                ),
+            ],
+          )
+        : _canRunNativeQueries
         ? ListenableBuilder(
             listenable: _queries,
             builder: (_, _) => _content(context),
@@ -883,7 +897,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
               icon: const AppIcon(AppIcons.arrowBack),
               onPressed: () => Navigator.of(context).maybePop(),
             ),
-            actions: defaultTargetPlatform == TargetPlatform.android
+            actions: !widget.demo && _canRunNativeQueries
                 ? [
                     ListenableBuilder(
                       listenable: _queries,

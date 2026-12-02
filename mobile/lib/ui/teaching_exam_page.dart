@@ -16,6 +16,7 @@ export 'teaching_query_view.dart'
         TeachingExamOfficialPage,
         TeachingQueryNoticeCard,
         TeachingQueryOfficialPage,
+        TeachingQueryTabController,
         TeachingTermSelector,
         showTeachingAnchoredMenu,
         showTeachingTermPopover;
@@ -97,6 +98,11 @@ class TeachingExamPage extends StatelessWidget {
     this.loginOpener,
     this.officialPageBuilder,
     this.autoConnect = true,
+    this.embedded = false,
+    this.active = true,
+    this.scrollController,
+    this.contentInsets,
+    this.tabController,
   });
 
   final bool demo;
@@ -105,13 +111,23 @@ class TeachingExamPage extends StatelessWidget {
   final TeachingExamLoginOpener? loginOpener;
   final TeachingExamOfficialPageBuilder? officialPageBuilder;
   final bool autoConnect;
+  final bool embedded;
+  final bool active;
+  final ScrollController? scrollController;
+  final EdgeInsets? contentInsets;
+  final TeachingQueryTabController? tabController;
 
   @override
   Widget build(BuildContext context) {
     return TeachingQueryView<TeachingExam, TeachingExamSession>(
       demo: demo,
       onExitDemo: onExitDemo,
-      autoConnect: autoConnect,
+      autoConnect: embedded ? false : autoConnect,
+      embedded: embedded,
+      active: active,
+      scrollController: scrollController,
+      contentInsets: contentInsets,
+      tabController: tabController,
       icon: AppIcons.calendarWeek,
       keys: _examKeys,
       copy: _examCopy,

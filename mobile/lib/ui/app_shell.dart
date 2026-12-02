@@ -5,6 +5,7 @@ import 'app_controls.dart';
 import 'app_icon_controls.dart';
 import 'app_icons.dart';
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,9 +25,8 @@ import 'library_seat_query_page.dart';
 import 'week_grid.dart';
 import 'weekday_tabs.dart';
 import 'glass_navigation.dart';
-import 'appearance_page.dart';
-import 'privacy_data_page.dart';
-import 'project_info_page.dart';
+import 'app_settings_page.dart';
+import 'dock_customization_page.dart';
 import 'classroom_import_page.dart';
 import 'quiet_backdrop.dart';
 import 'macintosh_hello_title.dart';
@@ -38,7 +38,58 @@ import 'schedule_search_page.dart';
 import 'teaching_exam_page.dart';
 import 'teaching_fitness_page.dart';
 import 'teaching_grade_page.dart';
+import 'teaching_query_view.dart';
 import 'app_theme.dart';
+
+enum AppDestination {
+  today(id: 'today', title: '今日', backdropTab: 0, artisticTitle: true),
+  schedule(id: 'schedule', title: '课表', backdropTab: 1, artisticTitle: true),
+  library(id: 'library', title: '图书馆', backdropTab: 2, artisticTitle: true),
+  exam(id: 'exam', title: '考试安排查询', backdropTab: 2, artisticTitle: false),
+  grade(id: 'grade', title: '课程成绩查询', backdropTab: 2, artisticTitle: false),
+  fitness(id: 'fitness', title: '体测成绩查询', backdropTab: 2, artisticTitle: false),
+  more(id: 'more', title: '更多', backdropTab: 3, artisticTitle: false);
+
+  const AppDestination({
+    required this.id,
+    required this.title,
+    required this.backdropTab,
+    required this.artisticTitle,
+  });
+
+  final String id;
+  final String title;
+  final int backdropTab;
+  final bool artisticTitle;
+
+  bool get isTeachingQuery => this == exam || this == grade || this == fitness;
+
+  GlassNavigationItem get navItem => switch (this) {
+    today => GlassNavigation.defaultItems[0],
+    schedule => GlassNavigation.defaultItems[1],
+    library => GlassNavigation.libraryItem,
+    exam => GlassNavigation.examItem,
+    grade => GlassNavigation.gradeItem,
+    fitness => GlassNavigation.fitnessItem,
+    more => GlassNavigation.defaultItems[2],
+  };
+}
+
+List<AppDestination> _destinationsFor(PinnedDockFeature pinned) {
+  final extra = switch (pinned) {
+    PinnedDockFeature.none => null,
+    PinnedDockFeature.library => AppDestination.library,
+    PinnedDockFeature.exam => AppDestination.exam,
+    PinnedDockFeature.grade => AppDestination.grade,
+    PinnedDockFeature.fitness => AppDestination.fitness,
+  };
+  return [
+    AppDestination.today,
+    AppDestination.schedule,
+    ?extra,
+    AppDestination.more,
+  ];
+}
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({
@@ -47,12 +98,20 @@ class AppShell extends ConsumerStatefulWidget {
     this.teachingExamSessionFactory,
     this.teachingGradeSessionFactory,
     this.teachingFitnessSessionFactory,
+    this.teachingLoginOpener,
+    this.teachingExamOfficialPageBuilder,
+    this.teachingGradeOfficialPageBuilder,
+    this.teachingFitnessOfficialPageBuilder,
   });
 
   final LibrarySeatReader? libraryReader;
   final TeachingExamSessionFactory? teachingExamSessionFactory;
   final TeachingGradeSessionFactory? teachingGradeSessionFactory;
   final TeachingFitnessSessionFactory? teachingFitnessSessionFactory;
+  final TeachingQueryLoginOpener? teachingLoginOpener;
+  final TeachingExamOfficialPageBuilder? teachingExamOfficialPageBuilder;
+  final TeachingGradeOfficialPageBuilder? teachingGradeOfficialPageBuilder;
+  final TeachingFitnessOfficialPageBuilder? teachingFitnessOfficialPageBuilder;
 
   @override
   ConsumerState<AppShell> createState() => _AppShellState();
@@ -60,32 +119,47 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell>
     with WidgetsBindingObserver {
-  static const _todayTab = 0,
-      _scheduleTab = 1,
-      _libraryTab = 2,
-      _settingsTab = 3,
-      _tabCount = 4;
-  static const _tabTitles = ['今日', '课表', '图书馆', '设置'];
-
-  int tab = 0, week = 0, day = schoolNow().weekday;
-  int? _targetTab;
-  int _targetTabToken = 0;
+  List<AppDestination> _destinations = _destinationsFor(PinnedDockFeature.none);
+  AppDestination _currentDestination = AppDestination.today;
+  AppDestination? _targetDestination;
+  int _targetDestinationToken = 0;
+  int _remapToken = 0;
+  bool _remapping = false;
+  bool _scrubbing = false;
+  bool _animatingToTarget = false;
+  bool _openingSettings = false, _openingDockManager = false;
+  int week = 0, day = schoolNow().weekday;
   bool daily = false, demo = false, busy = false;
   double tabDrag = 0, _dockBottomInset = 0;
   final _backdropScrubbing = ValueNotifier<bool>(false);
   final navigation = PageController();
   final dayController = ScrollController();
   final _libraryTabController = LibrarySeatTabController();
-  ScrollController scrollFor(int index) =>
-      index == _scheduleTab && daily ? dayController : pageControllers[index];
+  final Map<AppDestination, TeachingQueryTabController>
+  _teachingTabControllers = {
+    AppDestination.exam: TeachingQueryTabController(),
+    AppDestination.grade: TeachingQueryTabController(),
+    AppDestination.fitness: TeachingQueryTabController(),
+  };
+  final Map<AppDestination, MiuixExitUntilCollapsedScrollBehavior>
+  _scrollBehaviors = {
+    for (final destination in AppDestination.values)
+      destination: miuixScrollBehavior(snapOnRelease: false),
+  };
+  final Map<AppDestination, ScrollController> _pageControllers = {
+    for (final destination in AppDestination.values)
+      destination: ScrollController(),
+  };
+  ScrollController scrollFor(AppDestination destination) =>
+      destination == AppDestination.schedule && daily
+      ? dayController
+      : _pageControllers[destination]!;
+  int get _currentIndex => _destinations
+      .indexOf(_currentDestination)
+      .clamp(0, _destinations.length - 1);
   String? selectedSemester;
   DateTime now = schoolNow();
   late final Timer ticker;
-  final scrollBehaviors = List.generate(
-    _tabCount,
-    (_) => miuixScrollBehavior(snapOnRelease: false),
-  );
-  final pageControllers = List.generate(_tabCount, (_) => ScrollController());
   final classroomLibrary = ClassroomLibrary.shared;
   Set<String> recordingKeys = {};
   Timer? badgeTimer;
@@ -128,11 +202,17 @@ class _AppShellState extends ConsumerState<AppShell>
   @override
   void initState() {
     super.initState();
+    _destinations = _destinationsFor(
+      ref.read(currentAppearanceProvider).pinnedDockFeature,
+    );
     WidgetsBinding.instance.addObserver(this);
     classroomLibrary.changes.addListener(refreshRecordingBadges);
     ref.listenManual(scheduleProvider, (_, next) {
       if (next.hasValue) refreshRecordingBadges();
     }, fireImmediately: true);
+    ref.listenManual(currentAppearanceProvider, (_, next) {
+      _syncDestinations(next.pinnedDockFeature, inBuild: false);
+    });
     ticker = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted) setState(() => now = schoolNow());
     });
@@ -145,17 +225,97 @@ class _AppShellState extends ConsumerState<AppShell>
     navigation.dispose();
     dayController.dispose();
     _libraryTabController.dispose();
+    for (final controller in _teachingTabControllers.values) {
+      controller.dispose();
+    }
     badgeTicket++;
     badgeTimer?.cancel();
     classroomLibrary.changes.removeListener(refreshRecordingBadges);
-    for (final behavior in scrollBehaviors) {
+    for (final behavior in _scrollBehaviors.values) {
       behavior.state.dispose();
     }
-    for (final controller in pageControllers) {
+    for (final controller in _pageControllers.values) {
       controller.dispose();
     }
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  bool _isDestinationActive(AppDestination destination) =>
+      !_remapping &&
+      !_scrubbing &&
+      !_animatingToTarget &&
+      _targetDestination == null &&
+      _currentDestination == destination;
+
+  bool _canRunTeachingDestination(AppDestination destination) =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      switch (destination) {
+        AppDestination.exam => widget.teachingExamSessionFactory != null,
+        AppDestination.grade => widget.teachingGradeSessionFactory != null,
+        AppDestination.fitness => widget.teachingFitnessSessionFactory != null,
+        _ => false,
+      };
+
+  double _resolvedNavigationPosition(int currentIndex) => _remapping
+      ? currentIndex.toDouble()
+      : navigationPosition(navigation, currentIndex);
+
+  void _syncDestinations(PinnedDockFeature pinned, {required bool inBuild}) {
+    final nextDestinations = _destinationsFor(pinned);
+    final same =
+        nextDestinations.length == _destinations.length &&
+        [
+          for (var i = 0; i < nextDestinations.length; i++)
+            nextDestinations[i] == _destinations[i],
+        ].every((match) => match);
+    if (same) return;
+
+    final removedDestinations = [
+      for (final destination in _destinations)
+        if (!nextDestinations.contains(destination)) destination,
+    ];
+    final desired = _targetDestination ?? _currentDestination;
+    final nextCurrent = nextDestinations.contains(desired)
+        ? desired
+        : AppDestination.more;
+
+    _destinations = nextDestinations;
+    _currentDestination = nextCurrent;
+    _targetDestination = null;
+    _animatingToTarget = false;
+    _scrubbing = false;
+    _remapping = true;
+    ++_targetDestinationToken;
+    final remapToken = ++_remapToken;
+    if (_backdropScrubbing.value) {
+      _backdropScrubbing.value = false;
+    }
+
+    if (removedDestinations.isNotEmpty) {
+      final oldBehaviors = <MiuixExitUntilCollapsedScrollBehavior>[];
+      for (final removed in removedDestinations) {
+        oldBehaviors.add(_scrollBehaviors[removed]!);
+        _scrollBehaviors[removed] = miuixScrollBehavior(snapOnRelease: false);
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        for (final oldBehavior in oldBehaviors) {
+          oldBehavior.state.dispose();
+        }
+      });
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _remapToken != remapToken) return;
+      if (navigation.hasClients && navigation.position.hasViewportDimension) {
+        navigation.jumpToPage(_currentIndex);
+      }
+      setState(() => _remapping = false);
+    });
+
+    if (!inBuild && mounted) {
+      setState(() {});
+    }
   }
 
   @override
@@ -240,6 +400,66 @@ class _AppShellState extends ConsumerState<AppShell>
     );
   }
 
+  Future<void> openAppSettings() async {
+    if (_openingSettings) return;
+    _openingSettings = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => AppSettingsPage(
+            demo: demo,
+            onScheduleCleared: () => selectTerm(null),
+          ),
+        ),
+      );
+    } finally {
+      _openingSettings = false;
+    }
+  }
+
+  Future<void> openDockCustomization() async {
+    if (_openingDockManager) return;
+    _openingDockManager = true;
+    try {
+      ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+      final saved = await Navigator.of(context).push<PinnedDockFeature?>(
+        MaterialPageRoute<PinnedDockFeature?>(
+          builder: (_) => const DockCustomizationPage(),
+        ),
+      );
+      if (!mounted || saved == null) return;
+      if (_destinations.contains(AppDestination.more) &&
+          _currentDestination != AppDestination.more) {
+        selectDestination(AppDestination.more);
+      }
+      final pinnedItem = GlassNavigation.pinnedItemFor(saved);
+      message(
+        pinnedItem != null
+            ? '已将「${pinnedItem.label}」固定到底栏（4 席）'
+            : '已移除底栏常用入口，恢复 3 席',
+        success: true,
+      );
+    } finally {
+      _openingDockManager = false;
+    }
+  }
+
+  Future<void> openLibraryPage() async {
+    if (demo || busy) return;
+    await runAction(
+      () => Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => LibrarySeatQueryPage(
+            embedded: false,
+            demo: demo,
+            onExitDemo: _exitDemo,
+            reader: widget.libraryReader,
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> openTeachingExam() async {
     if (demo || busy) return;
     await runAction(
@@ -249,6 +469,8 @@ class _AppShellState extends ConsumerState<AppShell>
             demo: demo,
             onExitDemo: _exitDemo,
             sessionFactory: widget.teachingExamSessionFactory,
+            loginOpener: widget.teachingLoginOpener,
+            officialPageBuilder: widget.teachingExamOfficialPageBuilder,
           ),
         ),
       ),
@@ -264,6 +486,8 @@ class _AppShellState extends ConsumerState<AppShell>
             demo: demo,
             onExitDemo: _exitDemo,
             sessionFactory: widget.teachingGradeSessionFactory,
+            loginOpener: widget.teachingLoginOpener,
+            officialPageBuilder: widget.teachingGradeOfficialPageBuilder,
           ),
         ),
       ),
@@ -279,6 +503,8 @@ class _AppShellState extends ConsumerState<AppShell>
             demo: demo,
             onExitDemo: _exitDemo,
             sessionFactory: widget.teachingFitnessSessionFactory,
+            loginOpener: widget.teachingLoginOpener,
+            officialPageBuilder: widget.teachingFitnessOfficialPageBuilder,
           ),
         ),
       ),
@@ -320,11 +546,16 @@ class _AppShellState extends ConsumerState<AppShell>
   Widget build(BuildContext context) {
     final stored = ref.watch(scheduleProvider);
     final appearance = ref.watch(currentAppearanceProvider);
+    _syncDestinations(appearance.pinnedDockFeature, inBuild: true);
+    final currentIndex = _currentIndex;
     return Scaffold(
       body: QuietBackdrop(
-        tab: _targetTab ?? tab,
+        tab: (_targetDestination ?? _currentDestination).backdropTab,
+        pageTabs: [
+          for (final destination in _destinations) destination.backdropTab,
+        ],
         positionListenable: navigation,
-        positionResolver: () => navigationPosition(navigation, tab),
+        positionResolver: () => _resolvedNavigationPosition(currentIndex),
         scrubActiveListenable: _backdropScrubbing,
         child: MiuixScaffold(
           containerColor: Colors.transparent,
@@ -350,30 +581,71 @@ class _AppShellState extends ConsumerState<AppShell>
                         final direction = tabDrag.abs() > 16
                             ? tabDrag
                             : velocity;
-                        selectTab(
-                          (tab + (direction < 0 ? 1 : -1)).clamp(
-                            0,
-                            _tabCount - 1,
-                          ),
-                        );
+                        final nextIndex =
+                            (currentIndex + (direction < 0 ? 1 : -1)).clamp(
+                              0,
+                              _destinations.length - 1,
+                            );
+                        selectDestination(_destinations[nextIndex]);
                       }
                     }
                   : null,
               child: NotificationListener<ScrollNotification>(
                 onNotification: (notification) {
-                  if (notification.depth != 0) return false;
+                  if (notification.depth != 0 || _remapping) return false;
                   if (notification is ScrollStartNotification &&
                       notification.dragDetails != null) {
-                    _targetTabToken++;
+                    _targetDestinationToken++;
                     if (!_backdropScrubbing.value) {
                       _backdropScrubbing.value = true;
                     }
-                    if (_targetTab != null) {
-                      setState(() => _targetTab = null);
+                    if (!_scrubbing ||
+                        _targetDestination != null ||
+                        _animatingToTarget) {
+                      setState(() {
+                        _scrubbing = true;
+                        _targetDestination = null;
+                        _animatingToTarget = false;
+                      });
                     }
-                  } else if (notification is ScrollEndNotification) {
-                    if (_backdropScrubbing.value) {
+                  } else if (notification is ScrollUpdateNotification ||
+                      notification is ScrollEndNotification) {
+                    final ended = notification is ScrollEndNotification;
+                    if (ended && _backdropScrubbing.value) {
                       _backdropScrubbing.value = false;
+                    }
+                    if (navigation.hasClients &&
+                        navigation.position.hasContentDimensions) {
+                      final page = navigation.page?.round();
+                      if (page != null &&
+                          page >= 0 &&
+                          page < _destinations.length) {
+                        final dest = _destinations[page];
+                        final settled =
+                            ended || (navigation.page! - page).abs() < 0.001;
+                        final target = _targetDestination;
+                        if (target != null) {
+                          if (dest == target && settled) {
+                            setState(() {
+                              _currentDestination = dest;
+                              _targetDestination = null;
+                              _animatingToTarget = false;
+                              _scrubbing = false;
+                            });
+                          }
+                        } else {
+                          final clearScrub = ended && _scrubbing;
+                          if (dest != _currentDestination ||
+                              clearScrub ||
+                              (ended && _animatingToTarget)) {
+                            setState(() {
+                              _currentDestination = dest;
+                              if (clearScrub) _scrubbing = false;
+                              if (ended) _animatingToTarget = false;
+                            });
+                          }
+                        }
+                      }
                     }
                   }
                   return false;
@@ -382,29 +654,44 @@ class _AppShellState extends ConsumerState<AppShell>
                   key: const ValueKey('main-navigation-pager'),
                   controller: navigation,
                   allowImplicitScrolling: true,
-                  scrollCacheExtent: const ScrollCacheExtent.viewport(
-                    _tabCount - 1,
-                  ),
+                  scrollCacheExtent: const ScrollCacheExtent.viewport(3),
                   physics:
                       appearance.swipePages &&
                           !MediaQuery.disableAnimationsOf(context)
                       ? const PageScrollPhysics()
                       : const NeverScrollableScrollPhysics(),
-                  onPageChanged: (value) => setState(() {
-                    tab = value;
-                    if (_targetTab == value) {
-                      _targetTab = null;
+                  onPageChanged: (value) {
+                    if (_remapping ||
+                        value < 0 ||
+                        value >= _destinations.length) {
+                      return;
                     }
-                  }),
+                    final dest = _destinations[value];
+                    if (_targetDestination != null) {
+                      return;
+                    }
+                    if (dest != _currentDestination) {
+                      setState(() {
+                        _currentDestination = dest;
+                      });
+                    }
+                  },
                   children: [
-                    for (var index = 0; index < _tabCount; index++)
+                    for (var index = 0; index < _destinations.length; index++)
                       RetainedNavigationPage(
-                        key: ValueKey('navigation-page-$index'),
+                        key: ValueKey(
+                          'navigation-page-${_destinations[index].id}',
+                        ),
                         controller: navigation,
                         index: index,
-                        selected: tab,
+                        selected: currentIndex,
+                        positionOverride: _remapping
+                            ? currentIndex.toDouble()
+                            : null,
                         child: MiuixScaffold(
-                          key: ValueKey('main-page-scaffold-$index'),
+                          key: ValueKey(
+                            'main-page-scaffold-${_destinations[index].id}',
+                          ),
                           containerColor: Colors.transparent,
                           contentWindowInsets: EdgeInsets.fromLTRB(
                             dockInsets.left,
@@ -412,9 +699,17 @@ class _AppShellState extends ConsumerState<AppShell>
                             dockInsets.right,
                             dockInsets.bottom,
                           ),
-                          topBar: navigationHeader(index, stored, appearance),
-                          content: (insets) =>
-                              navigationPage(index, insets, stored),
+                          topBar: navigationHeader(
+                            _destinations[index],
+                            stored,
+                            appearance,
+                          ),
+                          content: (insets) => navigationPage(
+                            _destinations[index],
+                            insets,
+                            stored,
+                            appearance,
+                          ),
                         ),
                       ),
                   ],
@@ -425,9 +720,12 @@ class _AppShellState extends ConsumerState<AppShell>
           bottomBar: AnimatedBuilder(
             animation: navigation,
             builder: (context, _) => GlassNavigation(
-              selected: tab,
-              position: navigationPosition(navigation, tab),
-              onSelect: selectTab,
+              items: [
+                for (final destination in _destinations) destination.navItem,
+              ],
+              selected: currentIndex,
+              position: _resolvedNavigationPosition(currentIndex),
+              onSelect: (index) => selectDestination(_destinations[index]),
             ),
           ),
         ),
@@ -436,32 +734,35 @@ class _AppShellState extends ConsumerState<AppShell>
   }
 
   Widget navigationHeader(
-    int index,
+    AppDestination destination,
     AsyncValue<ScheduleData> stored,
     AppearanceSettings appearance,
   ) => ListenableBuilder(
-    listenable: scrollFor(index),
+    listenable: scrollFor(destination),
     builder: (context, _) => BackdropTransitionBuilder(
       builder: (context, suspended) {
         final opaque = AppVisualPolicy.of(context, appearance).opaque;
-        final scroll = scrollFor(index);
+        final scroll = scrollFor(destination);
         final tint = AppHeader.tint(
           scroll.hasClients ? scroll.positions.last.pixels : 0,
         );
         final surface = Theme.of(context).colorScheme.surface;
+        final behavior = _scrollBehaviors[destination]!;
         final topBar = MiuixTopAppBar(
-          key: ValueKey('topbar-$index'),
-          title: _tabTitles[index],
-          largeTitleColor: index == _settingsTab ? null : Colors.transparent,
+          key: ValueKey('topbar-${destination.backdropTab}'),
+          title: destination.title,
+          largeTitleColor: destination.artisticTitle
+              ? Colors.transparent
+              : null,
           color: !opaque && suspended
               ? surface.withValues(alpha: tint)
               : surface,
-          scrollBehavior: scrollBehaviors[index],
+          scrollBehavior: behavior,
           blurred: !opaque && !suspended,
           blurRadius: AppHeader.blur,
           blurTintAlpha: tint,
           actions: [
-            if (stored.hasValue && index == _scheduleTab)
+            if (stored.hasValue && destination == AppDestination.schedule)
               Tooltip(
                 message: '学期内找课',
                 child: MiuixIconButton(
@@ -474,7 +775,10 @@ class _AppShellState extends ConsumerState<AppShell>
               ),
             if (demo)
               TextButton(onPressed: _exitDemo, child: const Text('退出示例')),
-            if (!demo && stored.hasValue && index < _libraryTab)
+            if (!demo &&
+                stored.hasValue &&
+                (destination == AppDestination.today ||
+                    destination == AppDestination.schedule))
               Tooltip(
                 message: '导入或刷新课表',
                 child: MiuixIconButton(
@@ -484,7 +788,9 @@ class _AppShellState extends ConsumerState<AppShell>
                   child: const AppIcon(AppIcons.sync),
                 ),
               ),
-            if (!demo && stored.hasValue && index == _scheduleTab)
+            if (!demo &&
+                stored.hasValue &&
+                destination == AppDestination.schedule)
               Tooltip(
                 message: '统一导入录播',
                 child: MiuixIconButton(
@@ -495,7 +801,7 @@ class _AppShellState extends ConsumerState<AppShell>
                   child: const AppIcon(AppIcons.mediaLibrary),
                 ),
               ),
-            if (!demo && index == _libraryTab) ...[
+            if (!demo && destination == AppDestination.library) ...[
               Tooltip(
                 message: '刷新座位或预约',
                 child: MiuixIconButton(
@@ -517,10 +823,33 @@ class _AppShellState extends ConsumerState<AppShell>
                 ),
               ),
             ],
+            if (!demo && destination.isTeachingQuery)
+              TeachingQueryRouteMenuAction(
+                controller: _teachingTabControllers[destination]!,
+                buttonKey: ValueKey('teaching-${destination.id}-route-menu'),
+                highContrast: AppVisualPolicy.of(
+                  context,
+                  appearance,
+                ).highContrast,
+                visible: _canRunTeachingDestination(destination),
+                enabled: _isDestinationActive(destination),
+              ),
+            if (destination == AppDestination.today ||
+                destination == AppDestination.more)
+              Tooltip(
+                message: '应用设置',
+                child: MiuixIconButton(
+                  key: ValueKey('${destination.id}-settings-button'),
+                  minWidth: AppLayout.minTap,
+                  minHeight: AppLayout.minTap,
+                  onPressed: openAppSettings,
+                  child: const AppIcon(AppIcons.sliders),
+                ),
+              ),
             const SizedBox(width: 8),
           ],
         );
-        if (index == _settingsTab) return topBar;
+        if (!destination.artisticTitle) return topBar;
         final miuixTheme = MiuixTheme.of(context);
         return Stack(
           fit: StackFit.passthrough,
@@ -539,9 +868,9 @@ class _AppShellState extends ConsumerState<AppShell>
             ),
             Positioned.fill(
               child: MacintoshHelloHeaderOverlay(
-                text: _tabTitles[index],
-                scrollBehavior: scrollBehaviors[index],
-                active: tab == index,
+                text: destination.title,
+                scrollBehavior: behavior,
+                active: _currentDestination == destination,
               ),
             ),
           ],
@@ -595,147 +924,213 @@ class _AppShellState extends ConsumerState<AppShell>
 
   Widget libraryTab(EdgeInsets insets) => LibrarySeatQueryPage(
     embedded: true,
-    active:
-        tab == _libraryTab &&
-        (_targetTab == null || _targetTab == _libraryTab),
+    active: _isDestinationActive(AppDestination.library),
     demo: demo,
     onExitDemo: _exitDemo,
     reader: widget.libraryReader,
-    scrollController: pageControllers[_libraryTab],
+    scrollController: _pageControllers[AppDestination.library],
     contentInsets: insets,
     tabController: _libraryTabController,
   );
 
+  Widget teachingExamTab(EdgeInsets insets) => TeachingExamPage(
+    embedded: true,
+    autoConnect: false,
+    active: _isDestinationActive(AppDestination.exam),
+    demo: demo,
+    onExitDemo: _exitDemo,
+    sessionFactory: widget.teachingExamSessionFactory,
+    loginOpener: widget.teachingLoginOpener,
+    officialPageBuilder: widget.teachingExamOfficialPageBuilder,
+    scrollController: _pageControllers[AppDestination.exam],
+    contentInsets: insets,
+    tabController: _teachingTabControllers[AppDestination.exam],
+  );
+
+  Widget teachingGradeTab(EdgeInsets insets) => TeachingGradePage(
+    embedded: true,
+    autoConnect: false,
+    active: _isDestinationActive(AppDestination.grade),
+    demo: demo,
+    onExitDemo: _exitDemo,
+    sessionFactory: widget.teachingGradeSessionFactory,
+    loginOpener: widget.teachingLoginOpener,
+    officialPageBuilder: widget.teachingGradeOfficialPageBuilder,
+    scrollController: _pageControllers[AppDestination.grade],
+    contentInsets: insets,
+    tabController: _teachingTabControllers[AppDestination.grade],
+  );
+
+  Widget teachingFitnessTab(EdgeInsets insets) => TeachingFitnessPage(
+    embedded: true,
+    autoConnect: false,
+    active: _isDestinationActive(AppDestination.fitness),
+    demo: demo,
+    onExitDemo: _exitDemo,
+    sessionFactory: widget.teachingFitnessSessionFactory,
+    loginOpener: widget.teachingLoginOpener,
+    officialPageBuilder: widget.teachingFitnessOfficialPageBuilder,
+    scrollController: _pageControllers[AppDestination.fitness],
+    contentInsets: insets,
+    tabController: _teachingTabControllers[AppDestination.fitness],
+  );
+
   Widget navigationPage(
-    int index,
+    AppDestination destination,
     EdgeInsets insets,
     AsyncValue<ScheduleData> stored,
+    AppearanceSettings appearance,
   ) => MiuixScrollBehaviorListener(
-    key: ValueKey('scroll-page-$index'),
-    behavior: scrollBehaviors[index],
+    key: ValueKey('scroll-page-${destination.id}'),
+    behavior: _scrollBehaviors[destination]!,
     child: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1000),
-        child: index == _libraryTab
-            ? libraryTab(insets)
-            : stored.when(
-                loading: () => const Center(
-                  child: CircularProgressIndicator(semanticsLabel: '正在读取本地课表'),
-                ),
-                error: (error, stack) => index == _settingsTab
-                    ? settings(const ScheduleData(), insets)
-                    : Padding(
-                        padding: const EdgeInsets.all(AppSpace.xl),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Text(
-                              '本地课表暂时无法读取，原文件已保留。重新导入成功后将替换无法读取的课表；也可在更多操作中恢复备份。',
-                            ),
-                            const SizedBox(height: 16),
-                            MiuixButton(
-                              colors: MiuixButtonDefaults.buttonColorsPrimary(
-                                context,
-                              ),
-                              onPressed: openImport,
-                              child: const Text('重新导入'),
-                            ),
-                            PopupMenuButton<String>(
-                              tooltip: '更多恢复操作',
-                              onSelected: (action) async {
-                                if (action == 'retry') {
-                                  ref.invalidate(scheduleProvider);
-                                  return;
-                                }
-                                if (!await confirm(
-                                  '恢复备份',
-                                  '将使用上一份有效备份替换当前课表，原文件仍保留。',
-                                )) {
-                                  return;
-                                }
-                                try {
-                                  await ref
-                                      .read(scheduleProvider.notifier)
-                                      .restoreBackup();
-                                  if (mounted) message('已恢复备份课表');
-                                } catch (_) {
-                                  if (mounted) {
-                                    message('没有可恢复的备份，或恢复未成功。原文件已保留，请重新导入。');
-                                  }
-                                }
-                              },
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(
-                                  value: 'backup',
-                                  child: Text('恢复备份'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'retry',
-                                  child: Text('重新读取'),
-                                ),
-                              ],
-                              child: const Padding(
-                                padding: EdgeInsets.all(AppSpace.lg),
-                                child: Text('更多操作'),
-                              ),
-                            ),
-                          ],
+        child: switch (destination) {
+          AppDestination.library => libraryTab(insets),
+          AppDestination.exam => teachingExamTab(insets),
+          AppDestination.grade => teachingGradeTab(insets),
+          AppDestination.fitness => teachingFitnessTab(insets),
+          _ => stored.when(
+            loading: () => const Center(
+              child: CircularProgressIndicator(semanticsLabel: '正在读取本地课表'),
+            ),
+            error: (error, stack) => destination == AppDestination.more
+                ? morePage(const ScheduleData(), insets, appearance)
+                : Padding(
+                    padding: const EdgeInsets.all(AppSpace.xl),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Text(
+                          '本地课表暂时无法读取，原文件已保留。重新导入成功后将替换无法读取的课表；也可在更多操作中恢复备份。',
                         ),
-                      ),
-                data: (saved) {
-                  final data = demo ? demoSchedule(now) : saved;
-                  final semester = data.semesters.contains(selectedSemester)
-                      ? selectedSemester
-                      : data.semesters.firstOrNull;
-                  final courses = data.courses
-                      .where((c) => c.semester == semester)
-                      .toList();
-                  return index == _settingsTab
-                      ? settings(data, insets)
-                      : courses.isEmpty
-                      ? ListView(
-                          key: PageStorageKey('empty-page-$index'),
-                          controller: pageControllers[index],
-                          padding: pagePadding(insets),
-                          children: [
-                            EmptySchedule(
-                              onImport: openImport,
-                              onDemo: startDemo,
-                            ),
+                        const SizedBox(height: 16),
+                        MiuixButton(
+                          colors: MiuixButtonDefaults.buttonColorsPrimary(
+                            context,
+                          ),
+                          onPressed: openImport,
+                          child: const Text('重新导入'),
+                        ),
+                        PopupMenuButton<String>(
+                          tooltip: '更多恢复操作',
+                          onSelected: (action) async {
+                            if (action == 'retry') {
+                              ref.invalidate(scheduleProvider);
+                              return;
+                            }
+                            if (!await confirm(
+                              '恢复备份',
+                              '将使用上一份有效备份替换当前课表，原文件仍保留。',
+                            )) {
+                              return;
+                            }
+                            try {
+                              await ref
+                                  .read(scheduleProvider.notifier)
+                                  .restoreBackup();
+                              if (mounted) message('已恢复备份课表');
+                            } catch (_) {
+                              if (mounted) {
+                                message('没有可恢复的备份，或恢复未成功。原文件已保留，请重新导入。');
+                              }
+                            }
+                          },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(value: 'backup', child: Text('恢复备份')),
+                            PopupMenuItem(value: 'retry', child: Text('重新读取')),
                           ],
-                        )
-                      : index == _todayTab
-                      ? home(data, courses, semester!, insets)
-                      : timetable(data, courses, semester!, insets);
-                },
-              ),
+                          child: const Padding(
+                            padding: EdgeInsets.all(AppSpace.lg),
+                            child: Text('更多操作'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+            data: (saved) {
+              final data = demo ? demoSchedule(now) : saved;
+              final semester = data.semesters.contains(selectedSemester)
+                  ? selectedSemester
+                  : data.semesters.firstOrNull;
+              final courses = data.courses
+                  .where((c) => c.semester == semester)
+                  .toList();
+              return destination == AppDestination.more
+                  ? morePage(data, insets, appearance)
+                  : courses.isEmpty
+                  ? ListView(
+                      key: PageStorageKey(
+                        'empty-page-${destination.backdropTab}',
+                      ),
+                      controller: _pageControllers[destination],
+                      padding: pagePadding(insets),
+                      children: [
+                        EmptySchedule(onImport: openImport, onDemo: startDemo),
+                      ],
+                    )
+                  : destination == AppDestination.today
+                  ? home(data, courses, semester!, insets)
+                  : timetable(data, courses, semester!, insets);
+            },
+          ),
+        },
       ),
     ),
   );
 
-  void selectTab(int value) {
-    if (!navigation.hasClients) return;
+  void selectDestination(AppDestination destination) {
+    final index = _destinations.indexOf(destination);
+    if (index < 0 || !navigation.hasClients) return;
+    final atTargetPage =
+        navigation.position.hasContentDimensions &&
+        ((navigation.page ?? index.toDouble()) - index).abs() < 0.001;
+    if (destination == _currentDestination &&
+        _targetDestination == null &&
+        !_animatingToTarget &&
+        !_scrubbing &&
+        !_remapping &&
+        atTargetPage) {
+      return;
+    }
     if (_backdropScrubbing.value) {
       _backdropScrubbing.value = false;
     }
-    final token = ++_targetTabToken;
+    ++_remapToken;
+    final token = ++_targetDestinationToken;
     if (MediaQuery.disableAnimationsOf(context)) {
-      if (_targetTab != null) setState(() => _targetTab = null);
-      navigation.jumpToPage(value);
+      setState(() {
+        _remapping = false;
+        _scrubbing = false;
+        _animatingToTarget = false;
+        _targetDestination = null;
+        _currentDestination = destination;
+      });
+      navigation.jumpToPage(index);
     } else {
-      setState(() => _targetTab = value);
+      setState(() {
+        _remapping = false;
+        _scrubbing = false;
+        _targetDestination = destination;
+        _animatingToTarget = true;
+      });
       unawaited(
         navigation
             .animateToPage(
-              value,
+              index,
               duration: navigationDuration,
               curve: navigationCurve,
             )
             .whenComplete(() {
               if (mounted &&
-                  _targetTabToken == token &&
-                  _targetTab == value) {
-                setState(() => _targetTab = null);
+                  _targetDestinationToken == token &&
+                  (_targetDestination == destination || _animatingToTarget)) {
+                setState(() {
+                  _currentDestination = destination;
+                  _targetDestination = null;
+                  _animatingToTarget = false;
+                });
               }
             }),
       );
@@ -758,7 +1153,7 @@ class _AppShellState extends ConsumerState<AppShell>
     final colors = Theme.of(context).colorScheme;
     return ListView(
       key: const PageStorageKey('today-page'),
-      controller: pageControllers[0],
+      controller: _pageControllers[AppDestination.today],
       padding: pagePadding(insets),
       children: [
         if (demo) demoNotice(),
@@ -934,7 +1329,7 @@ class _AppShellState extends ConsumerState<AppShell>
     final padding = pagePadding(insets, horizontal: 8);
     final weeklyView = CustomScrollView(
       key: const PageStorageKey('timetable-page'),
-      controller: pageControllers[1],
+      controller: _pageControllers[AppDestination.schedule],
       slivers: [
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
@@ -995,15 +1390,22 @@ class _AppShellState extends ConsumerState<AppShell>
     );
   }
 
-  Widget settings(ScheduleData data, EdgeInsets insets) {
+  Widget morePage(
+    ScheduleData data,
+    EdgeInsets insets,
+    AppearanceSettings appearance,
+  ) {
     final colors = Theme.of(context).colorScheme;
     final semester = data.semesters.contains(selectedSemester)
         ? selectedSemester
         : data.semesters.firstOrNull;
+    final pinned = appearance.pinnedDockFeature;
+    final pinnedItem = GlassNavigation.pinnedItemFor(pinned);
+    final accountEnabled = !busy && !demo;
     return FocusTraversalGroup(
       child: CustomScrollView(
-        key: const PageStorageKey('settings-page'),
-        controller: pageControllers[_settingsTab],
+        key: const PageStorageKey('more-page'),
+        controller: _pageControllers[AppDestination.more],
         slivers: [
           // The externally painted bar must count as viewport obstruction.
           PinnedHeaderSliver(child: SizedBox(height: insets.top)),
@@ -1011,17 +1413,127 @@ class _AppShellState extends ConsumerState<AppShell>
             padding: pagePadding(insets.copyWith(top: 0)),
             sliver: SliverList.list(
               children: [
+                sectionLabel('底栏定制'),
                 QuietCard(
-                  key: const ValueKey('campus-account-card'),
+                  key: const ValueKey('more-dock-customization-card'),
                   cornerRadius: AppRadius.card,
                   insideMargin: EdgeInsets.zero,
                   child: AppArrowPreference(
-                    key: const ValueKey('settings-campus-login'),
+                    key: const ValueKey('more-dock-customization'),
+                    title: '底栏常用入口',
+                    summary: pinnedItem != null
+                        ? '当前 4 席 · 已固定「${pinnedItem.label}」，点击更换或移除'
+                        : '当前 3 席 · 可选 1 项固定到「课表」与「更多」之间',
+                    startAction: Container(
+                      width: 36,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: colors.primaryContainer,
+                        borderRadius: BorderRadius.circular(AppRadius.small),
+                      ),
+                      child: AppIcon(
+                        AppIcons.dock,
+                        size: 20,
+                        color: colors.primary,
+                      ),
+                    ),
+                    onClick: openDockCustomization,
+                  ),
+                ),
+                const SizedBox(height: AppSpace.xl),
+                sectionLabel('校园服务与教务查询'),
+                QuietCard(
+                  key: const ValueKey('teaching-exam-entry-card'),
+                  cornerRadius: AppRadius.card,
+                  insideMargin: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      AppArrowPreference(
+                        key: const ValueKey('more-library-seat'),
+                        title: '图书馆座位预约',
+                        summary: demo
+                            ? '退出示例后可预约图书馆座位'
+                            : pinned == PinnedDockFeature.library
+                            ? '已固定到底栏「图书馆」，仍可在此打开独立页'
+                            : '选座与我的预约 · 需校园网直连',
+                        startAction: const AppIcon(AppIcons.book),
+                        enabled: accountEnabled,
+                        onClick: openLibraryPage,
+                      ),
+                      Divider(
+                        height: 1,
+                        thickness: 0.5,
+                        indent: AppSpace.comfortable,
+                        endIndent: AppSpace.comfortable,
+                        color: colors.outlineVariant,
+                      ),
+                      AppArrowPreference(
+                        key: const ValueKey('settings-teaching-exam'),
+                        title: '考试安排查询',
+                        summary: demo
+                            ? '退出示例后可查询本人考试安排'
+                            : pinned == PinnedDockFeature.exam
+                            ? '已固定到底栏「考试」，仍可在此打开独立页'
+                            : '查看本科教务系统考试安排',
+                        startAction: const AppIcon(AppIcons.calendarWeek),
+                        enabled: accountEnabled,
+                        onClick: openTeachingExam,
+                      ),
+                      Divider(
+                        height: 1,
+                        thickness: 0.5,
+                        indent: AppSpace.comfortable,
+                        endIndent: AppSpace.comfortable,
+                        color: colors.outlineVariant,
+                      ),
+                      AppArrowPreference(
+                        key: const ValueKey('settings-teaching-grade'),
+                        title: '课程成绩查询',
+                        summary: demo
+                            ? '退出示例后可查询本人课程成绩'
+                            : pinned == PinnedDockFeature.grade
+                            ? '已固定到底栏「成绩」，仍可在此打开独立页'
+                            : '查看本科教务系统课程成绩',
+                        startAction: const AppIcon(AppIcons.book),
+                        enabled: accountEnabled,
+                        onClick: openTeachingGrade,
+                      ),
+                      Divider(
+                        height: 1,
+                        thickness: 0.5,
+                        indent: AppSpace.comfortable,
+                        endIndent: AppSpace.comfortable,
+                        color: colors.outlineVariant,
+                      ),
+                      AppArrowPreference(
+                        key: const ValueKey('settings-teaching-fitness'),
+                        title: '体测成绩查询',
+                        summary: demo
+                            ? '退出示例后可查询本人体测成绩'
+                            : pinned == PinnedDockFeature.fitness
+                            ? '已固定到底栏「体测」，仍可在此打开独立页'
+                            : '查看本科教务系统体测成绩',
+                        startAction: const AppIcon(AppIcons.clock),
+                        enabled: accountEnabled,
+                        onClick: openTeachingFitness,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpace.xl),
+                sectionLabel('账号与课表维护'),
+                QuietCard(
+                  key: const ValueKey('more-campus-account-card'),
+                  cornerRadius: AppRadius.card,
+                  insideMargin: EdgeInsets.zero,
+                  child: AppArrowPreference(
+                    key: const ValueKey('more-campus-login'),
                     title: '登录校园账号',
                     summary: demo
                         ? '退出示例后可通过学校官方页面登录'
                         : '北京中医药大学统一身份认证 · 官方页面登录',
-                    enabled: !busy && !demo,
+                    enabled: accountEnabled,
                     startAction: Container(
                       width: 36,
                       height: 36,
@@ -1033,7 +1545,7 @@ class _AppShellState extends ConsumerState<AppShell>
                       child: AppIcon(
                         AppIcons.globe,
                         size: 20,
-                        color: (!busy && !demo)
+                        color: accountEnabled
                             ? colors.primary
                             : colors.onSurfaceVariant,
                       ),
@@ -1042,7 +1554,7 @@ class _AppShellState extends ConsumerState<AppShell>
                       final opened = await openCampusLogin(
                         context,
                         target: CampusLoginTarget.teaching,
-                        reason: '登录后返回设置',
+                        reason: '登录后返回更多',
                       );
                       if (mounted && opened) {
                         message('校园账号登录成功，教务系统已可访问', success: true);
@@ -1050,8 +1562,7 @@ class _AppShellState extends ConsumerState<AppShell>
                     }),
                   ),
                 ),
-                const SizedBox(height: AppSpace.xl),
-                sectionLabel('课表与录播'),
+                const SizedBox(height: AppSpace.md),
                 ScheduleSyncCard(
                   semester: semester,
                   updated: semester == null
@@ -1070,116 +1581,6 @@ class _AppShellState extends ConsumerState<AppShell>
                     startAction: const AppIcon(AppIcons.mediaLibrary),
                     enabled: !busy && !demo && data.courses.isNotEmpty,
                     onClick: importClassroom,
-                  ),
-                ),
-                const SizedBox(height: AppSpace.md),
-                QuietCard(
-                  key: const ValueKey('teaching-exam-entry-card'),
-                  cornerRadius: AppRadius.card,
-                  insideMargin: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      AppArrowPreference(
-                        key: const ValueKey('settings-teaching-exam'),
-                        title: '考试安排查询',
-                        summary: demo
-                            ? '退出示例后可查询本人考试安排'
-                            : '查看本科教务系统考试安排',
-                        startAction: const AppIcon(AppIcons.calendarWeek),
-                        enabled: !busy && !demo,
-                        onClick: openTeachingExam,
-                      ),
-                      Divider(
-                        height: 1,
-                        thickness: 0.5,
-                        indent: AppSpace.comfortable,
-                        endIndent: AppSpace.comfortable,
-                        color: colors.outlineVariant,
-                      ),
-                      AppArrowPreference(
-                        key: const ValueKey('settings-teaching-grade'),
-                        title: '课程成绩查询',
-                        summary: demo
-                            ? '退出示例后可查询本人课程成绩'
-                            : '查看本科教务系统课程成绩',
-                        startAction: const AppIcon(AppIcons.book),
-                        enabled: !busy && !demo,
-                        onClick: openTeachingGrade,
-                      ),
-                      Divider(
-                        height: 1,
-                        thickness: 0.5,
-                        indent: AppSpace.comfortable,
-                        endIndent: AppSpace.comfortable,
-                        color: colors.outlineVariant,
-                      ),
-                      AppArrowPreference(
-                        key: const ValueKey('settings-teaching-fitness'),
-                        title: '体测成绩查询',
-                        summary: demo
-                            ? '退出示例后可查询本人体测成绩'
-                            : '查看本科教务系统体测成绩',
-                        startAction: const AppIcon(AppIcons.clock),
-                        enabled: !busy && !demo,
-                        onClick: openTeachingFitness,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpace.xl),
-                QuietCard(
-                  cornerRadius: AppRadius.card,
-                  insideMargin: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      AppArrowPreference(
-                        title: '外观设置',
-                        summary: '主题、颜色、底栏与界面缩放',
-                        startAction: const AppIcon(AppIcons.palette),
-                        onClick: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const AppearancePage(),
-                          ),
-                        ),
-                      ),
-                      Divider(
-                        height: 1,
-                        thickness: 0.5,
-                        indent: AppSpace.comfortable,
-                        endIndent: AppSpace.comfortable,
-                        color: colors.outlineVariant,
-                      ),
-                      AppArrowPreference(
-                        key: const ValueKey('privacy-data-entry'),
-                        title: '隐私与数据',
-                        summary: '退出学校会话、管理本地课表',
-                        startAction: const AppIcon(AppIcons.sliders),
-                        onClick: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => PrivacyDataPage(
-                              demo: demo,
-                              onScheduleCleared: () => selectTerm(null),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpace.xl),
-                QuietCard(
-                  cornerRadius: AppRadius.card,
-                  insideMargin: EdgeInsets.zero,
-                  child: AppArrowPreference(
-                    key: const ValueKey('project-info-entry'),
-                    title: '项目信息',
-                    summary: '应用版本、开发者与源代码',
-                    startAction: const AppIcon(AppIcons.info),
-                    onClick: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const ProjectInfoPage(),
-                      ),
-                    ),
                   ),
                 ),
               ],

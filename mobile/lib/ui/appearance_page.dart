@@ -8,6 +8,7 @@ import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/appearance_controller.dart';
 import '../platform/app_platform.dart';
+import 'glass_navigation.dart';
 import 'quiet_backdrop.dart';
 import 'settings_scaffold.dart';
 import 'visual_policy.dart';
@@ -352,7 +353,7 @@ class AppearancePage extends ConsumerWidget {
           ),
           toggle(
             '页面切换手势',
-            '在主页面横向滑动切换今日、课表和设置',
+            '在主页面横向滑动切换底栏页面',
             AppIcons.swapHorizontal,
             p.swipePages,
             (v, value) => v.copyWith(swipePages: value),
@@ -458,6 +459,7 @@ class ThemePhonePreview extends ConsumerWidget {
     final c = Theme.of(context).colorScheme;
     final settings = ref.watch(currentAppearanceProvider);
     final policy = AppVisualPolicy.of(context, settings);
+    final dockItems = GlassNavigation.itemsFor(settings.pinnedDockFeature);
     return ExcludeSemantics(
       child: Container(
         width: 136,
@@ -482,7 +484,10 @@ class ThemePhonePreview extends ConsumerWidget {
                     const SizedBox(height: 16),
                     Text(
                       AppIdentity.displayName,
-                      style: TextStyle(fontSize: AppType.micro, color: c.onSurface),
+                      style: TextStyle(
+                        fontSize: AppType.micro,
+                        color: c.onSurface,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Container(
@@ -517,15 +522,11 @@ class ThemePhonePreview extends ConsumerWidget {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         children: [
-                          for (var i = 0; i < 3; i++)
+                          for (var i = 0; i < dockItems.length; i++)
                             AppIcon(
-                              [
-                                AppIcons.sun,
-                                AppIcons.calendar,
-                                AppIcons.sliders,
-                              ][i],
+                              dockItems[i].icon,
                               size: 12,
-                              color: i == 2 ? c.primary : c.onSurfaceVariant,
+                              color: i == 0 ? c.primary : c.onSurfaceVariant,
                             ),
                         ],
                       ),
