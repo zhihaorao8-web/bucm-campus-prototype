@@ -1,6 +1,6 @@
 # 本地开发与检查入口
 
-更新：2026-11-29。当前主工程是mobile/，根src/只保留7个共享Java核心，日常开发使用Flutter/Gradle。先读[需求](PROJECT_BRIEF.md)、[进度](DEVELOPMENT_PLAN.md)、[证据](STATUS.md)；定位已有能力用[架构索引](ARCHITECTURE.md)，UI同时读[DESIGN](../DESIGN.md)。文档职责见[工程优化计划](MAINTENANCE_PLAN.md)。
+更新：2026-12-03。当前主工程是mobile/，根src/只保留7个共享Java核心，日常开发使用Flutter/Gradle。先读[需求](PROJECT_BRIEF.md)、[进度](DEVELOPMENT_PLAN.md)、[证据](STATUS.md)；定位已有能力用[架构索引](ARCHITECTURE.md)，UI同时读[DESIGN](../DESIGN.md)。文档职责见[工程优化计划](MAINTENANCE_PLAN.md)。
 
 ## 工具与准备
 
@@ -26,7 +26,7 @@ flutter pub get --enforce-lockfile
 ## 当前可用检查
 
 ```powershell
-# 根目录：Java/XLS/DOM/目录桥/媒体传输与图标资产合成检查
+# 根目录：全部已登记 Java/Node 合成套件（课表、录播、图书馆、教务查询、媒体传输）、图标资产与合成示例检查
 python scripts/check.py
 ```
 

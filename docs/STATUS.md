@@ -1,17 +1,25 @@
 # 当前验证概览
 
-更新：2026-12-02。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2026-12-03。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+
+## 当前总览
+
+| 维度 | 当前状态 |
+|---|---|
+| 最新公开发布 | Android 预发布 **小杏er `0.6 / code20`**（`main@4134f01`，[0.6 发布说明](releases/0.6.md)） |
+| 主线已合入未发布 | [PR #23](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/23)（`main@2d17f72`，3/4 席自选底栏与独立应用设置）；[PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24)（`main@7114dc1`，代码结构优化阶段 1–4B，`quality` CI [Run 46934394793](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46934394793) 通过） |
+| 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
 ## 2026-12-03 代码结构优化阶段 4B
 
-- 用户已审核通过阶段 4A（`3b987cf`）与阶段 4B（`a631736`）。基于 `3b987cf`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 4B 由 Codex（`gpt-6.2-astra`，`high`）实施并经主 Agent 审核通过。
-- 将 `mobile/lib/ui/` 全部 79 个平铺 Dart 文件按域迁入 8 个子目录：`common/`（16）、`shell/`（7）、`schedule/`（12）、`classroom/`（14）、`library/`（18）、`teaching/`（4）、`auth/`（2）、`settings/`（6），顶层平铺文件清零；同步更新 `mobile/lib/main.dart`、48 份单测/辅助文件、全部 5 份 `mobile/integration_test/` 集成测试、`scripts/iconmcp_assets.py`、`scripts/generate_macintosh_hello_glyphs.py` 及 `DESIGN.md` / 文档内本地 Markdown 链接目标。核验 `design/` 目录已仅保留定稿母版与图标资产，无历史探索稿待删。
+- 用户已审核通过阶段 4A（`3b987cf`）与阶段 4B（`a631736`），整轮阶段 1–4B 已于 2026-12-03 经 [PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24) 合入 `main@7114dc1`（`quality` CI [Run 46934394793](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46934394793) 通过）。基于 `3b987cf`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 4B 由 Codex（`gpt-6.2-astra`，`high`）实施并经主 Agent 审核通过。
+- 将 `mobile/lib/ui/` 全部 79 个平铺 Dart 文件按域迁入 8 个子目录：`common/`（16）、`shell/`（7）、`schedule/`（12）、`classroom/`（14）、`library/`（18）、`teaching/`（4）、`auth/`（2）、`settings/`（6），顶层平铺文件清零；同步更新 `mobile/lib/main.dart`、48 份单测/辅助文件、涉及 UI 导入的全部 5 份 `mobile/integration_test/` 集成测试（共 6 份，`school_adapter_test.dart` 不依赖 `ui/`）、`scripts/iconmcp_assets.py`、`scripts/generate_macintosh_hello_glyphs.py` 及 `DESIGN.md` / 文档内本地 Markdown 链接目标。核验 `design/` 目录已仅保留定稿母版与图标资产，无历史探索稿待删。
 - 语义与结构核对：全量 137 个 Dart 库文件及测试/集成测试在归一化 import/export/part 路径后与基线 `3b987cf` 为 **0 逻辑差异**；620 条本地依赖边 0 循环、0 跨层反向依赖、0 缺失目标、`domain/` 0 Flutter/`dart:ui` 引入；452 个源码输入文件与同源校验副本 SHA-256 逐字节一致。
 - 本机工作区直接运行 `python scripts/check.py --module docs --module tooling` 通过（466 个本地 Markdown 目标、37 项 Python 工具测试、49 个 IconMCP SVG 资产与合成样本全通过）。同源校验副本运行 `flutter analyze --no-pub integration_test/` 与全量 `python scripts/check.py --all --flutter <本机 Flutter>` 全部通过：双静态分析 0 问题，65 套默认 Flutter 测试 579 项通过、9 项条件跳过、0 失败，课堂直取专项 2 套 23 项通过，Java 5 套与 Node 14 套全通过。Android 设备/模拟器及真实学校会话未开展。
 
 ## 2026-12-03 代码结构优化阶段 4A
 
-- 用户已审核通过阶段 3（`137d7f0`）。基于 `137d7f0`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 4A 由 Codex（`gpt-6.2-astra`，`high`）实施并经主 Agent 逐文件审核通过，**待用户审核**。
+- 用户已审核通过阶段 3（`137d7f0`）。基于 `137d7f0`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 4A 由 Codex（`gpt-6.2-astra`，`high`）实施并经主 Agent 逐文件审核通过（已审核通过并合入 `main@7114dc1`）。
 - 将 `mobile/lib/ui/classroom_course_page.dart`（2,810 → 1,483 行，净减 1,327 行 / 47.2%）按职责拆解：新增纯 Dart `application/classroom_bulk_import_queue.dart`（29 行，批量游标与失败快照重试）；新增 `ui/classroom_webview_shell.dart`（230 行，多标签 WebView 壳及 post-frame 延迟释放）、`ui/classroom_native_view.dart`（537 行，单课原生录播视图）、`ui/classroom_bulk_import_view.dart`（202 行，批量导入进度视图）；并以私有 library part 分出 `ui/classroom_document_reader.dart`（490 行）与 `ui/classroom_webview_events.dart`（201 行）。公开构造接口、12 处调用方、全部 7 处 `ValueKey`/`ObjectKey(tab)`/`GlobalKey`、课堂导航白名单、单次自动登录与 `ClassroomSessionCache` 独占释放时机全部保持不变。
 - 在 `mobile/test/classroom_import_progress_test.dart` 与 `mobile/test/classroom_session_cache_test.dart` 新增批量队列游标/快照重试及标签 post-frame 释放顺序回归测试。
 - 结构与静态核对：137 个 Dart 文件 / 620 条本地依赖边，循环导入 0、跨层反向依赖 0、`domain/` 引入 Flutter/`dart:ui` 为 0；62 个累计变更文件与同源校验副本 SHA-256 逐字节一致。
@@ -19,7 +27,7 @@
 
 ## 2026-12-03 代码结构优化阶段 3
 
-- 用户已审核通过阶段 2（`bd893b6`）。基于 `bd893b6`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 3 由 Codex（`gpt-6.2-astra`，`high`）实施并经主 Agent 逐文件审核通过，**待用户审核**。
+- 用户已审核通过阶段 2（`bd893b6`）。基于 `bd893b6`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 3 由 Codex（`gpt-6.2-astra`，`high`）实施并经主 Agent 逐文件审核通过（已审核通过并合入 `main@7114dc1`）。
 - 将图书馆纯领域计算下沉至纯 Dart `domain/`（零 Flutter/`dart:ui` 引入）：`domain/library_seats.dart` 承接 `libraryMinutesOnDate`/`normalizeLibraryHours`/`libraryBookedIntervalsOnDate`/`libraryFreeGapsOnDate`；新增 `domain/library_floor_layout.dart` 承接楼层分组与 2F/3F–5F 分区解析；新增 `domain/library_seat_projection.dart` 承接 `LibrarySeatListProjection` 与 `isFocusLibraryBooking`/`partitionLibraryBookings`（`library_seat_bookings.dart` 同步复用）。
 - 按职责拆解三份巨型图书馆 UI 文件并保留既有公开导出与全部 47 处 `ValueKey`/`PageStorageKey`：`library_floor_overview.dart`（2,130 → 5 行桶）拆至 `library_spatial_geometry.dart`、`library_spatial_transitions.dart`、`library_floor_list_view.dart`、`library_floor_schematic_view.dart`；`library_seat_sheets.dart`（1,533 → 4 行桶）拆至 `library_sheet_primitives.dart`、`library_area_sheet.dart`、`library_time_slot_sheet.dart`、`library_reservation_sheets.dart`；`library_seat_query_page.dart`（2,607 → 1,519 行）拆出 `library_seat_controls.dart` 与 `library_seat_status_cards.dart`；`library_seat_palette.dart` 解耦 `library_seat_map.dart`（1,047 → 834 行）与控制卡色板复用。
 - 在 `mobile/test/library_seat_queries_test.dart` 新增 4 项纯领域回归测试（时段合并/裁剪/空闲区间、楼层分组与重复槽位、座位状态筛选/选中独立性、预约焦点与历史分层）。
@@ -28,7 +36,7 @@
 
 ## 2026-12-03 代码结构优化阶段 2
 
-- 用户已审核通过阶段 1（`60d3098`）。基于 `60d3098`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 2 由 Codex（`gpt-6.2-sol`，`high`）实施并经主 Agent 逐文件审核通过，**待用户审核**。
+- 用户已审核通过阶段 1（`60d3098`）。基于 `60d3098`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 2 由 Codex（`gpt-6.2-sol`，`high`）实施并经主 Agent 逐文件审核通过（已审核通过并合入 `main@7114dc1`）。
 - 将 `AppShell` 中的手动录播角标防抖轮询迁至 `application/recording_badge_provider.dart`（`classroomLibraryProvider` + `recordingBadgeKeysProvider` / `RecordingBadgeController`，保留 150ms 防抖合并、revision 变更即清、迟到结果丢弃、前台恢复刷新与释放清理）；将内联的今日、课表、更多三个一级页及壳层公共子视图分别拆出至 `ui/today_tab_page.dart`、`ui/schedule_tab_page.dart`、`ui/more_tab_page.dart` 与 `ui/shell_common.dart`（含 `ScheduleLoadErrorView`）。`mobile/lib/ui/app_shell.dart` 由 1,603 行缩减至 1,060 行（减少 543 行 / 33.9%），26 处 `ValueKey`/`PageStorageKey` 及底栏重映射、滚动控制器和零自动连接契约全部保留。
 - 在 `mobile/test/recording_badge_test.dart` 新增 5 项角标 Provider 单元测试（目录与课表联动、150ms 防抖合并、revision 即清与在途丢弃、异常回空、释放清理），并在 `mobile/test/quote_service_test.dart` 显式推进外部容器的 `autoDispose` 释放。
 - 结构与静态核对：118 个 Dart 文件 / 538 条本地导入边，循环导入 0、跨层反向依赖 0、`domain/` 引入 Flutter/`dart:ui` 为 0；与独立验证副本 40 个变更文件 SHA-256 逐字节一致。
@@ -36,7 +44,7 @@
 
 ## 2026-12-02 代码结构优化阶段 1
 
-- 基于 `2d17f72`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），由 Codex（`gpt-6.2-sol`，`high`）实施并经主 Agent 逐文件审核通过，**待用户审核**。
+- 基于 `2d17f72`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），由 Codex（`gpt-6.2-sol`，`high`）实施并经主 Agent 逐文件审核通过（已审核通过并合入 `main@7114dc1`）。
 - 完成 4 项零行为变更快赢：① 消除 `design/app_palette.dart`↔`design/backdrop_styles.dart` 与 `ui/classroom_course_page.dart`↔`ui/course_widgets.dart` 两处循环导入（抽出 `BackdropDiffusionPalette` 与 `ui/course_information_sheet.dart`）；② 抽出纯 Dart `domain/library_seats.dart` `formatLibraryClock` 与 `ui/library_seat_time.dart`，将 `library_seat_map.dart` 14 处硬编码色值回流至 `AppPalette`、将 `library_floor_overview.dart` 5 处硬编码时长回流至 `AppMotion`；③ 将 `AppearanceSettings`/`PinnedDockFeature`/`AppearanceRepository`/`FileAppearanceRepository` 迁至 `data/appearance_repository.dart`（`appearance_controller.dart` 保持兼容导出），在 `data/local_files.dart` 新增 `readBoundedJson` 与 `SerialTaskQueue` 并接入外观、课表、录播目录与本机进度仓库（文件名、schema、备份与 revision 契约不变）；④ 在 `platform/restricted_webview.dart` 统一 7 个文件共 8 组受限 `InAppWebViewSettings` 模板及证书/权限拒绝回调（保留各业务独立 URL 白名单，初始配置全项等价），并在 `platform/session_epoch_guard.dart` 统一 `SchoolAdapter.sessionChanges` 订阅与代次比对。
 - 结构与静态核对：113 个 Dart 文件 / 513 条本地导入边，循环导入 0、跨层反向依赖 0、`domain/` 引入 Flutter/`dart:ui` 为 0；8 组 WebView 初始配置逐字段零差异；29 个变更文件与独立验证副本 SHA-256 逐字节一致。
 - 在具备已准备公开资产的同源校验副本中执行 `python scripts/check.py --changed --flutter <本机 Flutter>` 全部通过：`flutter analyze --no-pub` 0 问题；受影响的 59 套默认 Flutter 测试 537 项通过、9 项条件跳过、0 失败；课堂直取专项 2 套 23 项通过、0 失败；含 `atomic_file_test.dart`、`campus_login_contract_test.dart`、`library_seat_queries_test.dart` 新增定向回归。文档链接检查通过。Android 设备/模拟器及真实学校会话未开展。
@@ -209,7 +217,7 @@
 
 - 在 `e1eb7bd` 的八款预设基础上，按用户参考独立绘制深蓝星空和青绿光帘，替换墨灰环纹。旧 `inkRings` 选择回读为 `emeraldNight`。今日前台轻微漂移，减少动画时保持静帧，课表使用较弱光帘。八款集成基线的远端 `quality` 已通过。[基线 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46432557626) · [预设来源](THIRD_PARTY.md)
 - `flutter analyze --no-pub` 无问题，外观、背景、导航、液态玻璃、今日、设置与公共材质共七套 90 项通过，覆盖旧选择映射、极光动静帧以及既有亮度、可读性降级和着色器加载检查。
-- 隔离 Android API 36.1 模拟器用 Impeller OpenGLES 重拍四款深色的纯背景、今日和课表，共 12 张 1080×2400 合成预览。翡翠极光三种效果完成目检，审核产物与已有浅色预览一起留在本地。测试 debug APK SHA-256 为 `2e8e84e4358dbbb44c14d2294d7f98f9ccfbe8a1fb8e002300bd2d914be484ca`。真机 Vulkan 与功耗待验。[当前审核状态](DEVELOPMENT_PLAN.md#背景预设独立实现)
+- 隔离 Android API 36.1 模拟器用 Impeller OpenGLES 重拍四款深色的纯背景、今日和课表，共 12 张 1080×2400 合成预览。翡翠极光三种效果完成目检，审核产物与已有浅色预览一起留在本地。测试 debug APK SHA-256 为 `2e8e84e4358dbbb44c14d2294d7f98f9ccfbe8a1fb8e002300bd2d914be484ca`。真机 Vulkan 与功耗待验。[当前开发进度](DEVELOPMENT_PLAN.md)
 
 ## 2026-11-30 背景预设八款集成验收
 
@@ -338,7 +346,7 @@
 - 本人在桌面 Ego Browser 的学校官方 CAS 页提交账号密码，确认本次未遇到短信验证而直接跳转门户。门户根页显示 `ERR_CONNECTION_CLOSED`，尝试已知 HTTPS 门户入口后未取得门户就绪证据。同一浏览器会话打开图书馆后，座位目录只读检查返回 HTTP 200、业务成功且数据为列表，未再次进入登录页。未保存凭据、短信或目录内容。
 - 同一桌面浏览器通过教务的直连 CAS 入口请求重新认证。本人提交账号密码后，学校在同一个 `/cas/login` 路径显示独立的短信验证界面。原登录方式标签和密码输入框已隐藏，短信输入框 `PM1` 的 HTML 长度上限为 6，当前样本无需另输手机号。本人完成校方验证后回到教务，页面出现课表就绪标识。短信的发送时机、重发和失败提示留待阶段 2 核对。
 - 教务目标的官方扫码页显示内联二维码图片并提示用企业微信扫描。重新加载该页后，页面内比较确认图片发生变化，只记录比较结果。本人扫描更新后的二维码并确认，原扫码标签页回到教务并出现课表就绪标识。阶段 3 在 Android 上继续验证二维码自然过期、保存到相册、普通微信识别与直接打开扫一扫。此次桌面测试未保留二维码或会话数据。
-- 阶段 1 合成验证和所列桌面样本已完成，等待用户审核。后续原生界面、本机加密保存及录播、图书馆的 Android 认证回跳按[开发计划](DEVELOPMENT_PLAN.md#原生校园登录与录播图书馆重登)分阶段验收。图书馆既有的三种官方认证回跳见[前次学校验证](#2026-11-21-校园账号登录阶段-1-官方认证流程验证)。
+- 阶段 1 合成验证和所列桌面样本已完成，等待用户审核。后续原生界面、本机加密保存及录播、图书馆的 Android 认证回跳按[开发计划](DEVELOPMENT_PLAN.md)分阶段验收。图书馆既有的三种官方认证回跳见[前次学校验证](#2026-11-21-校园账号登录阶段-1-官方认证流程验证)。
 
 ## 2026-11-27 Orca 派单配置
 
@@ -360,7 +368,7 @@
 - 专用 Android 模拟器通过隔离 R8 XLS `1/1`，正常 release APK 冷启动、版本、合成搜索入口及应用抽屉图标确认。真机和真实学校课表另行验证。
 - 从干净 `b10f09c` 顺序构建兼容签名双包，包身份、实际模式、公开资产及 ZIP 完整性通过核验。GitHub 四份公开附件的大小和 SHA-256 与本地归档一致。[附件和摘要](releases/0.42.md#验证与附件)
 
-## 历次验证
+## 历史验证汇总（0.3–0.41.1 与工程优化 A–F）
 
 | 对象 | 已有证据 | 未完成/限制 |
 |---|---|---|
@@ -372,9 +380,15 @@
 | 校园账号登录（阶段 1，已审核通过） | 2026-11-21 在 `Pixel_8_API_36` 模拟器（0.4/code13 release 包 `e6256285`）完成官方认证流程验证与公开协议核查：图书馆直连实测账号密码、手机短信与企业微信扫码三种方式均完成本人登录、官方页回跳与原生只读恢复（`0` 写入）；同 CAS 会话免密复用进入教务系统（`jw.bucm.edu.cn`）；WebVPN 扫码登录与直连会话隔离并进入 `WebVPN - 资源站点`；真实「退出学校会话」验证保留离线课表且清除学校会话。[阶段 1 记录](#2026-11-21-校园账号登录阶段-1-官方认证流程验证) | 教务真机回跳后续已获阶段 2 验收。门户直连认证回跳及 WebVPN 扫码后恢复原课表或录播任务仍缺分项通过证据。 |
 | 0.4/code13 发布 | 源码 `7a73decf` 全量 `--all` 检查、精确 `main` CI `44750357261` 成功、隔离 R8 XLS `1/1`、双包签名与 release 模拟器抽查通过。`v0.4` 已预发布，四份附件的大小和 SHA-256 已核对。同一 release 包的真实退出学校会话已在上方校园账号登录阶段 1 验证。[0.4 发布说明](releases/0.4.md) | 物理真机性能/功耗与提交/取消、完整 TalkBack、预测返回及完整学期准确性仍待验 |
 | 0.3/code12发布 | 729663f本地合成/静态检查、隔离R8 XLS 1/1、同源双包签名/摘要、最终release模拟器抽查及4份远端附件核对 | 精确提交的Actions因当时账户计费限制未运行；用户仅就该次发布授权例外，不作为未来跳过CI规则 |
-| 当前UI | 五阶段及B1/语录分项验收；最终0.3课堂页模拟器抽查 | 物理手机性能/功耗、完整读屏与预测返回等仍待验 |
+| 0.3 阶段 UI（历史） | 五阶段及B1/语录分项验收；最终0.3课堂页模拟器抽查 | 物理手机性能/功耗、完整读屏与预测返回等仍待验 |
 | 学校链路 | 模拟器上的 WebVPN 扫码后恢复课表自动导入已通过；WebVPN 录播修复版（`69c83f6`）在模拟器通过原任务教学平台认证回跳、权限重验、原生双流短时播放及本机进度保存；用户确认真机上人工实际听音质量与完整课时播放均已验证通过（无需重验）。修复版 XLS 和 DOM 各 31 条均与独立官方导出吻合，并通过单周及切换时的旧课表保留测试。直连目录、短时播放和续播已有分项样本。[课表复验](#2026-11-23-课表读取修复) · [录播复验](#2026-11-23-录播-webvpn-回跳验收) | 水印组合、门户直连回跳、真实会话失效、其余物理真机项及 7 天会话待验。[录播复测记录](#2026-11-23-录播-webvpn-回跳验收) |
 | 图书馆座位预约 | Pixel 8 API 36 与真实学校平台通过原生提交、非空查单和原生取消（阶段 1–6 已审核通过）；前端重设计阶段 7A（`4bd9329`）、7B（`9d5d2bd`）与 7C（`b4227e5`）已全部获用户审核通过；三级渐进空间选座及顶栏 B1 统一阶段 8A（`cf0189b`）、8B（`bf2e2e2`）、8C（`6c47522`）与 8D（`ff716b2`）已全部获用户审核通过，通过主机变更检查（`report-fb07fac86c6944828ac2fa41d4fb9608.json`）与 Pixel 8 API 36 真实校园会话深/浅色只读验收（0 POST 写入） | 真实退出会话已在模拟器验证，物理真机提交、查单及取消另行验收 |
+| 工程优化A | 当前规则/进度入口、模块索引与清理清单已整理；文档检查通过，详情见A节 | 成果222ae74及状态1664bdb已推送；用户继续指令确认通过，进入B；未新增运行时验证 |
+| 工程优化B | 模块/变更测试调度与分层规范已实现；本地检查通过，详情见B节 | 成果a215cb7已普通推送到origin/codex/maintenance-stage-b，用户继续指令确认通过，进入C；L3设备、构建/学校验证未运行 |
+| 工程优化C | 公共视觉令牌/策略、维护与分段控件、页面参数及可执行规范已完成；对应回归、直取与合成预览通过 | eca3e55、41c26d3已推送至codex/maintenance-stage-c，用户继续指令确认通过，进入D；真机/学校验证不由本轮补齐 |
+| 工程优化D | 业务配置、原子文件操作及课堂连接/导入/播放准备公共入口已完成；受影响模块检查通过，详情见D节 | 938f108、6de667e、f756644及状态8fe2a4f已推送；用户继续指令确认通过，进入E |
+| 工程优化E | 旧Flutter/Java原型与关联清理，运行时资产迁移，文档按职责归并；分项检查通过 | 697de30、fdbbe82、d025f08及状态6c37980已推送；用户继续确认通过，进入F，未新增构建/设备/学校验证 |
+| 工程优化F | 分层CI、精确双包构建/核验、五条复用调试场景已实现；本地及分项远端证据见F节 | e2b39fd、0c35317、d756fed、f0c449c已推送；2026-11-16用户明确审核通过，A–F全部完成审核；主线集成见下节，当时未应用 main 保护（现已启用 `quality` 保护），未发布/安装或新增学校验证 |
 
 ## 2026-11-24 液态玻璃转场黑块修复
 
@@ -796,12 +810,6 @@
 - 同步更新 [DESIGN.md](../DESIGN.md)、[PROJECT_BRIEF.md](PROJECT_BRIEF.md)、[ICON_SYSTEM.md](ICON_SYSTEM.md)、[THIRD_PARTY.md](THIRD_PARTY.md)、[ARCHITECTURE.md](ARCHITECTURE.md) 与 [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)。
 - 本地验证通过：`python scripts/iconmcp_assets.py`（49 个本地 SVG 离线校验）、`python scripts/prepare_flutter.py`（`Android 0.3, pubspec 0.3.0+12`）与 `python scripts/check.py --changed`（报告 `build/checks/report-1ad3bf49cafd43618a066c56b5a7c72b.json`：`docs` 203 个本地目标、`tooling` 37 项、`icons`/`examples`、`java` 5 组、`node` 11 组（含 `library-seat-read-test.cjs` 8 项与 `library-seat-write-test.cjs` 9 项）、`flutter analyze --no-pub` 0 问题、`flutter-default` 333 项通过 / 9 项条件跳过、`flutter-direct` 23 项通过）。
 - 本阶段未重构页内选座双视图/抽屉与票卡（留待 7B/7C），未重新打包 APK 或在模拟器/真实学校会话实机安装运行；`mobile/pubspec.lock` 未改动；等待用户审核 7A 后开展 7B。
-| 工程优化A | 当前规则/进度入口、模块索引与清理清单已整理；文档检查通过，详情见A节 | 成果222ae74及状态1664bdb已推送；用户继续指令确认通过，进入B；未新增运行时验证 |
-| 工程优化B | 模块/变更测试调度与分层规范已实现；本地检查通过，详情见B节 | 成果a215cb7已普通推送到origin/codex/maintenance-stage-b，用户继续指令确认通过，进入C；L3设备、构建/学校验证未运行 |
-| 工程优化C | 公共视觉令牌/策略、维护与分段控件、页面参数及可执行规范已完成；对应回归、直取与合成预览通过 | eca3e55、41c26d3已推送至codex/maintenance-stage-c，用户继续指令确认通过，进入D；真机/学校验证不由本轮补齐 |
-| 工程优化D | 业务配置、原子文件操作及课堂连接/导入/播放准备公共入口已完成；受影响模块检查通过，详情见D节 | 938f108、6de667e、f756644及状态8fe2a4f已推送；用户继续指令确认通过，进入E |
-| 工程优化E | 旧Flutter/Java原型与关联清理，运行时资产迁移，文档按职责归并；分项检查通过 | 697de30、fdbbe82、d025f08及状态6c37980已推送；用户继续确认通过，进入F，未新增构建/设备/学校验证 |
-| 工程优化F | 分层CI、精确双包构建/核验、五条复用调试场景已实现；本地及分项远端证据见F节 | e2b39fd、0c35317、d756fed、f0c449c已推送；2026-11-16用户明确审核通过，A–F全部完成审核；主线集成见下节，main保护模板未应用，未发布/安装或新增学校验证 |
 
 ## 2026-11-20 图书馆座位预约真实验收
 
@@ -997,7 +1005,7 @@ Android构建及设备验证在后续阶段开展，真实预约和取消在本�
 | 2026-11-13 / 4e2ba42、R12 | 实际安装摘要一致，本人对竖屏滑动预览/松手、横屏透明显隐、右侧半屏抽屉切换与返回反馈正常 | 横屏滑动未单独口述；精度/持续时长、所有画面/设备/网络仍未验 |
 | 2026-11-13 / b538f9b、R13 | 滑块中央时间预览：分析、默认197/8跳过及相关27项、浅深色窄横屏大字预览通过，干净debug包核验 | 该交互当轮无手机安装/体验证据；不能借R12反馈补为新交互实机通过 |
 
-完整课时、全部水印/画面组合、倍速/中断、更多网络设备仍按[验收表](research/PLAYER_ACCEPTANCE.md)留待人工验证；长期会话的旧B组已因11月12日重新认证中断，不能累计到7天，见[会话记录](research/SESSION_LONGEVITY_TEST.md)。学校观看记录未接入。
+完整课时、全部水印/画面组合、倍速/中断、更多网络设备仍按[验收表](research/PLAYER_ACCEPTANCE.md)留待人工验证（2026-11-16 当时缺口；其中完整课时与真机人工听音已于 2026-11-23 获用户确认通过，见上文及验收表）；长期会话的旧B组已因11月12日重新认证中断，不能累计到7天，见[会话记录](research/SESSION_LONGEVITY_TEST.md)。学校观看记录未接入。
 
 ### UI与发布
 

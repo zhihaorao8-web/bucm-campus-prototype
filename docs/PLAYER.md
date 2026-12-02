@@ -1,6 +1,6 @@
 # 播放器实现与来源
 
-更新：2026-11-16。当前采用Android Media3 ExoPlayer/HLS 1.11.1、Flutter控件及自行实现的学校数据源。需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，组件规范见[DESIGN](../DESIGN.md)，验证和手动听音入口见[播放器验收](research/PLAYER_ACCEPTANCE.md)。
+更新：2026-12-03。当前采用Android Media3 ExoPlayer/HLS 1.11.1、Flutter控件（`mobile/lib/ui/classroom/`）及自行实现的学校数据源。需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，组件规范见[DESIGN](../DESIGN.md)，验证和手动听音入口见[播放器验收](research/PLAYER_ACCEPTANCE.md)。
 
 ## 职责与边界
 

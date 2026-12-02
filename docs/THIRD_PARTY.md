@@ -1,12 +1,12 @@
 # 依赖、素材与许可
 
-八款 Flutter 背景参考 [Feral UI Gradient Builder](https://feralui.dev/gradients) 的 Studio 预设色板与视觉效果。浅色参考 Wisteria haze、Lagoon、Peach Sorbet、Blue sky，深色参考 Moons、Deep sea、Emerald night、Ink orbit。网格、水彩、云雾、极光和深色形状的绘制逻辑均由本项目独立实现。
+八款 Flutter 背景参考 [Feral UI Gradient Builder](https://feralui.dev/gradients) 的 Studio 预设色板与视觉效果。浅色参考 Wisteria haze、Lagoon、Peach Sorbet、Blue sky，深色参考 Moons、Deep sea、Emerald night、Ink orbit。网格、水彩、云雾、极光和深色形状的绘制逻辑（含独立片段着色器 `mobile/shaders/backdrop_wisteria_haze.frag`、`backdrop_watercolors.frag`、`backdrop_blue_sky.frag`、`backdrop_dark_shapes.frag`）均由本项目独立实现。
 
 2026-11-25 多背景主题 Shader（`mobile/shaders/backdrop_grain_gradient.frag`、`backdrop_aurora.frag`、`backdrop_horizon_gradient.frag`）改编自 `uibrik` 公开免费背景组件（https://uibrik.com ），内含 Ashima Arts / Stefan Gustavson 的 3D Simplex Noise（[webgl-noise](https://github.com/stegu/webgl-noise)，MIT）与 David Hoskins 的 `Hash without Sine`（MIT）；Flutter 端基于 SDK `FragmentProgram` 单 Pass 移植实现。
 
 2026-11-24 液态玻璃 Shader 的圆角距离场及边缘折射衰减参考并改写自 [bilalgursen/liquid-glass](https://github.com/bilalgursen/liquid-glass) 的 `src/components/liquid-glass/engine.ts`，固定参考提交 `c2a6aade68fd655771cb98cce21100bbdbd258f3`。MIT，Copyright (c) 2026 Bilal Abdullah Gürşen。完整许可保存在 `assets/third-party/liquid-glass/LICENSE`，由 prepare 脚本随 Android 原生资产打包。Flutter 实现使用 SDK Shader API。
 
-2026-11-14标题艺术字说明：“今日”与“课表”顶部艺术标题由项目自研矢量路径脚本 `scripts/generate_macintosh_hello_glyphs.py` 生成（`mobile/lib/ui/macintosh_hello_glyphs.g.dart`），灵感源自 Apple `Macintosh Skeletal` 手写风与 `npwitk/Macintosh-Skeletal-Filled` 圆管柔融合构形原理，未引入或分发第三方专有字库文件。
+2026-11-14标题艺术字说明：顶部艺术标题由项目自研矢量路径脚本 `scripts/generate_macintosh_hello_glyphs.py` 生成（`mobile/lib/ui/common/macintosh_hello_glyphs.g.dart`，初始覆盖「今日」「课表」，2026-11-20 阶段 8D 扩展至「今日」「课表」「图书馆」共 7 字），灵感源自 Apple `Macintosh Skeletal` 手写风与 `npwitk/Macintosh-Skeletal-Filled` 圆管柔融合构形原理，未引入或分发第三方专有字库文件。
 
 2026-11-13图标：新增IconMCP公开服务提供的离线SVG（首批43个，2026-11-20阶段7A同来源新增6个，共49个），MIT（Copyright (c) 2026 UI8），手形参考源的Phosphor/Tabler MIT及Lucide ISC通知一并保留于`design/icons/iconmcp/`并随包注册许可。新增`flutter_svg 2.4.0`及锁定渲染依赖，包自身许可由Flutter注册；具体来源、参数与实际接入状态见[图标系统](ICON_SYSTEM.md)。
 
