@@ -549,11 +549,6 @@ class _TeachingAnchoredMenuBodyState<T>
     final surfaceColor = highContrast
         ? colors.surface
         : colors.surfaceContainerHigh.withValues(alpha: dark ? 0.96 : 0.98);
-    final borderColor = highContrast
-        ? colors.outline
-        : (dark
-              ? Colors.white.withValues(alpha: 0.14)
-              : colors.outlineVariant.withValues(alpha: 0.85));
 
     return Semantics(
       scopesRoute: true,
@@ -578,10 +573,6 @@ class _TeachingAnchoredMenuBodyState<T>
             shadowColor: Colors.black.withValues(alpha: dark ? 0.45 : 0.16),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppRadius.section),
-              side: BorderSide(
-                width: highContrast ? 1.2 : 0.8,
-                color: borderColor,
-              ),
             ),
             clipBehavior: Clip.antiAlias,
             child: Column(

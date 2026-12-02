@@ -263,6 +263,32 @@ const _sampleExams = <TeachingExam>[
   ),
 ];
 
+void _expectBorderlessAnchoredMenu(
+  WidgetTester tester,
+  Finder menuFinder, {
+  required Finder selectedItemFinder,
+  required bool highContrast,
+}) {
+  final menuMaterial = tester.widget<Material>(menuFinder);
+  final menuShape = menuMaterial.shape as RoundedRectangleBorder;
+  expect(menuShape.side, BorderSide.none);
+  expect(menuShape.borderRadius, isNot(BorderRadius.zero));
+  expect(menuMaterial.color, isNotNull);
+  expect(menuMaterial.elevation, greaterThan(0));
+  expect(
+    find.descendant(of: menuFinder, matching: find.byType(Divider)),
+    findsOneWidget,
+  );
+  final selectedTileMaterial = tester.widget<Material>(
+    find
+        .ancestor(of: selectedItemFinder, matching: find.byType(Material))
+        .first,
+  );
+  final selectedTileShape =
+      selectedTileMaterial.shape as RoundedRectangleBorder;
+  expect(selectedTileShape.side != BorderSide.none, highContrast);
+}
+
 void main() {
   testWidgets(
     'settings entry is renamed to 考试安排查询, prepares terms centered with zero auto query, disposes on pop and blocks demo mode',
@@ -707,6 +733,12 @@ void main() {
         tester.getSemantics(selectedOptionFinder).flagsCollection.isSelected,
         ui.Tristate.isTrue,
       );
+      _expectBorderlessAnchoredMenu(
+        tester,
+        menuFinder,
+        selectedItemFinder: selectedOptionFinder,
+        highContrast: false,
+      );
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
@@ -1043,9 +1075,17 @@ void main() {
       // Switch route via header menu -> clears old results, keeps compact mode.
       await tester.tap(find.byKey(const ValueKey('teaching-exam-route-menu')));
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('teaching-exam-route-menu-popup')),
-        findsOneWidget,
+      final routeMenuPopup = find.byKey(
+        const ValueKey('teaching-exam-route-menu-popup'),
+      );
+      expect(routeMenuPopup, findsOneWidget);
+      _expectBorderlessAnchoredMenu(
+        tester,
+        routeMenuPopup,
+        selectedItemFinder: find.byKey(
+          const ValueKey('teaching-exam-target-teaching'),
+        ),
+        highContrast: false,
       );
       expect(find.text('校内直连'), findsNothing);
       expect(find.text('校园网直连'), findsWidgets);
@@ -1793,6 +1833,49 @@ void main() {
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
+        for (final triggerKey in const [
+          ValueKey('teaching-exam-route-menu'),
+          ValueKey('teaching-exam-term-selector'),
+        ]) {
+          final triggerMaterial = tester.widget<Material>(
+            find
+                .ancestor(
+                  of: find.byKey(triggerKey),
+                  matching: find.byType(Material),
+                )
+                .first,
+          );
+          final triggerShape = triggerMaterial.shape as RoundedRectangleBorder;
+          expect(triggerShape.side, isNot(BorderSide.none));
+        }
+
+        await tester.tap(
+          find.byKey(const ValueKey('teaching-exam-route-menu')),
+        );
+        await tester.pumpAndSettle();
+        final routeMenuPopup = find.byKey(
+          const ValueKey('teaching-exam-route-menu-popup'),
+        );
+        expect(routeMenuPopup, findsOneWidget);
+        final routeMenuRect = tester.getRect(routeMenuPopup);
+        expect(routeMenuRect.left, greaterThanOrEqualTo(0));
+        expect(routeMenuRect.right, lessThanOrEqualTo(320));
+        expect(routeMenuRect.top, greaterThanOrEqualTo(0));
+        expect(routeMenuRect.bottom, lessThanOrEqualTo(720));
+        _expectBorderlessAnchoredMenu(
+          tester,
+          routeMenuPopup,
+          selectedItemFinder: find.byKey(
+            const ValueKey('teaching-exam-target-teaching'),
+          ),
+          highContrast: scenario.hc,
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('teaching-exam-target-teaching')),
+        );
+        await tester.pumpAndSettle();
+        expect(routeMenuPopup, findsNothing);
+
         await tester.tap(find.byKey(const ValueKey('teaching-exam-term-selector')));
         await tester.pumpAndSettle();
         final menu = find.byKey(const ValueKey('teaching-exam-term-menu'));
@@ -1802,6 +1885,15 @@ void main() {
         expect(menuRect.right, lessThanOrEqualTo(320));
         expect(menuRect.top, greaterThanOrEqualTo(0));
         expect(menuRect.bottom, lessThanOrEqualTo(720));
+        _expectBorderlessAnchoredMenu(
+          tester,
+          menu,
+          selectedItemFinder: find.descendant(
+            of: menu,
+            matching: find.text('2026-2027-1'),
+          ),
+          highContrast: scenario.hc,
+        );
         await tester.tap(find.text('2025-2026-2').last);
         await tester.pumpAndSettle();
 
