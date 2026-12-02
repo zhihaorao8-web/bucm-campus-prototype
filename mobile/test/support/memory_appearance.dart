@@ -1,5 +1,5 @@
 import 'package:campus_schedule/application/appearance_controller.dart';
-import 'package:campus_schedule/ui/quiet_backdrop.dart';
+import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

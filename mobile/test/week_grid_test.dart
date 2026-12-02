@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/domain/schedule.dart';
-import 'package:campus_schedule/ui/week_grid.dart';
-import 'package:campus_schedule/ui/course_widgets.dart';
+import 'package:campus_schedule/ui/schedule/week_grid.dart';
+import 'package:campus_schedule/ui/schedule/course_widgets.dart';
 import 'schedule_test.dart' show MemoryRepository;
 import 'ui_test.dart' show app;
 

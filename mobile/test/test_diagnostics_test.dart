@@ -5,8 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/platform/test_diagnostics.dart';
-import 'package:campus_schedule/ui/quiet_backdrop.dart';
-import 'package:campus_schedule/ui/test_diagnostics_page.dart';
+import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
+import 'package:campus_schedule/ui/settings/test_diagnostics_page.dart';
 
 void main() {
   test('bounded typed records export no raw error or arbitrary fields', () {

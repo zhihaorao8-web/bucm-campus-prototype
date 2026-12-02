@@ -1,7 +1,7 @@
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:campus_schedule/ui/classroom_small_window.dart';
+import 'package:campus_schedule/ui/classroom/classroom_small_window.dart';
 import 'classroom_controls_test.dart' show ControlsHarness;
 
 const smallKey = ValueKey('classroom-small-window');

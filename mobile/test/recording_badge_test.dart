@@ -10,10 +10,10 @@ import 'package:campus_schedule/data/classroom_library.dart';
 import 'package:campus_schedule/data/schedule_repository.dart';
 import 'support/memory_appearance.dart';
 import 'package:campus_schedule/domain/schedule.dart';
-import 'package:campus_schedule/ui/course_widgets.dart';
-import 'package:campus_schedule/ui/week_grid.dart';
-import 'package:campus_schedule/ui/app_theme.dart';
-import 'package:campus_schedule/ui/app_icons.dart';
+import 'package:campus_schedule/ui/schedule/course_widgets.dart';
+import 'package:campus_schedule/ui/schedule/week_grid.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
+import 'package:campus_schedule/ui/common/app_icons.dart';
 import 'schedule_test.dart' show sample;
 
 void main() {

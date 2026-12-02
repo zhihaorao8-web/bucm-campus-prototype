@@ -1,6 +1,6 @@
 import 'dart:ui' as ui;
 import 'package:campus_schedule/application/appearance_controller.dart';
-import 'package:campus_schedule/ui/liquid_glass_surface.dart';
+import 'package:campus_schedule/ui/common/liquid_glass_surface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

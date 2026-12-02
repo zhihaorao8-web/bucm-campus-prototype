@@ -1,7 +1,7 @@
 import 'package:campus_schedule/application/appearance_controller.dart';
-import 'package:campus_schedule/ui/macintosh_hello_glyphs.g.dart';
-import 'package:campus_schedule/ui/macintosh_hello_title.dart';
-import 'package:campus_schedule/ui/quiet_backdrop.dart';
+import 'package:campus_schedule/ui/common/macintosh_hello_glyphs.g.dart';
+import 'package:campus_schedule/ui/common/macintosh_hello_title.dart';
+import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

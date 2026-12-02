@@ -1,0 +1,191 @@
+import 'package:flutter/material.dart';
+import '../../design/app_tokens.dart';
+import '../../domain/schedule.dart';
+import '../schedule/course_widgets.dart';
+import '../common/navigation_motion.dart';
+import 'shell_common.dart';
+import '../schedule/week_grid.dart';
+import '../schedule/week_navigation.dart';
+import '../schedule/weekday_tabs.dart';
+
+class ScheduleTabPage extends StatelessWidget {
+  const ScheduleTabPage({
+    super.key,
+    required this.data,
+    required this.courses,
+    required this.semester,
+    required this.insets,
+    required this.weeklyController,
+    required this.dayController,
+    required this.now,
+    required this.demo,
+    required this.week,
+    required this.day,
+    required this.daily,
+    required this.onSelectTerm,
+    required this.onSetDaily,
+    required this.onSelectWeek,
+    required this.onSelectCurrentWeek,
+    required this.onSelectDay,
+    required this.onOpenDay,
+    required this.hasRecordings,
+  });
+
+  final ScheduleData data;
+  final List<Course> courses;
+  final String semester;
+  final EdgeInsets insets;
+  final ScrollController weeklyController;
+  final ScrollController dayController;
+  final DateTime now;
+  final bool demo;
+  final int week;
+  final int day;
+  final bool daily;
+  final ValueChanged<String?> onSelectTerm;
+  final ValueChanged<bool> onSetDaily;
+  final ValueChanged<int> onSelectWeek;
+  final ValueChanged<int> onSelectCurrentWeek;
+  final ValueChanged<int> onSelectDay;
+  final ValueChanged<int> onOpenDay;
+  final bool Function(Course) hasRecordings;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = courses.first;
+    final maximum = courses
+        .map((c) => c.maxWeek)
+        .reduce((a, b) => a > b ? a : b);
+    final currentWeek = first.weekAt(now);
+    final selectedWeek = (week == 0 || week > maximum ? currentWeek : week)
+        .clamp(1, maximum);
+    final monday = calendarAdd(first.termStart, (selectedWeek - 1) * 7);
+    final selectedDate = calendarAdd(monday, day - 1);
+    final events = occurrencesOn(courses, selectedDate);
+    final header = <Widget>[
+      if (demo) const ShellDemoNotice(),
+      Row(
+        children: [
+          Expanded(
+            child: ShellTermSelector(
+              data: data,
+              semester: semester,
+              onChanged: onSelectTerm,
+            ),
+          ),
+          const SizedBox(width: 8),
+          ScheduleModeSwitch(daily: daily, onChanged: onSetDaily),
+        ],
+      ),
+      WeekNavigation(
+        week: selectedWeek,
+        range:
+            '${monday.month}/${monday.day} – ${calendarAdd(monday, 6).month}/${calendarAdd(monday, 6).day}',
+        isCurrent: selectedWeek == currentWeek,
+        onPrevious: selectedWeek > 1
+            ? () => onSelectWeek(selectedWeek - 1)
+            : null,
+        onNext: selectedWeek < maximum
+            ? () => onSelectWeek(selectedWeek + 1)
+            : null,
+        onCurrent: () => onSelectCurrentWeek(currentWeek.clamp(1, maximum)),
+      ),
+      if (currentWeek < 1 || currentWeek > maximum)
+        const Padding(
+          padding: EdgeInsets.only(top: AppSpace.sm),
+          child: Text('当前日期不在已导入的教学周范围内'),
+        ),
+    ];
+    final dailyView = ListView(
+      key: const PageStorageKey('timetable-day-page'),
+      controller: dayController,
+      padding: shellPagePadding(insets),
+      children: [
+        ...header,
+        const SizedBox(height: 16),
+        WeekdayTabs(day: day, onSelected: onSelectDay),
+        const SizedBox(height: 24),
+        ScheduleContentTransition(
+          order:
+              selectedDate.millisecondsSinceEpoch ~/
+              Duration.millisecondsPerDay,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (events.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 40),
+                  child: Center(child: Text('这一天没有排课')),
+                ),
+              ...scheduleDayCourseRows(
+                events,
+                now: now,
+                hasRecordings: hasRecordings,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    final padding = shellPagePadding(insets, horizontal: 8);
+    final weeklyView = CustomScrollView(
+      key: const PageStorageKey('timetable-page'),
+      controller: weeklyController,
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            padding.left + AppSpace.sm,
+            padding.top,
+            padding.right + AppSpace.sm,
+            AppSpace.xs,
+          ),
+          sliver: SliverList.list(children: header),
+        ),
+        SliverLayoutBuilder(
+          builder: (context, constraints) {
+            // Fit the whole teaching day above the glass dock on normal phones.
+            // Large text/short viewports may scroll vertically, never horizontally.
+            final available =
+                constraints.viewportMainAxisExtent -
+                constraints.precedingScrollExtent -
+                padding.bottom;
+            final height = available < WeekGrid.minimumHeight(context)
+                ? WeekGrid.minimumHeight(context)
+                : available;
+            return SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                padding.left,
+                0,
+                padding.right,
+                padding.bottom,
+              ),
+              sliver: SliverToBoxAdapter(
+                child: SizedBox(
+                  height: height,
+                  child: ScheduleContentTransition(
+                    order:
+                        monday.millisecondsSinceEpoch ~/
+                        Duration.millisecondsPerDay,
+                    child: WeekGrid(
+                      courses: courses,
+                      hasRecordings: hasRecordings,
+                      monday: monday,
+                      today: now,
+                      onSelectDay: onOpenDay,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+    return ScheduleModeTransition(
+      daily: daily,
+      weekly: weeklyView,
+      dailyView: dailyView,
+    );
+  }
+}

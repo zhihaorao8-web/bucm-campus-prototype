@@ -3,13 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
-import 'ui/app_shell.dart';
-import 'ui/app_theme.dart';
+import 'ui/shell/app_shell.dart';
+import 'ui/common/app_theme.dart';
 import 'application/appearance_controller.dart';
 import 'config/runtime_config.dart';
 import 'platform/app_platform.dart';
-import 'ui/interface_scale.dart';
-import 'ui/app_icons.dart';
+import 'ui/common/interface_scale.dart';
+import 'ui/common/app_icons.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();

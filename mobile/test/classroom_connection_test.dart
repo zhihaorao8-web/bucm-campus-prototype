@@ -11,10 +11,10 @@ import 'package:campus_schedule/domain/classroom.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/classroom_access.dart';
 import 'package:campus_schedule/platform/classroom_session_cache.dart';
-import 'package:campus_schedule/ui/app_theme.dart';
-import 'package:campus_schedule/ui/classroom_connection_card.dart';
-import 'package:campus_schedule/ui/classroom_course_page.dart';
-import 'package:campus_schedule/ui/classroom_recording_timeline.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
+import 'package:campus_schedule/ui/classroom/classroom_connection_card.dart';
+import 'package:campus_schedule/ui/classroom/classroom_course_page.dart';
+import 'package:campus_schedule/ui/classroom/classroom_recording_timeline.dart';
 import 'classroom_recovery_page_test.dart' as fake;
 import 'support/memory_appearance.dart';
 import 'classroom_name_merge_test.dart'

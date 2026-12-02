@@ -1,8 +1,8 @@
 import 'package:campus_schedule/design/app_tokens.dart';
-import 'package:campus_schedule/ui/app_icons.dart';
-import 'package:campus_schedule/ui/app_theme.dart';
-import 'package:campus_schedule/ui/course_surface.dart';
-import 'package:campus_schedule/ui/school_loading_view.dart';
+import 'package:campus_schedule/ui/common/app_icons.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
+import 'package:campus_schedule/ui/common/course_surface.dart';
+import 'package:campus_schedule/ui/common/school_loading_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

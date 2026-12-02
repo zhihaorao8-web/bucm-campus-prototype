@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:campus_schedule/ui/classroom_webview_shell.dart';
+import 'package:campus_schedule/ui/classroom/classroom_webview_shell.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:campus_schedule/domain/classroom.dart';
