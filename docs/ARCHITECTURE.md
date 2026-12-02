@@ -7,7 +7,7 @@
 ## 分层与入口
 
 ```text
-mobile/lib/main.dart → AppShell（今日 / 课表 / [固定的图书馆] / 更多）
+mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入口] / 更多）
   config/         业务参数、存储路径、公开资源与桥接标识
   design/         固定色板、基础/语义/组件视觉令牌
   ui/             页面、组件、手势、路由；部分课堂流程仍在页面内
@@ -35,7 +35,8 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [固定的图书馆] / 更
 | 退出会话 | `ui/privacy_data_page.dart`（`PrivacyDataPage`）承载「隐私与数据」独立子页；各自确认后分别调用 `SchoolAdapter.clearSession`（经 `CampusNativeLogin.clearWithSession` 递增凭据代次并清除 Android 凭据/Cookies/WebStorage 及录播目录/进度，保留离线课表）、`CampusNativeLogin.clear()`（仅清除本机加密保存账密，保留会话与课表）或 `scheduleProvider.notifier.clear()`（清空本地课程，不影响会话与账密） | 缓存/存储/凭据 revision 与 Android `credentialGeneration` 阻止迟到回调写回；三项清理操作相互独立确认 |
 | 图书馆座位预约 | 「更多」打开 `ui/library_seat_query_page.dart` 的独立页，固定图书馆后也可从底栏进入嵌入页（实际切入后按需加载，合成示例模式下隔离）；三级空间选座视图与转场在 `ui/library_floor_overview.dart`（`LibraryFloorListView`、`LibraryFloorSchematicView`、楼层分组、`2F` 专绘与 `3F–5F` 区域方位模型、`LibrarySpatialLevelTransition`、`LibrarySeatViewModeTransition`）；具体区域选座双视图与骨架在 `ui/library_seat_map.dart`，区域/时段轴/预约与取消确认 `QuietSheet` 在 `ui/library_seat_sheets.dart`，“我的预约”焦点票卡与历史分层在 `ui/library_seat_bookings.dart`；`LibrarySeatQueries` 协调查询、预约确认和取消 | L1/L2 仅通过 `/ic-web/seatMenu` 拉取楼层与区域目录，进入 L3 具体区域后才按需拉取座位清单。需要认证时「登录校园账号」先调用 `LibrarySeatReader.tryReuseCampusSession`（无界面受限 WebView 检查是否可复用有效 CAS 会话并在 `/ic-web/seatMenu` 就绪后无弹窗返回，见 `CampusLoginTarget.library`），前台座位目录或座位查询报告认证失败且存在保存记录时，可主动走同一认证流程；会话无法复用时进入自动关闭的 `CampusLoginPage`，完成后均由 `showAppNotice` 提示登录成功并仅作只读刷新（0 次自动写重试）；`LibrarySeatPage` 继续作为显式「打开学校预约网页」手动回退。退出会话或离页丢弃迟到响应与个人数据 |
 | 外观与语录 | `AppearanceController`、`QuoteService` → 主题及今日展示 | 外观独立存储；在线语录默认关闭，失败回退本地 |
-| 底栏固定偏好 | 「更多」打开 `DockCustomizationPage` 编辑草稿。`AppearanceSettings.pinnedDockFeature` 通过 `AppearanceController.change` 与外观偏好写入同一个 `appearance-v1.json` 文件。 | 仅保存允许的功能键。缺失或无效时回落三席，保留同文件的其他偏好。先原子保存再发布选择，失败保留原值和待重试的草稿。 |
+| 底栏固定偏好 | 「更多」打开 `DockCustomizationPage` 编辑草稿。`AppearanceSettings.pinnedDockFeature` 通过 `AppearanceController.change` 与外观偏好写入同一个 `appearance-v1.json` 文件。 | 仅保存图书馆、考试、成绩或体测其中一项的功能键。缺失或无效时回落三席，保留同文件的其他偏好。先原子保存再发布选择，失败保留原值和待重试的草稿。 |
+| 固定教务页会话 | `AppShell` 把固定教务目的地嵌入主壳。`TeachingQueryView` 共享独立页和嵌入页的学期、线路、手动查询及官方页回退；嵌入态由来源页壳控制活动状态。 | 恢复偏好、预建、切入和横滑经过时均不创建教务会话。用户主动连接后才准备学期，随后由本人提交查询。离开、替换、移除或学校会话变化时释放查询会话并拒绝迟到结果。独立页仍从「更多」进入。 |
 
 认证由用户在可见官方页面或阶段 2/3 直连原生表单完成；仅在本人主动勾选并完成全部验证后由 Android Keystore 本机加密保存一组账密（手机号与扫码登录不保存账密）；二维码仅在用户明确点击「保存二维码」后通过 `cn.bucm.campus/login_actions` 写入系统相册，并仅允许按固定包名白名单唤起企业微信/微信。阶段 4 的 `takeForRecovery` 方法通道仅接受获准业务对应的官方 CAS HTTPS 地址，Android 前台代次与清除代次变更时丢弃结果。凭据仅在当次 Flutter 认证调用中短暂使用，在同一次脚本调用内重新核对当前顶层文档、服务与表单提交目标。下载Cookie仅在原生内存中按验证后的目标使用，不返回Dart。学校导出、主文档、认证和媒体分别校验用途/域名/端口/路径，不能合并为宽泛白名单。真实数据不进入测试或Git。
 

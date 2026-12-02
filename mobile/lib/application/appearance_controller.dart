@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-enum PinnedDockFeature { none, library }
+enum PinnedDockFeature { none, library, exam, grade, fitness }
 
 @immutable
 class AppearanceSettings {

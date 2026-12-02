@@ -9,6 +9,8 @@ import 'course_surface.dart';
 import 'teaching_query_view.dart';
 import 'visual_policy.dart';
 
+export 'teaching_query_view.dart' show TeachingQueryTabController;
+
 typedef TeachingFitnessSessionFactory = TeachingFitnessSession Function();
 typedef TeachingFitnessLoginOpener = TeachingQueryLoginOpener;
 typedef TeachingFitnessOfficialPageBuilder =
@@ -62,6 +64,11 @@ class TeachingFitnessPage extends StatelessWidget {
     this.loginOpener,
     this.officialPageBuilder,
     this.autoConnect = true,
+    this.embedded = false,
+    this.active = true,
+    this.scrollController,
+    this.contentInsets,
+    this.tabController,
   });
 
   final bool demo;
@@ -70,13 +77,23 @@ class TeachingFitnessPage extends StatelessWidget {
   final TeachingFitnessLoginOpener? loginOpener;
   final TeachingFitnessOfficialPageBuilder? officialPageBuilder;
   final bool autoConnect;
+  final bool embedded;
+  final bool active;
+  final ScrollController? scrollController;
+  final EdgeInsets? contentInsets;
+  final TeachingQueryTabController? tabController;
 
   @override
   Widget build(BuildContext context) {
     return TeachingQueryView<TeachingFitnessResult, TeachingFitnessSession>(
       demo: demo,
       onExitDemo: onExitDemo,
-      autoConnect: autoConnect,
+      autoConnect: embedded ? false : autoConnect,
+      embedded: embedded,
+      active: active,
+      scrollController: scrollController,
+      contentInsets: contentInsets,
+      tabController: tabController,
       icon: AppIcons.clock,
       keys: _fitnessKeys,
       copy: _fitnessCopy,
@@ -318,14 +335,17 @@ class _FitnessSummaryTile extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 value,
-                style: (hasValue
-                        ? theme.textTheme.titleLarge
-                        : theme.textTheme.bodyMedium)
-                    ?.copyWith(
-                      color: fg,
-                      fontWeight: hasValue ? FontWeight.w700 : FontWeight.w500,
-                      fontFeatures: tabularTime,
-                    ),
+                style:
+                    (hasValue
+                            ? theme.textTheme.titleLarge
+                            : theme.textTheme.bodyMedium)
+                        ?.copyWith(
+                          color: fg,
+                          fontWeight: hasValue
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          fontFeatures: tabularTime,
+                        ),
               ),
             ],
           ),
@@ -362,11 +382,7 @@ class _FitnessEmptyItemsNotice extends StatelessWidget {
         ),
         child: Row(
           children: [
-            AppIcon(
-              AppIcons.info,
-              size: 16,
-              color: colors.onSurfaceVariant,
-            ),
+            AppIcon(AppIcons.info, size: 16, color: colors.onSurfaceVariant),
             const SizedBox(width: AppSpace.sm),
             Expanded(
               child: Text(
@@ -477,11 +493,7 @@ class _FitnessItemsList extends StatelessWidget {
                           ),
                   ),
                   if (i < items.length - 1)
-                    Divider(
-                      height: AppSpace.md,
-                      thickness: 0.5,
-                      color: border,
-                    ),
+                    Divider(height: AppSpace.md, thickness: 0.5, color: border),
                 ],
               ],
             ),

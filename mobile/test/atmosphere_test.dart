@@ -2025,30 +2025,25 @@ void main() {
       expect(backdropTab(), 3);
       expect(motion().boostActive, isFalse);
       expect(motion().speedMultiplier, closeTo(1.0, .01));
-      final beforePin = motion().elapsedSeconds;
 
-      await container
-          .read(appearanceProvider.notifier)
-          .change(
-            (v) => v.copyWith(pinnedDockFeature: PinnedDockFeature.library),
-          );
-      await tester.pump();
-      expect(backdropTab(), 3);
-      expect(motion().boostActive, isFalse);
-      await tester.pump(const Duration(milliseconds: 200));
-      final afterPin = motion().elapsedSeconds;
-      expect(afterPin - beforePin, closeTo(.200, .02));
-      expect(motion().speedMultiplier, closeTo(1.0, .01));
-
-      await container
-          .read(appearanceProvider.notifier)
-          .change((v) => v.copyWith(pinnedDockFeature: PinnedDockFeature.none));
-      await tester.pump();
-      expect(backdropTab(), 3);
-      expect(motion().boostActive, isFalse);
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(motion().elapsedSeconds - afterPin, closeTo(.200, .02));
-      expect(motion().speedMultiplier, closeTo(1.0, .01));
+      for (final nextPinned in [
+        PinnedDockFeature.library,
+        PinnedDockFeature.exam,
+        PinnedDockFeature.grade,
+        PinnedDockFeature.fitness,
+        PinnedDockFeature.none,
+      ]) {
+        final before = motion().elapsedSeconds;
+        await container
+            .read(appearanceProvider.notifier)
+            .change((v) => v.copyWith(pinnedDockFeature: nextPinned));
+        await tester.pump();
+        expect(backdropTab(), 3);
+        expect(motion().boostActive, isFalse);
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(motion().elapsedSeconds - before, closeTo(.200, .02));
+        expect(motion().speedMultiplier, closeTo(1.0, .01));
+      }
 
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

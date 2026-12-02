@@ -49,13 +49,35 @@ class GlassNavigation extends ConsumerWidget {
     label: '图书馆',
     icon: AppIcons.book,
   );
+  static const examItem = GlassNavigationItem(
+    id: 'exam',
+    label: '考试',
+    icon: AppIcons.calendar,
+  );
+  static const gradeItem = GlassNavigationItem(
+    id: 'grade',
+    label: '成绩',
+    icon: AppIcons.book,
+  );
+  static const fitnessItem = GlassNavigationItem(
+    id: 'fitness',
+    label: '体测',
+    icon: AppIcons.clock,
+  );
 
-  static List<GlassNavigationItem> itemsFor(PinnedDockFeature pinned) => [
-    defaultItems[0],
-    defaultItems[1],
-    if (pinned == PinnedDockFeature.library) libraryItem,
-    defaultItems[2],
-  ];
+  static GlassNavigationItem? pinnedItemFor(PinnedDockFeature pinned) =>
+      switch (pinned) {
+        PinnedDockFeature.none => null,
+        PinnedDockFeature.library => libraryItem,
+        PinnedDockFeature.exam => examItem,
+        PinnedDockFeature.grade => gradeItem,
+        PinnedDockFeature.fitness => fitnessItem,
+      };
+
+  static List<GlassNavigationItem> itemsFor(PinnedDockFeature pinned) {
+    final extra = pinnedItemFor(pinned);
+    return [defaultItems[0], defaultItems[1], ?extra, defaultItems[2]];
+  }
 
   static const labels = ['今日', '课表', '更多'];
   static const icons = [AppIcons.sun, AppIcons.calendarWeek, AppIcons.grid];

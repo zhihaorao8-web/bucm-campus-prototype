@@ -9,6 +9,8 @@ import 'course_surface.dart';
 import 'teaching_query_view.dart';
 import 'visual_policy.dart';
 
+export 'teaching_query_view.dart' show TeachingQueryTabController;
+
 typedef TeachingGradeSessionFactory = TeachingGradeSession Function();
 typedef TeachingGradeLoginOpener = TeachingQueryLoginOpener;
 typedef TeachingGradeOfficialPageBuilder =
@@ -36,9 +38,8 @@ final _gradeCopy = TeachingQueryCopy(
   loginSuccessNotice: '校园账号登录成功，正在准备可选学期',
   loadingConnectSubtitle: '正在准备学校可选学期，不会自动提交成绩查询。',
   loadingQuerySubtitle: '正在读取学校官方课程成绩记录，请稍候。',
-  loadingQueryTitle: (termLabel) => termLabel == '全部学期'
-      ? '正在查询全部学期课程成绩'
-      : '正在查询 $termLabel 课程成绩',
+  loadingQueryTitle: (termLabel) =>
+      termLabel == '全部学期' ? '正在查询全部学期课程成绩' : '正在查询 $termLabel 课程成绩',
   idleTitle: '准备课程成绩查询',
   idleDetail: '默认使用校园网直连，校外可在右上角切换学校 WebVPN。连接后仅获取学校可选学期，点击「查询课程成绩」后才会读取成绩。',
   readyTitle: (termLabel) => termLabel == null
@@ -70,6 +71,11 @@ class TeachingGradePage extends StatelessWidget {
     this.loginOpener,
     this.officialPageBuilder,
     this.autoConnect = true,
+    this.embedded = false,
+    this.active = true,
+    this.scrollController,
+    this.contentInsets,
+    this.tabController,
   });
 
   final bool demo;
@@ -78,13 +84,23 @@ class TeachingGradePage extends StatelessWidget {
   final TeachingGradeLoginOpener? loginOpener;
   final TeachingGradeOfficialPageBuilder? officialPageBuilder;
   final bool autoConnect;
+  final bool embedded;
+  final bool active;
+  final ScrollController? scrollController;
+  final EdgeInsets? contentInsets;
+  final TeachingQueryTabController? tabController;
 
   @override
   Widget build(BuildContext context) {
     return TeachingQueryView<TeachingGrade, TeachingGradeSession>(
       demo: demo,
       onExitDemo: onExitDemo,
-      autoConnect: autoConnect,
+      autoConnect: embedded ? false : autoConnect,
+      embedded: embedded,
+      active: active,
+      scrollController: scrollController,
+      contentInsets: contentInsets,
+      tabController: tabController,
       icon: AppIcons.book,
       keys: _gradeKeys,
       copy: _gradeCopy,
@@ -127,7 +143,10 @@ class TeachingGradePage extends StatelessWidget {
                 children: [
                   Semantics(
                     header: true,
-                    child: Text(headerTitle, style: theme.textTheme.titleMedium),
+                    child: Text(
+                      headerTitle,
+                      style: theme.textTheme.titleMedium,
+                    ),
                   ),
                   Text(
                     '共 ${records.length} 条记录',
@@ -332,9 +351,13 @@ class _GradeScoreBox extends StatelessWidget {
         ? (highContrast
               ? colors.surfaceContainerHighest
               : colors.primaryContainer.withValues(alpha: .72))
-        : colors.surfaceContainerHighest.withValues(alpha: highContrast ? 1 : .6);
+        : colors.surfaceContainerHighest.withValues(
+            alpha: highContrast ? 1 : .6,
+          );
     final border = hasValue
-        ? (highContrast ? colors.outline : colors.primary.withValues(alpha: .28))
+        ? (highContrast
+              ? colors.outline
+              : colors.primary.withValues(alpha: .28))
         : (highContrast ? colors.outline : colors.outlineVariant);
     final fg = hasValue
         ? (highContrast ? colors.onSurface : colors.onPrimaryContainer)
@@ -368,16 +391,17 @@ class _GradeScoreBox extends StatelessWidget {
                       child: Text(
                         value,
                         textAlign: TextAlign.end,
-                        style: (hasValue
-                                ? theme.textTheme.titleLarge
-                                : theme.textTheme.bodyMedium)
-                            ?.copyWith(
-                              color: fg,
-                              fontWeight: hasValue
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              fontFeatures: tabularTime,
-                            ),
+                        style:
+                            (hasValue
+                                    ? theme.textTheme.titleLarge
+                                    : theme.textTheme.bodyMedium)
+                                ?.copyWith(
+                                  color: fg,
+                                  fontWeight: hasValue
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  fontFeatures: tabularTime,
+                                ),
                       ),
                     ),
                   ],
@@ -397,16 +421,17 @@ class _GradeScoreBox extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         value,
-                        style: (hasValue
-                                ? theme.textTheme.titleLarge
-                                : theme.textTheme.bodyMedium)
-                            ?.copyWith(
-                              color: fg,
-                              fontWeight: hasValue
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              fontFeatures: tabularTime,
-                            ),
+                        style:
+                            (hasValue
+                                    ? theme.textTheme.titleLarge
+                                    : theme.textTheme.bodyMedium)
+                                ?.copyWith(
+                                  color: fg,
+                                  fontWeight: hasValue
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  fontFeatures: tabularTime,
+                                ),
                       ),
                     ],
                   ),
@@ -439,10 +464,7 @@ class _GradeTagPill extends StatelessWidget {
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(AppRadius.small),
-        border: Border.all(
-          width: highContrast ? 1 : .6,
-          color: borderColor,
-        ),
+        border: Border.all(width: highContrast ? 1 : .6, color: borderColor),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
@@ -462,10 +484,7 @@ class _GradeTagPill extends StatelessWidget {
 }
 
 class _GradeMarkPill extends StatelessWidget {
-  const _GradeMarkPill({
-    required this.mark,
-    required this.highContrast,
-  });
+  const _GradeMarkPill({required this.mark, required this.highContrast});
 
   final String mark;
   final bool highContrast;
@@ -545,11 +564,7 @@ class _GradeMetricsStrip extends StatelessWidget {
         ? colors.surfaceContainerHighest
         : colors.surfaceContainerLow.withValues(alpha: .65);
     final border = highContrast ? colors.outline : colors.outlineVariant;
-    final items = [
-      ('原始成绩', originalScore),
-      ('学分', credit),
-      ('绩点', gradePoint),
-    ];
+    final items = [('原始成绩', originalScore), ('学分', credit), ('绩点', gradePoint)];
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -623,7 +638,8 @@ class _GradeMetricsStrip extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (i < items.length - 1) const SizedBox(width: AppSpace.sm),
+                    if (i < items.length - 1)
+                      const SizedBox(width: AppSpace.sm),
                   ],
                 ],
               ),
@@ -633,10 +649,7 @@ class _GradeMetricsStrip extends StatelessWidget {
 }
 
 class _GradeRetakeRow extends StatelessWidget {
-  const _GradeRetakeRow({
-    required this.retakeTerm,
-    required this.stacked,
-  });
+  const _GradeRetakeRow({required this.retakeTerm, required this.stacked});
 
   final String retakeTerm;
   final bool stacked;

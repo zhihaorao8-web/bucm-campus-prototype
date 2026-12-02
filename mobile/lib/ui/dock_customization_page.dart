@@ -12,8 +12,8 @@ import 'glass_navigation.dart';
 import 'settings_scaffold.dart';
 import 'visual_policy.dart';
 
-/// Draft-based manager for pinning at most one Stage 1 quick feature
-/// (`PinnedDockFeature.library`) between Schedule and More.
+/// Draft-based manager for pinning at most one quick feature
+/// (library, exam, grade, or fitness) between Schedule and More.
 class DockCustomizationPage extends ConsumerStatefulWidget {
   const DockCustomizationPage({super.key});
 
@@ -99,6 +99,8 @@ class _DockCustomizationPageState extends ConsumerState<DockCustomizationPage> {
     final colors = theme.colorScheme;
     final ready = appearanceState.hasValue;
     final savedPinned = current.pinnedDockFeature;
+    final draftItem = GlassNavigation.pinnedItemFor(_draft);
+    final savedItem = GlassNavigation.pinnedItemFor(savedPinned);
     final previewItems = GlassNavigation.itemsFor(_draft);
     final previewSlots = previewItems.length;
 
@@ -127,14 +129,25 @@ class _DockCustomizationPageState extends ConsumerState<DockCustomizationPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    _draft == PinnedDockFeature.library
-                        ? '草稿预览：$previewSlots 席（第 3 席为「图书馆」，应用后生效）'
+                    draftItem != null
+                        ? '草稿预览：$previewSlots 席（第 3 席为「${draftItem.label}」，应用后生效）'
                         : '草稿预览：$previewSlots 席（默认 3 席，应用后生效）',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       fontWeight: FontWeight.w600,
                       color: colors.onSurface,
                     ),
                   ),
+                  if (_draft != savedPinned) ...[
+                    const SizedBox(height: AppSpace.xs),
+                    Text(
+                      savedItem != null
+                          ? '当前已生效：4 席（第 3 席为「${savedItem.label}」）'
+                          : '当前已生效：默认 3 席',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: AppSpace.md),
                   Semantics(
                     label:
@@ -160,7 +173,9 @@ class _DockCustomizationPageState extends ConsumerState<DockCustomizationPage> {
                               child: _PreviewSlotPill(
                                 key: ValueKey('dock-preview-slot-${item.id}'),
                                 item: item,
-                                highlighted: item.id == 'library',
+                                highlighted:
+                                    draftItem != null &&
+                                    item.id == draftItem.id,
                                 highContrast: policy.highContrast,
                               ),
                             ),
@@ -169,6 +184,115 @@ class _DockCustomizationPageState extends ConsumerState<DockCustomizationPage> {
                     ),
                   ),
                 ],
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpace.lg),
+          Padding(
+            padding: const EdgeInsets.only(
+              left: AppSpace.sm,
+              bottom: AppSpace.md,
+            ),
+            child: Text(
+              '选择要固定到底栏的常用入口（最多 1 项）',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+          Semantics(
+            container: true,
+            explicitChildNodes: true,
+            label: '可选底栏常用入口',
+            child: QuietCard(
+              cornerRadius: AppRadius.card,
+              insideMargin: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  _DockChoiceTile(
+                    optionKey: const ValueKey('dock-option-none'),
+                    title: '不固定（保持 3 席）',
+                    subtitle: '底栏仅常驻 今日 / 课表 / 更多，无空位占位',
+                    selected: _draft == PinnedDockFeature.none,
+                    enabled: ready && !_saving,
+                    highContrast: policy.highContrast,
+                    onSelect: () => _selectDraft(PinnedDockFeature.none),
+                  ),
+                  Divider(
+                    height: 1,
+                    thickness: 0.5,
+                    indent: AppSpace.comfortable,
+                    endIndent: AppSpace.comfortable,
+                    color: colors.outlineVariant,
+                  ),
+                  _DockChoiceTile(
+                    optionKey: const ValueKey('dock-option-library'),
+                    title: '图书馆座位预约（底栏名：图书馆）',
+                    subtitle: '作为第 3 席嵌入式一级页，切入后按需加载，需校园网直连',
+                    selected: _draft == PinnedDockFeature.library,
+                    enabled: ready && !_saving,
+                    highContrast: policy.highContrast,
+                    onSelect: () => _selectDraft(PinnedDockFeature.library),
+                  ),
+                  Divider(
+                    height: 1,
+                    thickness: 0.5,
+                    indent: AppSpace.comfortable,
+                    endIndent: AppSpace.comfortable,
+                    color: colors.outlineVariant,
+                  ),
+                  _DockChoiceTile(
+                    optionKey: const ValueKey('dock-option-exam'),
+                    title: '考试安排查询（底栏名：考试）',
+                    subtitle: '作为第 3 席嵌入式一级页，切入不自动联网或查询，需本人点击连接与查询',
+                    selected: _draft == PinnedDockFeature.exam,
+                    enabled: ready && !_saving,
+                    highContrast: policy.highContrast,
+                    onSelect: () => _selectDraft(PinnedDockFeature.exam),
+                  ),
+                  Divider(
+                    height: 1,
+                    thickness: 0.5,
+                    indent: AppSpace.comfortable,
+                    endIndent: AppSpace.comfortable,
+                    color: colors.outlineVariant,
+                  ),
+                  _DockChoiceTile(
+                    optionKey: const ValueKey('dock-option-grade'),
+                    title: '课程成绩查询（底栏名：成绩）',
+                    subtitle: '作为第 3 席嵌入式一级页，切入不自动联网或查询，需本人点击连接与查询',
+                    selected: _draft == PinnedDockFeature.grade,
+                    enabled: ready && !_saving,
+                    highContrast: policy.highContrast,
+                    onSelect: () => _selectDraft(PinnedDockFeature.grade),
+                  ),
+                  Divider(
+                    height: 1,
+                    thickness: 0.5,
+                    indent: AppSpace.comfortable,
+                    endIndent: AppSpace.comfortable,
+                    color: colors.outlineVariant,
+                  ),
+                  _DockChoiceTile(
+                    optionKey: const ValueKey('dock-option-fitness'),
+                    title: '体测成绩查询（底栏名：体测）',
+                    subtitle: '作为第 3 席嵌入式一级页，切入不自动联网或查询，需本人点击连接与查询',
+                    selected: _draft == PinnedDockFeature.fitness,
+                    enabled: ready && !_saving,
+                    highContrast: policy.highContrast,
+                    onSelect: () => _selectDraft(PinnedDockFeature.fitness),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpace.md),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+            child: Text(
+              '「应用设置」保持独立配置页面，不可固定到底栏；固定后仍可在「更多」打开独立页，取消或返回不会更改当前底栏。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
               ),
             ),
           ),
@@ -219,67 +343,6 @@ class _DockCustomizationPageState extends ConsumerState<DockCustomizationPage> {
               ),
             ),
           ],
-          const SizedBox(height: AppSpace.lg),
-          Padding(
-            padding: const EdgeInsets.only(
-              left: AppSpace.sm,
-              bottom: AppSpace.md,
-            ),
-            child: Text(
-              '选择要固定到底栏的常用入口（最多 1 项）',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-          Semantics(
-            container: true,
-            explicitChildNodes: true,
-            label: '可选底栏常用入口',
-            child: QuietCard(
-              cornerRadius: AppRadius.card,
-              insideMargin: EdgeInsets.zero,
-              child: Column(
-                children: [
-                  _DockChoiceTile(
-                    optionKey: const ValueKey('dock-option-none'),
-                    title: '不固定（保持 3 席）',
-                    subtitle: '底栏仅常驻 今日 / 课表 / 更多，无空位占位',
-                    selected: _draft == PinnedDockFeature.none,
-                    enabled: ready && !_saving,
-                    highContrast: policy.highContrast,
-                    onSelect: () => _selectDraft(PinnedDockFeature.none),
-                  ),
-                  Divider(
-                    height: 1,
-                    thickness: 0.5,
-                    indent: AppSpace.comfortable,
-                    endIndent: AppSpace.comfortable,
-                    color: colors.outlineVariant,
-                  ),
-                  _DockChoiceTile(
-                    optionKey: const ValueKey('dock-option-library'),
-                    title: '图书馆座位预约（底栏名：图书馆）',
-                    subtitle: '作为第 3 席嵌入式一级页，切入后按需加载，需校园网直连',
-                    selected: _draft == PinnedDockFeature.library,
-                    enabled: ready && !_saving,
-                    highContrast: policy.highContrast,
-                    onSelect: () => _selectDraft(PinnedDockFeature.library),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpace.md),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
-            child: Text(
-              '「应用设置」保持独立配置页面，不可固定到底栏；取消或返回不会更改当前底栏。',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ),
           const SizedBox(height: AppSpace.lg),
           AppActionButton(
             key: const ValueKey('dock-manage-apply'),

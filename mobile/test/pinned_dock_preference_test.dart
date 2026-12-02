@@ -41,7 +41,7 @@ void main() {
       swipePages: true,
     ).toJson();
 
-    for (final value in [null, 'exam', 'settings', 1]) {
+    for (final value in [null, 'unavailable', 'settings', 1]) {
       final loaded = AppearanceSettings.fromJson({
         ...preferences,
         'pinnedDockFeature': ?value,
@@ -49,6 +49,18 @@ void main() {
       expect(loaded.pinnedDockFeature, PinnedDockFeature.none);
       expect(loaded.mode, ThemeMode.dark);
       expect(loaded.swipePages, isTrue);
+    }
+  });
+
+  test('each supported query shortcut round-trips as a stable feature key', () {
+    for (final feature in [
+      PinnedDockFeature.exam,
+      PinnedDockFeature.grade,
+      PinnedDockFeature.fitness,
+    ]) {
+      final json = AppearanceSettings(pinnedDockFeature: feature).toJson();
+      expect(json['pinnedDockFeature'], feature.name);
+      expect(AppearanceSettings.fromJson(json).pinnedDockFeature, feature);
     }
   });
 }

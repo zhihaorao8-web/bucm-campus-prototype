@@ -535,6 +535,22 @@ void main() {
           AppIcons.book,
           AppIcons.grid,
         ]);
+        for (final (feature, expectedIcon) in [
+          (PinnedDockFeature.exam, AppIcons.calendar),
+          (PinnedDockFeature.grade, AppIcons.book),
+          (PinnedDockFeature.fitness, AppIcons.clock),
+        ]) {
+          await container
+              .read(appearanceProvider.notifier)
+              .change((v) => v.copyWith(pinnedDockFeature: feature));
+          await tester.pumpAndSettle();
+          expect(previewDockIcons(), [
+            AppIcons.sun,
+            AppIcons.calendarWeek,
+            expectedIcon,
+            AppIcons.grid,
+          ]);
+        }
 
         final themeRow = find.byKey(
           const ValueKey('appearance-backdrop-theme'),

@@ -5,6 +5,7 @@ import 'app_controls.dart';
 import 'app_icon_controls.dart';
 import 'app_icons.dart';
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,12 +38,16 @@ import 'schedule_search_page.dart';
 import 'teaching_exam_page.dart';
 import 'teaching_fitness_page.dart';
 import 'teaching_grade_page.dart';
+import 'teaching_query_view.dart';
 import 'app_theme.dart';
 
 enum AppDestination {
   today(id: 'today', title: '今日', backdropTab: 0, artisticTitle: true),
   schedule(id: 'schedule', title: '课表', backdropTab: 1, artisticTitle: true),
   library(id: 'library', title: '图书馆', backdropTab: 2, artisticTitle: true),
+  exam(id: 'exam', title: '考试安排查询', backdropTab: 2, artisticTitle: false),
+  grade(id: 'grade', title: '课程成绩查询', backdropTab: 2, artisticTitle: false),
+  fitness(id: 'fitness', title: '体测成绩查询', backdropTab: 2, artisticTitle: false),
   more(id: 'more', title: '更多', backdropTab: 3, artisticTitle: false);
 
   const AppDestination({
@@ -57,20 +62,34 @@ enum AppDestination {
   final int backdropTab;
   final bool artisticTitle;
 
+  bool get isTeachingQuery => this == exam || this == grade || this == fitness;
+
   GlassNavigationItem get navItem => switch (this) {
     today => GlassNavigation.defaultItems[0],
     schedule => GlassNavigation.defaultItems[1],
     library => GlassNavigation.libraryItem,
+    exam => GlassNavigation.examItem,
+    grade => GlassNavigation.gradeItem,
+    fitness => GlassNavigation.fitnessItem,
     more => GlassNavigation.defaultItems[2],
   };
 }
 
-List<AppDestination> _destinationsFor(PinnedDockFeature pinned) => [
-  AppDestination.today,
-  AppDestination.schedule,
-  if (pinned == PinnedDockFeature.library) AppDestination.library,
-  AppDestination.more,
-];
+List<AppDestination> _destinationsFor(PinnedDockFeature pinned) {
+  final extra = switch (pinned) {
+    PinnedDockFeature.none => null,
+    PinnedDockFeature.library => AppDestination.library,
+    PinnedDockFeature.exam => AppDestination.exam,
+    PinnedDockFeature.grade => AppDestination.grade,
+    PinnedDockFeature.fitness => AppDestination.fitness,
+  };
+  return [
+    AppDestination.today,
+    AppDestination.schedule,
+    ?extra,
+    AppDestination.more,
+  ];
+}
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({
@@ -79,12 +98,20 @@ class AppShell extends ConsumerStatefulWidget {
     this.teachingExamSessionFactory,
     this.teachingGradeSessionFactory,
     this.teachingFitnessSessionFactory,
+    this.teachingLoginOpener,
+    this.teachingExamOfficialPageBuilder,
+    this.teachingGradeOfficialPageBuilder,
+    this.teachingFitnessOfficialPageBuilder,
   });
 
   final LibrarySeatReader? libraryReader;
   final TeachingExamSessionFactory? teachingExamSessionFactory;
   final TeachingGradeSessionFactory? teachingGradeSessionFactory;
   final TeachingFitnessSessionFactory? teachingFitnessSessionFactory;
+  final TeachingQueryLoginOpener? teachingLoginOpener;
+  final TeachingExamOfficialPageBuilder? teachingExamOfficialPageBuilder;
+  final TeachingGradeOfficialPageBuilder? teachingGradeOfficialPageBuilder;
+  final TeachingFitnessOfficialPageBuilder? teachingFitnessOfficialPageBuilder;
 
   @override
   ConsumerState<AppShell> createState() => _AppShellState();
@@ -98,6 +125,8 @@ class _AppShellState extends ConsumerState<AppShell>
   int _targetDestinationToken = 0;
   int _remapToken = 0;
   bool _remapping = false;
+  bool _scrubbing = false;
+  bool _animatingToTarget = false;
   bool _openingSettings = false, _openingDockManager = false;
   int week = 0, day = schoolNow().weekday;
   bool daily = false, demo = false, busy = false;
@@ -106,6 +135,12 @@ class _AppShellState extends ConsumerState<AppShell>
   final navigation = PageController();
   final dayController = ScrollController();
   final _libraryTabController = LibrarySeatTabController();
+  final Map<AppDestination, TeachingQueryTabController>
+  _teachingTabControllers = {
+    AppDestination.exam: TeachingQueryTabController(),
+    AppDestination.grade: TeachingQueryTabController(),
+    AppDestination.fitness: TeachingQueryTabController(),
+  };
   final Map<AppDestination, MiuixExitUntilCollapsedScrollBehavior>
   _scrollBehaviors = {
     for (final destination in AppDestination.values)
@@ -190,6 +225,9 @@ class _AppShellState extends ConsumerState<AppShell>
     navigation.dispose();
     dayController.dispose();
     _libraryTabController.dispose();
+    for (final controller in _teachingTabControllers.values) {
+      controller.dispose();
+    }
     badgeTicket++;
     badgeTimer?.cancel();
     classroomLibrary.changes.removeListener(refreshRecordingBadges);
@@ -202,6 +240,22 @@ class _AppShellState extends ConsumerState<AppShell>
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
+
+  bool _isDestinationActive(AppDestination destination) =>
+      !_remapping &&
+      !_scrubbing &&
+      !_animatingToTarget &&
+      _targetDestination == null &&
+      _currentDestination == destination;
+
+  bool _canRunTeachingDestination(AppDestination destination) =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      switch (destination) {
+        AppDestination.exam => widget.teachingExamSessionFactory != null,
+        AppDestination.grade => widget.teachingGradeSessionFactory != null,
+        AppDestination.fitness => widget.teachingFitnessSessionFactory != null,
+        _ => false,
+      };
 
   double _resolvedNavigationPosition(int currentIndex) => _remapping
       ? currentIndex.toDouble()
@@ -217,9 +271,10 @@ class _AppShellState extends ConsumerState<AppShell>
         ].every((match) => match);
     if (same) return;
 
-    final removedLibrary =
-        _destinations.contains(AppDestination.library) &&
-        !nextDestinations.contains(AppDestination.library);
+    final removedDestinations = [
+      for (final destination in _destinations)
+        if (!nextDestinations.contains(destination)) destination,
+    ];
     final desired = _targetDestination ?? _currentDestination;
     final nextCurrent = nextDestinations.contains(desired)
         ? desired
@@ -228,6 +283,8 @@ class _AppShellState extends ConsumerState<AppShell>
     _destinations = nextDestinations;
     _currentDestination = nextCurrent;
     _targetDestination = null;
+    _animatingToTarget = false;
+    _scrubbing = false;
     _remapping = true;
     ++_targetDestinationToken;
     final remapToken = ++_remapToken;
@@ -235,13 +292,16 @@ class _AppShellState extends ConsumerState<AppShell>
       _backdropScrubbing.value = false;
     }
 
-    if (removedLibrary) {
-      final oldBehavior = _scrollBehaviors[AppDestination.library]!;
-      _scrollBehaviors[AppDestination.library] = miuixScrollBehavior(
-        snapOnRelease: false,
-      );
+    if (removedDestinations.isNotEmpty) {
+      final oldBehaviors = <MiuixExitUntilCollapsedScrollBehavior>[];
+      for (final removed in removedDestinations) {
+        oldBehaviors.add(_scrollBehaviors[removed]!);
+        _scrollBehaviors[removed] = miuixScrollBehavior(snapOnRelease: false);
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        oldBehavior.state.dispose();
+        for (final oldBehavior in oldBehaviors) {
+          oldBehavior.state.dispose();
+        }
       });
     }
 
@@ -361,6 +421,7 @@ class _AppShellState extends ConsumerState<AppShell>
     if (_openingDockManager) return;
     _openingDockManager = true;
     try {
+      ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
       final saved = await Navigator.of(context).push<PinnedDockFeature?>(
         MaterialPageRoute<PinnedDockFeature?>(
           builder: (_) => const DockCustomizationPage(),
@@ -371,9 +432,10 @@ class _AppShellState extends ConsumerState<AppShell>
           _currentDestination != AppDestination.more) {
         selectDestination(AppDestination.more);
       }
+      final pinnedItem = GlassNavigation.pinnedItemFor(saved);
       message(
-        saved == PinnedDockFeature.library
-            ? '已将「图书馆」固定到底栏（4 席）'
+        pinnedItem != null
+            ? '已将「${pinnedItem.label}」固定到底栏（4 席）'
             : '已移除底栏常用入口，恢复 3 席',
         success: true,
       );
@@ -407,6 +469,8 @@ class _AppShellState extends ConsumerState<AppShell>
             demo: demo,
             onExitDemo: _exitDemo,
             sessionFactory: widget.teachingExamSessionFactory,
+            loginOpener: widget.teachingLoginOpener,
+            officialPageBuilder: widget.teachingExamOfficialPageBuilder,
           ),
         ),
       ),
@@ -422,6 +486,8 @@ class _AppShellState extends ConsumerState<AppShell>
             demo: demo,
             onExitDemo: _exitDemo,
             sessionFactory: widget.teachingGradeSessionFactory,
+            loginOpener: widget.teachingLoginOpener,
+            officialPageBuilder: widget.teachingGradeOfficialPageBuilder,
           ),
         ),
       ),
@@ -437,6 +503,8 @@ class _AppShellState extends ConsumerState<AppShell>
             demo: demo,
             onExitDemo: _exitDemo,
             sessionFactory: widget.teachingFitnessSessionFactory,
+            loginOpener: widget.teachingLoginOpener,
+            officialPageBuilder: widget.teachingFitnessOfficialPageBuilder,
           ),
         ),
       ),
@@ -531,13 +599,19 @@ class _AppShellState extends ConsumerState<AppShell>
                     if (!_backdropScrubbing.value) {
                       _backdropScrubbing.value = true;
                     }
-                    if (_targetDestination != null) {
-                      setState(() => _targetDestination = null);
+                    if (!_scrubbing ||
+                        _targetDestination != null ||
+                        _animatingToTarget) {
+                      setState(() {
+                        _scrubbing = true;
+                        _targetDestination = null;
+                        _animatingToTarget = false;
+                      });
                     }
                   } else if (notification is ScrollUpdateNotification ||
                       notification is ScrollEndNotification) {
-                    if (notification is ScrollEndNotification &&
-                        _backdropScrubbing.value) {
+                    final ended = notification is ScrollEndNotification;
+                    if (ended && _backdropScrubbing.value) {
                       _backdropScrubbing.value = false;
                     }
                     if (navigation.hasClients &&
@@ -548,16 +622,28 @@ class _AppShellState extends ConsumerState<AppShell>
                           page < _destinations.length) {
                         final dest = _destinations[page];
                         final settled =
-                            notification is ScrollEndNotification ||
-                            (navigation.page! - page).abs() < 0.001;
-                        if (dest != _currentDestination ||
-                            (settled && _targetDestination == dest)) {
-                          setState(() {
-                            _currentDestination = dest;
-                            if (settled && _targetDestination == dest) {
+                            ended || (navigation.page! - page).abs() < 0.001;
+                        final target = _targetDestination;
+                        if (target != null) {
+                          if (dest == target && settled) {
+                            setState(() {
+                              _currentDestination = dest;
                               _targetDestination = null;
-                            }
-                          });
+                              _animatingToTarget = false;
+                              _scrubbing = false;
+                            });
+                          }
+                        } else {
+                          final clearScrub = ended && _scrubbing;
+                          if (dest != _currentDestination ||
+                              clearScrub ||
+                              (ended && _animatingToTarget)) {
+                            setState(() {
+                              _currentDestination = dest;
+                              if (clearScrub) _scrubbing = false;
+                              if (ended) _animatingToTarget = false;
+                            });
+                          }
                         }
                       }
                     }
@@ -581,13 +667,12 @@ class _AppShellState extends ConsumerState<AppShell>
                       return;
                     }
                     final dest = _destinations[value];
-                    if (dest != _currentDestination ||
-                        _targetDestination == dest) {
+                    if (_targetDestination != null) {
+                      return;
+                    }
+                    if (dest != _currentDestination) {
                       setState(() {
                         _currentDestination = dest;
-                        if (_targetDestination == dest) {
-                          _targetDestination = null;
-                        }
                       });
                     }
                   },
@@ -738,6 +823,17 @@ class _AppShellState extends ConsumerState<AppShell>
                 ),
               ),
             ],
+            if (!demo && destination.isTeachingQuery)
+              TeachingQueryRouteMenuAction(
+                controller: _teachingTabControllers[destination]!,
+                buttonKey: ValueKey('teaching-${destination.id}-route-menu'),
+                highContrast: AppVisualPolicy.of(
+                  context,
+                  appearance,
+                ).highContrast,
+                visible: _canRunTeachingDestination(destination),
+                enabled: _isDestinationActive(destination),
+              ),
             if (destination == AppDestination.today ||
                 destination == AppDestination.more)
               Tooltip(
@@ -828,16 +924,55 @@ class _AppShellState extends ConsumerState<AppShell>
 
   Widget libraryTab(EdgeInsets insets) => LibrarySeatQueryPage(
     embedded: true,
-    active:
-        _currentDestination == AppDestination.library &&
-        (_targetDestination == null ||
-            _targetDestination == AppDestination.library),
+    active: _isDestinationActive(AppDestination.library),
     demo: demo,
     onExitDemo: _exitDemo,
     reader: widget.libraryReader,
     scrollController: _pageControllers[AppDestination.library],
     contentInsets: insets,
     tabController: _libraryTabController,
+  );
+
+  Widget teachingExamTab(EdgeInsets insets) => TeachingExamPage(
+    embedded: true,
+    autoConnect: false,
+    active: _isDestinationActive(AppDestination.exam),
+    demo: demo,
+    onExitDemo: _exitDemo,
+    sessionFactory: widget.teachingExamSessionFactory,
+    loginOpener: widget.teachingLoginOpener,
+    officialPageBuilder: widget.teachingExamOfficialPageBuilder,
+    scrollController: _pageControllers[AppDestination.exam],
+    contentInsets: insets,
+    tabController: _teachingTabControllers[AppDestination.exam],
+  );
+
+  Widget teachingGradeTab(EdgeInsets insets) => TeachingGradePage(
+    embedded: true,
+    autoConnect: false,
+    active: _isDestinationActive(AppDestination.grade),
+    demo: demo,
+    onExitDemo: _exitDemo,
+    sessionFactory: widget.teachingGradeSessionFactory,
+    loginOpener: widget.teachingLoginOpener,
+    officialPageBuilder: widget.teachingGradeOfficialPageBuilder,
+    scrollController: _pageControllers[AppDestination.grade],
+    contentInsets: insets,
+    tabController: _teachingTabControllers[AppDestination.grade],
+  );
+
+  Widget teachingFitnessTab(EdgeInsets insets) => TeachingFitnessPage(
+    embedded: true,
+    autoConnect: false,
+    active: _isDestinationActive(AppDestination.fitness),
+    demo: demo,
+    onExitDemo: _exitDemo,
+    sessionFactory: widget.teachingFitnessSessionFactory,
+    loginOpener: widget.teachingLoginOpener,
+    officialPageBuilder: widget.teachingFitnessOfficialPageBuilder,
+    scrollController: _pageControllers[AppDestination.fitness],
+    contentInsets: insets,
+    tabController: _teachingTabControllers[AppDestination.fitness],
   );
 
   Widget navigationPage(
@@ -851,101 +986,96 @@ class _AppShellState extends ConsumerState<AppShell>
     child: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1000),
-        child: destination == AppDestination.library
-            ? libraryTab(insets)
-            : stored.when(
-                loading: () => const Center(
-                  child: CircularProgressIndicator(semanticsLabel: '正在读取本地课表'),
-                ),
-                error: (error, stack) => destination == AppDestination.more
-                    ? morePage(const ScheduleData(), insets, appearance)
-                    : Padding(
-                        padding: const EdgeInsets.all(AppSpace.xl),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Text(
-                              '本地课表暂时无法读取，原文件已保留。重新导入成功后将替换无法读取的课表；也可在更多操作中恢复备份。',
-                            ),
-                            const SizedBox(height: 16),
-                            MiuixButton(
-                              colors: MiuixButtonDefaults.buttonColorsPrimary(
-                                context,
-                              ),
-                              onPressed: openImport,
-                              child: const Text('重新导入'),
-                            ),
-                            PopupMenuButton<String>(
-                              tooltip: '更多恢复操作',
-                              onSelected: (action) async {
-                                if (action == 'retry') {
-                                  ref.invalidate(scheduleProvider);
-                                  return;
-                                }
-                                if (!await confirm(
-                                  '恢复备份',
-                                  '将使用上一份有效备份替换当前课表，原文件仍保留。',
-                                )) {
-                                  return;
-                                }
-                                try {
-                                  await ref
-                                      .read(scheduleProvider.notifier)
-                                      .restoreBackup();
-                                  if (mounted) message('已恢复备份课表');
-                                } catch (_) {
-                                  if (mounted) {
-                                    message('没有可恢复的备份，或恢复未成功。原文件已保留，请重新导入。');
-                                  }
-                                }
-                              },
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(
-                                  value: 'backup',
-                                  child: Text('恢复备份'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'retry',
-                                  child: Text('重新读取'),
-                                ),
-                              ],
-                              child: const Padding(
-                                padding: EdgeInsets.all(AppSpace.lg),
-                                child: Text('更多操作'),
-                              ),
-                            ),
-                          ],
+        child: switch (destination) {
+          AppDestination.library => libraryTab(insets),
+          AppDestination.exam => teachingExamTab(insets),
+          AppDestination.grade => teachingGradeTab(insets),
+          AppDestination.fitness => teachingFitnessTab(insets),
+          _ => stored.when(
+            loading: () => const Center(
+              child: CircularProgressIndicator(semanticsLabel: '正在读取本地课表'),
+            ),
+            error: (error, stack) => destination == AppDestination.more
+                ? morePage(const ScheduleData(), insets, appearance)
+                : Padding(
+                    padding: const EdgeInsets.all(AppSpace.xl),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Text(
+                          '本地课表暂时无法读取，原文件已保留。重新导入成功后将替换无法读取的课表；也可在更多操作中恢复备份。',
                         ),
-                      ),
-                data: (saved) {
-                  final data = demo ? demoSchedule(now) : saved;
-                  final semester = data.semesters.contains(selectedSemester)
-                      ? selectedSemester
-                      : data.semesters.firstOrNull;
-                  final courses = data.courses
-                      .where((c) => c.semester == semester)
-                      .toList();
-                  return destination == AppDestination.more
-                      ? morePage(data, insets, appearance)
-                      : courses.isEmpty
-                      ? ListView(
-                          key: PageStorageKey(
-                            'empty-page-${destination.backdropTab}',
+                        const SizedBox(height: 16),
+                        MiuixButton(
+                          colors: MiuixButtonDefaults.buttonColorsPrimary(
+                            context,
                           ),
-                          controller: _pageControllers[destination],
-                          padding: pagePadding(insets),
-                          children: [
-                            EmptySchedule(
-                              onImport: openImport,
-                              onDemo: startDemo,
-                            ),
+                          onPressed: openImport,
+                          child: const Text('重新导入'),
+                        ),
+                        PopupMenuButton<String>(
+                          tooltip: '更多恢复操作',
+                          onSelected: (action) async {
+                            if (action == 'retry') {
+                              ref.invalidate(scheduleProvider);
+                              return;
+                            }
+                            if (!await confirm(
+                              '恢复备份',
+                              '将使用上一份有效备份替换当前课表，原文件仍保留。',
+                            )) {
+                              return;
+                            }
+                            try {
+                              await ref
+                                  .read(scheduleProvider.notifier)
+                                  .restoreBackup();
+                              if (mounted) message('已恢复备份课表');
+                            } catch (_) {
+                              if (mounted) {
+                                message('没有可恢复的备份，或恢复未成功。原文件已保留，请重新导入。');
+                              }
+                            }
+                          },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(value: 'backup', child: Text('恢复备份')),
+                            PopupMenuItem(value: 'retry', child: Text('重新读取')),
                           ],
-                        )
-                      : destination == AppDestination.today
-                      ? home(data, courses, semester!, insets)
-                      : timetable(data, courses, semester!, insets);
-                },
-              ),
+                          child: const Padding(
+                            padding: EdgeInsets.all(AppSpace.lg),
+                            child: Text('更多操作'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+            data: (saved) {
+              final data = demo ? demoSchedule(now) : saved;
+              final semester = data.semesters.contains(selectedSemester)
+                  ? selectedSemester
+                  : data.semesters.firstOrNull;
+              final courses = data.courses
+                  .where((c) => c.semester == semester)
+                  .toList();
+              return destination == AppDestination.more
+                  ? morePage(data, insets, appearance)
+                  : courses.isEmpty
+                  ? ListView(
+                      key: PageStorageKey(
+                        'empty-page-${destination.backdropTab}',
+                      ),
+                      controller: _pageControllers[destination],
+                      padding: pagePadding(insets),
+                      children: [
+                        EmptySchedule(onImport: openImport, onDemo: startDemo),
+                      ],
+                    )
+                  : destination == AppDestination.today
+                  ? home(data, courses, semester!, insets)
+                  : timetable(data, courses, semester!, insets);
+            },
+          ),
+        },
       ),
     ),
   );
@@ -953,6 +1083,17 @@ class _AppShellState extends ConsumerState<AppShell>
   void selectDestination(AppDestination destination) {
     final index = _destinations.indexOf(destination);
     if (index < 0 || !navigation.hasClients) return;
+    final atTargetPage =
+        navigation.position.hasContentDimensions &&
+        ((navigation.page ?? index.toDouble()) - index).abs() < 0.001;
+    if (destination == _currentDestination &&
+        _targetDestination == null &&
+        !_animatingToTarget &&
+        !_scrubbing &&
+        !_remapping &&
+        atTargetPage) {
+      return;
+    }
     if (_backdropScrubbing.value) {
       _backdropScrubbing.value = false;
     }
@@ -961,6 +1102,8 @@ class _AppShellState extends ConsumerState<AppShell>
     if (MediaQuery.disableAnimationsOf(context)) {
       setState(() {
         _remapping = false;
+        _scrubbing = false;
+        _animatingToTarget = false;
         _targetDestination = null;
         _currentDestination = destination;
       });
@@ -968,7 +1111,9 @@ class _AppShellState extends ConsumerState<AppShell>
     } else {
       setState(() {
         _remapping = false;
+        _scrubbing = false;
         _targetDestination = destination;
+        _animatingToTarget = true;
       });
       unawaited(
         navigation
@@ -980,10 +1125,11 @@ class _AppShellState extends ConsumerState<AppShell>
             .whenComplete(() {
               if (mounted &&
                   _targetDestinationToken == token &&
-                  _targetDestination == destination) {
+                  (_targetDestination == destination || _animatingToTarget)) {
                 setState(() {
                   _currentDestination = destination;
                   _targetDestination = null;
+                  _animatingToTarget = false;
                 });
               }
             }),
@@ -1253,8 +1399,8 @@ class _AppShellState extends ConsumerState<AppShell>
     final semester = data.semesters.contains(selectedSemester)
         ? selectedSemester
         : data.semesters.firstOrNull;
-    final pinnedLibrary =
-        appearance.pinnedDockFeature == PinnedDockFeature.library;
+    final pinned = appearance.pinnedDockFeature;
+    final pinnedItem = GlassNavigation.pinnedItemFor(pinned);
     final accountEnabled = !busy && !demo;
     return FocusTraversalGroup(
       child: CustomScrollView(
@@ -1275,9 +1421,9 @@ class _AppShellState extends ConsumerState<AppShell>
                   child: AppArrowPreference(
                     key: const ValueKey('more-dock-customization'),
                     title: '底栏常用入口',
-                    summary: pinnedLibrary
-                        ? '当前 4 席 · 已固定「图书馆」，点击更换或移除'
-                        : '当前 3 席 · 可固定「图书馆」到「课表」与「更多」之间',
+                    summary: pinnedItem != null
+                        ? '当前 4 席 · 已固定「${pinnedItem.label}」，点击更换或移除'
+                        : '当前 3 席 · 可选 1 项固定到「课表」与「更多」之间',
                     startAction: Container(
                       width: 36,
                       height: 36,
@@ -1308,7 +1454,7 @@ class _AppShellState extends ConsumerState<AppShell>
                         title: '图书馆座位预约',
                         summary: demo
                             ? '退出示例后可预约图书馆座位'
-                            : pinnedLibrary
+                            : pinned == PinnedDockFeature.library
                             ? '已固定到底栏「图书馆」，仍可在此打开独立页'
                             : '选座与我的预约 · 需校园网直连',
                         startAction: const AppIcon(AppIcons.book),
@@ -1325,7 +1471,11 @@ class _AppShellState extends ConsumerState<AppShell>
                       AppArrowPreference(
                         key: const ValueKey('settings-teaching-exam'),
                         title: '考试安排查询',
-                        summary: demo ? '退出示例后可查询本人考试安排' : '查看本科教务系统考试安排',
+                        summary: demo
+                            ? '退出示例后可查询本人考试安排'
+                            : pinned == PinnedDockFeature.exam
+                            ? '已固定到底栏「考试」，仍可在此打开独立页'
+                            : '查看本科教务系统考试安排',
                         startAction: const AppIcon(AppIcons.calendarWeek),
                         enabled: accountEnabled,
                         onClick: openTeachingExam,
@@ -1340,7 +1490,11 @@ class _AppShellState extends ConsumerState<AppShell>
                       AppArrowPreference(
                         key: const ValueKey('settings-teaching-grade'),
                         title: '课程成绩查询',
-                        summary: demo ? '退出示例后可查询本人课程成绩' : '查看本科教务系统课程成绩',
+                        summary: demo
+                            ? '退出示例后可查询本人课程成绩'
+                            : pinned == PinnedDockFeature.grade
+                            ? '已固定到底栏「成绩」，仍可在此打开独立页'
+                            : '查看本科教务系统课程成绩',
                         startAction: const AppIcon(AppIcons.book),
                         enabled: accountEnabled,
                         onClick: openTeachingGrade,
@@ -1355,7 +1509,11 @@ class _AppShellState extends ConsumerState<AppShell>
                       AppArrowPreference(
                         key: const ValueKey('settings-teaching-fitness'),
                         title: '体测成绩查询',
-                        summary: demo ? '退出示例后可查询本人体测成绩' : '查看本科教务系统体测成绩',
+                        summary: demo
+                            ? '退出示例后可查询本人体测成绩'
+                            : pinned == PinnedDockFeature.fitness
+                            ? '已固定到底栏「体测」，仍可在此打开独立页'
+                            : '查看本科教务系统体测成绩',
                         startAction: const AppIcon(AppIcons.clock),
                         enabled: accountEnabled,
                         onClick: openTeachingFitness,

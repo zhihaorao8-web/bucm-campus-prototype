@@ -39,13 +39,17 @@ import 'ui_test.dart' show app;
 Future<void> reveal(WidgetTester tester, Finder target) async {
   final list = find.byType(CustomScrollView).last;
   if (target.evaluate().isEmpty) {
-    await tester.scrollUntilVisible(
-      target,
-      180,
-      scrollable: find
-          .descendant(of: list, matching: find.byType(Scrollable))
-          .first,
-    );
+    final scrollable = find
+        .descendant(of: list, matching: find.byType(Scrollable))
+        .first;
+    final position = tester.state<ScrollableState>(scrollable).position;
+    if (position.pixels > position.minScrollExtent) {
+      position.jumpTo(position.minScrollExtent);
+      await tester.pump();
+    }
+    if (target.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(target, 180, scrollable: scrollable);
+    }
   }
   await Scrollable.ensureVisible(tester.element(target), alignment: .5);
   await tester.pumpAndSettle();
@@ -2000,6 +2004,7 @@ void main() {
       );
 
       // Selecting library updates draft preview without touching saved dock; cancel discards.
+      await reveal(tester, find.byKey(const ValueKey('dock-option-library')));
       await tester.tap(find.byKey(const ValueKey('dock-option-library')));
       await tester.pumpAndSettle();
       expect(
@@ -2018,6 +2023,7 @@ void main() {
       // System back also discards dirty draft.
       await tester.tap(find.byKey(const ValueKey('more-dock-customization')));
       await tester.pumpAndSettle();
+      await reveal(tester, find.byKey(const ValueKey('dock-option-library')));
       await tester.tap(find.byKey(const ValueKey('dock-option-library')));
       await tester.pumpAndSettle();
       await tester.binding.handlePopRoute();
@@ -2030,6 +2036,7 @@ void main() {
       appearanceRepo.fail = true;
       await tester.tap(find.byKey(const ValueKey('more-dock-customization')));
       await tester.pumpAndSettle();
+      await reveal(tester, find.byKey(const ValueKey('dock-option-library')));
       await tester.tap(find.byKey(const ValueKey('dock-option-library')));
       await tester.pumpAndSettle();
       final applyFinder = find.byKey(const ValueKey('dock-manage-apply'));
@@ -2043,6 +2050,7 @@ void main() {
         find.byKey(const ValueKey('dock-preview-slot-library')),
         findsOneWidget,
       );
+      await reveal(tester, find.byKey(const ValueKey('dock-option-library')));
       expect(
         tester
             .widget<Semantics>(
@@ -2063,16 +2071,13 @@ void main() {
       await tester.tap(retryFinder);
       await tester.pump();
 
+      await reveal(tester, applyFinder);
       expect(tester.widget<AppActionButton>(applyFinder).onPressed, isNull);
-      expect(
-        tester
-            .widget<AppActionButton>(
-              find.byKey(const ValueKey('dock-manage-cancel')),
-            )
-            .onPressed,
-        isNull,
-      );
+      final cancelFinder = find.byKey(const ValueKey('dock-manage-cancel'));
+      await reveal(tester, cancelFinder);
+      expect(tester.widget<AppActionButton>(cancelFinder).onPressed, isNull);
       await tester.tap(applyFinder);
+      await reveal(tester, find.byKey(const ValueKey('dock-option-none')));
       await tester.tap(find.byKey(const ValueKey('dock-option-none')));
       await tester.binding.handlePopRoute();
       await tester.pump();
@@ -2099,9 +2104,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('more-dock-customization')));
       await tester.pumpAndSettle();
       final removeFinder = find.byKey(const ValueKey('dock-manage-remove'));
+      await reveal(tester, removeFinder);
       expect(removeFinder, findsOneWidget);
       expect(tester.widget<AppActionButton>(removeFinder).destructive, isTrue);
-      await reveal(tester, removeFinder);
       await tester.tap(removeFinder);
       await tester.pumpAndSettle();
 
@@ -2277,6 +2282,126 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'stage 2 dock customization previews, adds, replaces across all teaching features, aligns saved draft, drops legacy copy and fits 320dp 2.0x',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        tester.view.physicalSize = const Size(320, 720);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final appearanceRepo = MemoryAppearanceRepository();
+        await tester.pumpWidget(
+          app(
+            MemoryRepository(ScheduleData(courses: [sample()])),
+            dark: true,
+            scale: 2.0,
+            highContrast: true,
+            reduceMotion: true,
+            appearanceRepository: appearanceRepo,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('tab-2')));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('只支持图书馆'), findsNothing);
+        expect(find.textContaining('仅开放'), findsNothing);
+
+        await tester.tap(find.byKey(const ValueKey('more-dock-customization')));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('只支持图书馆'), findsNothing);
+        expect(find.textContaining('仅开放'), findsNothing);
+
+        for (final (feature, optionKey, slotId, label) in [
+          (PinnedDockFeature.exam, 'dock-option-exam', 'exam', '考试'),
+          (PinnedDockFeature.grade, 'dock-option-grade', 'grade', '成绩'),
+          (PinnedDockFeature.fitness, 'dock-option-fitness', 'fitness', '体测'),
+          (PinnedDockFeature.library, 'dock-option-library', 'library', '图书馆'),
+        ]) {
+          final optionFinder = find.byKey(ValueKey(optionKey));
+          await reveal(tester, optionFinder);
+          expect(tester.getSize(optionFinder).height, greaterThanOrEqualTo(48));
+          expect(tester.getRect(optionFinder).right, lessThanOrEqualTo(320.5));
+          await tester.tap(optionFinder);
+          await tester.pumpAndSettle();
+
+          await reveal(
+            tester,
+            find.byKey(const ValueKey('dock-draft-preview')),
+          );
+          expect(
+            find.byKey(ValueKey('dock-preview-slot-$slotId')),
+            findsOneWidget,
+          );
+          expect(find.textContaining('第 3 席为「$label」'), findsWidgets);
+
+          final applyBtn = find.byKey(const ValueKey('dock-manage-apply'));
+          await reveal(tester, applyBtn);
+          await tester.tap(applyBtn);
+          await tester.pumpAndSettle();
+
+          expect(appearanceRepo.value.pinnedDockFeature, feature);
+          expect(find.byKey(ValueKey('dock-tab-$slotId')), findsOneWidget);
+          expect(
+            find.textContaining('已固定到底栏「$label」，仍可在此打开独立页'),
+            findsOneWidget,
+          );
+
+          await tester.tap(
+            find.byKey(const ValueKey('more-dock-customization')),
+          );
+          await tester.pumpAndSettle();
+          await reveal(tester, optionFinder);
+          expect(
+            tester.widget<Semantics>(optionFinder).properties.selected,
+            isTrue,
+          );
+        }
+
+        // Changing draft from saved library -> exam shows aligned saved-state summary; failure retains exam & retries.
+        await reveal(tester, find.byKey(const ValueKey('dock-option-exam')));
+        await tester.tap(find.byKey(const ValueKey('dock-option-exam')));
+        await tester.pumpAndSettle();
+        await reveal(tester, find.byKey(const ValueKey('dock-draft-preview')));
+        expect(find.text('当前已生效：4 席（第 3 席为「图书馆」）'), findsOneWidget);
+
+        appearanceRepo.fail = true;
+        await reveal(tester, find.byKey(const ValueKey('dock-manage-apply')));
+        await tester.tap(find.byKey(const ValueKey('dock-manage-apply')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('dock-manage-error')), findsOneWidget);
+        expect(
+          appearanceRepo.value.pinnedDockFeature,
+          PinnedDockFeature.library,
+        );
+
+        appearanceRepo.fail = false;
+        await reveal(tester, find.byKey(const ValueKey('dock-manage-retry')));
+        await tester.tap(find.byKey(const ValueKey('dock-manage-retry')));
+        await tester.pumpAndSettle();
+        expect(appearanceRepo.value.pinnedDockFeature, PinnedDockFeature.exam);
+        expect(find.byKey(const ValueKey('dock-tab-exam')), findsOneWidget);
+
+        // Remove returns cleanly to 3 slots.
+        await tester.tap(find.byKey(const ValueKey('more-dock-customization')));
+        await tester.pumpAndSettle();
+        final removeBtn = find.byKey(const ValueKey('dock-manage-remove'));
+        await reveal(tester, removeBtn);
+        await tester.tap(removeBtn);
+        await tester.pumpAndSettle();
+        expect(appearanceRepo.value.pinnedDockFeature, PinnedDockFeature.none);
+        expect(find.byKey(const ValueKey('tab-3')), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
 }
 
 class _PendingAppearanceRepository extends MemoryAppearanceRepository {

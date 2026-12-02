@@ -197,4 +197,43 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'pinned teaching query tabs render clean system-font headers without MacintoshHelloTitle',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      for (final (pinned, title) in [
+        (PinnedDockFeature.exam, '考试安排查询'),
+        (PinnedDockFeature.grade, '课程成绩查询'),
+        (PinnedDockFeature.fitness, '体测成绩查询'),
+      ]) {
+        await tester.pumpWidget(
+          KeyedSubtree(
+            key: ValueKey('header-$pinned'),
+            child: app(
+              MemoryRepository(weeklyPreviewData(DateTime.now())),
+              pinnedDockFeature: pinned,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('tab-2')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(ValueKey('hello-title-$title')), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('topbar-2')),
+            matching: find.text(title),
+          ),
+          findsWidgets,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+  );
 }

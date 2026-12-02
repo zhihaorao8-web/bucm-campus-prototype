@@ -1373,6 +1373,130 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets(
+    '4<->4 same-length replacements preserve scroll, backdrop and inactive pass-through across exam, grade and fitness',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      expect(GlassNavigation.labelsFor(PinnedDockFeature.none), [
+        '今日',
+        '课表',
+        '更多',
+      ]);
+      expect(GlassNavigation.labelsFor(PinnedDockFeature.library), [
+        '今日',
+        '课表',
+        '图书馆',
+        '更多',
+      ]);
+      expect(GlassNavigation.labelsFor(PinnedDockFeature.exam), [
+        '今日',
+        '课表',
+        '考试',
+        '更多',
+      ]);
+      expect(GlassNavigation.labelsFor(PinnedDockFeature.grade), [
+        '今日',
+        '课表',
+        '成绩',
+        '更多',
+      ]);
+      expect(GlassNavigation.labelsFor(PinnedDockFeature.fitness), [
+        '今日',
+        '课表',
+        '体测',
+        '更多',
+      ]);
+
+      var areaCalls = 0;
+      final reader = _MotionLibraryReader(() => areaCalls++);
+      final appearanceRepo = MemoryAppearanceRepository(
+        const AppearanceSettings(
+          swipePages: true,
+          pinnedDockFeature: PinnedDockFeature.library,
+        ),
+      );
+
+      await tester.pumpWidget(
+        app(
+          MemoryRepository(weeklyPreviewData(DateTime.now())),
+          libraryReader: reader,
+          appearanceRepository: appearanceRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AppShell)),
+      );
+      final dockFinder = find.byType(GlassNavigation);
+
+      // Pass-through 0 -> 3 and rapid interruption 0 -> 2 -> 3 -> 0 never triggers library loading.
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pump(const Duration(milliseconds: 25));
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pumpAndSettle();
+      expect(areaCalls, 0);
+
+      final moreFinder = find.byKey(const PageStorageKey('more-page'));
+      await tester.drag(moreFinder, const Offset(0, -150));
+      await tester.pumpAndSettle();
+      final moreOffset = tester
+          .widget<CustomScrollView>(moreFinder)
+          .controller!
+          .offset;
+      expect(moreOffset, greaterThan(40));
+
+      for (final (feature, id) in [
+        (PinnedDockFeature.exam, 'exam'),
+        (PinnedDockFeature.grade, 'grade'),
+        (PinnedDockFeature.fitness, 'fitness'),
+        (PinnedDockFeature.library, 'library'),
+      ]) {
+        await container
+            .read(appearanceProvider.notifier)
+            .change((v) => v.copyWith(pinnedDockFeature: feature));
+        await tester.pumpAndSettle();
+        expect(find.byKey(ValueKey('dock-tab-$id')), findsOneWidget);
+        expect(tester.widget<GlassNavigation>(dockFinder).selected, 3);
+        expect(tester.widget<QuietBackdrop>(find.byType(QuietBackdrop)).tab, 3);
+        expect(
+          tester.widget<CustomScrollView>(moreFinder).controller!.offset,
+          closeTo(moreOffset, .5),
+        );
+      }
+      expect(areaCalls, 0);
+
+      // Replacing active slot-2 feature falls back cleanly to 更多 and keeps new slot-2 inactive.
+      await container
+          .read(appearanceProvider.notifier)
+          .change((v) => v.copyWith(pinnedDockFeature: PinnedDockFeature.exam));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassNavigation>(dockFinder).selected, 2);
+
+      await container
+          .read(appearanceProvider.notifier)
+          .change(
+            (v) => v.copyWith(pinnedDockFeature: PinnedDockFeature.library),
+          );
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassNavigation>(dockFinder).selected, 3);
+      expect(tester.widget<QuietBackdrop>(find.byType(QuietBackdrop)).tab, 3);
+      expect(areaCalls, 0);
+
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }
 
 class _MotionLibraryReader extends LibrarySeatReader {
