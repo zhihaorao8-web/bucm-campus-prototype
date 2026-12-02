@@ -74,13 +74,6 @@ class _SyntheticTeachingSession<T> extends ChangeNotifier {
   String get officialEntry => _target.entry;
   bool allowsNavigation(String? address) => _target.allows(address);
 
-  void requireLogin() {
-    _terms = const [];
-    _selectedTerm = null;
-    _status = TeachingQueryStatus.login;
-    notifyListeners();
-  }
-
   Future<void> connect(CampusLoginTarget target) async {
     if (disposed) return;
     connectCalls.add(target);
@@ -381,33 +374,6 @@ void main() {
         expect(examSessions, hasLength(1));
         expect(examSessions.single.connectCalls, [CampusLoginTarget.teaching]);
         expect(examSessions.single.queryCalls, isEmpty);
-
-        examSessions.single.requireLogin();
-        await tester.pumpAndSettle();
-        final routeMenu = find.byKey(
-          const ValueKey('teaching-exam-route-menu'),
-        );
-        final loginCard = find.byKey(
-          const ValueKey('teaching-exam-login-card'),
-        );
-        expect(routeMenu, findsOneWidget);
-        expect(
-          find.descendant(of: loginCard, matching: routeMenu),
-          findsOneWidget,
-        );
-        await _revealIn(tester, examPage, routeMenu);
-        await tester.tap(routeMenu);
-        await tester.pumpAndSettle();
-        await tester.tap(
-          find.byKey(const ValueKey('teaching-exam-target-vpn')),
-        );
-        await tester.pumpAndSettle();
-        expect(examSessions.single.connectCalls, [
-          CampusLoginTarget.teaching,
-          CampusLoginTarget.vpn,
-        ]);
-        expect(examSessions.single.queryCalls, isEmpty);
-        expect(loginCalls, 0);
 
         await _revealIn(
           tester,

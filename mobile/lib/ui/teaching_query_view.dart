@@ -79,7 +79,6 @@ typedef TeachingQueryStatusNoticeBuilder<
       required VoidCallback onQuery,
       required VoidCallback onReconnect,
       required VoidCallback onLogin,
-      required Widget? loginRouteAction,
       required VoidCallback? onOpenOfficial,
     });
 
@@ -758,7 +757,6 @@ class _TeachingMenuItemTile<T> extends StatelessWidget {
 class TeachingQueryTabController extends ChangeNotifier {
   CampusLoginTarget _target = CampusLoginTarget.teaching;
   bool _canSwitchTarget = true;
-  bool _showRouteInLoginCard = false;
   Future<void> Function(BuildContext anchorContext)? _onOpenRouteMenu;
   bool _disposed = false;
 
@@ -768,32 +766,22 @@ class TeachingQueryTabController extends ChangeNotifier {
   void _sync({
     required CampusLoginTarget target,
     required bool canSwitchTarget,
-    required bool showRouteInLoginCard,
     required Future<void> Function(BuildContext anchorContext) onOpenRouteMenu,
   }) {
     if (_disposed) return;
     _onOpenRouteMenu = onOpenRouteMenu;
-    if (_target == target &&
-        _canSwitchTarget == canSwitchTarget &&
-        _showRouteInLoginCard == showRouteInLoginCard) {
-      return;
-    }
+    if (_target == target && _canSwitchTarget == canSwitchTarget) return;
     _target = target;
     _canSwitchTarget = canSwitchTarget;
-    _showRouteInLoginCard = showRouteInLoginCard;
     _notifySafe();
   }
 
   void _detach(Future<void> Function(BuildContext anchorContext) handler) {
     if (!identical(_onOpenRouteMenu, handler)) return;
     _onOpenRouteMenu = null;
-    final changed =
-        _target != CampusLoginTarget.teaching ||
-        !_canSwitchTarget ||
-        _showRouteInLoginCard;
+    final changed = _target != CampusLoginTarget.teaching || !_canSwitchTarget;
     _target = CampusLoginTarget.teaching;
     _canSwitchTarget = true;
-    _showRouteInLoginCard = false;
     if (changed) _notifySafe();
   }
 
@@ -855,9 +843,6 @@ class _TeachingQueryRouteMenuActionState
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
-        if (widget.controller._showRouteInLoginCard) {
-          return const SizedBox.shrink();
-        }
         final effectiveEnabled =
             widget.enabled && widget.controller.canSwitchTarget;
         return _TeachingRouteMenuButton(
@@ -968,9 +953,6 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
 
   bool get _isInactiveEmbedded => widget.embedded && !widget.active;
 
-  bool get _showRouteInLoginCard =>
-      _effectiveStatus == TeachingQueryStatus.login;
-
   bool get _canSwitchTargetNow =>
       !_isInactiveEmbedded &&
       !_querying &&
@@ -1038,7 +1020,6 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
           !_openingOfficial &&
           !widget.demo &&
           _canRunSession,
-      showRouteInLoginCard: _showRouteInLoginCard,
       onOpenRouteMenu: _openRouteMenuForAnchor,
     );
   }
@@ -1746,6 +1727,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         status != TeachingQueryStatus.login &&
         _selectedTerm != null &&
         terms.contains(_selectedTerm);
+    final canSwitchTarget = _canSwitchTargetNow;
     final compact = _hasSubmittedQuery;
 
     final alignedContent = ConstrainedBox(
@@ -1788,25 +1770,17 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       title: copy.pageTitle,
       scrollController: _effectiveScrollController,
       actions: [
-        if (!_showRouteInLoginCard) _buildRouteMenuButton(policy),
+        _TeachingRouteMenuButton(
+          anchorKey: _routeMenuAnchorKey,
+          buttonKey: keys.routeMenu,
+          label: teachingTargetLabel(_target),
+          enabled: canSwitchTarget,
+          highContrast: policy.highContrast,
+          onTap: _openRouteMenu,
+        ),
         DockPinButton(widget.dockFeature),
       ],
       fillChild: fillChild,
-    );
-  }
-
-  Widget _buildRouteMenuButton(
-    AppVisualPolicy policy, {
-    bool inToolbar = true,
-  }) {
-    return _TeachingRouteMenuButton(
-      anchorKey: _routeMenuAnchorKey,
-      buttonKey: widget.keys.routeMenu,
-      label: teachingTargetLabel(_target),
-      enabled: _canSwitchTargetNow,
-      highContrast: policy.highContrast,
-      onTap: _openRouteMenu,
-      inToolbar: inToolbar,
     );
   }
 
@@ -1971,9 +1945,6 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     final officialCallback = (_openingOfficial || _openingLogin)
         ? null
         : _openOfficialPage;
-    final loginRouteAction = status == TeachingQueryStatus.login
-        ? _buildRouteMenuButton(policy, inToolbar: false)
-        : null;
 
     if (session != null &&
         status != TeachingQueryStatus.loading &&
@@ -1991,7 +1962,6 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         onQuery: _querySelectedTerm,
         onReconnect: () => unawaited(_connect(_target)),
         onLogin: _openLogin,
-        loginRouteAction: loginRouteAction,
         onOpenOfficial: officialCallback,
       );
       if (custom != null) {
@@ -2094,7 +2064,6 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
                     ? null
                     : _openLogin,
               ),
-              ?loginRouteAction,
             ],
           ),
           const SizedBox(height: AppSpace.sm),
@@ -2253,7 +2222,6 @@ class _TeachingRouteMenuButton extends StatelessWidget {
     required this.enabled,
     required this.highContrast,
     required this.onTap,
-    this.inToolbar = true,
   });
 
   final Key anchorKey;
@@ -2262,7 +2230,6 @@ class _TeachingRouteMenuButton extends StatelessWidget {
   final bool enabled;
   final bool highContrast;
   final VoidCallback onTap;
-  final bool inToolbar;
 
   @override
   Widget build(BuildContext context) {
@@ -2270,16 +2237,19 @@ class _TeachingRouteMenuButton extends StatelessWidget {
     final colors = theme.colorScheme;
     final width = MediaQuery.sizeOf(context).width;
     final scale = MediaQuery.textScalerOf(context).scale(1.0);
-    final iconOnly = inToolbar && (width < 340 || scale >= 1.6);
+    final iconOnly = width < 340 || scale >= 1.6;
     final fill = highContrast
         ? colors.surfaceContainerHighest
-        : colors.surfaceContainerHighest.withValues(alpha: .74);
+        : colors.surfaceContainerHighest.withValues(
+            alpha: AppHeader.routeMenuFillAlpha,
+          );
     final border = highContrast
         ? colors.outline
         : colors.outlineVariant.withValues(alpha: .32);
     final fg = enabled
         ? colors.onSurface
         : colors.onSurfaceVariant.withValues(alpha: .48);
+    final radius = BorderRadius.circular(AppRadius.button);
 
     final button = Tooltip(
       message: '访问线路：$label',
@@ -2288,54 +2258,67 @@ class _TeachingRouteMenuButton extends StatelessWidget {
         enabled: enabled,
         label: '访问线路，$label，点击切换',
         child: Material(
-          key: anchorKey,
-          color: fill,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.button),
-            side: BorderSide(width: highContrast ? 1.1 : .7, color: border),
-          ),
-          clipBehavior: Clip.antiAlias,
+          type: MaterialType.transparency,
           child: InkWell(
             key: buttonKey,
+            borderRadius: radius,
             onTap: enabled ? onTap : null,
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 minWidth: AppLayout.minTap,
                 minHeight: AppLayout.minTap,
-                maxWidth: inToolbar ? (iconOnly ? 60 : 168) : double.infinity,
-                maxHeight: inToolbar ? 50 : double.infinity,
+                maxWidth: iconOnly
+                    ? AppLayout.minTap
+                    : AppHeader.routeMenuMaxWidth,
               ),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: iconOnly ? AppSpace.sm : AppSpace.md,
-                  vertical: AppSpace.xs,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    AppIcon(
-                      AppIcons.globe,
-                      size: 16,
-                      color: enabled ? colors.primary : fg,
-                    ),
-                    if (!iconOnly) ...[
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: fg,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+              child: Align(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Ink(
+                  key: anchorKey,
+                  height: AppHeader.routeMenuHeight,
+                  decoration: ShapeDecoration(
+                    color: fill,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: radius,
+                      side: BorderSide(
+                        width: highContrast ? 1.1 : .7,
+                        color: border,
                       ),
-                    ],
-                    const SizedBox(width: 4),
-                    AppIcon(AppIcons.chevronDown, size: 14, color: fg),
-                  ],
+                    ),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: iconOnly ? AppSpace.compact : AppSpace.sm,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        AppIcon(
+                          AppIcons.globe,
+                          size: 16,
+                          color: enabled ? colors.primary : fg,
+                        ),
+                        if (!iconOnly) ...[
+                          const SizedBox(width: AppSpace.xs),
+                          Flexible(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: fg,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(width: AppSpace.xs),
+                        AppIcon(AppIcons.chevronDown, size: 12, color: fg),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -2343,12 +2326,10 @@ class _TeachingRouteMenuButton extends StatelessWidget {
         ),
       ),
     );
-    return inToolbar
-        ? Padding(
-            padding: const EdgeInsetsDirectional.only(end: AppSpace.sm),
-            child: button,
-          )
-        : button;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: AppSpace.sm),
+      child: button,
+    );
   }
 }
 

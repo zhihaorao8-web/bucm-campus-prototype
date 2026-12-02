@@ -1467,14 +1467,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(loginCardFinder, findsOneWidget);
       final routeMenu = find.byKey(const ValueKey('teaching-exam-route-menu'));
-      final login = find.byKey(const ValueKey('teaching-exam-login-button'));
       expect(routeMenu, findsOneWidget);
       expect(
-        find.descendant(of: loginCardFinder, matching: routeMenu),
-        findsOneWidget,
+        tester.getRect(routeMenu).bottom,
+        lessThan(tester.getRect(controlsFinder).top),
       );
-      expect(tester.getRect(routeMenu).top, tester.getRect(login).top);
-      expect(tester.getRect(routeMenu).left - tester.getRect(login).right, 8);
       expect(
         find.descendant(
           of: loginCardFinder,
@@ -1493,10 +1490,6 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('teaching-exam-target-vpn')));
       await tester.pumpAndSettle();
       expect(unavailableCardFinder, findsOneWidget);
-      expect(
-        tester.getRect(routeMenu).bottom,
-        lessThan(tester.getRect(controlsFinder).top),
-      );
       expect(find.text('暂时无法连接学校服务'), findsOneWidget);
       await tester.tap(selectorFinder);
       await tester.pumpAndSettle();
@@ -1953,25 +1946,35 @@ void main() {
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
-        for (final triggerKey in const [
-          ValueKey('teaching-exam-route-menu'),
-          ValueKey('teaching-exam-term-selector'),
-        ]) {
-          final triggerMaterial = tester.widget<Material>(
-            find
-                .ancestor(
-                  of: find.byKey(triggerKey),
-                  matching: find.byType(Material),
-                )
-                .first,
-          );
-          final triggerShape = triggerMaterial.shape as RoundedRectangleBorder;
-          expect(triggerShape.side, isNot(BorderSide.none));
-        }
-
-        await tester.tap(
-          find.byKey(const ValueKey('teaching-exam-route-menu')),
+        final routeTrigger = find.byKey(
+          const ValueKey('teaching-exam-route-menu'),
         );
+        final routeDecoration =
+            tester
+                    .widget<Ink>(
+                      find.descendant(
+                        of: routeTrigger,
+                        matching: find.byType(Ink),
+                      ),
+                    )
+                    .decoration!
+                as ShapeDecoration;
+        expect(
+          (routeDecoration.shape as RoundedRectangleBorder).side,
+          isNot(BorderSide.none),
+        );
+        final termTrigger = find.byKey(
+          const ValueKey('teaching-exam-term-selector'),
+        );
+        final termMaterial = tester
+            .element(termTrigger)
+            .findAncestorWidgetOfExactType<Material>()!;
+        expect(
+          (termMaterial.shape as RoundedRectangleBorder).side,
+          isNot(BorderSide.none),
+        );
+
+        await tester.tap(routeTrigger);
         await tester.pumpAndSettle();
         final routeMenuPopup = find.byKey(
           const ValueKey('teaching-exam-route-menu-popup'),
@@ -2602,11 +2605,29 @@ void main() {
           tester.getRect(pin).left - tester.getRect(routeMenu).right,
           greaterThanOrEqualTo(8),
         );
-        final material = tester
-            .element(routeMenu)
-            .findAncestorWidgetOfExactType<Material>()!;
-        final shape = material.shape! as RoundedRectangleBorder;
+        final visual = find.descendant(
+          of: routeMenu,
+          matching: find.byType(Ink),
+        );
+        final decoration =
+            tester.widget<Ink>(visual).decoration! as ShapeDecoration;
+        final shape = decoration.shape as RoundedRectangleBorder;
         expect(shape.side.color.a, scenario.hc ? 1.0 : lessThan(.5));
+        expect(decoration.color!.a, scenario.hc ? 1.0 : lessThan(.1));
+        final hitRect = tester.getRect(routeMenu);
+        final visualRect = tester.getRect(visual);
+        expect(hitRect.width, greaterThanOrEqualTo(48));
+        expect(visualRect.height, 32);
+        expect(visualRect.center, hitRect.center);
+
+        await tester.tapAt(Offset(hitRect.center.dx, hitRect.top + 2));
+        await tester.pumpAndSettle();
+        final popup = find.byKey(
+          const ValueKey('teaching-exam-route-menu-popup'),
+        );
+        expect(tester.getRect(popup).top, closeTo(visualRect.bottom + 6, 1));
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
         final connectBtn = find.byKey(
           const ValueKey('teaching-exam-connect-button'),
         );
@@ -2616,43 +2637,12 @@ void main() {
 
         await tester.tap(connectBtn);
         await tester.pump();
-        session.emit(status: TeachingExamStatus.login);
-        await tester.pumpAndSettle();
-        final loginCard = find.byKey(
-          const ValueKey('teaching-exam-login-card'),
-        );
-        expect(routeMenu, findsOneWidget);
-        expect(
-          find.descendant(of: loginCard, matching: routeMenu),
-          findsOneWidget,
-        );
-        await tester.ensureVisible(routeMenu);
-        await tester.pumpAndSettle();
-        expect(tester.getSize(routeMenu).width, greaterThanOrEqualTo(48));
-        expect(tester.getSize(routeMenu).height, greaterThanOrEqualTo(48));
-        expect(tester.getRect(routeMenu).right, lessThanOrEqualTo(320));
-        await tester.tap(routeMenu);
-        await tester.pumpAndSettle();
-        await tester.tap(
-          find.byKey(const ValueKey('teaching-exam-target-vpn')),
-        );
-        await tester.pump();
-        expect(session.connectCalls, [
-          CampusLoginTarget.teaching,
-          CampusLoginTarget.vpn,
-        ]);
-        expect(session.queryCalls, isEmpty);
         session.emit(
           status: TeachingExamStatus.ready,
           terms: const ['2026-2027-1'],
           selectedTerm: '2026-2027-1',
         );
         await tester.pumpAndSettle();
-        expect(loginCard, findsNothing);
-        expect(
-          tester.getRect(pin).left - tester.getRect(routeMenu).right,
-          greaterThanOrEqualTo(8),
-        );
         final queryBtn = find.byKey(
           const ValueKey('teaching-exam-query-button'),
         );

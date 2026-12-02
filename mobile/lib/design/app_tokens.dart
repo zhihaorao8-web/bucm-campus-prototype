@@ -62,6 +62,9 @@ abstract final class AppHeader {
   static const fadeDistance = 80.0;
   static const initialTint = .04;
   static const tintRange = .76;
+  static const routeMenuHeight = 32.0;
+  static const routeMenuMaxWidth = 156.0;
+  static const routeMenuFillAlpha = .08;
 
   static double tint(double offset, {bool opaque = false}) => opaque
       ? 1

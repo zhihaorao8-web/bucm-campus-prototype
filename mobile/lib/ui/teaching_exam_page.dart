@@ -156,7 +156,6 @@ class TeachingExamPage extends StatelessWidget {
     required VoidCallback onQuery,
     required VoidCallback onReconnect,
     required VoidCallback onLogin,
-    required Widget? loginRouteAction,
     required VoidCallback? onOpenOfficial,
   }) {
     final failedSources = _failedExamSources(session);
@@ -214,7 +213,6 @@ class TeachingExamPage extends StatelessWidget {
               icon: AppIcons.globe,
               onPressed: isBusy ? null : onLogin,
             ),
-            ?loginRouteAction,
             AppActionButton(
               key: _examKeys.openOfficial,
               label: '打开学校页面',
