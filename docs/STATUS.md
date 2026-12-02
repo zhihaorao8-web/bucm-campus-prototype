@@ -2,6 +2,14 @@
 
 更新：2026-12-02。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 2026-12-03 代码结构优化阶段 4A
+
+- 用户已审核通过阶段 3（`137d7f0`）。基于 `137d7f0`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 4A 由 Codex（`gpt-6.2-astra`，`high`）实施并经主 Agent 逐文件审核通过，**待用户审核**。
+- 将 `mobile/lib/ui/classroom_course_page.dart`（2,810 → 1,483 行，净减 1,327 行 / 47.2%）按职责拆解：新增纯 Dart `application/classroom_bulk_import_queue.dart`（29 行，批量游标与失败快照重试）；新增 `ui/classroom_webview_shell.dart`（230 行，多标签 WebView 壳及 post-frame 延迟释放）、`ui/classroom_native_view.dart`（537 行，单课原生录播视图）、`ui/classroom_bulk_import_view.dart`（202 行，批量导入进度视图）；并以私有 library part 分出 `ui/classroom_document_reader.dart`（490 行）与 `ui/classroom_webview_events.dart`（201 行）。公开构造接口、12 处调用方、全部 7 处 `ValueKey`/`ObjectKey(tab)`/`GlobalKey`、课堂导航白名单、单次自动登录与 `ClassroomSessionCache` 独占释放时机全部保持不变。
+- 在 `mobile/test/classroom_import_progress_test.dart` 与 `mobile/test/classroom_session_cache_test.dart` 新增批量队列游标/快照重试及标签 post-frame 释放顺序回归测试。
+- 结构与静态核对：137 个 Dart 文件 / 620 条本地依赖边，循环导入 0、跨层反向依赖 0、`domain/` 引入 Flutter/`dart:ui` 为 0；62 个累计变更文件与同源校验副本 SHA-256 逐字节一致。
+- 在同源校验副本中执行 `python scripts/check.py --changed --flutter <本机 Flutter>` 与补充课堂测试全部通过：文档链接检查通过，`flutter analyze --no-pub` 0 问题；59 套默认 Flutter 测试 548 项通过、9 项条件跳过、0 失败；课堂直取专项 2 套 23 项通过、0 失败；补充 2 套课堂测试（`classroom_access_test.dart`、`classroom_read_progress_test.dart`）7 项通过、0 失败。Android 设备/模拟器及真实学校会话未开展。
+
 ## 2026-12-03 代码结构优化阶段 3
 
 - 用户已审核通过阶段 2（`bd893b6`）。基于 `bd893b6`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 3 由 Codex（`gpt-6.2-astra`，`high`）实施并经主 Agent 逐文件审核通过，**待用户审核**。
