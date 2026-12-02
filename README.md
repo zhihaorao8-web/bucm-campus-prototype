@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/showcase/app-icon-rounded.png" width="96" height="96" alt="校园课表 · BUCM 应用图标" />
+<img src="docs/showcase/app-icon-rounded.png" width="96" height="96" alt="小杏er 应用图标" />
 
-# 校园课表 · BUCM
+# 小杏er
 
 **面向北京中医药大学的非官方 Flutter Android 校园应用**
 

@@ -1,6 +1,6 @@
 # 界面与交互开发规范
 
-更新：2026-11-28。适用当前Flutter Android课表、录播与图书馆座位预约，保留0.3已验收的MIUIX结构、柔光亚克力和B1标题。本文是当前组件规范；需求见[PROJECT_BRIEF](docs/PROJECT_BRIEF.md)，公共计算见[ARCHITECTURE](docs/ARCHITECTURE.md)，验证证据见[STATUS](docs/STATUS.md)，独有模拟器采样见[UI验证](docs/research/UI_VALIDATION.md)。旧UI计划已精简，不覆盖本文。
+更新：2026-12-02。适用当前Flutter Android课表、录播与图书馆座位预约，保留0.3已验收的MIUIX结构、柔光亚克力和B1标题。本文是当前组件规范；需求见[PROJECT_BRIEF](docs/PROJECT_BRIEF.md)，公共计算见[ARCHITECTURE](docs/ARCHITECTURE.md)，验证证据见[STATUS](docs/STATUS.md)，独有模拟器采样见[UI验证](docs/research/UI_VALIDATION.md)。旧UI计划已精简，不覆盖本文。
 
 ## 开发顺序与参数来源
 
@@ -91,7 +91,7 @@ AppActionButton的busy/权限决定仍由调用方传onPressed。等待时禁用
 - 课堂：同学期完整名称匹配全部同名来源，教师只作标签。日期展示排序不改来源/原分页身份；统一导入任务区分未匹配、失败、取消与认证等待。录播默认、直播明确未开放。
 - 播放：默认PPT主画面、教师小窗，按实际来源切换；关闭/恢复小窗独立。横屏控件闲置隐藏，右侧画面抽屉≤半屏；暂停/缓冲/错误/无障碍时保持必要操作。预览取消、后台、时长变化时不提交旧拖动值。小窗避让水印/控件，空间不足时暂不绘制，保留原生画面生命周期。
 - 续播：先核对当次权限，再由本人选择继续或从头；仅本机元数据，不代表学校观看记录。具体阈值/保存生命周期由已有业务模块负责，UI不重写。
-- 设置/品牌：首页按「校园账号（首行无状态 `登录校园账号` 卡）→ 课表与录播合卡（`ScheduleSyncCard` tonal 主按钮 + 同卡 `导入本学期录播`）→ 本科教务查询合卡（`QuietCard` 内 `考试安排查询`、`课程成绩查询` 与 `体测成绩查询` 单一入口）→ 外观设置与隐私与数据合卡 → 页尾项目信息」排列；图书馆座位预约统一由悬浮底栏「图书馆」直达，不在设置页重复放置快捷卡。启动图标使用design/branding/app-icon.png，离线开发者头像保留；项目信息显示实际包版本/模式/源码，外链失败可复制地址。
+- 设置/品牌：首页按「校园账号（首行无状态 `登录校园账号` 卡）→ 课表与录播合卡（`ScheduleSyncCard` tonal 主按钮 + 同卡 `导入本学期录播`）→ 本科教务查询合卡（`QuietCard` 内 `考试安排查询`、`课程成绩查询` 与 `体测成绩查询` 单一入口）→ 外观设置与隐私与数据合卡 → 页尾项目信息」排列；图书馆座位预约统一由悬浮底栏「图书馆」直达，不在设置页重复放置快捷卡。应用显示名称统一为「小杏er」（Android 启动器标签在 `mobile/android/app/src/main/AndroidManifest.xml` 声明；Flutter 侧通过 `mobile/lib/config/runtime_config.dart` 的 `AppIdentity.displayName` 共享于 `MaterialApp.title`、`AppPlatformInfo` 默认名称、`ProjectInfoPage` 标题回退及 `ThemePhonePreview` 预览）。启动图标使用 `design/branding/app-icon.png`，离线开发者头像保留；项目信息显示实际包名称/版本/模式/源码，外链失败可复制地址。
 
 ## 图标资源与开发使用
 

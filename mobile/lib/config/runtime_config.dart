@@ -1,4 +1,8 @@
 /// Public resource/bridge identifiers only. No session or credential values.
+abstract final class AppIdentity {
+  static const displayName = '小杏er';
+}
+
 abstract final class AppAssets {
   static const exportNavigation = 'assets/export-nav.js';
   static const coverage = 'assets/coverage-check.js';

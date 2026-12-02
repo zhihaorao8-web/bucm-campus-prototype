@@ -689,6 +689,7 @@ void main() {
     });
   }
   test('build identity distinguishes unknown, clean and modified sources', () {
+    expect(const AppPlatformInfo().name, '小杏er');
     expect(const AppPlatformInfo().sourceLabel, '源码未知');
     expect(const AppPlatformInfo(source: 'untrusted text').sourceLabel, '源码未知');
     const sha = '0123456789abcdef0123456789abcdef01234567';
@@ -997,6 +998,42 @@ void main() {
     },
   );
   testWidgets(
+    'project info falls back to default display name when platform info fails',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ambientMotionEnabledProvider.overrideWithValue(false),
+            appearanceRepositoryProvider.overrideWithValue(
+              MemoryAppearanceRepository(),
+            ),
+            appInfoProvider.overrideWith(
+              (ref) async => throw PlatformException(code: 'NO_APP_INFO'),
+            ),
+          ],
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            locale: const Locale('zh', 'CN'),
+            supportedLocales: const [Locale('zh', 'CN')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            builder: (context, child) => MiuixThemeBridge(child: child!),
+            home: const ProjectInfoPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('小杏er'), findsOneWidget);
+      expect(find.text('校园课表'), findsNothing);
+      expect(find.text('重新读取版本信息'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
     'small dark phone with large text keeps appearance and project pages usable',
     (tester) async {
       tester.view.physicalSize = const Size(320, 720);
@@ -1022,6 +1059,8 @@ void main() {
       await reveal(tester, find.byKey(const ValueKey('project-info-entry')));
       await tester.tap(find.text('项目信息'));
       await tester.pumpAndSettle();
+      expect(find.text('小杏er'), findsOneWidget);
+      expect(find.text('校园课表'), findsNothing);
       await reveal(tester, find.byKey(const ValueKey('copy-repository')));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

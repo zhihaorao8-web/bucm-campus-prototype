@@ -115,7 +115,7 @@ class ProjectInfoPage extends ConsumerWidget {
               ),
               const SizedBox(height: 20),
               Text(
-                info.asData?.value.name ?? '校园课表',
+                info.asData?.value.name ?? AppIdentity.displayName,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
