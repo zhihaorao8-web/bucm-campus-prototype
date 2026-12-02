@@ -55,9 +55,11 @@ abstract final class LibrarySeatPalette {
     if (highContrast) {
       final dot = switch (status) {
         LibrarySeatStatus.available =>
-          dark ? const Color(0xFF5EE0A8) : AppPalette.success,
+          dark ? AppPalette.librarySeatAvailableDark : AppPalette.success,
         LibrarySeatStatus.partial =>
-          dark ? const Color(0xFFF6BD60) : const Color(AppPalette.amberValue),
+          dark
+              ? AppPalette.librarySeatPartialDark
+              : AppPalette.librarySeatPartialLight,
         LibrarySeatStatus.occupied => colors.error,
         LibrarySeatStatus.closed ||
         LibrarySeatStatus.viewOnly => colors.onSurfaceVariant,
@@ -72,30 +74,37 @@ abstract final class LibrarySeatPalette {
 
     return switch (status) {
       LibrarySeatStatus.available => LibrarySeatTone(
-        foreground: dark ? const Color(0xFF5EE0A8) : AppPalette.success,
-        background: dark ? const Color(0xFF1A2E25) : const Color(0xFFEFF8F3),
-        border: (dark ? const Color(0xFF5EE0A8) : AppPalette.success)
-            .withValues(alpha: dark ? .35 : .28),
-        dot: dark ? const Color(0xFF5EE0A8) : AppPalette.success,
+        foreground: dark
+            ? AppPalette.librarySeatAvailableDark
+            : AppPalette.success,
+        background: dark
+            ? AppPalette.librarySeatAvailableSurfaceDark
+            : AppPalette.librarySeatAvailableSurfaceLight,
+        border:
+            (dark ? AppPalette.librarySeatAvailableDark : AppPalette.success)
+                .withValues(alpha: dark ? .35 : .28),
+        dot: dark ? AppPalette.librarySeatAvailableDark : AppPalette.success,
       ),
       LibrarySeatStatus.partial => LibrarySeatTone(
         foreground: dark
-            ? const Color(0xFFF6BD60)
-            : const Color(AppPalette.amberValue),
-        background: dark ? const Color(0xFF312719) : const Color(0xFFFAF5EE),
+            ? AppPalette.librarySeatPartialDark
+            : AppPalette.librarySeatPartialLight,
+        background: dark
+            ? AppPalette.librarySeatPartialSurfaceDark
+            : AppPalette.librarySeatPartialSurfaceLight,
         border:
             (dark
-                    ? const Color(0xFFF6BD60)
-                    : const Color(AppPalette.amberValue))
+                    ? AppPalette.librarySeatPartialDark
+                    : AppPalette.librarySeatPartialLight)
                 .withValues(alpha: dark ? .38 : .32),
         dot: dark
-            ? const Color(0xFFF6BD60)
-            : const Color(AppPalette.amberValue),
+            ? AppPalette.librarySeatPartialDark
+            : AppPalette.librarySeatPartialLight,
       ),
       LibrarySeatStatus.occupied => LibrarySeatTone(
         foreground: colors.onSurfaceVariant,
         background: dark
-            ? const Color(0xFF232830)
+            ? AppPalette.librarySeatOccupiedSurfaceDark
             : colors.surfaceContainerHighest.withValues(alpha: .65),
         border: dark
             ? Colors.white.withValues(alpha: .12)
@@ -105,7 +114,7 @@ abstract final class LibrarySeatPalette {
       LibrarySeatStatus.closed || LibrarySeatStatus.viewOnly => LibrarySeatTone(
         foreground: colors.onSurfaceVariant.withValues(alpha: .85),
         background: dark
-            ? const Color(0xFF1A1E24)
+            ? AppPalette.librarySeatInactiveSurfaceDark
             : colors.surfaceContainerLow.withValues(alpha: .70),
         border: dark
             ? Colors.white.withValues(alpha: .08)

@@ -31,14 +31,15 @@ import '../platform/classroom_read_progress.dart';
 import '../platform/classroom_policy.dart';
 import '../platform/classroom_player.dart';
 import '../platform/classroom_session_cache.dart';
-import '../platform/school_adapter.dart';
+import '../platform/restricted_webview.dart';
+import '../platform/session_epoch_guard.dart';
 import 'campus_login_page.dart';
 import 'classroom_player_page.dart';
 import 'classroom_player_route.dart';
 import 'classroom_connection_card.dart';
 import 'classroom_recording_timeline.dart';
 import 'classroom_section_switch.dart';
-import 'course_widgets.dart' show showCourseInformation;
+import 'course_information_sheet.dart';
 import 'school_loading_view.dart';
 
 enum _Purpose { browse, records, playback }
@@ -184,6 +185,8 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
 
   bool get synthetic => localCourse.dataSource == 'synthetic';
 
+  VoidCallback? _stopSessionListener;
+
   @override
   void initState() {
     super.initState();
@@ -195,7 +198,9 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
       if (scroll.hasClients) lastOffset = scroll.offset;
     });
     importCoordinator = ClassroomImportCoordinator(library: library);
-    if (!bulk) SchoolAdapter.sessionChanges.addListener(schoolSessionCleared);
+    if (!bulk) {
+      _stopSessionListener = schoolSessionEpoch.listen(schoolSessionCleared);
+    }
     if (bulk) {
       importProgress.update(0, ImportTaskStatus.running);
       final workspace = cache.takeWorkspace();
@@ -241,14 +246,14 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   }
 
   Future<void> loadArchive({bool keepLive = false}) async {
-    final session = SchoolAdapter.sessionChanges.value;
+    final session = schoolSessionEpoch.capture();
     ClassroomArchive? saved;
     try {
       saved = await library.lookup(localCourse);
     } catch (_) {
       /* Official fetch remains available. */
     }
-    if (!mounted || session != SchoolAdapter.sessionChanges.value) return;
+    if (!mounted || !schoolSessionEpoch.isCurrent(session)) return;
     if (saved != null &&
         (!keepLive || saved.courses.any((c) => c.id == selected?.id))) {
       setState(() {
@@ -556,7 +561,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    SchoolAdapter.sessionChanges.removeListener(schoolSessionCleared);
+    _stopSessionListener?.call();
     for (final tab in tabs) {
       tab.loadTimer?.cancel();
     }
@@ -755,12 +760,12 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
       return;
     }
     final ticket = generation;
-    final revision = SchoolAdapter.sessionChanges.value;
+    final revision = schoolSessionEpoch.capture();
     bool current({bool returned = false}) =>
         mounted &&
         foreground &&
         (returned || generation == ticket) &&
-        revision == SchoolAdapter.sessionChanges.value &&
+        schoolSessionEpoch.isCurrent(revision) &&
         tabs.isNotEmpty &&
         tabs[active] == tab &&
         connectionPhase == ClassroomConnectionPhase.authentication &&
@@ -882,7 +887,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     campusLoginOpen = false;
     if (!mounted ||
         !identical(queuedPlayback, record) ||
-        playbackSession != SchoolAdapter.sessionChanges.value) {
+        !schoolSessionEpoch.isCurrent(playbackSession)) {
       return;
     }
     if (!available) {
@@ -1588,8 +1593,8 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     if (busy || !record.published) return;
     if (!resumeRequest) {
       playbackLoginAttempted = false;
-      playbackSession = SchoolAdapter.sessionChanges.value;
-    } else if (playbackSession != SchoolAdapter.sessionChanges.value) {
+      playbackSession = schoolSessionEpoch.capture();
+    } else if (!schoolSessionEpoch.isCurrent(playbackSession)) {
       return;
     }
     if (button != null) {
@@ -1648,7 +1653,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
       active: () =>
           mounted &&
           operation == playbackGeneration &&
-          playbackSession == SchoolAdapter.sessionChanges.value,
+          schoolSessionEpoch.isCurrent(playbackSession),
     );
     var handedToPlayer = false;
     var requiresLogin = false;
@@ -1918,24 +1923,11 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
                         initialUrlRequest: tab.windowId == null
                             ? URLRequest(url: WebUri(entry!))
                             : null,
-                        initialSettings: InAppWebViewSettings(
+                        initialSettings: restrictedWebViewSettings(
                           preferredContentMode:
                               UserPreferredContentMode.DESKTOP,
-                          javaScriptEnabled: true,
-                          domStorageEnabled: true,
                           supportMultipleWindows: true,
-                          javaScriptCanOpenWindowsAutomatically: false,
-                          useShouldOverrideUrlLoading: true,
                           useOnDownloadStart: true,
-                          thirdPartyCookiesEnabled: false,
-                          saveFormData: false,
-                          isInspectable: false,
-                          allowFileAccess: false,
-                          allowContentAccess: false,
-                          allowFileAccessFromFileURLs: false,
-                          allowUniversalAccessFromFileURLs: false,
-                          mixedContentMode:
-                              MixedContentMode.MIXED_CONTENT_NEVER_ALLOW,
                         ),
                         onWebViewCreated: (web) async {
                           tab.controller = web;
@@ -2083,26 +2075,22 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
                         onCloseWindow: (_) {
                           if (mounted && tabs.contains(tab)) closeWeb();
                         },
-                        onReceivedServerTrustAuthRequest: (_, _) async {
-                          if (mounted &&
-                              tabs.contains(tab) &&
-                              tabs[active] == tab) {
-                            setState(() {
-                              loading = false;
-                              busy = false;
-                              connectionPhase = ClassroomConnectionPhase.failed;
-                              message = '学校连接证书校验失败，已停止加载。';
-                            });
-                          }
-                          return ServerTrustAuthResponse(
-                            action: ServerTrustAuthResponseAction.CANCEL,
-                          );
-                        },
-                        onPermissionRequest: (_, request) async =>
-                            PermissionResponse(
-                              resources: request.resources,
-                              action: PermissionResponseAction.DENY,
-                            ),
+                        onReceivedServerTrustAuthRequest:
+                            (web, challenge) async {
+                              if (mounted &&
+                                  tabs.contains(tab) &&
+                                  tabs[active] == tab) {
+                                setState(() {
+                                  loading = false;
+                                  busy = false;
+                                  connectionPhase =
+                                      ClassroomConnectionPhase.failed;
+                                  message = '学校连接证书校验失败，已停止加载。';
+                                });
+                              }
+                              return cancelWebViewServerTrust(web, challenge);
+                            },
+                        onPermissionRequest: denyWebViewPermission,
                         onDownloadStartRequest: (_, _) async {
                           if (mounted) {
                             setState(() => message = '这里只支持在线观看，不下载课程资料。');

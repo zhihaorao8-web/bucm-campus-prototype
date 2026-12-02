@@ -10,7 +10,8 @@ import '../design/app_tokens.dart';
 import '../platform/campus_login_navigation.dart';
 import '../platform/campus_native_login.dart';
 import '../platform/classroom_page_scripts.dart';
-import '../platform/school_adapter.dart';
+import '../platform/restricted_webview.dart';
+import '../platform/session_epoch_guard.dart';
 import '../platform/webview_identity.dart';
 import 'app_controls.dart';
 import 'app_icons.dart';
@@ -195,11 +196,13 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     return ('正在连接学校统一身份认证…', '页面就绪后将自动进入登录界面，如需也可直接打开学校页面。');
   }
 
+  late final VoidCallback _stopSessionListener;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    SchoolAdapter.sessionChanges.addListener(_sessionCleared);
+    _stopSessionListener = schoolSessionEpoch.listen(_sessionCleared);
     CampusNativeLogin.changes.addListener(_credentialsChanged);
   }
 
@@ -218,7 +221,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    SchoolAdapter.sessionChanges.removeListener(_sessionCleared);
+    _stopSessionListener();
     CampusNativeLogin.changes.removeListener(_credentialsChanged);
     _interruptSavedRecovery(
       disableFuture: true,
@@ -429,7 +432,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   }
 
   Future<void> _finishLogin() async {
-    final sessionRevision = SchoolAdapter.sessionChanges.value;
+    final sessionRevision = schoolSessionEpoch.capture();
     final attempt = _passwordAttempt;
     final candidate = attempt?.verifiedCandidate;
     _completed = true;
@@ -450,17 +453,17 @@ class _CampusLoginPageState extends State<CampusLoginPage>
         );
         if (!saved &&
             mounted &&
-            sessionRevision == SchoolAdapter.sessionChanges.value) {
+            schoolSessionEpoch.isCurrent(sessionRevision)) {
           showAppNotice(context, '已登录，校园账号密码未保存。');
         }
       } catch (_) {
-        if (mounted && sessionRevision == SchoolAdapter.sessionChanges.value) {
+        if (mounted && schoolSessionEpoch.isCurrent(sessionRevision)) {
           showAppNotice(context, '已登录，未能在本机保存校园账号密码。');
         }
       }
     }
     if (!mounted) return;
-    if (sessionRevision != SchoolAdapter.sessionChanges.value) {
+    if (!schoolSessionEpoch.isCurrent(sessionRevision)) {
       setState(() {
         _completed = false;
         _web = null;
@@ -1741,24 +1744,9 @@ class _CampusLoginPageState extends State<CampusLoginPage>
 
   Widget _buildWeb() => InAppWebView(
     initialUrlRequest: URLRequest(url: WebUri(widget.target.loginEntry)),
-    initialSettings: InAppWebViewSettings(
-      useWideViewPort: true,
-      loadWithOverviewMode: true,
-      supportZoom: true,
-      builtInZoomControls: true,
-      displayZoomControls: false,
-      domStorageEnabled: true,
-      useShouldOverrideUrlLoading: true,
+    initialSettings: restrictedWebViewSettings(
       supportMultipleWindows: true,
-      allowFileAccess: false,
-      allowContentAccess: false,
-      allowFileAccessFromFileURLs: false,
-      allowUniversalAccessFromFileURLs: false,
-      thirdPartyCookiesEnabled: false,
       cacheEnabled: false,
-      saveFormData: false,
-      isInspectable: false,
-      mixedContentMode: MixedContentMode.MIXED_CONTENT_NEVER_ALLOW,
     ),
     onWebViewCreated: (web) {
       _web = web;
@@ -1843,16 +1831,11 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       }
     },
     onCreateWindow: (_, _) async => false,
-    onReceivedServerTrustAuthRequest: (web, _) async {
+    onReceivedServerTrustAuthRequest: (web, challenge) async {
       _fail(web, '学校连接的证书未通过校验，已停止加载。');
-      return ServerTrustAuthResponse(
-        action: ServerTrustAuthResponseAction.CANCEL,
-      );
+      return cancelWebViewServerTrust(web, challenge);
     },
-    onPermissionRequest: (_, request) async => PermissionResponse(
-      resources: request.resources,
-      action: PermissionResponseAction.DENY,
-    ),
+    onPermissionRequest: denyWebViewPermission,
   );
 
   @override

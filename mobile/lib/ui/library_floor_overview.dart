@@ -1183,7 +1183,7 @@ class _LibraryFloorCardState extends State<_LibraryFloorCard> {
 
     return AnimatedScale(
       scale: _pressed && !reduced ? 0.98 : 1.0,
-      duration: reduced ? Duration.zero : const Duration(milliseconds: 110),
+      duration: reduced ? Duration.zero : AppMotion.libraryFloorPress,
       curve: AppMotion.navigationCurve,
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -1344,7 +1344,7 @@ class _LibraryFloorSchematicViewState extends State<LibraryFloorSchematicView>
   LibraryZoneSlot? _pressedSlot;
   late final AnimationController _highlightController = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 560),
+    duration: AppMotion.libraryZoneHighlight,
     value: 0.0,
   );
   bool _didInit = false;
@@ -1622,7 +1622,7 @@ class _LibraryFloorSchematicViewState extends State<LibraryFloorSchematicView>
                                         alignment: const Alignment(0.05, 0.25),
                                         duration: reduced
                                             ? Duration.zero
-                                            : const Duration(milliseconds: 110),
+                                            : AppMotion.libraryFloorPress,
                                         curve: AppMotion.navigationCurve,
                                         child: CustomPaint(
                                           painter: _WestCZonePainter(
@@ -1766,7 +1766,7 @@ class _LibraryFloorSchematicViewState extends State<LibraryFloorSchematicView>
       rect: rect,
       child: AnimatedScale(
         scale: pressed && active && !reduced ? 0.985 : 1.0,
-        duration: reduced ? Duration.zero : const Duration(milliseconds: 110),
+        duration: reduced ? Duration.zero : AppMotion.libraryFloorPress,
         curve: AppMotion.navigationCurve,
         child: Semantics(
           button: active,
@@ -1850,7 +1850,7 @@ class _LibraryFloorSchematicViewState extends State<LibraryFloorSchematicView>
       rect: rect,
       child: AnimatedScale(
         scale: pressed && active && !reduced ? 0.985 : 1.0,
-        duration: reduced ? Duration.zero : const Duration(milliseconds: 110),
+        duration: reduced ? Duration.zero : AppMotion.libraryFloorPress,
         curve: AppMotion.navigationCurve,
         child: Semantics(
           button: active,

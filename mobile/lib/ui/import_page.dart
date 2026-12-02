@@ -12,7 +12,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/schedule_controller.dart';
 import '../domain/schedule.dart';
 import '../platform/campus_login_navigation.dart';
+import '../platform/restricted_webview.dart';
 import '../platform/school_adapter.dart';
+import '../platform/session_epoch_guard.dart';
 import '../platform/classroom_session_cache.dart';
 import '../platform/webview_identity.dart';
 import 'app_controls.dart';
@@ -44,16 +46,18 @@ class _ImportPageState extends ConsumerState<ImportPage> {
 
   bool get _connecting => _loginOpen || _waitingForSchool != null;
 
+  late final VoidCallback _stopSessionListener;
+
   @override
   void initState() {
     super.initState();
     ClassroomSessionCache.shared.clear();
-    SchoolAdapter.sessionChanges.addListener(_sessionCleared);
+    _stopSessionListener = schoolSessionEpoch.listen(_sessionCleared);
   }
 
   @override
   void dispose() {
-    SchoolAdapter.sessionChanges.removeListener(_sessionCleared);
+    _stopSessionListener();
     timer?.cancel();
     generation++;
     super.dispose();
@@ -69,11 +73,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     running = false;
     waitingFile = false;
     _waitingForSchool = null;
-    await controller?.setSettings(
-      settings: InAppWebViewSettings(
-        javaScriptCanOpenWindowsAutomatically: false,
-      ),
-    );
+    await setImportWebViewPopups(controller, false);
     if (mounted) setState(() {});
   }
 
@@ -101,18 +101,18 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     }
     _authTarget = target;
     _loginOpen = true;
-    final revision = SchoolAdapter.sessionChanges.value;
+    final revision = schoolSessionEpoch.capture();
     try {
       await stop();
       final loginGeneration = generation;
-      if (!mounted || revision != SchoolAdapter.sessionChanges.value) return;
+      if (!mounted || !schoolSessionEpoch.isCurrent(revision)) return;
       final available = await openCampusLogin(
         context,
         target: target,
         reason: '登录后返回课表导入',
       );
       if (!mounted ||
-          revision != SchoolAdapter.sessionChanges.value ||
+          !schoolSessionEpoch.isCurrent(revision) ||
           loginGeneration != generation) {
         return;
       }
@@ -233,11 +233,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     running = true;
     steps = 0;
     semester = '';
-    await controller!.setSettings(
-      settings: InAppWebViewSettings(
-        javaScriptCanOpenWindowsAutomatically: true,
-      ),
-    );
+    await setImportWebViewPopups(controller!, true);
     if (!mounted || session != generation) return;
     setState(() {});
     await step(session);
@@ -316,16 +312,16 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     timer?.cancel();
     update('正在本机读取并校验官方 Excel，原有课表暂不改动。');
     final sourceSemester = semester;
-    final revision = SchoolAdapter.sessionChanges.value;
+    final revision = schoolSessionEpoch.capture();
     try {
       await stop();
-      if (!mounted || revision != SchoolAdapter.sessionChanges.value) return;
+      if (!mounted || !schoolSessionEpoch.isCurrent(revision)) return;
       final batch = await adapter.download(
         url,
         request.userAgent ?? '',
         sourceSemester,
       );
-      if (mounted && revision == SchoolAdapter.sessionChanges.value) {
+      if (mounted && schoolSessionEpoch.isCurrent(revision)) {
         await finishBatch(batch, '官方 Excel', revision);
       }
     } catch (_) {
@@ -344,14 +340,14 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       return;
     }
     busy = true;
-    final revision = SchoolAdapter.sessionChanges.value;
+    final revision = schoolSessionEpoch.capture();
     update('正在读取当前课表页面。');
     try {
       await stop();
       final web = controller!;
       final url = (await web.getUrl())?.toString() ?? '';
       final authentication = await _isAuthentication(web, url);
-      if (!mounted || revision != SchoolAdapter.sessionChanges.value) return;
+      if (!mounted || !schoolSessionEpoch.isCurrent(revision)) return;
       if (authentication) {
         busy = false;
         await _authenticate(campusLoginTargetFor(url, _entry));
@@ -363,7 +359,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       final coverage = await rootBundle.loadString(AppAssets.coverage);
       final extraction = await rootBundle.loadString(AppAssets.extract);
       final result = await script('($coverage)($extraction)');
-      if (!mounted || revision != SchoolAdapter.sessionChanges.value) return;
+      if (!mounted || !schoolSessionEpoch.isCurrent(revision)) return;
       if (result['full'] != true) {
         update(
           result['refreshing'] == true
@@ -396,13 +392,13 @@ class _ImportPageState extends ConsumerState<ImportPage> {
         update('已取消页面读取。');
         return;
       }
-      if (!mounted || revision != SchoolAdapter.sessionChanges.value) return;
+      if (!mounted || !schoolSessionEpoch.isCurrent(revision)) return;
       final batch = await adapter.parseDom(
         Map<String, dynamic>.from(tables[selected]),
         result['semester'] as String? ?? '',
       );
       batch.payload['hasUnscheduled'] = result['hasUnscheduled'] == true;
-      if (mounted && revision == SchoolAdapter.sessionChanges.value) {
+      if (mounted && schoolSessionEpoch.isCurrent(revision)) {
         await finishBatch(batch, '页面读取', revision);
       }
     } catch (_) {
@@ -430,7 +426,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
         (term == '2026-2027-1' ? DateTime(2026, 9, 7) : null);
     if (term.isEmpty || monday == null) {
       final config = await configureTerm(term);
-      if (!mounted || revision != SchoolAdapter.sessionChanges.value) return;
+      if (!mounted || !schoolSessionEpoch.isCurrent(revision)) return;
       if (config == null) {
         update('已取消导入，旧课表未改动。');
         return;
@@ -439,7 +435,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       monday = config.$2;
     }
     final courses = await adapter.validate(batch, term, monday);
-    if (!mounted || revision != SchoolAdapter.sessionChanges.value) return;
+    if (!mounted || !schoolSessionEpoch.isCurrent(revision)) return;
     final duplicate = batch.count - courses.length;
     final summary =
         '$source导入 ${courses.length} 条排课规则，${batch.count} 段来源，合并 $duplicate 项完全重复。\n学期 $term，第1周周一 ${isoDate(monday)}。'
@@ -623,14 +619,8 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                 if (context.mounted) Navigator.pop(context);
                 await download(web, request);
               },
-              onReceivedServerTrustAuthRequest: (web, challenge) async =>
-                  ServerTrustAuthResponse(
-                    action: ServerTrustAuthResponseAction.CANCEL,
-                  ),
-              onPermissionRequest: (_, request) async => PermissionResponse(
-                resources: request.resources,
-                action: PermissionResponseAction.DENY,
-              ),
+              onReceivedServerTrustAuthRequest: cancelWebViewServerTrust,
+              onPermissionRequest: denyWebViewPermission,
             ),
           ),
         ),
@@ -639,27 +629,11 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     if (mounted && target != null) _authenticationNeeded(target);
   }
 
-  InAppWebViewSettings settings() => InAppWebViewSettings(
+  InAppWebViewSettings settings() => restrictedWebViewSettings(
     preferredContentMode: UserPreferredContentMode.DESKTOP,
-    useWideViewPort: true,
-    loadWithOverviewMode: true,
-    supportZoom: true,
-    builtInZoomControls: true,
-    displayZoomControls: false,
-    javaScriptEnabled: true,
-    domStorageEnabled: true,
-    useShouldOverrideUrlLoading: true,
     useOnDownloadStart: true,
     supportMultipleWindows: true,
     javaScriptCanOpenWindowsAutomatically: running,
-    allowFileAccess: false,
-    allowContentAccess: false,
-    allowFileAccessFromFileURLs: false,
-    allowUniversalAccessFromFileURLs: false,
-    thirdPartyCookiesEnabled: false,
-    saveFormData: false,
-    isInspectable: false,
-    mixedContentMode: MixedContentMode.MIXED_CONTENT_NEVER_ALLOW,
   );
   @override
   Widget build(BuildContext context) {
@@ -818,9 +792,9 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                                 onReceivedServerTrustAuthRequest:
                                     (web, challenge) async {
                                       _pageFailed('学校连接的证书未通过校验，已停止加载。');
-                                      return ServerTrustAuthResponse(
-                                        action: ServerTrustAuthResponseAction
-                                            .CANCEL,
+                                      return cancelWebViewServerTrust(
+                                        web,
+                                        challenge,
                                       );
                                     },
                                 onReceivedError: (web, request, error) {
@@ -833,11 +807,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                                     _pageFailed('学校服务暂时无法打开，请稍后重试。离线课表保留。');
                                   }
                                 },
-                                onPermissionRequest: (_, request) async =>
-                                    PermissionResponse(
-                                      resources: request.resources,
-                                      action: PermissionResponseAction.DENY,
-                                    ),
+                                onPermissionRequest: denyWebViewPermission,
                               ),
                             ),
                           ),

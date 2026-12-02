@@ -19,7 +19,7 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
   src/.../        7个共享Java核心唯一维护源；旧原型仅在历史分支保留
 ```
 
-页面调用应用状态、模型和平台接口；纯计算不依赖页面。现有目录不是严格依赖隔离：例如外观文件仓库仍与application控制器同文件，课堂页面仍管理WebView导航、认证展示和任务队列切换，不能据目录名宣称所有流程均已拆分。
+页面调用应用状态、模型和平台接口；纯计算不依赖页面。现有目录不是严格依赖隔离：例如课堂页面仍管理WebView导航、认证展示和任务队列切换，不能据目录名宣称所有流程均已拆分；外观数据模型与文件仓库已归入 `data/appearance_repository.dart`。
 
 ## 业务链路与数据所有权
 
@@ -61,6 +61,9 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 | 原生播放准备 | `application/classroom_playback_preparation.dart`封装begin/play/prepare与错误文案；未handoff由准备器dispose，移交后由播放器拥有会话 | `classroom_preparation_test.dart`、`classroom_player_test.dart` |
 | 页面缓存 | `platform/classroom_session_cache.dart`：独占转移WebView句柄，最多2门/5分钟，clear递增revision | `classroom_session_cache_test.dart` |
 | WebView 控制器判等 | `platform/webview_identity.dart`：`sameWebViewController`（比对 `.platform` 底层实例，兼容 Android 回调与创建阶段的不同包装器） | `settings_test.dart` |
+| 受限 WebView 与会话代次 | `platform/restricted_webview.dart`：`restrictedWebViewSettings`、`cancelWebViewServerTrust`、`denyWebViewPermission`、`setImportWebViewPopups`（共享安全配置与证书/权限拒绝回调；各业务仍独立拥有各自的 URL/域名/端口/路径白名单）；`platform/session_epoch_guard.dart`：`SessionEpochGuard` / `schoolSessionEpoch` 统一 `SchoolAdapter.sessionChanges` 订阅与代次比对 | `campus_login_contract_test.dart`、`library_seat_queries_test.dart`、`teaching_exam_session_test.dart` |
+| 图书馆时钟与课程信息卡 | `domain/library_seats.dart`：`formatLibraryClock`（纯 Dart 24 小时制）；`ui/library_seat_time.dart`：`libraryTimeOfDay`/`libraryTimeMinutes`/`formatLibraryTime`；`ui/course_information_sheet.dart`：`courseLocation`/`showCourseInformation`（与 `ClassroomCoursePage` 路由入口解耦） | `library_seat_queries_test.dart`、`course_interaction_test.dart` |
+| 外观持久化 | `data/appearance_repository.dart`：`AppearanceSettings`、`PinnedDockFeature`、`AppearanceRepository`、`FileAppearanceRepository`（`application/appearance_controller.dart` 保留兼容导出） | `appearance_test.dart`、`pinned_dock_preference_test.dart` |
 | 本机续播 | `data/classroom_playback_progress.dart`校验身份/位置；`application/classroom_playback_progress_session.dart`协调选择、周期保存与清理 | `classroom_playback_progress_test.dart` |
 | 相邻错色/冲突布局 | `ui/course_colors.dart`分配色索引；`ui/week_grid.dart`按真实时间分片和层叠 | `course_colors_test.dart`、`week_stack_test.dart` |
 | 视觉策略/控件 | `design/app_palette.dart`、`design/app_tokens.dart`；`ui/visual_policy.dart`（`AppVisualPolicy` 降级、`isBackdropAnimationActive`、`BackdropSuspensionScope`、`BackdropSuspensionAnimation`、`BackdropTransitionBuilder`）、`ui/app_controls.dart`维护按钮/分段指示器/`showAppNotice`、`ui/app_icon_controls.dart` `AppArrowPreference`（含 `destructive` 语义红变体）、`ui/schedule_sync_card.dart`（支持 `footer` 槽位合卡） | `quiet_design_test.dart`、`liquid_glass_test.dart`、`course_interaction_test.dart`、`classroom_ui_polish_test.dart`、`appearance_test.dart`、`settings_test.dart` |
@@ -93,7 +96,7 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 
 ## 公共文件操作
 
-[data/local_files.dart](../mobile/lib/data/local_files.dart)只负责应用私有文件定位、同目录pending暂存/flush/rename及finally清理。writeAtomicText返回false表示提交前canCommit拒绝替换，不得当作已保存；同一目标由调用仓库串行化。保存成功后仓库才发布状态/通知，失败原数据保留；课表备份/损坏副本、目录完整性和账号revision继续在各仓库校验。对应检查为atomic_file_test及各仓库存储测试。
+[data/local_files.dart](../mobile/lib/data/local_files.dart)负责应用私有文件定位、同目录pending暂存/flush/rename及finally清理，并提供 `readBoundedJson`（读取前按字节上限校验）与 `SerialTaskQueue`（按调用顺序串行化异步写入且单项失败不阻塞后续任务）。writeAtomicText返回false表示提交前canCommit拒绝替换，不得当作已保存；同一目标由调用仓库串行化。保存成功后仓库才发布状态/通知，失败原数据保留；课表备份/损坏副本、目录完整性和账号revision继续在各仓库校验。对应检查为atomic_file_test及各仓库存储测试。
 
 ## 业务配置维护入口
 

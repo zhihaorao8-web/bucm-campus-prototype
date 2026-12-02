@@ -20,6 +20,7 @@ import 'package:campus_schedule/ui/library_floor_overview.dart';
 import 'package:campus_schedule/ui/library_seat_bookings.dart';
 import 'package:campus_schedule/ui/library_seat_map.dart';
 import 'package:campus_schedule/ui/library_seat_query_page.dart';
+import 'package:campus_schedule/ui/library_seat_time.dart';
 import 'package:campus_schedule/ui/liquid_glass_surface.dart';
 import 'package:campus_schedule/ui/quiet_backdrop.dart';
 import 'package:flutter/material.dart';
@@ -339,6 +340,17 @@ void expectLibraryLiquidSurface(
 }
 
 void main() {
+  test('library time conversion round trips and uses a 24-hour clock', () {
+    for (final (minutes, label) in [
+      (0, '00:00'),
+      (305, '05:05'),
+      (1439, '23:59'),
+    ]) {
+      final time = libraryTimeOfDay(minutes);
+      expect(libraryTimeMinutes(time), minutes);
+      expect(formatLibraryTime(time), label);
+    }
+  });
   final androidOnly = TargetPlatformVariant.only(TargetPlatform.android);
   final messenger =
       TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;

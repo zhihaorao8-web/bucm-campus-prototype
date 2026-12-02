@@ -10,6 +10,7 @@ import 'app_icons.dart';
 import 'app_theme.dart';
 import 'course_surface.dart';
 import 'library_seat_map.dart';
+import 'library_seat_time.dart';
 
 typedef LibraryTimeSlotSelection = ({
   TimeOfDay start,
@@ -295,16 +296,6 @@ List<LibraryHours> _freeGapsOnDate(
   return gaps;
 }
 
-TimeOfDay _toTimeOfDay(int minutes) {
-  final clamped = minutes.clamp(0, 1439);
-  return TimeOfDay(hour: clamped ~/ 60, minute: clamped % 60);
-}
-
-int _toMinutes(TimeOfDay time) => time.hour * 60 + time.minute;
-
-String _hhmm(TimeOfDay time) =>
-    '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
-
 Future<LibraryTimeSlotSelection?> showLibraryTimeSlotSheet(
   BuildContext context, {
   required DateTime date,
@@ -338,8 +329,12 @@ Future<LibraryTimeSlotSelection?> showLibraryTimeSlotSheet(
   final isToday = dateOnly(date) == dateOnly(currentSchoolNow);
   final nowMinutes = currentSchoolNow.hour * 60 + currentSchoolNow.minute;
 
-  var startMinutes = initialStart != null ? _toMinutes(initialStart) : windowStart;
-  var endMinutes = initialEnd != null ? _toMinutes(initialEnd) : windowEnd;
+  var startMinutes = initialStart != null
+      ? libraryTimeMinutes(initialStart)
+      : windowStart;
+  var endMinutes = initialEnd != null
+      ? libraryTimeMinutes(initialEnd)
+      : windowEnd;
 
   // When opening from a partial seat and current window overlaps booked time,
   // default to the first practical available gap on that seat.
@@ -461,8 +456,8 @@ Future<LibraryTimeSlotSelection?> showLibraryTimeSlotSheet(
           validationError = ruleError;
         }
 
-        final startTod = _toTimeOfDay(startMinutes);
-        final endTod = _toTimeOfDay(endMinutes);
+        final startTod = libraryTimeOfDay(startMinutes.clamp(0, 1439));
+        final endTod = libraryTimeOfDay(endMinutes.clamp(0, 1439));
         final durationText = startMinutes < endMinutes
             ? formatLibraryDuration(endMinutes - startMinutes)
             : '0 分钟';
@@ -476,9 +471,9 @@ Future<LibraryTimeSlotSelection?> showLibraryTimeSlotSheet(
           if (picked == null || !sheetContext.mounted) return;
           setSheetState(() {
             if (pickStart) {
-              startMinutes = _toMinutes(picked);
+              startMinutes = libraryTimeMinutes(picked);
             } else {
-              endMinutes = _toMinutes(picked);
+              endMinutes = libraryTimeMinutes(picked);
             }
           });
         }
@@ -781,7 +776,7 @@ Future<LibraryTimeSlotSelection?> showLibraryTimeSlotSheet(
                       Expanded(
                         child: _ClockPickerTile(
                           label: '开始时间',
-                          value: _hhmm(startTod),
+                          value: formatLibraryTime(startTod),
                           onTap: () => pickClock(true),
                         ),
                       ),
@@ -792,7 +787,7 @@ Future<LibraryTimeSlotSelection?> showLibraryTimeSlotSheet(
                       Expanded(
                         child: _ClockPickerTile(
                           label: '结束时间',
-                          value: _hhmm(endTod),
+                          value: formatLibraryTime(endTod),
                           onTap: () => pickClock(false),
                         ),
                       ),

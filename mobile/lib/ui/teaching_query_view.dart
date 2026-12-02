@@ -12,7 +12,8 @@ import '../application/appearance_controller.dart';
 import '../config/network_policy.dart';
 import '../design/app_tokens.dart';
 import '../platform/campus_login_navigation.dart';
-import '../platform/school_adapter.dart';
+import '../platform/restricted_webview.dart';
+import '../platform/session_epoch_guard.dart';
 import '../platform/teaching_query_session.dart';
 import '../platform/webview_identity.dart';
 import 'app_controls.dart';
@@ -1030,10 +1031,12 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     return session;
   }
 
+  late final VoidCallback _stopSessionListener;
+
   @override
   void initState() {
     super.initState();
-    SchoolAdapter.sessionChanges.addListener(_onSchoolSessionChanged);
+    _stopSessionListener = schoolSessionEpoch.listen(_onSchoolSessionChanged);
     if (!widget.embedded && !widget.demo && _canRunSession) {
       _initSession(scheduleConnect: _effectiveAutoConnect);
     } else {
@@ -1100,7 +1103,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     _dismissedQueryError = false;
     if (_hasSubmittedQuery) {
       _allowedResultTerm = session.selectedTerm;
-      _allowedResultRevision = SchoolAdapter.sessionChanges.value;
+      _allowedResultRevision = schoolSessionEpoch.capture();
     } else {
       _allowedResultTerm = null;
     }
@@ -1148,7 +1151,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
   @override
   void dispose() {
     widget.tabController?._detach(_openRouteMenuForAnchor);
-    SchoolAdapter.sessionChanges.removeListener(_onSchoolSessionChanged);
+    _stopSessionListener();
     _disposeSession();
     _ownedScrollController?.dispose();
     super.dispose();
@@ -1217,7 +1220,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
                 !_openingOfficial) &&
             _selectedTerm != null &&
             _selectedTerm == _allowedResultTerm &&
-            _allowedResultRevision == SchoolAdapter.sessionChanges.value &&
+            schoolSessionEpoch.isCurrent(_allowedResultRevision) &&
             (queriedTerm == null || queriedTerm == _selectedTerm) &&
             (sessionTerm == null || sessionTerm == _selectedTerm);
         _displayedResultTerm = canBindResult ? _selectedTerm : null;
@@ -1418,7 +1421,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       _querying = true;
       _displayedResultTerm = null;
       _allowedResultTerm = term;
-      _allowedResultRevision = SchoolAdapter.sessionChanges.value;
+      _allowedResultRevision = schoolSessionEpoch.capture();
     });
     _syncTabController();
     if (!wasCompact && scroll.hasClients && scroll.offset > 0) {
@@ -1480,7 +1483,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     }
     if (_isLoading) _cancel();
     final target = _target;
-    final revision = SchoolAdapter.sessionChanges.value;
+    final revision = schoolSessionEpoch.capture();
     final action = ++_actionToken;
     setState(() {
       _openingLogin = true;
@@ -1514,7 +1517,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         _isInactiveEmbedded ||
         action != _actionToken ||
         !identical(_session, session) ||
-        revision != SchoolAdapter.sessionChanges.value) {
+        !schoolSessionEpoch.isCurrent(revision)) {
       return;
     }
     final bottomInset = _noticeBottomInset;
@@ -1547,7 +1550,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     final wasAcceptingConnect = _acceptingConnect;
     final session = _session ?? _ensureSession();
     final target = _target;
-    final revision = SchoolAdapter.sessionChanges.value;
+    final revision = schoolSessionEpoch.capture();
     final action = ++_actionToken;
     _connectToken++;
     _queryToken++;
@@ -1586,7 +1589,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         _isInactiveEmbedded ||
         action != _actionToken ||
         !identical(_session, session) ||
-        revision != SchoolAdapter.sessionChanges.value) {
+        !schoolSessionEpoch.isCurrent(revision)) {
       return;
     }
     if (widget.embedded && !wasAcceptingConnect) {
@@ -2856,27 +2859,10 @@ class _TeachingQueryOfficialPageState extends State<TeachingQueryOfficialPage> {
 
   Widget _buildWebView(String initialUrl) => InAppWebView(
     initialUrlRequest: URLRequest(url: WebUri(initialUrl)),
-    initialSettings: InAppWebViewSettings(
+    initialSettings: restrictedWebViewSettings(
       preferredContentMode: UserPreferredContentMode.DESKTOP,
-      useWideViewPort: true,
-      loadWithOverviewMode: true,
-      supportZoom: true,
-      builtInZoomControls: true,
-      displayZoomControls: false,
-      javaScriptEnabled: true,
-      domStorageEnabled: true,
-      useShouldOverrideUrlLoading: true,
       supportMultipleWindows: true,
-      javaScriptCanOpenWindowsAutomatically: false,
-      allowFileAccess: false,
-      allowContentAccess: false,
-      allowFileAccessFromFileURLs: false,
-      allowUniversalAccessFromFileURLs: false,
-      thirdPartyCookiesEnabled: false,
       cacheEnabled: false,
-      saveFormData: false,
-      isInspectable: false,
-      mixedContentMode: MixedContentMode.MIXED_CONTENT_NEVER_ALLOW,
     ),
     onWebViewCreated: (web) => _web = web,
     shouldOverrideUrlLoading: (web, action) async {
@@ -2937,15 +2923,10 @@ class _TeachingQueryOfficialPageState extends State<TeachingQueryOfficialPage> {
         _showError(web, '学校页面暂时无法访问，请稍后重试或返回查询页切换线路。');
       }
     },
-    onReceivedServerTrustAuthRequest: (web, _) async {
+    onReceivedServerTrustAuthRequest: (web, challenge) async {
       _showError(web, '学校页面安全证书校验未通过，已取消加载。');
-      return ServerTrustAuthResponse(
-        action: ServerTrustAuthResponseAction.CANCEL,
-      );
+      return cancelWebViewServerTrust(web, challenge);
     },
-    onPermissionRequest: (_, request) async => PermissionResponse(
-      resources: request.resources,
-      action: PermissionResponseAction.DENY,
-    ),
+    onPermissionRequest: denyWebViewPermission,
   );
 }

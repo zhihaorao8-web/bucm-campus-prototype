@@ -7,6 +7,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import '../config/network_policy.dart';
 import '../design/app_tokens.dart';
 import '../platform/library_seat_navigation.dart';
+import '../platform/restricted_webview.dart';
 import '../platform/webview_identity.dart';
 import 'app_controls.dart';
 import 'app_icons.dart';
@@ -172,22 +173,9 @@ class _LibrarySeatPageState extends State<LibrarySeatPage> {
 
   Widget _buildWebView() => InAppWebView(
     initialUrlRequest: URLRequest(url: WebUri(SchoolEndpoints.librarySeatHome)),
-    initialSettings: InAppWebViewSettings(
-      useWideViewPort: true,
-      loadWithOverviewMode: true,
-      supportZoom: true,
-      builtInZoomControls: true,
-      displayZoomControls: false,
-      domStorageEnabled: true,
-      useShouldOverrideUrlLoading: true,
+    initialSettings: restrictedWebViewSettings(
       supportMultipleWindows: true,
-      allowFileAccess: false,
-      allowContentAccess: false,
-      thirdPartyCookiesEnabled: false,
       cacheEnabled: false,
-      saveFormData: false,
-      isInspectable: false,
-      mixedContentMode: MixedContentMode.MIXED_CONTENT_NEVER_ALLOW,
     ),
     onWebViewCreated: (web) => _web = web,
     shouldOverrideUrlLoading: (web, action) async {
@@ -230,11 +218,7 @@ class _LibrarySeatPageState extends State<LibrarySeatPage> {
         _showError(web, '学校预约服务暂时无法打开，请稍后再试。');
       }
     },
-    onReceivedServerTrustAuthRequest: (_, _) async =>
-        ServerTrustAuthResponse(action: ServerTrustAuthResponseAction.CANCEL),
-    onPermissionRequest: (_, request) async => PermissionResponse(
-      resources: request.resources,
-      action: PermissionResponseAction.DENY,
-    ),
+    onReceivedServerTrustAuthRequest: cancelWebViewServerTrust,
+    onPermissionRequest: denyWebViewPermission,
   );
 }

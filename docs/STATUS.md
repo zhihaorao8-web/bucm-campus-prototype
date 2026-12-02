@@ -2,6 +2,13 @@
 
 更新：2026-12-02。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 2026-12-02 代码结构优化阶段 1
+
+- 基于 `2d17f72`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），由 Codex（`gpt-6.2-sol`，`high`）实施并经主 Agent 逐文件审核通过，**待用户审核**。
+- 完成 4 项零行为变更快赢：① 消除 `design/app_palette.dart`↔`design/backdrop_styles.dart` 与 `ui/classroom_course_page.dart`↔`ui/course_widgets.dart` 两处循环导入（抽出 `BackdropDiffusionPalette` 与 `ui/course_information_sheet.dart`）；② 抽出纯 Dart `domain/library_seats.dart` `formatLibraryClock` 与 `ui/library_seat_time.dart`，将 `library_seat_map.dart` 14 处硬编码色值回流至 `AppPalette`、将 `library_floor_overview.dart` 5 处硬编码时长回流至 `AppMotion`；③ 将 `AppearanceSettings`/`PinnedDockFeature`/`AppearanceRepository`/`FileAppearanceRepository` 迁至 `data/appearance_repository.dart`（`appearance_controller.dart` 保持兼容导出），在 `data/local_files.dart` 新增 `readBoundedJson` 与 `SerialTaskQueue` 并接入外观、课表、录播目录与本机进度仓库（文件名、schema、备份与 revision 契约不变）；④ 在 `platform/restricted_webview.dart` 统一 7 个文件共 8 组受限 `InAppWebViewSettings` 模板及证书/权限拒绝回调（保留各业务独立 URL 白名单，初始配置全项等价），并在 `platform/session_epoch_guard.dart` 统一 `SchoolAdapter.sessionChanges` 订阅与代次比对。
+- 结构与静态核对：113 个 Dart 文件 / 513 条本地导入边，循环导入 0、跨层反向依赖 0、`domain/` 引入 Flutter/`dart:ui` 为 0；8 组 WebView 初始配置逐字段零差异；29 个变更文件与独立验证副本 SHA-256 逐字节一致。
+- 在具备已准备公开资产的同源校验副本中执行 `python scripts/check.py --changed --flutter <本机 Flutter>` 全部通过：`flutter analyze --no-pub` 0 问题；受影响的 59 套默认 Flutter 测试 537 项通过、9 项条件跳过、0 失败；课堂直取专项 2 套 23 项通过、0 失败；含 `atomic_file_test.dart`、`campus_login_contract_test.dart`、`library_seat_queries_test.dart` 新增定向回归。文档链接检查通过。Android 设备/模拟器及真实学校会话未开展。
+
 ## 2026-12-02 可自选常用入口阶段 2
 
 - 用户已审核通过实现提交 `7edcc41`。

@@ -10,7 +10,7 @@ import '../domain/schedule.dart';
 import '../platform/campus_login_navigation.dart';
 import '../platform/campus_native_login.dart';
 import '../platform/library_seat_reader.dart';
-import '../platform/school_adapter.dart';
+import '../platform/session_epoch_guard.dart';
 import 'acrylic_surface.dart';
 import 'app_controls.dart';
 import 'app_icons.dart';
@@ -23,6 +23,7 @@ import 'library_seat_bookings.dart';
 import 'library_seat_map.dart';
 import 'library_seat_page.dart';
 import 'library_seat_sheets.dart';
+import 'library_seat_time.dart';
 import 'quiet_backdrop.dart';
 import 'visual_policy.dart';
 
@@ -158,6 +159,8 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     unawaited(_loadAreas());
   }
 
+  late final VoidCallback _stopSessionListener;
+
   @override
   void initState() {
     super.initState();
@@ -166,7 +169,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     _date = today;
     _bookingBegin = calendarAdd(today, 1 - today.weekday);
     _bookingEnd = calendarAdd(_bookingBegin, 6);
-    SchoolAdapter.sessionChanges.addListener(_sessionCleared);
+    _stopSessionListener = schoolSessionEpoch.listen(_sessionCleared);
     widget.tabController?._attach(
       onRefresh: _tabRefreshCallback,
       onOpenOfficial: _tabOfficialCallback,
@@ -197,7 +200,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
   @override
   void dispose() {
     widget.tabController?._detach(_tabRefreshCallback);
-    SchoolAdapter.sessionChanges.removeListener(_sessionCleared);
+    _stopSessionListener();
     _searchController.dispose();
     _queries.dispose();
     super.dispose();
@@ -238,7 +241,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
   }
 
   Future<void> _loadAreas({bool recover = true}) async {
-    final revision = SchoolAdapter.sessionChanges.value;
+    final revision = schoolSessionEpoch.capture();
     await _queries.loadAreas();
     if (!mounted || _showBookings || _openingOfficial) return;
     if (_queries.needsLogin) {
@@ -272,7 +275,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
       _selected = null;
     }
     final date = _date;
-    final revision = SchoolAdapter.sessionChanges.value;
+    final revision = schoolSessionEpoch.capture();
     final selectedArea = await _queries.loadAreaSeats(
       preferredAreaId: targetArea.id,
       date: date,
@@ -295,8 +298,8 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
       _area = selectedArea;
       if (!hadArea || _start == null || _end == null) {
         if (opening != null) {
-          _start = _time(opening.$1);
-          _end = _time(opening.$2);
+          _start = libraryTimeOfDay(opening.$1);
+          _end = libraryTimeOfDay(opening.$2);
         } else {
           _start = null;
           _end = null;
@@ -379,15 +382,6 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     }
   }
 
-  static TimeOfDay _time(int minutes) =>
-      TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60);
-  static int _minutes(TimeOfDay time) => time.hour * 60 + time.minute;
-  static String _clockText(TimeOfDay time) {
-    final hour = time.hour.toString().padLeft(2, '0');
-    final minute = time.minute.toString().padLeft(2, '0');
-    return '$hour:$minute';
-  }
-
   Future<void> _loadBookings([int page = 1]) {
     if (_busy) return Future<void>.value();
     _bookingPage = page;
@@ -422,13 +416,13 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
   }
 
   Future<void> _recoverRead(int revision) async {
-    if (!_canRecoverRead || revision != SchoolAdapter.sessionChanges.value) {
+    if (!_canRecoverRead || !schoolSessionEpoch.isCurrent(revision)) {
       return;
     }
     if (!await CampusNativeLogin.hasSavedForRecovery() ||
         !_canRecoverRead ||
         !_queries.needsLogin ||
-        revision != SchoolAdapter.sessionChanges.value) {
+        !schoolSessionEpoch.isCurrent(revision)) {
       return;
     }
     await _authenticate(automatic: true);
@@ -439,11 +433,11 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     bool automatic = false,
   }) async {
     if (_busy || _queries.loading) return;
-    final revision = SchoolAdapter.sessionChanges.value;
+    final revision = schoolSessionEpoch.capture();
     final interrupted = _queries.needsLogin ? _queries.submission : null;
     bool current() =>
         mounted &&
-        revision == SchoolAdapter.sessionChanges.value &&
+        schoolSessionEpoch.isCurrent(revision) &&
         (!automatic || _canRecoverRead);
 
     setState(() {
@@ -488,7 +482,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     if (interrupted != null) {
       await _openBookingsFor(interrupted.request.date);
       if (mounted &&
-          revision == SchoolAdapter.sessionChanges.value &&
+          schoolSessionEpoch.isCurrent(revision) &&
           _queries.bookings != null) {
         _queries.clearSubmission();
       }
@@ -496,7 +490,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     }
     if (_showBookings) {
       await _loadBookings(_bookingPage);
-      if (mounted && revision == SchoolAdapter.sessionChanges.value) {
+      if (mounted && schoolSessionEpoch.isCurrent(revision)) {
         _queries.finishCancellationAuthentication();
       }
       return;
@@ -632,8 +626,8 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
           focusSeat != null &&
           focusSeat.statusOn(
                 _date,
-                _minutes(picked.start),
-                _minutes(picked.end),
+                libraryTimeMinutes(picked.start),
+                libraryTimeMinutes(picked.end),
               ) ==
               LibrarySeatStatus.available) {
         _selected = focusSeat.id;
@@ -771,8 +765,8 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     TimeOfDay end,
   ) async {
     if (_busy) return;
-    final startMin = _minutes(start);
-    final endMin = _minutes(end);
+    final startMin = libraryTimeMinutes(start);
+    final endMin = libraryTimeMinutes(end);
     final now = _currentSchoolNow();
     final pastTodayStart =
         _date == dateOnly(now) && startMin < now.hour * 60 + now.minute;
@@ -816,8 +810,14 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     TimeOfDay? start,
     TimeOfDay? end,
   ) {
-    if (start != null && end != null && _minutes(start) < _minutes(end)) {
-      return seat.statusOn(_date, _minutes(start), _minutes(end));
+    if (start != null &&
+        end != null &&
+        libraryTimeMinutes(start) < libraryTimeMinutes(end)) {
+      return seat.statusOn(
+        _date,
+        libraryTimeMinutes(start),
+        libraryTimeMinutes(end),
+      );
     }
     return seat.viewOnly
         ? LibrarySeatStatus.viewOnly
@@ -997,7 +997,9 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     final page = _queries.bookings;
     final start = _start, end = _end;
     final hasValidRange =
-        start != null && end != null && _minutes(start) < _minutes(end);
+        start != null &&
+        end != null &&
+        libraryTimeMinutes(start) < libraryTimeMinutes(end);
 
     final allEntries = <(LibrarySeat, LibrarySeatStatus)>[];
     final filteredItems = <(LibrarySeat, LibrarySeatStatus)>[];
@@ -1690,11 +1692,13 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     final List<LibraryArea> areas = _queries.areas ?? const [];
     final start = _start, end = _end;
     final invalidTimes =
-        start != null && end != null && _minutes(start) >= _minutes(end);
+        start != null &&
+        end != null &&
+        libraryTimeMinutes(start) >= libraryTimeMinutes(end);
     final today = dateOnly(_currentSchoolNow());
     final tomorrow = calendarAdd(today, 1);
     final timeLabel = start != null && end != null
-        ? '${_clockText(start)}–${_clockText(end)}'
+        ? '${formatLibraryTime(start)}–${formatLibraryTime(end)}'
         : '选择时段';
     final locatorSlots = floorGroup == null
         ? {?_activeZoneSlot}
@@ -2440,7 +2444,9 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
   ) {
     final colors = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
-    final duration = formatLibraryDuration(_minutes(end) - _minutes(start));
+    final duration = formatLibraryDuration(
+      libraryTimeMinutes(end) - libraryTimeMinutes(start),
+    );
     final largeText =
         MediaQuery.textScalerOf(context).scale(AppType.body) >
         AppType.body * 1.3;
@@ -2463,7 +2469,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
               ),
               const SizedBox(height: 2),
               Text(
-                '${isoDate(_date)} ${_clockText(start)}–${_clockText(end)} · $duration',
+                '${isoDate(_date)} ${formatLibraryTime(start)}–${formatLibraryTime(end)} · $duration',
                 maxLines: largeText ? null : 2,
                 overflow: largeText
                     ? TextOverflow.visible

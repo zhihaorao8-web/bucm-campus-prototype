@@ -29,17 +29,20 @@ List<String> libraryBookingStatusLabels(int? status) {
 
 String formatClockMinutes(int minutes) {
   final clamped = minutes.clamp(0, 1439);
-  final h = (clamped ~/ 60).toString().padLeft(2, '0');
-  final m = (clamped % 60).toString().padLeft(2, '0');
+  return formatLibraryClock(clamped ~/ 60, clamped % 60);
+}
+
+String formatLibraryClock(int hour, int minute) {
+  final h = hour.toString().padLeft(2, '0');
+  final m = minute.toString().padLeft(2, '0');
   return '$h:$m';
 }
 
 String formatLibraryInterval(LibraryInterval interval) {
   final begin = schoolNow(interval.$1);
   final end = schoolNow(interval.$2);
-  String hhmm(DateTime dt) =>
-      '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
-  return '${hhmm(begin)}–${hhmm(end)}';
+  return '${formatLibraryClock(begin.hour, begin.minute)}–'
+      '${formatLibraryClock(end.hour, end.minute)}';
 }
 
 String formatLibraryDuration(int minutes) {
