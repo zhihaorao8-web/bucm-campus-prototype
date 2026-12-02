@@ -1,3 +1,4 @@
+import '../application/appearance_controller.dart';
 import 'package:flutter/material.dart';
 
 import '../design/app_tokens.dart';
@@ -106,6 +107,7 @@ class TeachingGradePage extends StatelessWidget {
       copy: _gradeCopy,
       sessionFactory: sessionFactory ?? TeachingGradeSession.new,
       hasCustomSessionFactory: sessionFactory != null,
+      dockFeature: PinnedDockFeature.grade,
       loginOpener: loginOpener,
       officialPageBuilder: officialPageBuilder,
       resultsBuilder: _buildGradeResults,

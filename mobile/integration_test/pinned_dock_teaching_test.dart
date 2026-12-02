@@ -12,7 +12,6 @@ import 'package:campus_schedule/platform/teaching_fitness_session.dart';
 import 'package:campus_schedule/platform/teaching_grade_session.dart';
 import 'package:campus_schedule/ui/app_shell.dart';
 import 'package:campus_schedule/ui/app_theme.dart';
-import 'package:campus_schedule/ui/dock_customization_page.dart';
 import 'package:campus_schedule/ui/quiet_backdrop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -231,7 +230,7 @@ void main() {
     (name: 'dark-2.0x', dark: true, scale: 2.0),
   ]) {
     testWidgets(
-      '320dp pinned teaching dock manages, stays manual and invalidates cleanly: ${scenario.name}',
+      '320dp pinned teaching dock stays manual and invalidates cleanly: ${scenario.name}',
       (tester) async {
         final appearanceRepo = _MemoryAppearanceRepository(
           const AppearanceSettings(pinnedDockFeature: PinnedDockFeature.none),
@@ -312,28 +311,36 @@ void main() {
         expect(fitnessSessions, isEmpty);
         expect(loginCalls, 0);
 
-        // Open 更多 -> 管理底栏常用入口 and pin 考试.
+        Future<void> pinFromMore(
+          String feature,
+          List<_SyntheticTeachingSession<Object?>> sessions,
+        ) async {
+          final entry = find.byKey(ValueKey('settings-teaching-$feature'));
+          await _revealIn(
+            tester,
+            find.byKey(const PageStorageKey('more-page')),
+            entry,
+          );
+          await tester.tap(entry);
+          await tester.pumpAndSettle();
+          final standalone = sessions.single;
+          final connectsBeforePin = List.of(standalone.connectCalls);
+          final pin = find.byKey(ValueKey('dock-pin-$feature'));
+          await tester.tap(pin);
+          await tester.pumpAndSettle();
+          expect(tester.widget<IconButton>(pin).isSelected, isTrue);
+          expect(standalone.connectCalls, connectsBeforePin);
+          expect(standalone.queryCalls, isEmpty);
+          expect(loginCalls, 0);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(standalone.disposed, isTrue);
+          sessions.clear();
+        }
+
         await tester.tap(find.byKey(const ValueKey('tab-2')));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('more-dock-customization')));
-        await tester.pumpAndSettle();
-        final manager = find.byType(DockCustomizationPage);
-        expect(manager, findsOneWidget);
-
-        await _revealIn(
-          tester,
-          manager,
-          find.byKey(const ValueKey('dock-option-exam')),
-        );
-        await tester.tap(find.byKey(const ValueKey('dock-option-exam')));
-        await tester.pumpAndSettle();
-        await _revealIn(
-          tester,
-          manager,
-          find.byKey(const ValueKey('dock-manage-apply')),
-        );
-        await tester.tap(find.byKey(const ValueKey('dock-manage-apply')));
-        await tester.pumpAndSettle();
+        await pinFromMore('exam', examSessions);
 
         expect(appearanceRepo.value.pinnedDockFeature, PinnedDockFeature.exam);
         expect(examSessions, isEmpty);
@@ -395,16 +402,16 @@ void main() {
         );
 
         // Replace with 成绩 and 体测 from 更多, verify 0 auto calls and explicit connect + query.
-        for (final (optionKey, tabId, connectKey, queryKey, expectedText) in [
+        for (final (feature, tabId, connectKey, queryKey, expectedText) in [
           (
-            'dock-option-grade',
+            'grade',
             'dock-tab-grade',
             'teaching-grade-connect-button',
             'teaching-grade-query-button',
             '合成方剂学',
           ),
           (
-            'dock-option-fitness',
+            'fitness',
             'dock-tab-fitness',
             'teaching-fitness-connect-button',
             'teaching-fitness-query-button',
@@ -413,20 +420,10 @@ void main() {
         ]) {
           await tester.tap(find.byKey(const ValueKey('tab-3')));
           await tester.pumpAndSettle();
-          await tester.tap(
-            find.byKey(const ValueKey('more-dock-customization')),
+          await pinFromMore(
+            feature,
+            feature == 'grade' ? gradeSessions : fitnessSessions,
           );
-          await tester.pumpAndSettle();
-          await _revealIn(tester, manager, find.byKey(ValueKey(optionKey)));
-          await tester.tap(find.byKey(ValueKey(optionKey)));
-          await tester.pumpAndSettle();
-          await _revealIn(
-            tester,
-            manager,
-            find.byKey(const ValueKey('dock-manage-apply')),
-          );
-          await tester.tap(find.byKey(const ValueKey('dock-manage-apply')));
-          await tester.pumpAndSettle();
           expect(find.byKey(ValueKey(tabId)), findsOneWidget);
 
           await tester.tap(find.byKey(const ValueKey('tab-2')));
@@ -458,18 +455,10 @@ void main() {
           expect(find.text(expectedText), findsOneWidget);
         }
 
-        // Remove shortcut back to 3 slots.
-        await tester.tap(find.byKey(const ValueKey('tab-3')));
+        // Removing the active shortcut takes the user back to More.
+        await tester.tap(find.byKey(const ValueKey('dock-pin-fitness')));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('more-dock-customization')));
-        await tester.pumpAndSettle();
-        await _revealIn(
-          tester,
-          manager,
-          find.byKey(const ValueKey('dock-manage-remove')),
-        );
-        await tester.tap(find.byKey(const ValueKey('dock-manage-remove')));
-        await tester.pumpAndSettle();
+        expect(find.byKey(const PageStorageKey('more-page')), findsOneWidget);
 
         expect(appearanceRepo.value.pinnedDockFeature, PinnedDockFeature.none);
         expect(find.byKey(const ValueKey('tab-3')), findsNothing);

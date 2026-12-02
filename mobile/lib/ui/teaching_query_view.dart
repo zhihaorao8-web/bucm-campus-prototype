@@ -20,6 +20,7 @@ import 'app_icons.dart';
 import 'app_theme.dart';
 import 'campus_login_page.dart';
 import 'course_surface.dart';
+import 'dock_pin_button.dart';
 import 'school_loading_view.dart';
 import 'settings_scaffold.dart';
 import 'visual_policy.dart';
@@ -872,6 +873,7 @@ class TeachingQueryView<T, S extends TeachingQuerySession<T>>
     required this.demo,
     this.onExitDemo,
     required this.autoConnect,
+    required this.dockFeature,
     required this.icon,
     required this.keys,
     required this.copy,
@@ -892,6 +894,7 @@ class TeachingQueryView<T, S extends TeachingQuerySession<T>>
   final bool demo;
   final VoidCallback? onExitDemo;
   final bool autoConnect;
+  final PinnedDockFeature dockFeature;
   final AppIconData icon;
   final TeachingQueryKeys keys;
   final TeachingQueryCopy copy;
@@ -1682,7 +1685,11 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       if (widget.embedded) {
         return _buildEmbeddedScrollBody(children: [notice]);
       }
-      return SettingsScaffold(title: copy.pageTitle, children: [notice]);
+      return SettingsScaffold(
+        title: copy.pageTitle,
+        actions: [DockPinButton(widget.dockFeature)],
+        children: [notice],
+      );
     }
 
     if (!_canRunSession || (!widget.embedded && _session == null)) {
@@ -1695,7 +1702,11 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       if (widget.embedded) {
         return _buildEmbeddedScrollBody(children: [notice]);
       }
-      return SettingsScaffold(title: copy.pageTitle, children: [notice]);
+      return SettingsScaffold(
+        title: copy.pageTitle,
+        actions: [DockPinButton(widget.dockFeature)],
+        children: [notice],
+      );
     }
 
     final session = _session;
@@ -1767,6 +1778,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
           highContrast: policy.highContrast,
           onTap: _openRouteMenu,
         ),
+        DockPinButton(widget.dockFeature),
       ],
       fillChild: fillChild,
     );

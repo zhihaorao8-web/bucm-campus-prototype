@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../application/appearance_controller.dart';
 import '../application/library_seat_queries.dart';
 import '../design/app_tokens.dart';
 import '../domain/library_seats.dart';
@@ -18,6 +19,7 @@ import 'app_theme.dart';
 import 'campus_login_page.dart';
 import 'classroom_section_switch.dart';
 import 'course_surface.dart';
+import 'dock_pin_button.dart';
 import 'library_floor_overview.dart';
 import 'library_seat_bookings.dart';
 import 'library_seat_map.dart';
@@ -891,42 +893,50 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
         child: Scaffold(
           backgroundColor: Colors.transparent,
           appBar: AppBar(
-            title: const Text('图书馆座位预约'),
+            backgroundColor: Colors.transparent,
+            surfaceTintColor: Colors.transparent,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            title: const Text(
+              '图书馆座位预约',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             leading: IconButton(
               tooltip: '返回',
               icon: const AppIcon(AppIcons.arrowBack),
               onPressed: () => Navigator.of(context).maybePop(),
             ),
-            actions: !widget.demo && _canRunNativeQueries
-                ? [
-                    ListenableBuilder(
-                      listenable: _queries,
-                      builder: (_, _) => Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Tooltip(
-                            message: '刷新座位或预约',
-                            child: IconButton(
-                              key: const ValueKey('library-refresh-button'),
-                              onPressed: _busy || _queries.loading
-                                  ? null
-                                  : _handleTabRefresh,
-                              icon: const AppIcon(AppIcons.refresh),
-                            ),
-                          ),
-                          Tooltip(
-                            message: '打开学校预约网页',
-                            child: IconButton(
-                              key: const ValueKey('library-official-button'),
-                              onPressed: _busy ? null : _official,
-                              icon: const AppIcon(AppIcons.globe),
-                            ),
-                          ),
-                        ],
+            actions: [
+              if (!widget.demo && _canRunNativeQueries)
+                ListenableBuilder(
+                  listenable: _queries,
+                  builder: (_, _) => Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Tooltip(
+                        message: '刷新座位或预约',
+                        child: IconButton(
+                          key: const ValueKey('library-refresh-button'),
+                          onPressed: _busy || _queries.loading
+                              ? null
+                              : _handleTabRefresh,
+                          icon: const AppIcon(AppIcons.refresh),
+                        ),
                       ),
-                    ),
-                  ]
-                : null,
+                      Tooltip(
+                        message: '打开学校预约网页',
+                        child: IconButton(
+                          key: const ValueKey('library-official-button'),
+                          onPressed: _busy ? null : _official,
+                          icon: const AppIcon(AppIcons.globe),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              const DockPinButton(PinnedDockFeature.library),
+            ],
           ),
           body: SafeArea(top: false, child: body),
         ),

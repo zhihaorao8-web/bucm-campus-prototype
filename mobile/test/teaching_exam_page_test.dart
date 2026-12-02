@@ -16,7 +16,6 @@ import 'package:campus_schedule/ui/app_shell.dart';
 import 'package:campus_schedule/ui/app_theme.dart';
 import 'package:campus_schedule/ui/campus_login_page.dart';
 import 'package:campus_schedule/ui/course_surface.dart';
-import 'package:campus_schedule/ui/dock_customization_page.dart';
 import 'package:campus_schedule/ui/quiet_backdrop.dart';
 import 'package:campus_schedule/ui/school_loading_view.dart';
 import 'package:campus_schedule/ui/teaching_exam_page.dart';
@@ -396,7 +395,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.widget<AppArrowPreference>(entry).enabled, isFalse);
-      expect(find.text('退出示例后可查询本人考试安排'), findsOneWidget);
       await tester.tap(entry);
       await tester.pumpAndSettle();
       expect(find.byType(TeachingExamPage), findsNothing);
@@ -2124,19 +2122,29 @@ void main() {
       expect(factoryCalls, 0);
       expect(loginCalls, 0);
 
-      // Pin exam from 更多 -> DockCustomizationPage.
       await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('more-dock-customization')));
+      final entry = find.byKey(const ValueKey('settings-teaching-exam'));
+      await tester.ensureVisible(entry);
+      await tester.tap(entry);
+      await tester.pump();
+      final standalone = sessions.single;
+      standalone.emit(
+        status: TeachingExamStatus.ready,
+        terms: const ['2026-2027-1'],
+        selectedTerm: '2026-2027-1',
+      );
       await tester.pumpAndSettle();
-      expect(find.byType(DockCustomizationPage), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('dock-option-exam')));
+      final connectsBeforePin = List.of(standalone.connectCalls);
+      await tester.tap(find.byKey(const ValueKey('dock-pin-exam')));
       await tester.pumpAndSettle();
-      final applyBtn = find.byKey(const ValueKey('dock-manage-apply'));
-      await tester.ensureVisible(applyBtn);
+      expect(standalone.connectCalls, connectsBeforePin);
+      expect(standalone.queryCalls, isEmpty);
+      expect(loginCalls, 0);
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await tester.tap(applyBtn);
-      await tester.pumpAndSettle();
+      sessions.clear();
+      factoryCalls = 0;
 
       expect(appearanceRepo.value.pinnedDockFeature, PinnedDockFeature.exam);
       expect(find.byKey(const ValueKey('dock-tab-exam')), findsOneWidget);

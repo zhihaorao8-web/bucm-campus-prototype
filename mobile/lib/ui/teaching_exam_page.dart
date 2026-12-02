@@ -1,3 +1,4 @@
+import '../application/appearance_controller.dart';
 import 'package:flutter/material.dart';
 
 import '../design/app_tokens.dart';
@@ -133,6 +134,7 @@ class TeachingExamPage extends StatelessWidget {
       copy: _examCopy,
       sessionFactory: sessionFactory ?? TeachingExamSession.new,
       hasCustomSessionFactory: sessionFactory != null,
+      dockFeature: PinnedDockFeature.exam,
       loginOpener: loginOpener,
       officialPageBuilder: officialPageBuilder,
       statusNoticeBuilder: _buildExamStatusNotice,

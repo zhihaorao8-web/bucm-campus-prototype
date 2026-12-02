@@ -1,3 +1,4 @@
+import '../application/appearance_controller.dart';
 import 'package:flutter/material.dart';
 
 import '../design/app_tokens.dart';
@@ -99,6 +100,7 @@ class TeachingFitnessPage extends StatelessWidget {
       copy: _fitnessCopy,
       sessionFactory: sessionFactory ?? TeachingFitnessSession.new,
       hasCustomSessionFactory: sessionFactory != null,
+      dockFeature: PinnedDockFeature.fitness,
       loginOpener: loginOpener,
       officialPageBuilder: officialPageBuilder,
       resultsBuilder: _buildFitnessResults,

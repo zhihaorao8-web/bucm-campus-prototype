@@ -7,8 +7,14 @@ abstract final class AppIcons {
   static const calendarWeek = AppIconData('calendar-week');
   static const sliders = AppIconData('sliders');
   static const arrowBack = AppIconData('arrow-left', matchTextDirection: true);
-  static const chevronLeft = AppIconData('chevron-left', matchTextDirection: true);
-  static const chevronRight = AppIconData('chevron-right', matchTextDirection: true);
+  static const chevronLeft = AppIconData(
+    'chevron-left',
+    matchTextDirection: true,
+  );
+  static const chevronRight = AppIconData(
+    'chevron-right',
+    matchTextDirection: true,
+  );
   static const chevronDown = AppIconData('chevron-down');
   static const chevronUp = AppIconData('chevron-up');
   static const sync = AppIconData('sync');
@@ -51,6 +57,7 @@ abstract final class AppIcons {
   static const search = AppIconData('search');
   static const clock = AppIconData('clock');
   static const globe = AppIconData('globe');
+  static const pin = AppIconData('pushpin');
 
   static const values = <AppIconData>[
     sun,
@@ -102,5 +109,6 @@ abstract final class AppIcons {
     search,
     clock,
     globe,
+    pin,
   ];
 }

@@ -1544,15 +1544,15 @@ void main() {
         find.byKey(const ValueKey('library-floor-card-二层')),
         findsOneWidget,
       );
+      final appBar = tester.widget<AppBar>(find.byType(AppBar));
+      expect(appBar.backgroundColor, Colors.transparent);
+      expect(appBar.surfaceTintColor, Colors.transparent);
+      expect(appBar.scrolledUnderElevation, 0);
+      await tester.tap(find.byKey(const ValueKey('dock-pin-library')));
+      await tester.pumpAndSettle();
+      expect(find.text('图书馆座位预约'), findsOneWidget);
+      expect(areaCalls, 1);
       await tester.tap(find.byTooltip('返回'));
-      await tester.pumpAndSettle();
-
-      // Pin 图书馆 via 底栏常用入口: saves preference and returns to 更多 with 0 eager loads.
-      await tester.tap(find.byKey(const ValueKey('more-dock-customization')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('dock-option-library')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('dock-manage-apply')));
       await tester.pumpAndSettle();
 
       expect(appearanceRepo.value.pinnedDockFeature, PinnedDockFeature.library);
