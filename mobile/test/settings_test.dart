@@ -1876,7 +1876,7 @@ void main() {
   );
 
   testWidgets(
-    'today and more top-bar settings return to origin while schedule keeps three actions',
+    'top-bar settings return to origin; schedule shows search and sync',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -1925,11 +1925,8 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(
-          of: scheduleTopBar,
-          matching: find.byKey(const ValueKey('classroom-import-button')),
-        ),
-        findsOneWidget,
+        find.descendant(of: scheduleTopBar, matching: find.byTooltip('统一导入录播')),
+        findsNothing,
       );
 
       await tester.tap(find.byKey(const ValueKey('tab-2')));

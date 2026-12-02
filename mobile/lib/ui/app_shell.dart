@@ -783,19 +783,6 @@ class _AppShellState extends ConsumerState<AppShell>
                   child: const AppIcon(AppIcons.sync),
                 ),
               ),
-            if (!demo &&
-                stored.hasValue &&
-                destination == AppDestination.schedule)
-              Tooltip(
-                message: '统一导入录播',
-                child: MiuixIconButton(
-                  key: const ValueKey('classroom-import-button'),
-                  minWidth: AppLayout.minTap,
-                  minHeight: AppLayout.minTap,
-                  onPressed: importClassroom,
-                  child: const AppIcon(AppIcons.mediaLibrary),
-                ),
-              ),
             if (!demo && destination == AppDestination.library) ...[
               Tooltip(
                 message: '刷新座位或预约',
