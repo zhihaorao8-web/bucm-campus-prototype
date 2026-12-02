@@ -1,4 +1,4 @@
-# 校园课表 Flutter Android
+# 小杏er Flutter Android
 
 第一版范围、构建准备、验证边界与迁移说明见[开发文档](../docs/FLUTTER.md)，界面规范见[DESIGN.md](../DESIGN.md)。
 

@@ -1,3 +1,4 @@
+import '../config/runtime_config.dart';
 import '../design/app_palette.dart';
 import '../design/app_tokens.dart';
 import 'app_icon_controls.dart';
@@ -480,7 +481,7 @@ class ThemePhonePreview extends ConsumerWidget {
                   children: [
                     const SizedBox(height: 16),
                     Text(
-                      '校园课表',
+                      AppIdentity.displayName,
                       style: TextStyle(fontSize: AppType.micro, color: c.onSurface),
                     ),
                     const SizedBox(height: 8),

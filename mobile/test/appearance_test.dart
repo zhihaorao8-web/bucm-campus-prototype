@@ -15,6 +15,7 @@ import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/ui/app_icon_controls.dart';
 import 'package:campus_schedule/ui/app_theme.dart';
+import 'package:campus_schedule/ui/appearance_page.dart';
 import 'package:campus_schedule/ui/interface_scale.dart';
 import 'schedule_test.dart' show MemoryRepository;
 import 'support/memory_appearance.dart';
@@ -454,6 +455,10 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        expect(
+          tester.widget<MaterialApp>(find.byType(MaterialApp)).title,
+          '小杏er',
+        );
 
         await tester.tap(find.byKey(const ValueKey('tab-3')));
         await tester.pumpAndSettle();
@@ -474,6 +479,20 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(entry);
         await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: find.byType(ThemePhonePreview),
+            matching: find.text('小杏er'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(ThemePhonePreview),
+            matching: find.text('校园课表'),
+          ),
+          findsNothing,
+        );
 
         final themeRow = find.byKey(const ValueKey('appearance-backdrop-theme'));
         final scrollable = find

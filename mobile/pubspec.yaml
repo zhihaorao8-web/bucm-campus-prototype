@@ -1,8 +1,8 @@
 name: campus_schedule
-description: 北京中医药大学校园课表，官方登录与本机离线查看。
+description: 小杏er，面向北京中医药大学的非官方校园应用。
 publish_to: none
 # Generated from AndroidManifest.xml; two-part Android labels gain .0 for SemVer.
-version: 0.5.2+19
+version: 0.6.0+20
 environment:
   sdk: '>=3.12.2 <4.0.0'
 dependencies:
@@ -38,6 +38,10 @@ flutter:
     - assets/school-viewport.js
     - assets/export-nav.js
     - assets/coverage-check.js
+    - assets/teaching-exam.js
+    - assets/teaching-portal.js
+    - assets/teaching-grade.js
+    - assets/teaching-fitness.js
     - assets/classroom.js
     - assets/classroom-entry.js
     - assets/recording-api.cjs

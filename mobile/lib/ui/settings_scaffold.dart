@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../design/app_tokens.dart';
 import 'visual_policy.dart';
 import 'app_icons.dart';
@@ -12,21 +14,31 @@ class SettingsScaffold extends ConsumerStatefulWidget {
   const SettingsScaffold({
     super.key,
     required this.title,
-    required this.children,
-  });
+    this.children = const [],
+    this.actions,
+    this.fillChild,
+    this.scrollController,
+  }) : assert(fillChild == null || children.length == 0);
   final String title;
   final List<Widget> children;
+  final List<Widget>? actions;
+  final Widget? fillChild;
+  final ScrollController? scrollController;
   @override
   ConsumerState<SettingsScaffold> createState() => _SettingsScaffoldState();
 }
 
 class _SettingsScaffoldState extends ConsumerState<SettingsScaffold> {
   final behavior = miuixScrollBehavior(snapOnRelease: false);
-  final scroll = ScrollController();
+  ScrollController? _ownedScroll;
   double drag = 0;
+
+  ScrollController get _scroll =>
+      widget.scrollController ?? (_ownedScroll ??= ScrollController());
+
   @override
   void dispose() {
-    scroll.dispose();
+    _ownedScroll?.dispose();
     behavior.state.dispose();
     super.dispose();
   }
@@ -34,6 +46,7 @@ class _SettingsScaffoldState extends ConsumerState<SettingsScaffold> {
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(currentAppearanceProvider);
+    final scroll = _scroll;
     return Scaffold(
       body: Stack(
         children: [
@@ -65,6 +78,7 @@ class _SettingsScaffoldState extends ConsumerState<SettingsScaffold> {
                         icon: const AppIcon(AppIcons.arrowBack),
                         onPressed: () => Navigator.maybePop(context),
                       ),
+                      actions: widget.actions,
                     );
                   },
                 ),
@@ -78,15 +92,47 @@ class _SettingsScaffoldState extends ConsumerState<SettingsScaffold> {
                     slivers: [
                       // The externally painted bar must count as viewport obstruction.
                       PinnedHeaderSliver(child: SizedBox(height: insets.top)),
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                          AppSpace.lg + insets.left,
-                          AppSpace.lg,
-                          AppSpace.lg + insets.right,
-                          insets.bottom + AppSpace.xxl,
+                      if (widget.fillChild != null)
+                        SliverLayoutBuilder(
+                          builder: (context, sliverConstraints) {
+                            final expandedTop =
+                                insets.top - behavior.state.heightOffset;
+                            final minHeight = math.max(
+                              0.0,
+                              sliverConstraints.viewportMainAxisExtent -
+                                  expandedTop -
+                                  AppSpace.lg -
+                                  insets.bottom -
+                                  AppSpace.xxl,
+                            );
+                            return SliverPadding(
+                              padding: EdgeInsets.fromLTRB(
+                                AppSpace.lg + insets.left,
+                                AppSpace.lg,
+                                AppSpace.lg + insets.right,
+                                insets.bottom + AppSpace.xxl,
+                              ),
+                              sliver: SliverToBoxAdapter(
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minHeight: minHeight,
+                                  ),
+                                  child: widget.fillChild,
+                                ),
+                              ),
+                            );
+                          },
+                        )
+                      else
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            AppSpace.lg + insets.left,
+                            AppSpace.lg,
+                            AppSpace.lg + insets.right,
+                            insets.bottom + AppSpace.xxl,
+                          ),
+                          sliver: SliverList.list(children: widget.children),
                         ),
-                        sliver: SliverList.list(children: widget.children),
-                      ),
                     ],
                   ),
                 ),
