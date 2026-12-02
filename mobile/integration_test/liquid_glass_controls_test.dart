@@ -32,13 +32,18 @@ void main() {
             ProviderScope(
               overrides: [
                 currentAppearanceProvider.overrideWithValue(
-                  const AppearanceSettings(),
+                  const AppearanceSettings(
+                    pinnedDockFeature: PinnedDockFeature.library,
+                  ),
                 ),
                 liquidGlassProgramProvider.overrideWith((ref) async => program),
               ],
               child: MaterialApp(
                 builder: (context, child) => MiuixThemeBridge(
-                  child: Material(type: MaterialType.transparency, child: child!),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: child!,
+                  ),
                 ),
                 theme: ThemeData(
                   brightness: dark ? Brightness.dark : Brightness.light,

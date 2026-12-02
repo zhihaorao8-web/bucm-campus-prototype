@@ -2,6 +2,12 @@
 
 更新：2026-12-02。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 2026-12-02 可自选常用入口阶段 1
+
+- 方案 D 的底栏默认「今日／课表／更多」。从「更多 → 底栏常用入口」可预览、应用或移除图书馆固定项。固定时插在「课表」和「更多」之间。添加和删除以稳定目的地重映射当前页、滚动及色场，实际切入图书馆后才加载。「今日」和「更多」顶栏打开独立应用设置，返回原页。三个教务查询从「更多」打开原独立页面。
+- `appearance-v1.json` 使用可选功能键。本机偏好原子写入后发布，加载旧文件或未知功能键时显示三席并保留其他偏好。合成检查覆盖保存失败与重试、草稿取消、重新读取、选中状态、横滑，以及 320dp 窄屏、1.5x/2.0x 字号、浅深色、高对比度和减少动画。
+- `python scripts/check.py --changed --base origin/main --flutter <本机 Flutter>` 通过。Flutter 静态分析零问题，默认 553 项通过、9 项条件跳过，开启课堂直取的专项 23 项通过。文档链接、工具 37 项、Java 5 套、Node 14 套及图标、合成样本检查通过。本阶段证据为主机合成验证，Android 模拟器、真机及真实学校会话未开展。阶段 2 须经用户审核和授权。
+
 ## 0.6 发布验证
 
 - 本科教务查询和「小杏er」改名经 [PR #21](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/21) 合入。PR 头提交 `b7b172e` 的质量检查通过，合入后的 `main@4134f01` 通过全量检查及双包预览。Flutter 静态分析无问题，默认 541 项通过、9 项条件跳过，专项 23 项通过。[PR 检查](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46817976282) · [主线 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46818945263)

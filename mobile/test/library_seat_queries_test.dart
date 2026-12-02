@@ -11,6 +11,7 @@ import 'package:campus_schedule/platform/campus_native_login.dart';
 import 'package:campus_schedule/platform/library_seat_reader.dart';
 import 'package:campus_schedule/platform/school_adapter.dart';
 import 'package:campus_schedule/ui/acrylic_surface.dart';
+import 'package:campus_schedule/ui/app_icon_controls.dart';
 import 'package:campus_schedule/ui/app_theme.dart';
 import 'package:campus_schedule/ui/campus_login_page.dart';
 import 'package:campus_schedule/ui/course_surface.dart';
@@ -1492,7 +1493,7 @@ void main() {
   );
 
   testWidgets(
-    'AppShell four-tab dock switches to 图书馆 lazily and Settings omits library shortcut',
+    'AppShell default 3-slot dock opens library from 更多, pins library lazily to slot 3, persists on restart, and isolates demo mode',
     variant: androidOnly,
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -1500,34 +1501,75 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
+      var areaCalls = 0;
       var seatCalls = 0;
       final reader = FakeLibrarySeatReader()
+        ..onAreas = () async {
+          areaCalls++;
+          return const [LibraryArea('32', '二层北区', '二层')];
+        }
         ..onSeats = (_, _) async {
           seatCalls++;
           return [seat(id: '10', label: '2N018')];
         };
+      final appearanceRepo = MemoryAppearanceRepository();
 
       await tester.pumpWidget(
-        app(MemoryRepository(const ScheduleData()), libraryReader: reader),
+        app(
+          MemoryRepository(const ScheduleData()),
+          libraryReader: reader,
+          appearanceRepository: appearanceRepo,
+        ),
       );
       await tester.pumpAndSettle();
 
-      expect(GlassNavigation.labels, ['今日', '课表', '图书馆', '设置']);
+      expect(GlassNavigation.labels, ['今日', '课表', '更多']);
+      expect(find.byKey(const ValueKey('tab-2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tab-3')), findsNothing);
+      expect(areaCalls, 0);
       expect(seatCalls, 0);
 
-      // Going straight from 今日 (0) to 设置 (3) must not wake the library reader
-      // and no longer shows the retired Settings library shortcut.
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
-      await tester.pumpAndSettle();
-      expect(seatCalls, 0);
-      expect(find.text('校园服务'), findsNothing);
-      expect(find.text('图书馆座位预约'), findsNothing);
-      expect(find.text('也可从底部“图书馆”栏直接进入'), findsNothing);
-
-      // Switching via bottom dock 图书馆 tab reaches the library page lazily.
+      // Going to 更多 and opening standalone 图书馆座位预约 keeps 3-slot dock and works.
       await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
+      expect(areaCalls, 0);
+      expect(seatCalls, 0);
 
+      final standaloneEntry = find.byKey(const ValueKey('more-library-seat'));
+      expect(standaloneEntry, findsOneWidget);
+      await tester.tap(standaloneEntry);
+      await tester.pumpAndSettle();
+      expect(areaCalls, 1);
+      expect(
+        find.byKey(const ValueKey('library-floor-card-二层')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
+
+      // Pin 图书馆 via 底栏常用入口: saves preference and returns to 更多 with 0 eager loads.
+      await tester.tap(find.byKey(const ValueKey('more-dock-customization')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('dock-option-library')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('dock-manage-apply')));
+      await tester.pumpAndSettle();
+
+      expect(appearanceRepo.value.pinnedDockFeature, PinnedDockFeature.library);
+      expect(find.byKey(const ValueKey('tab-3')), findsOneWidget);
+      expect(
+        tester
+            .widget<Semantics>(find.byKey(const ValueKey('tab-3')))
+            .properties
+            .selected,
+        isTrue,
+      );
+      expect(areaCalls, 1);
+      expect(seatCalls, 0);
+
+      // Switching via bottom dock 图书馆 tab reaches the embedded library page lazily.
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
       expect(
         tester
             .widget<Semantics>(find.byKey(const ValueKey('tab-2')))
@@ -1535,6 +1577,7 @@ void main() {
             .selected,
         isTrue,
       );
+      expect(areaCalls, 2);
       expect(seatCalls, 0);
       expect(
         find.byKey(const ValueKey('library-floor-card-二层')),
@@ -1547,6 +1590,48 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('library-refresh-button')));
       await tester.pumpAndSettle();
+      expect(seatCalls, 2);
+
+      // Cold restart preserves pinned 4-slot dock and keeps library lazy until selected.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        app(
+          MemoryRepository(const ScheduleData()),
+          libraryReader: reader,
+          appearanceRepository: appearanceRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('tab-3')), findsOneWidget);
+      expect(
+        tester
+            .widget<Semantics>(find.byKey(const ValueKey('tab-0')))
+            .properties
+            .selected,
+        isTrue,
+      );
+      expect(areaCalls, 2);
+      expect(seatCalls, 2);
+
+      // Demo mode isolates both embedded 图书馆 tab and standalone 更多 entry.
+      await tester.tap(find.text('先体验合成示例'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      expect(find.text('合成示例模式'), findsOneWidget);
+      expect(areaCalls, 2);
+      expect(seatCalls, 2);
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<AppArrowPreference>(
+              find.byKey(const ValueKey('more-library-seat')),
+            )
+            .enabled,
+        isFalse,
+      );
+      expect(areaCalls, 2);
       expect(seatCalls, 2);
       await tester.pumpWidget(const SizedBox());
     },

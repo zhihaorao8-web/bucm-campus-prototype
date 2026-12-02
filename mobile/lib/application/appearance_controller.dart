@@ -6,6 +6,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+enum PinnedDockFeature { none, library }
+
 @immutable
 class AppearanceSettings {
   const AppearanceSettings({
@@ -29,6 +31,7 @@ class AppearanceSettings {
     this.softCards = false,
     this.showWeekend = false,
     this.onlineQuotes = false,
+    this.pinnedDockFeature = PinnedDockFeature.none,
   });
   final ThemeMode mode;
   final bool monet,
@@ -44,6 +47,7 @@ class AppearanceSettings {
   final bool aurora, paperTexture, softCards, showWeekend, onlineQuotes;
   final BackdropTheme backdropTheme;
   final BackdropTheme? lightBackdropTheme, darkBackdropTheme;
+  final PinnedDockFeature pinnedDockFeature;
 
   BackdropTheme backdropForBrightness(bool dark) =>
       ((dark ? darkBackdropTheme : lightBackdropTheme) ?? backdropTheme)
@@ -70,6 +74,7 @@ class AppearanceSettings {
     bool? softCards,
     bool? showWeekend,
     bool? onlineQuotes,
+    PinnedDockFeature? pinnedDockFeature,
   }) => AppearanceSettings(
     mode: mode ?? this.mode,
     monet: monet ?? this.monet,
@@ -91,6 +96,7 @@ class AppearanceSettings {
     softCards: softCards ?? this.softCards,
     showWeekend: showWeekend ?? this.showWeekend,
     onlineQuotes: onlineQuotes ?? this.onlineQuotes,
+    pinnedDockFeature: pinnedDockFeature ?? this.pinnedDockFeature,
   );
   Map<String, Object> toJson() => {
     'schema': 1,
@@ -114,6 +120,8 @@ class AppearanceSettings {
     'softCards': softCards,
     'showWeekend': showWeekend,
     'onlineQuotes': onlineQuotes,
+    if (pinnedDockFeature != PinnedDockFeature.none)
+      'pinnedDockFeature': pinnedDockFeature.name,
   };
   factory AppearanceSettings.fromJson(Map<String, dynamic> json) {
     if (json['schema'] != 1) throw const FormatException('外观设置版本不支持');
@@ -184,6 +192,10 @@ class AppearanceSettings {
         softCards: values['softCards'] as bool,
         showWeekend: values['showWeekend'] as bool,
         onlineQuotes: values['onlineQuotes'] as bool,
+        pinnedDockFeature: PinnedDockFeature.values.firstWhere(
+          (feature) => feature.name == json['pinnedDockFeature'],
+          orElse: () => PinnedDockFeature.none,
+        ),
       );
     } on Object {
       throw const FormatException('外观设置格式错误');

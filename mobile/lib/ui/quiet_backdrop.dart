@@ -88,6 +88,7 @@ class QuietBackdrop extends ConsumerStatefulWidget {
     super.key,
     required this.tab,
     required this.child,
+    this.pageTabs,
     this.positionListenable,
     this.positionResolver,
     this.scrubActiveListenable,
@@ -95,6 +96,7 @@ class QuietBackdrop extends ConsumerStatefulWidget {
   });
   final int tab;
   final Widget child;
+  final List<int>? pageTabs;
   final Listenable? positionListenable;
   final double Function()? positionResolver;
   final ValueListenable<bool>? scrubActiveListenable;
@@ -169,14 +171,43 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
     );
     _wasScrubbing = _isScrubbing;
     _scrubOriginTab = widget.tab;
-    _scrubStartPos = (widget.positionResolver?.call() ?? widget.tab.toDouble())
-        .clamp(0.0, 3.0);
+    _scrubStartPos = _resolvedPosition();
     widget.positionListenable?.addListener(_onPositionChanged);
     widget.scrubActiveListenable?.addListener(_onScrubChanged);
     foreground =
         WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  double _positionForTab(int tab) {
+    final tabs = widget.pageTabs;
+    if (tabs != null && tabs.isNotEmpty) {
+      final index = tabs.indexOf(tab);
+      if (index >= 0) return index.toDouble();
+    }
+    return tab.toDouble();
+  }
+
+  double _resolvedPosition() {
+    final tabs = widget.pageTabs;
+    final maxPos = tabs != null && tabs.isNotEmpty
+        ? math.max(0.0, (tabs.length - 1).toDouble())
+        : 3.0;
+    return (widget.positionResolver?.call() ?? _positionForTab(widget.tab))
+        .clamp(0.0, maxPos);
+  }
+
+  BackdropStyleSpec _specForPosition(
+    BackdropTheme theme,
+    bool dark,
+    double pos,
+  ) {
+    final tabs = widget.pageTabs;
+    if (tabs != null && tabs.isNotEmpty) {
+      return BackdropStyleSpec.forSlotPosition(theme, dark, tabs, pos);
+    }
+    return BackdropStyleSpec.forPosition(theme, dark, pos);
   }
 
   double get _currentBoostLevel {
@@ -306,10 +337,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
 
   void _onPositionChanged() {
     if (!_clockAllowed || !_isScrubbing || _scrubBoostFired) return;
-    final pos = (widget.positionResolver?.call() ?? widget.tab.toDouble()).clamp(
-      0.0,
-      3.0,
-    );
+    final pos = _resolvedPosition();
     if ((pos - _scrubStartPos).abs() >= _scrubBoostThreshold) {
       _scrubBoostFired = true;
       _triggerBoost();
@@ -333,8 +361,8 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
   BackdropStyleSpec _resolveSpec(BackdropTheme theme, bool dark) {
     _ensureResolvedStyle(theme, dark);
     if (_isScrubbing) {
-      final pos = widget.positionResolver!().clamp(0.0, 3.0);
-      final liveSpec = BackdropStyleSpec.forPosition(theme, dark, pos);
+      final pos = _resolvedPosition();
+      final liveSpec = _specForPosition(theme, dark, pos);
       if (_handoffSpec != null && _scrubHandoff.value < 1.0) {
         final t = AppMotion.ambientChangeCurve.transform(_scrubHandoff.value);
         return BackdropStyleSpec.lerp(_handoffSpec!, liveSpec, t);
@@ -374,8 +402,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
     _wasScrubbing = nowScrubbing;
     if (nowScrubbing) {
       _scrubOriginTab = widget.tab;
-      _scrubStartPos = (widget.positionResolver?.call() ?? widget.tab.toDouble())
-          .clamp(0.0, 3.0);
+      _scrubStartPos = _resolvedPosition();
       _scrubBoostFired = false;
       if (_tabTransition.isAnimating && !_instantMode) {
         final t = AppMotion.ambientChangeCurve.transform(_tabTransition.value);
@@ -390,11 +417,8 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
       return;
     }
 
-    final pos = (widget.positionResolver?.call() ?? widget.tab.toDouble()).clamp(
-      0.0,
-      3.0,
-    );
-    var snapshotSpec = BackdropStyleSpec.forPosition(theme, dark, pos);
+    final pos = _resolvedPosition();
+    var snapshotSpec = _specForPosition(theme, dark, pos);
     final handoffActive = _handoffSpec != null && _scrubHandoff.value < 1.0;
     if (handoffActive) {
       final t = AppMotion.ambientChangeCurve.transform(_scrubHandoff.value);
@@ -405,8 +429,9 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
 
     final targetSpec = BackdropStyleSpec.forTab(theme, dark, widget.tab);
     _toSpec = targetSpec;
+    final expectedPos = _positionForTab(widget.tab);
     final reachedTarget =
-        (!handoffActive && (pos - widget.tab).abs() < 0.005) ||
+        (!handoffActive && (pos - expectedPos).abs() < 0.005) ||
         _isSpecClose(snapshotSpec, targetSpec);
     if (_instantMode || reachedTarget) {
       _fromSpec = targetSpec;
@@ -424,10 +449,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
   @override
   void didUpdateWidget(QuietBackdrop oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(
-      oldWidget.positionListenable,
-      widget.positionListenable,
-    )) {
+    if (!identical(oldWidget.positionListenable, widget.positionListenable)) {
       oldWidget.positionListenable?.removeListener(_onPositionChanged);
       widget.positionListenable?.addListener(_onPositionChanged);
     }
@@ -576,13 +598,16 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
                             shader: _shader!,
                             dark: dark,
                             grainEnabled: settings.paperTexture,
-                            specResolver: () =>
-                                _resolveSpec(activeTheme, dark),
+                            specResolver: () => _resolveSpec(activeTheme, dark),
                             timeResolver: () => _elapsedSeconds,
                             onShaderError: () {
                               if (!_shaderFailed && mounted) {
-                                WidgetsBinding.instance.addPostFrameCallback((_) {
-                                  if (mounted) setState(() => _shaderFailed = true);
+                                WidgetsBinding.instance.addPostFrameCallback((
+                                  _,
+                                ) {
+                                  if (mounted) {
+                                    setState(() => _shaderFailed = true);
+                                  }
                                 });
                               }
                             },
@@ -593,8 +618,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
                             tab: widget.tab,
                             dark: dark,
                             timeResolver: () => _elapsedSeconds,
-                            specResolver: () =>
-                                _resolveSpec(activeTheme, dark),
+                            specResolver: () => _resolveSpec(activeTheme, dark),
                             repaint: repaint,
                           ),
                     child: const SizedBox.expand(),
@@ -837,11 +861,7 @@ class _DiffusionBackdropPainter extends CustomPainter {
 
   // Broad elliptical fields overlap beyond the viewport: no visible orb edges.
   // Analytic falloff avoids adding a full-screen blur pass on every frame.
-  void _paintDiffusion(
-    Canvas canvas,
-    Size size,
-    BackdropStyleSpec spec,
-  ) {
+  void _paintDiffusion(Canvas canvas, Size size, BackdropStyleSpec spec) {
     final bounds = Offset.zero & size;
     canvas.drawRect(
       bounds,

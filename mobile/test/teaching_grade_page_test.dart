@@ -215,7 +215,10 @@ Widget _wrapPage(
     ),
   ],
   child: MaterialApp(
-    theme: appTheme(dark ? Brightness.dark : Brightness.light, settings: settings),
+    theme: appTheme(
+      dark ? Brightness.dark : Brightness.light,
+      settings: settings,
+    ),
     locale: const Locale('zh', 'CN'),
     supportedLocales: const [Locale('zh', 'CN')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -309,15 +312,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('tab-3')), findsOneWidget);
-      expect(find.byKey(const ValueKey('tab-4')), findsNothing);
+      expect(find.byKey(const ValueKey('tab-2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tab-3')), findsNothing);
 
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
 
       final examEntry = find.byKey(const ValueKey('settings-teaching-exam'));
       final gradeEntry = find.byKey(const ValueKey('settings-teaching-grade'));
-      final teachingCard = find.byKey(const ValueKey('teaching-exam-entry-card'));
+      final teachingCard = find.byKey(
+        const ValueKey('teaching-exam-entry-card'),
+      );
       expect(examEntry, findsOneWidget);
       expect(gradeEntry, findsOneWidget);
       expect(find.text('考试安排查询'), findsOneWidget);
@@ -364,7 +369,9 @@ void main() {
         findsOneWidget,
       );
       expect(
-        tester.getRect(find.byKey(const ValueKey('teaching-grade-controls'))).top,
+        tester
+            .getRect(find.byKey(const ValueKey('teaching-grade-controls')))
+            .top,
         greaterThan(tester.getRect(find.byType(MiuixTopAppBar)).bottom + 80),
       );
       expect(find.byType(ChoiceChip), findsNothing);
@@ -386,7 +393,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('先体验合成示例'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
 
       expect(tester.widget<AppArrowPreference>(gradeEntry).enabled, isFalse);
@@ -411,7 +418,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('teaching-grade-demo-card')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('teaching-grade-demo-card')),
+        findsOneWidget,
+      );
       expect(find.text('合成示例模式'), findsOneWidget);
       expect(demoFactoryCalls, 0);
       await tester.tap(find.byKey(const ValueKey('teaching-grade-exit-demo')));
@@ -455,13 +465,18 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('teaching-grade-idle-card')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('teaching-grade-idle-card')),
+        findsOneWidget,
+      );
       expect(find.text('准备课程成绩查询'), findsOneWidget);
       expect(session.connectCalls, isEmpty);
       expect(session.queryCalls, isEmpty);
 
       connectGate = Completer<void>();
-      await tester.tap(find.byKey(const ValueKey('teaching-grade-connect-button')));
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-grade-connect-button')),
+      );
       await tester.pump();
       expect(
         find.byKey(const ValueKey('teaching-grade-loading-card')),
@@ -472,17 +487,25 @@ void main() {
         find.byKey(const ValueKey('teaching-grade-open-official')),
         findsOneWidget,
       );
-      expect(find.byKey(const ValueKey('teaching-grade-cancel')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('teaching-grade-cancel')),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const ValueKey('teaching-grade-cancel')));
       await tester.pump();
       connectGate.complete();
       await tester.pumpAndSettle();
       expect(session.cancelCalls, 1);
-      expect(find.byKey(const ValueKey('teaching-grade-idle-card')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('teaching-grade-idle-card')),
+        findsOneWidget,
+      );
 
       connectGate = Completer<void>();
-      await tester.tap(find.byKey(const ValueKey('teaching-grade-connect-button')));
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-grade-connect-button')),
+      );
       await tester.pump();
       session.emit(
         status: TeachingQueryStatus.ready,
@@ -498,7 +521,9 @@ void main() {
       expect(find.text('已就绪 · 全部学期'), findsOneWidget);
       expect(session.queryCalls, isEmpty);
 
-      final controlsFinder = find.byKey(const ValueKey('teaching-grade-controls'));
+      final controlsFinder = find.byKey(
+        const ValueKey('teaching-grade-controls'),
+      );
       final beforeRect = tester.getRect(controlsFinder);
 
       queryGate = Completer<void>();
@@ -591,10 +616,22 @@ void main() {
 
       // Card 1: real zero values ('0') stay verbatim and never turn into missing labels.
       expect(card1, findsOneWidget);
-      expect(find.descendant(of: card1, matching: find.text('0')), findsNWidgets(3));
-      expect(find.descendant(of: card1, matching: find.text('实考零分')), findsOneWidget);
-      expect(find.descendant(of: card1, matching: find.text('成绩标识')), findsOneWidget);
-      expect(find.descendant(of: card1, matching: find.text('未填写')), findsNothing);
+      expect(
+        find.descendant(of: card1, matching: find.text('0')),
+        findsNWidgets(3),
+      );
+      expect(
+        find.descendant(of: card1, matching: find.text('实考零分')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card1, matching: find.text('成绩标识')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card1, matching: find.text('未填写')),
+        findsNothing,
+      );
 
       // Card 2: empty values stay explicit '未填写' and never default to '0'.
       await tester.scrollUntilVisible(
@@ -612,8 +649,14 @@ void main() {
         find.descendant(of: card2, matching: find.text('未填写')),
         findsNWidgets(3),
       );
-      expect(find.descendant(of: card2, matching: find.text('0')), findsNothing);
-      expect(find.descendant(of: card2, matching: find.text('缓考')), findsOneWidget);
+      expect(
+        find.descendant(of: card2, matching: find.text('0')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: card2, matching: find.text('缓考')),
+        findsOneWidget,
+      );
 
       // Card 3: duplicate course name with retake term preserved separately.
       await tester.scrollUntilVisible(
@@ -627,7 +670,10 @@ void main() {
         find.descendant(of: card3, matching: find.text('合成方剂学')),
         findsOneWidget,
       );
-      expect(find.descendant(of: card3, matching: find.text('补考')), findsOneWidget);
+      expect(
+        find.descendant(of: card3, matching: find.text('补考')),
+        findsOneWidget,
+      );
       expect(
         find.descendant(of: card3, matching: find.text('补重学期')),
         findsOneWidget,
@@ -695,7 +741,10 @@ void main() {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(paths, (_) async => folder!.path);
-      messenger.setMockMethodCallHandler(SchoolAdapter.channel, (_) async => null);
+      messenger.setMockMethodCallHandler(
+        SchoolAdapter.channel,
+        (_) async => null,
+      );
       messenger.setMockMethodCallHandler(
         CampusNativeLogin.channel,
         (_) async => null,
@@ -710,7 +759,10 @@ void main() {
       await tester.runAsync(() => SchoolAdapter().clearSession());
       await tester.pumpAndSettle();
       expect(card0, findsNothing);
-      expect(find.byKey(const ValueKey('teaching-grade-idle-card')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('teaching-grade-idle-card')),
+        findsOneWidget,
+      );
       expect(tester.getRect(controlsFinder).top, lessThan(beforeRect.top - 80));
       expect(
         find.descendant(of: controlsFinder, matching: find.text('本科课程成绩')),
@@ -800,7 +852,10 @@ void main() {
         find.byKey(const ValueKey('teaching-grade-requery-button')),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('teaching-grade-card-0')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('teaching-grade-card-0')),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const ValueKey('teaching-grade-route-menu')));
       await tester.pumpAndSettle();
@@ -812,10 +867,10 @@ void main() {
       expect(find.text('校园网直连'), findsWidgets);
       await tester.tap(find.byKey(const ValueKey('teaching-grade-target-vpn')));
       await tester.pumpAndSettle();
-      expect(
-        session.connectCalls,
-        [CampusLoginTarget.teaching, CampusLoginTarget.vpn],
-      );
+      expect(session.connectCalls, [
+        CampusLoginTarget.teaching,
+        CampusLoginTarget.vpn,
+      ]);
       expect(find.byKey(const ValueKey('teaching-grade-card-0')), findsNothing);
       expect(find.text('已就绪 · 2026-2027-2 学期'), findsOneWidget);
       expect(
@@ -845,7 +900,9 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.byKey(const ValueKey('teaching-grade-retry-query')));
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-grade-retry-query')),
+      );
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('teaching-grade-unsupported-card')),
@@ -1036,7 +1093,10 @@ void main() {
         find.byKey(const ValueKey('teaching-grade-query-button')),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('teaching-grade-card-0')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('teaching-grade-card-0')),
+        findsOneWidget,
+      );
 
       await tester.tap(
         find.byKey(const ValueKey('teaching-grade-open-official')),
@@ -1116,18 +1176,15 @@ void main() {
       await tester.pump();
       platform.views.last.failLoad(officialUrl);
       await tester.pumpAndSettle();
-      expect(
-        find.text('学校页面加载失败，请检查网络连接或返回查询页切换线路。'),
-        findsOneWidget,
-      );
+      expect(find.text('学校页面加载失败，请检查网络连接或返回查询页切换线路。'), findsOneWidget);
 
       await tester.tap(find.text('返回查询').first);
       await tester.pumpAndSettle();
       expect(find.byType(TeachingQueryOfficialPage), findsNothing);
-      expect(
-        session.connectCalls,
-        [CampusLoginTarget.vpn, CampusLoginTarget.vpn],
-      );
+      expect(session.connectCalls, [
+        CampusLoginTarget.vpn,
+        CampusLoginTarget.vpn,
+      ]);
       expect(session.queryCalls, ['']);
       expect(find.byKey(const ValueKey('teaching-grade-card-0')), findsNothing);
       expect(find.text('已就绪 · 全部学期'), findsOneWidget);

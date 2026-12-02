@@ -1,13 +1,13 @@
 # 架构与公共能力索引
 
-更新：2026-11-28，按当前分支源码核对。需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，交互见[DESIGN](../DESIGN.md)，验证见[STATUS](STATUS.md)。本页描述已有实现；拟拆分与删除见[工程优化计划](MAINTENANCE_PLAN.md)。
+更新：2026-12-02，按当前分支源码核对。需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，交互见[DESIGN](../DESIGN.md)，验证见[STATUS](STATUS.md)。本页描述已有实现；拟拆分与删除见[工程优化计划](MAINTENANCE_PLAN.md)。
 
 课堂连接/目录协议与排查见[CLASSROOM](CLASSROOM.md)，播放所有权/媒体边界与公开来源见[PLAYER](PLAYER.md)；不要从已删除的旧专项计划重新实现功能。
 
 ## 分层与入口
 
 ```text
-mobile/lib/main.dart → AppShell（今日 / 课表 / 图书馆 / 设置）
+mobile/lib/main.dart → AppShell（今日 / 课表 / [固定的图书馆] / 更多）
   config/         业务参数、存储路径、公开资源与桥接标识
   design/         固定色板、基础/语义/组件视觉令牌
   ui/             页面、组件、手势、路由；部分课堂流程仍在页面内
@@ -26,15 +26,16 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / 图书馆 / 设置）
 | 链路 | 入口与处理 | 提交/失败边界 |
 |---|---|---|
 | 课表导入 | `ui/import_page.dart` → 官方页面导航/导出 → `SchoolAdapter` → Android `MainActivity` → Java XLS/作息核心。DOM 备用由 `assets/coverage-check.js` 校验已加载的官方筛选文档，再于同一脚本调用 `assets/extract.js` 提取该文档。认证往返保留所选入口 | 回跳只恢复学校页面，用户再次点击自动导入或页面读取后才运行相应操作。取消、再遇认证、会话清除或超时均保留已有课表。DOM 选项变化尚未对应到新文档时保留旧课表。`ScheduleController` 先保存再发布状态；整批有效才替换同学期 |
-| 考试安排查询 | `TeachingExamPage` → `TeachingExamSession`。共享教务会话和网关导航。`assets/teaching-exam.js` 读取学期选项，点击查询时分别提交提前考试与期末考试官方表单，校验各自同源结果框、筛选和表头。 | `TeachingExam.category` 标注来源，保留时间原文，能解析的时间按起始时刻排序。`TeachingExamSession.sourceStatuses` 单独提供各来源状态，供部分成功时保留记录并提示失败来源。切线、取消、离页或退出会话丢弃在途结果。合成检查见 `teaching-exam-test.cjs`、`teaching_exam_session_test.dart` 和 `teaching_exam_page_test.dart`。 |
-| 课程成绩查询 | 设置 → `TeachingGradePage` → `TeachingGradeSession`。与期末共用 `TeachingQuerySession<T>` 的导航、回跳与在途结果控制，以及学期选择和受限官方页组件。`assets/teaching-grade.js` 在准备时打开成绩筛选文档，本人提交单学期或全部学期后才读取新结果 iframe。 | 依据表头取字段，保留零分、空值、校方成绩标志及同名重修记录。无法确认分页完整性或筛选不符时提示无法读取，并提供官方页入口。合成检查见 `teaching-grade-test.cjs`、`teaching_grade_session_test.dart` 和 `teaching_grade_page_test.dart`。 |
-| 体测成绩查询 | 设置 → `TeachingFitnessPage` → `TeachingQueryView` → `TeachingFitnessSession`。共享教务会话、受限官方页和学期选择。`assets/teaching-fitness.js` 在本人点击查询后使用校方表单读取新 `fcenter` 结果。 | 按学期和表头核对体测计划、总成绩、等级和有值单项。仅显示学校提供的单位与状态。换学期、线路或会话后撤下旧结果。合成检查见 `teaching-fitness-test.cjs`、`teaching_fitness_session_test.dart` 和 `teaching_fitness_page_test.dart`。 |
+| 考试安排查询 | 更多 → `TeachingExamPage` → `TeachingExamSession`。共享教务会话和网关导航。`assets/teaching-exam.js` 读取学期选项，点击查询时分别提交提前考试与期末考试官方表单，校验各自同源结果框、筛选和表头。 | `TeachingExam.category` 标注来源，保留时间原文，能解析的时间按起始时刻排序。`TeachingExamSession.sourceStatuses` 单独提供各来源状态，供部分成功时保留记录并提示失败来源。切线、取消、离页或退出会话丢弃在途结果。合成检查见 `teaching-exam-test.cjs`、`teaching_exam_session_test.dart` 和 `teaching_exam_page_test.dart`。 |
+| 课程成绩查询 | 更多 → `TeachingGradePage` → `TeachingGradeSession`。与期末共用 `TeachingQuerySession<T>` 的导航、回跳与在途结果控制，以及学期选择和受限官方页组件。`assets/teaching-grade.js` 在准备时打开成绩筛选文档，本人提交单学期或全部学期后才读取新结果 iframe。 | 依据表头取字段，保留零分、空值、校方成绩标志及同名重修记录。无法确认分页完整性或筛选不符时提示无法读取，并提供官方页入口。合成检查见 `teaching-grade-test.cjs`、`teaching_grade_session_test.dart` 和 `teaching_grade_page_test.dart`。 |
+| 体测成绩查询 | 更多 → `TeachingFitnessPage` → `TeachingQueryView` → `TeachingFitnessSession`。共享教务会话、受限官方页和学期选择。`assets/teaching-fitness.js` 在本人点击查询后使用校方表单读取新 `fcenter` 结果。 | 按学期和表头核对体测计划、总成绩、等级和有值单项。仅显示学校提供的单位与状态。换学期、线路或会话后撤下旧结果。合成检查见 `teaching-fitness-test.cjs`、`teaching_fitness_session_test.dart` 和 `teaching_fitness_page_test.dart`。 |
 | 校园账号登录 | 设置或课表导入或图书馆 → `openCampusLogin` → `CampusLoginPage` → `CampusLoginContent`（隔离覆盖层下保持官方 WebView 存活）+ `CampusPasswordForm` / `CampusSmsForm` / `CampusQrForm` / `CampusMobileForm`（`ui/campus_login_forms.dart`）；`platform/campus_login_navigation.dart` 管理各入口的 HTTPS 主文档域名、CAS 标签、`upgradeSameHostHttps`（教务 `:80` 跳回有界升级 HTTPS/:443）与同步/异步就绪判定；`platform/campus_native_login.dart`（`CampusNativeLogin`）管理同源顶层 CAS 表单探测/提交（账号密码、#PM1 短信二次验证、企业微信 `#qrcode` 图像提取与刷新、手机登录 `#loginMobile` 图形验证码刷新/短信发送/登录及 `#accountForm` 多账号检测）、服务票据（`ST-`）校验、分类错误/脱敏手机号解析、串行代次队列、`cn.bucm.campus/credentials` 通道 → Android `CampusCredentialStore` / `MainActivity`（`credentialGeneration` 防竞态）以及 `cn.bucm.campus/login_actions` 通道 → Android `CampusLoginActions` / `MainActivity`（PNG 边界校验 + `MediaStore` / legacy 相册保存与 `<queries>` 白名单拉起企业微信/微信） | 已有有效会话可跳过凭据保存；仅主动勾选「保存账号密码」、完成学校全部验证（含短信二次验证）且确认 `ST-` 回跳和目标就绪后才按未变更代次本机加密保存；手机号登录不保存账密；二维码仅响应明确点击保存至相册并在刷新/切页/取消/成功时清除；短信与图形验证码离开即清；阶段 4 用 `submitSavedRecovery` 在获准的前台直连录播或图书馆密码表单发出一次请求；未知页面/多账号选择/异常退回官方 WebView；发起方只接收目标可用或取消，自己保留业务上下文 |
 | 录播导入 | `classroom_import_page.dart` / `ClassroomCoursePage` → 官方上下文 → `ClassroomImportCoordinator`协调API或DOM收集结果 | `ClassroomArchive`校验所有来源完整分页，协调器按捕获的revision调用`ClassroomLibrary`整组保存；目录可读不代表认证有效 |
 | 播放 | 时间线保留来源课程ID、录播ID及原分页 → `ClassroomPlaybackPreparation` → 原生`ClassroomPlayback` / `ClassroomPlayerGroup`。`ClassroomCoursePage` 复用 `openCampusLogin` 处理直连和 WebVPN 门户认证，门户就绪后 `assets/classroom-entry.js` 跟随校方当前教学资源入口。隧道内教学平台自己的 CAS 表单在原官方 WebView 继续，由本人认证；`/cc/` 加载停滞走既有有界恢复。 | 一次点播最多打开一次独立认证页。前台查看单门课程目录或播放遇到官方直连 CAS 登录时可尝试一次保存凭据，批量导入与 WebVPN 走原有人工认证。认证完成后重新读取原来源与分页，播放脚本校验学期、来源、页码、公开状态与唯一录播 ID，原生准备仍执行当次访问检查。取消或切换账号即丢弃请求，准备器负责移交前的原生会话释放。 |
 | 退出会话 | `ui/privacy_data_page.dart`（`PrivacyDataPage`）承载「隐私与数据」独立子页；各自确认后分别调用 `SchoolAdapter.clearSession`（经 `CampusNativeLogin.clearWithSession` 递增凭据代次并清除 Android 凭据/Cookies/WebStorage 及录播目录/进度，保留离线课表）、`CampusNativeLogin.clear()`（仅清除本机加密保存账密，保留会话与课表）或 `scheduleProvider.notifier.clear()`（清空本地课程，不影响会话与账密） | 缓存/存储/凭据 revision 与 Android `credentialGeneration` 阻止迟到回调写回；三项清理操作相互独立确认 |
-| 图书馆座位预约 | 底部“图书馆”一级页直接进入 `ui/library_seat_query_page.dart`（一级页切入后惰性加载，合成示例模式下隔离）；三级空间选座视图与转场在 `ui/library_floor_overview.dart`（`LibraryFloorListView`、`LibraryFloorSchematicView`、楼层分组、`2F` 专绘与 `3F–5F` 区域方位模型、`LibrarySpatialLevelTransition`、`LibrarySeatViewModeTransition`）；具体区域选座双视图与骨架在 `ui/library_seat_map.dart`，区域/时段轴/预约与取消确认 `QuietSheet` 在 `ui/library_seat_sheets.dart`，“我的预约”焦点票卡与历史分层在 `ui/library_seat_bookings.dart`；`LibrarySeatQueries` 协调查询、预约确认和取消 | L1/L2 仅通过 `/ic-web/seatMenu` 拉取楼层与区域目录，进入 L3 具体区域后才按需拉取座位清单。需要认证时「登录校园账号」先调用 `LibrarySeatReader.tryReuseCampusSession`（无界面受限 WebView 检查是否可复用有效 CAS 会话并在 `/ic-web/seatMenu` 就绪后无弹窗返回，见 `CampusLoginTarget.library`），前台座位目录或座位查询报告认证失败且存在保存记录时，可主动走同一认证流程；会话无法复用时进入自动关闭的 `CampusLoginPage`，完成后均由 `showAppNotice` 提示登录成功并仅作只读刷新（0 次自动写重试）；`LibrarySeatPage` 继续作为显式「打开学校预约网页」手动回退。退出会话或离页丢弃迟到响应与个人数据 |
+| 图书馆座位预约 | 「更多」打开 `ui/library_seat_query_page.dart` 的独立页，固定图书馆后也可从底栏进入嵌入页（实际切入后按需加载，合成示例模式下隔离）；三级空间选座视图与转场在 `ui/library_floor_overview.dart`（`LibraryFloorListView`、`LibraryFloorSchematicView`、楼层分组、`2F` 专绘与 `3F–5F` 区域方位模型、`LibrarySpatialLevelTransition`、`LibrarySeatViewModeTransition`）；具体区域选座双视图与骨架在 `ui/library_seat_map.dart`，区域/时段轴/预约与取消确认 `QuietSheet` 在 `ui/library_seat_sheets.dart`，“我的预约”焦点票卡与历史分层在 `ui/library_seat_bookings.dart`；`LibrarySeatQueries` 协调查询、预约确认和取消 | L1/L2 仅通过 `/ic-web/seatMenu` 拉取楼层与区域目录，进入 L3 具体区域后才按需拉取座位清单。需要认证时「登录校园账号」先调用 `LibrarySeatReader.tryReuseCampusSession`（无界面受限 WebView 检查是否可复用有效 CAS 会话并在 `/ic-web/seatMenu` 就绪后无弹窗返回，见 `CampusLoginTarget.library`），前台座位目录或座位查询报告认证失败且存在保存记录时，可主动走同一认证流程；会话无法复用时进入自动关闭的 `CampusLoginPage`，完成后均由 `showAppNotice` 提示登录成功并仅作只读刷新（0 次自动写重试）；`LibrarySeatPage` 继续作为显式「打开学校预约网页」手动回退。退出会话或离页丢弃迟到响应与个人数据 |
 | 外观与语录 | `AppearanceController`、`QuoteService` → 主题及今日展示 | 外观独立存储；在线语录默认关闭，失败回退本地 |
+| 底栏固定偏好 | 「更多」打开 `DockCustomizationPage` 编辑草稿。`AppearanceSettings.pinnedDockFeature` 通过 `AppearanceController.change` 与外观偏好写入同一个 `appearance-v1.json` 文件。 | 仅保存允许的功能键。缺失或无效时回落三席，保留同文件的其他偏好。先原子保存再发布选择，失败保留原值和待重试的草稿。 |
 
 认证由用户在可见官方页面或阶段 2/3 直连原生表单完成；仅在本人主动勾选并完成全部验证后由 Android Keystore 本机加密保存一组账密（手机号与扫码登录不保存账密）；二维码仅在用户明确点击「保存二维码」后通过 `cn.bucm.campus/login_actions` 写入系统相册，并仅允许按固定包名白名单唤起企业微信/微信。阶段 4 的 `takeForRecovery` 方法通道仅接受获准业务对应的官方 CAS HTTPS 地址，Android 前台代次与清除代次变更时丢弃结果。凭据仅在当次 Flutter 认证调用中短暂使用，在同一次脚本调用内重新核对当前顶层文档、服务与表单提交目标。下载Cookie仅在原生内存中按验证后的目标使用，不返回Dart。学校导出、主文档、认证和媒体分别校验用途/域名/端口/路径，不能合并为宽泛白名单。真实数据不进入测试或Git。
 
@@ -71,7 +72,7 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / 图书馆 / 设置）
 
 ## 文件、资产与生成边界
 
-`design/backdrop_styles.dart` 定义主题、适用亮度及各页参数。`QuietBackdrop` 和外观选择器共用 `AppearanceSettings.backdropForBrightness`。浅深色独立选择以可选字段保存，旧偏好作为默认值，亮度不匹配时显示柔和弥散。`AppShell` 提供目的页和横滑位置。`QuietBackdrop` 在底栏点击时从当前混合状态过渡至目标页，横滑时跟随实际页面位置，并在打断时接续当前混合状态。动态预设在四个一级页及使用 `QuietBackdrop` 的可见全屏子页按同一常速播放。短时切页加速沿用环境时钟积分，退出前台或停用动效时清除。`ThemePhonePreview` 使用同一渲染器输出静帧。着色器加载中或失败时回落渐变与纸纹。验证入口为 `atmosphere_test.dart`、`appearance_test.dart` 与 `navigation_motion_test.dart`。
+`design/backdrop_styles.dart` 定义主题、适用亮度及各页参数。`QuietBackdrop` 和外观选择器共用 `AppearanceSettings.backdropForBrightness`。浅深色独立选择以可选字段保存，旧偏好作为默认值，亮度不匹配时显示柔和弥散。`AppShell` 提供目的页和横滑位置。`QuietBackdrop` 在底栏点击时从当前混合状态过渡至目标页，横滑时跟随实际页面位置，并在打断时接续当前混合状态。动态预设在各一级页及使用 `QuietBackdrop` 的可见全屏子页按同一常速播放。短时切页加速沿用环境时钟积分，退出前台或停用动效时清除。`ThemePhonePreview` 使用同一渲染器输出静帧。着色器加载中或失败时回落渐变与纸纹。验证入口为 `atmosphere_test.dart`、`appearance_test.dart` 与 `navigation_motion_test.dart`。
 
 | 内容 | 维护源/生命周期 |
 |---|---|

@@ -215,7 +215,10 @@ Widget _wrapPage(
     ),
   ],
   child: MaterialApp(
-    theme: appTheme(dark ? Brightness.dark : Brightness.light, settings: settings),
+    theme: appTheme(
+      dark ? Brightness.dark : Brightness.light,
+      settings: settings,
+    ),
     locale: const Locale('zh', 'CN'),
     supportedLocales: const [Locale('zh', 'CN')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -295,17 +298,19 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('tab-3')), findsOneWidget);
-      expect(find.byKey(const ValueKey('tab-4')), findsNothing);
+      expect(find.byKey(const ValueKey('tab-2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tab-3')), findsNothing);
 
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
 
       final gradeEntry = find.byKey(const ValueKey('settings-teaching-grade'));
       final fitnessEntry = find.byKey(
         const ValueKey('settings-teaching-fitness'),
       );
-      final teachingCard = find.byKey(const ValueKey('teaching-exam-entry-card'));
+      final teachingCard = find.byKey(
+        const ValueKey('teaching-exam-entry-card'),
+      );
       expect(gradeEntry, findsOneWidget);
       expect(fitnessEntry, findsOneWidget);
       expect(
@@ -346,7 +351,9 @@ void main() {
       expect(find.text('全部学期'), findsNothing);
       expect(find.text('体测计划'), findsNothing);
       expect(
-        tester.getRect(find.byKey(const ValueKey('teaching-fitness-controls'))).top,
+        tester
+            .getRect(find.byKey(const ValueKey('teaching-fitness-controls')))
+            .top,
         greaterThan(tester.getRect(find.byType(MiuixTopAppBar)).bottom + 80),
       );
       expect(find.byType(ChoiceChip), findsNothing);
@@ -370,7 +377,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('先体验合成示例'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
 
       expect(tester.widget<AppArrowPreference>(fitnessEntry).enabled, isFalse);
@@ -401,7 +408,9 @@ void main() {
       );
       expect(find.text('合成示例模式'), findsOneWidget);
       expect(demoFactoryCalls, 0);
-      await tester.tap(find.byKey(const ValueKey('teaching-fitness-exit-demo')));
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-fitness-exit-demo')),
+      );
       await tester.pump();
       expect(exitedDemo, 1);
 
@@ -684,7 +693,10 @@ void main() {
         find.descendant(of: card2, matching: find.text('未填写')),
         findsOneWidget,
       );
-      expect(find.descendant(of: card2, matching: find.text('0')), findsNothing);
+      expect(
+        find.descendant(of: card2, matching: find.text('0')),
+        findsNothing,
+      );
       expect(
         find.descendant(of: card2, matching: find.text('免测')),
         findsOneWidget,
@@ -741,7 +753,10 @@ void main() {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(paths, (_) async => folder!.path);
-      messenger.setMockMethodCallHandler(SchoolAdapter.channel, (_) async => null);
+      messenger.setMockMethodCallHandler(
+        SchoolAdapter.channel,
+        (_) async => null,
+      );
       messenger.setMockMethodCallHandler(
         CampusNativeLogin.channel,
         (_) async => null,
@@ -876,7 +891,9 @@ void main() {
       );
       expect(find.text('校内直连'), findsNothing);
       expect(find.text('校园网直连'), findsWidgets);
-      await tester.tap(find.byKey(const ValueKey('teaching-fitness-target-vpn')));
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-fitness-target-vpn')),
+      );
       await tester.pump();
       expect(
         find.byKey(const ValueKey('teaching-fitness-card-0')),
@@ -906,10 +923,10 @@ void main() {
       );
       vpnConnectGate.complete();
       await tester.pumpAndSettle();
-      expect(
-        session.connectCalls,
-        [CampusLoginTarget.teaching, CampusLoginTarget.vpn],
-      );
+      expect(session.connectCalls, [
+        CampusLoginTarget.teaching,
+        CampusLoginTarget.vpn,
+      ]);
       expect(find.text('已就绪 · 2025-2026-2 学期'), findsOneWidget);
       expect(session.queryCalls, ['2025-2026-1', '2025-2026-1']);
 
@@ -1098,24 +1115,25 @@ void main() {
         _wrapPage(
           TeachingFitnessPage(
             sessionFactory: () {
-              session = _FakeTeachingFitnessSession(target: CampusLoginTarget.vpn)
-                ..onConnect = (target) async {
-                  session.emit(
-                    status: TeachingQueryStatus.ready,
-                    target: target,
-                    terms: const ['2025-2026-1'],
-                    selectedTerm: '2025-2026-1',
-                    officialEntry: officialUrl,
-                    vpnPrefix: vpnPrefix,
-                  );
-                }
-                ..onQuery = (term) async {
-                  session.emit(
-                    status: TeachingQueryStatus.results,
-                    selectedTerm: term,
-                    records: [_sampleResults.first],
-                  );
-                };
+              session =
+                  _FakeTeachingFitnessSession(target: CampusLoginTarget.vpn)
+                    ..onConnect = (target) async {
+                      session.emit(
+                        status: TeachingQueryStatus.ready,
+                        target: target,
+                        terms: const ['2025-2026-1'],
+                        selectedTerm: '2025-2026-1',
+                        officialEntry: officialUrl,
+                        vpnPrefix: vpnPrefix,
+                      );
+                    }
+                    ..onQuery = (term) async {
+                      session.emit(
+                        status: TeachingQueryStatus.results,
+                        selectedTerm: term,
+                        records: [_sampleResults.first],
+                      );
+                    };
               return session;
             },
           ),
@@ -1210,18 +1228,15 @@ void main() {
       await tester.pump();
       platform.views.last.failLoad(officialUrl);
       await tester.pumpAndSettle();
-      expect(
-        find.text('学校页面加载失败，请检查网络连接或返回查询页切换线路。'),
-        findsOneWidget,
-      );
+      expect(find.text('学校页面加载失败，请检查网络连接或返回查询页切换线路。'), findsOneWidget);
 
       await tester.tap(find.text('返回查询').first);
       await tester.pumpAndSettle();
       expect(find.byType(TeachingQueryOfficialPage), findsNothing);
-      expect(
-        session.connectCalls,
-        [CampusLoginTarget.vpn, CampusLoginTarget.vpn],
-      );
+      expect(session.connectCalls, [
+        CampusLoginTarget.vpn,
+        CampusLoginTarget.vpn,
+      ]);
       expect(session.queryCalls, ['2025-2026-1']);
       expect(
         find.byKey(const ValueKey('teaching-fitness-card-0')),
@@ -1457,7 +1472,10 @@ void main() {
         expect(find.text('8.2秒'), findsOneWidget);
         expect(find.text('215cm'), findsOneWidget);
         expect(find.text('缺测'), findsOneWidget);
-        expect(find.descendant(of: card0, matching: find.text('0')), findsNWidgets(2));
+        expect(
+          find.descendant(of: card0, matching: find.text('0')),
+          findsNWidgets(2),
+        );
 
         final card1 = find.byKey(const ValueKey('teaching-fitness-card-1'));
         await tester.scrollUntilVisible(

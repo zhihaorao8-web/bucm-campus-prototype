@@ -1,3 +1,4 @@
+import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/ui/macintosh_hello_glyphs.g.dart';
 import 'package:campus_schedule/ui/macintosh_hello_title.dart';
 import 'package:campus_schedule/ui/quiet_backdrop.dart';
@@ -28,65 +29,72 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
 
-        await tester.pumpWidget(
-          KeyedSubtree(
-            key: ValueKey('$dark-$scale-${viewport.width}'),
-            child: app(
-              MemoryRepository(weeklyPreviewData(DateTime.now())),
-              dark: dark,
-              scale: scale,
+        for (final pinned in [
+          PinnedDockFeature.none,
+          PinnedDockFeature.library,
+        ]) {
+          await tester.pumpWidget(
+            KeyedSubtree(
+              key: ValueKey('$dark-$scale-${viewport.width}-$pinned'),
+              child: app(
+                MemoryRepository(weeklyPreviewData(DateTime.now())),
+                dark: dark,
+                scale: scale,
+                pinnedDockFeature: pinned,
+              ),
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
+          );
+          await tester.pumpAndSettle();
 
-        expect(
-          find.byKey(const ValueKey('hello-title-今日')),
-          findsOneWidget,
-        );
-        expect(find.text('今日'), findsWidgets);
-        final todayHeaderHeight =
-            tester.getSize(find.byKey(const ValueKey('topbar-0'))).height;
+          expect(find.byKey(const ValueKey('hello-title-今日')), findsOneWidget);
+          expect(find.text('今日'), findsWidgets);
+          final todayHeaderHeight = tester
+              .getSize(find.byKey(const ValueKey('topbar-0')))
+              .height;
 
-        await tester.tap(find.byKey(const ValueKey('tab-1')));
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('hello-title-课表')),
-          findsOneWidget,
-        );
-        expect(find.text('课表'), findsWidgets);
-        final scheduleHeaderHeight =
-            tester.getSize(find.byKey(const ValueKey('topbar-1'))).height;
-        expect(scheduleHeaderHeight, closeTo(todayHeaderHeight, 0.5));
+          await tester.tap(find.byKey(const ValueKey('tab-1')));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const ValueKey('hello-title-课表')), findsOneWidget);
+          expect(find.text('课表'), findsWidgets);
+          final scheduleHeaderHeight = tester
+              .getSize(find.byKey(const ValueKey('topbar-1')))
+              .height;
+          expect(scheduleHeaderHeight, closeTo(todayHeaderHeight, 0.5));
 
-        await tester.tap(find.byKey(const ValueKey('tab-2')));
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const ValueKey('hello-title-图书馆')),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: find.byKey(const ValueKey('topbar-2')),
-            matching: find.text('图书馆'),
-          ),
-          findsWidgets,
-        );
-        final libraryHeaderHeight =
-            tester.getSize(find.byKey(const ValueKey('topbar-2'))).height;
-        expect(libraryHeaderHeight, closeTo(todayHeaderHeight, 0.5));
+          if (pinned == PinnedDockFeature.library) {
+            await tester.tap(find.byKey(const ValueKey('tab-2')));
+            await tester.pumpAndSettle();
+            expect(
+              find.byKey(const ValueKey('hello-title-图书馆')),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(
+                of: find.byKey(const ValueKey('topbar-2')),
+                matching: find.text('图书馆'),
+              ),
+              findsWidgets,
+            );
+            final libraryHeaderHeight = tester
+                .getSize(find.byKey(const ValueKey('topbar-2')))
+                .height;
+            expect(libraryHeaderHeight, closeTo(todayHeaderHeight, 0.5));
+          } else {
+            expect(find.byKey(const ValueKey('tab-3')), findsNothing);
+          }
 
-        await tester.tap(find.byKey(const ValueKey('tab-3')));
-        await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('hello-title-设置')), findsNothing);
-        expect(
-          find.descendant(
-            of: find.byKey(const ValueKey('topbar-3')),
-            matching: find.text('设置'),
-          ),
-          findsWidgets,
-        );
-        expect(tester.takeException(), isNull);
+          await tester.tap(find.byKey(const ValueKey('dock-tab-more')));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const ValueKey('hello-title-更多')), findsNothing);
+          expect(
+            find.descendant(
+              of: find.byKey(const ValueKey('topbar-3')),
+              matching: find.text('更多'),
+            ),
+            findsWidgets,
+          );
+          expect(tester.takeException(), isNull);
+        }
       }
     },
   );
@@ -137,13 +145,16 @@ void main() {
 
         // Advance progressively through the write-on timeline.
         await tester.pump(const Duration(milliseconds: 180));
-        final earlyInk = await tester.runAsync(() => countInkPixels(boundaryKey)) ?? 0;
+        final earlyInk =
+            await tester.runAsync(() => countInkPixels(boundaryKey)) ?? 0;
 
         await tester.pump(const Duration(milliseconds: 450));
-        final midInk = await tester.runAsync(() => countInkPixels(boundaryKey)) ?? 0;
+        final midInk =
+            await tester.runAsync(() => countInkPixels(boundaryKey)) ?? 0;
 
         await tester.pump(const Duration(milliseconds: 800));
-        final doneInk = await tester.runAsync(() => countInkPixels(boundaryKey)) ?? 0;
+        final doneInk =
+            await tester.runAsync(() => countInkPixels(boundaryKey)) ?? 0;
 
         expect(earlyInk, greaterThan(20));
         expect(midInk, greaterThan(earlyInk));

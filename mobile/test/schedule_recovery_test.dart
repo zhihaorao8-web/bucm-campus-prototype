@@ -41,18 +41,11 @@ void main() {
       await tester.pumpWidget(ui.app(repo));
       await tester.pumpAndSettle();
       expect(find.text('重新导入'), findsOneWidget);
-      await tester.tap(find.text('设置').last);
+      await tester.tap(find.byKey(const ValueKey('today-settings-button')));
       await tester.pumpAndSettle();
-      final appearance = find.text('外观设置');
-      await tester.scrollUntilVisible(
-        appearance,
-        180,
-        scrollable: find.descendant(
-          of: find.byType(CustomScrollView).last,
-          matching: find.byType(Scrollable),
-        ).first,
-      );
-      expect(appearance, findsOneWidget);
+      expect(find.text('外观设置'), findsOneWidget);
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('今日').last);
       await tester.pumpAndSettle();
       expect(find.text('恢复备份'), findsNothing);

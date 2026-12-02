@@ -8,6 +8,19 @@ import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../application/appearance_controller.dart';
 
+@immutable
+class GlassNavigationItem {
+  const GlassNavigationItem({
+    required this.id,
+    required this.label,
+    required this.icon,
+  });
+
+  final String id;
+  final String label;
+  final AppIconData icon;
+}
+
 /// A bounded backdrop blur: content stays sharp, only the floating dock is frosted.
 class GlassNavigation extends ConsumerWidget {
   const GlassNavigation({
@@ -15,20 +28,48 @@ class GlassNavigation extends ConsumerWidget {
     required this.selected,
     required this.onSelect,
     this.position,
+    this.items,
   });
   final int selected;
   final double? position;
   final ValueChanged<int> onSelect;
-  static const labels = ['今日', '课表', '图书馆', '设置'];
-  static const icons = [
-    AppIcons.sun,
-    AppIcons.calendarWeek,
-    AppIcons.book,
-    AppIcons.sliders,
+  final List<GlassNavigationItem>? items;
+
+  static const defaultItems = [
+    GlassNavigationItem(id: 'today', label: '今日', icon: AppIcons.sun),
+    GlassNavigationItem(
+      id: 'schedule',
+      label: '课表',
+      icon: AppIcons.calendarWeek,
+    ),
+    GlassNavigationItem(id: 'more', label: '更多', icon: AppIcons.grid),
   ];
+  static const libraryItem = GlassNavigationItem(
+    id: 'library',
+    label: '图书馆',
+    icon: AppIcons.book,
+  );
+
+  static List<GlassNavigationItem> itemsFor(PinnedDockFeature pinned) => [
+    defaultItems[0],
+    defaultItems[1],
+    if (pinned == PinnedDockFeature.library) libraryItem,
+    defaultItems[2],
+  ];
+
+  static const labels = ['今日', '课表', '更多'];
+  static const icons = [AppIcons.sun, AppIcons.calendarWeek, AppIcons.grid];
+  static List<String> labelsFor(PinnedDockFeature pinned) => [
+    for (final item in itemsFor(pinned)) item.label,
+  ];
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(currentAppearanceProvider);
+    final activeItems = items ?? itemsFor(settings.pinnedDockFeature);
+    final count = activeItems.length;
+    assert(count >= 2);
+    final safeSelected = selected.clamp(0, count - 1);
     final floating = settings.floating;
     final policy = AppVisualPolicy.of(context, settings);
     final glass = floating && policy.liquidGlass;
@@ -37,9 +78,9 @@ class GlassNavigation extends ConsumerWidget {
     final dark = theme.brightness == Brightness.dark;
     final opaque = !policy.dockBlur;
     final motion = !policy.reducedMotion;
-    final current = (position ?? selected.toDouble()).clamp(
+    final current = (position ?? safeSelected.toDouble()).clamp(
       0.0,
-      (labels.length - 1).toDouble(),
+      (count - 1).toDouble(),
     );
     final lensRadius = BorderRadius.circular(AppLiquidGlass.dockLensRadius);
     final lens = glass
@@ -195,12 +236,11 @@ class GlassNavigation extends ConsumerWidget {
                                         : Duration.zero,
                                     curve: AppMotion.navigationCurve,
                                     alignment: Alignment(
-                                      -1.0 +
-                                          2.0 * current / (labels.length - 1),
+                                      -1.0 + 2.0 * current / (count - 1),
                                       0,
                                     ),
                                     child: FractionallySizedBox(
-                                      widthFactor: 1 / labels.length,
+                                      widthFactor: 1 / count,
                                       heightFactor: 1,
                                       child: lens,
                                     ),
@@ -210,20 +250,19 @@ class GlassNavigation extends ConsumerWidget {
                             ),
                             Row(
                               children: [
-                                for (
-                                  var index = 0;
-                                  index < labels.length;
-                                  index++
-                                )
+                                for (var index = 0; index < count; index++)
                                   Expanded(
                                     child: Semantics(
                                       key: ValueKey('tab-$index'),
                                       button: true,
-                                      selected: selected == index,
-                                      label: labels[index],
+                                      selected: safeSelected == index,
+                                      label: activeItems[index].label,
                                       onTap: () => onSelect(index),
                                       child: ExcludeSemantics(
                                         child: MiuixPressable(
+                                          key: ValueKey(
+                                            'dock-tab-${activeItems[index].id}',
+                                          ),
                                           onPressed: () => onSelect(index),
                                           borderRadius: lensRadius,
                                           feedbackType:
@@ -234,9 +273,9 @@ class GlassNavigation extends ConsumerWidget {
                                                   MainAxisAlignment.center,
                                               children: [
                                                 AppIcon(
-                                                  icons[index],
+                                                  activeItems[index].icon,
                                                   size: 25,
-                                                  color: selected == index
+                                                  color: safeSelected == index
                                                       ? colors.primary
                                                       : colors.onSurfaceVariant,
                                                 ),
@@ -249,7 +288,7 @@ class GlassNavigation extends ConsumerWidget {
                                                   child: FittedBox(
                                                     fit: BoxFit.scaleDown,
                                                     child: Text(
-                                                      labels[index],
+                                                      activeItems[index].label,
                                                       maxLines: 1,
                                                       style: theme
                                                           .textTheme
@@ -259,14 +298,14 @@ class GlassNavigation extends ConsumerWidget {
                                                                 .smallLabel,
                                                             height: 1.2,
                                                             fontWeight:
-                                                                selected ==
+                                                                safeSelected ==
                                                                     index
                                                                 ? FontWeight
                                                                       .w600
                                                                 : FontWeight
                                                                       .w400,
                                                             color:
-                                                                selected ==
+                                                                safeSelected ==
                                                                     index
                                                                 ? colors.primary
                                                                 : colors
