@@ -23,13 +23,15 @@ check(!(isolatedParserTest && isolatedMediaTest)) { "Choose one isolated instrum
 val androidTestRunner = "androidx.test:runner:1.6.2"
 val androidTestJunit = "androidx.test.ext:junit:1.2.1"
 
-if (isolatedMediaTest) {
-    // Flutter's integration_test plugin requests a dynamic runner version. Align
-    // its own compile graph with the isolated app and instrumentation configs.
-    listOfNotNull(project, rootProject.findProject(":integration_test")).forEach { target ->
-        target.configurations.configureEach {
-            resolutionStrategy.force(androidTestRunner, androidTestJunit)
-        }
+// Flutter's integration_test plugin requests dynamic AndroidX versions. Resolve
+// its compile graph and the Debug app that consumes it with the same versions.
+val flutterTestPlugin = rootProject.findProject(":integration_test")
+flutterTestPlugin?.configurations?.configureEach {
+    resolutionStrategy.force(androidTestRunner, androidTestJunit)
+}
+configurations.configureEach {
+    if (isolatedMediaTest || (flutterTestPlugin != null && name.startsWith("debug", ignoreCase = true))) {
+        resolutionStrategy.force(androidTestRunner, androidTestJunit)
     }
 }
 

@@ -53,6 +53,8 @@
 
 - 图书馆专项 62 项通过。通过 Headless 平台替身验证两分钟空闲释放、后台释放、内存压力延迟到并发读写完成、新操作重新打开、会话代次变化丢弃迟到结果且旧请求不阻碍新 WebView 回收。现有预约与取消中断用例覆盖无自动写入重试。
 - `--changed --base origin/main` 静态分析通过，Flutter 默认 592 通过 / 9 条件跳过，直取专项 23 通过。报告 `report-28db5dfb8f6045e68dc9019400ac35a3.json`。
+- Phase 4 审核后，在离线 Android 16 专用模拟器运行 `library_webview_lifecycle_test.dart`。隔离 APK 通过 `:app:assembleDebug --offline -PcampusMediaTest=true` 构建，验包名后用 `flutter drive --use-application-binary` 执行。实测两分钟空闲释放、在途读取期间内存压力延迟回收、Android Home 后释放及恢复前台重建，四个原生 WebView 均由 Android Flutter 插件创建和释放。所有站点响应来自测试拦截，前后台事件由 Android 实际切换。测试约 2 分 3 秒，日志 `build/phase-4-device-webview-prebuilt.log`。
+- 恢复普通 APK 时复现同一 AndroidX 依赖冲突，随后将对齐范围补到 Flutter 测试插件和消费该插件的普通 Debug 配置。根任务 `assembleDebug --offline` 与隔离 `:app:compileDebugAndroidTestJavaWithJavac --offline -PcampusMediaTest=true` 均通过。普通 Debug 包回读为 `cn.bucm.campus_schedule`、版本 `0.61 / code21`，未包含测试素材。正常 Release 应用包已重建，最终 Release 运行时依赖图中无 `androidx.test:runner`。
 
 ### 性能优化全分支收尾
 
