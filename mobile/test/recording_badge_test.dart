@@ -14,6 +14,9 @@ import 'package:campus_schedule/ui/schedule/course_widgets.dart';
 import 'package:campus_schedule/ui/schedule/week_grid.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/common/app_icons.dart';
+import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
+import 'package:campus_schedule/ui/shell/school_clock.dart';
+import 'package:campus_schedule/main.dart';
 import 'schedule_test.dart' show sample;
 
 void main() {
@@ -150,6 +153,78 @@ void main() {
   Finder recordingIcon() => find.byWidgetPredicate(
     (widget) => widget is AppIcon && widget.icon == AppIcons.mediaLibrary,
   );
+
+  testWidgets('clock and badge updates stay below the main navigation pager', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final library = _TestLibrary()..read = () async => {};
+    addTearDown(library.changes.dispose);
+    var now = DateTime(2026, 9, 7, 9);
+    var reads = 0;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          classroomLibraryProvider.overrideWithValue(library),
+          repositoryProvider.overrideWithValue(_TestScheduleRepository(course)),
+          ambientMotionEnabledProvider.overrideWithValue(false),
+          appearanceRepositoryProvider.overrideWithValue(
+            MemoryAppearanceRepository(),
+          ),
+          schoolTimeSourceProvider.overrideWithValue(() {
+            reads++;
+            return now;
+          }),
+        ],
+        child: const CampusApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final pager = find.byKey(const ValueKey('main-navigation-pager'));
+    final today = find.byKey(const PageStorageKey('today-page'));
+    final initialPager = tester.widget(pager);
+    final initialToday = tester.widget(today);
+
+    library.read = () async => {'unrelated': RecordingAvailability.available};
+    library.notifyChange();
+    await tester.pump(debounce);
+    await tester.pump();
+    expect(recordingIcon(), findsNothing);
+    final row = tester.widget(find.byType(CourseRow).first);
+    library.read = () async => available;
+    library.notifyChange();
+    await tester.pump(debounce);
+    await tester.pump();
+    expect(recordingIcon(), findsOneWidget);
+    expect(tester.widget(find.byType(CourseRow).first), same(row));
+    expect(tester.widget(today), same(initialToday));
+    expect(tester.widget(pager), same(initialPager));
+
+    now = DateTime(2026, 9, 8, 9);
+    await tester.pump(const Duration(seconds: 30));
+    expect(find.textContaining('9月8日，星期'), findsOneWidget);
+    expect(tester.widget(pager), same(initialPager));
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    final pausedReads = reads;
+    now = DateTime(2026, 9, 9, 9);
+    await tester.pump(const Duration(minutes: 1));
+    expect(reads, pausedReads);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(find.textContaining('9月9日，星期'), findsOneWidget);
+    expect(tester.widget(pager), same(initialPager));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'local playback badge is explicit in rows and does not force icons into tight grid cells',
     (tester) async {

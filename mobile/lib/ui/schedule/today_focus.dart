@@ -202,11 +202,13 @@ class TodayCourseTimeline extends StatelessWidget {
     super.key,
     required this.events,
     required this.now,
-    required this.hasRecordings,
+    this.hasRecordings,
+    this.showRecordingBadges = false,
   });
   final List<Occurrence> events;
   final DateTime now;
-  final bool Function(Course) hasRecordings;
+  final bool Function(Course)? hasRecordings;
+  final bool showRecordingBadges;
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -251,7 +253,8 @@ class TodayCourseTimeline extends StatelessWidget {
             first: index == 0,
             last: index == events.length - 1,
             colorIndex: index % 5,
-            hasRecordings: hasRecordings(event.course),
+            hasRecordings: hasRecordings?.call(event.course) ?? false,
+            showRecordingBadge: showRecordingBadges,
             conflict: events.any(
               (other) =>
                   other != event &&
@@ -498,11 +501,12 @@ class _TimelineEvent extends StatelessWidget {
     required this.last,
     required this.colorIndex,
     required this.hasRecordings,
+    required this.showRecordingBadge,
     required this.conflict,
   });
   final Occurrence event;
   final DateTime now;
-  final bool first, last, hasRecordings, conflict;
+  final bool first, last, hasRecordings, showRecordingBadge, conflict;
   final int colorIndex;
   @override
   Widget build(BuildContext context) {
@@ -567,6 +571,7 @@ class _TimelineEvent extends StatelessWidget {
                 colorIndex: colorIndex,
                 conflict: conflict,
                 hasRecordings: hasRecordings,
+                showRecordingBadge: showRecordingBadge,
               ),
             ),
           ),

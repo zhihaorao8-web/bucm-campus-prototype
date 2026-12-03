@@ -17,6 +17,12 @@
 - 本机测试版改用官方 Gradle 仓库，仅为本次命令绕过失效的本地代理，并通过 `:app:assembleDebug` 构建。正常版使用标准 Flutter release 构建入口。两包均使用固定工具链，源码与依赖锁保持干净。
 - GitHub 上的两份 APK、校验文件及构建元数据均已逐项核对大小与 SHA-256。[发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.61) · [附件摘要](releases/0.61.md#发布与校验)
 
+## 性能优化分支
+
+- Phase 1A `249dc63` 降低背景和上课波浪的稳态绘制频率，简化着色器并量化顶栏色罩。交接记录为 27 个宿主步骤通过，Flutter 默认 580 通过 / 9 条件跳过，直取专项 23 通过。
+- Phase 1B `f5064b6` 缓存选座布局并合并到单画布绘制。交接记录为静态分析通过，Flutter 默认 582 通过 / 9 条件跳过，直取专项 23 通过，图书馆专项 58 通过。已核对 GitHub 分支包含上述基线。
+- Phase 2A 的 `--changed --base origin/main` 覆盖既有着色器，运行全量宿主检查。静态分析无问题，Flutter 默认 583 通过 / 9 条件跳过，直取专项 23 通过。新增合成断言核对跨日、退后台停表、回前台刷新，以及角标与取色更新的重建范围。报告 `report-4bb92e25edb149e88efc2555d50c6a87.json`。
+
 ## 2026-12-03 代码结构优化阶段 4B
 
 - 用户已审核通过阶段 4A（`3b987cf`）与阶段 4B（`a631736`），整轮阶段 1–4B 已于 2026-12-03 经 [PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24) 合入 `main@7114dc1`（`quality` CI [Run 46934394793](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46934394793) 通过）。基于 `3b987cf`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 4B 由 Codex（`gpt-6.2-astra`，`high`）实施并经主 Agent 审核通过。

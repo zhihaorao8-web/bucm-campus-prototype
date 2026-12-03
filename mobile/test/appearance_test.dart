@@ -183,6 +183,9 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final repo = MemoryAppearanceRepository();
+      var systemInfoReads = 0;
+      var systemAccent = 0xff00897b;
+      var systemVersion = '1';
       final container = ProviderContainer(
         overrides: [
           ambientMotionEnabledProvider.overrideWithValue(false),
@@ -190,10 +193,14 @@ void main() {
           repositoryProvider.overrideWithValue(
             MemoryRepository(const ScheduleData()),
           ),
-          appInfoProvider.overrideWith(
-            (ref) async =>
-                const AppPlatformInfo(sdk: 36, systemAccent: 0xff00897b),
-          ),
+          appInfoProvider.overrideWith((ref) async {
+            systemInfoReads++;
+            return AppPlatformInfo(
+              version: systemVersion,
+              sdk: 36,
+              systemAccent: systemAccent,
+            );
+          }),
         ],
       );
       addTearDown(container.dispose);
@@ -221,13 +228,28 @@ void main() {
       expect(systemBars().statusBarIconBrightness, Brightness.dark);
       expect(systemBars().systemNavigationBarIconBrightness, Brightness.dark);
       final manual = primary();
+      expect(systemInfoReads, 0);
       await controller.change((v) => v.copyWith(monet: true));
       await tester.pumpAndSettle();
       final system = primary();
       expect(system, isNot(manual));
+      final materialApp = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      systemVersion = '2';
+      container.invalidate(appInfoProvider);
+      await tester.pumpAndSettle();
+      expect(systemInfoReads, 2);
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)),
+        same(materialApp),
+      );
+      systemAccent = 0xffc05072;
+      container.invalidate(appInfoProvider);
+      await tester.pumpAndSettle();
+      final newSystem = primary();
+      expect(newSystem, isNot(system));
       await controller.change((v) => v.copyWith(accent: 0xff7e57c2));
       await tester.pumpAndSettle();
-      expect(primary(), system);
+      expect(primary(), newSystem);
       await controller.change(
         (v) => v.copyWith(mode: ThemeMode.dark, blur: false, floating: false),
       );

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'school_clock.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/schedule.dart';
 import '../common/app_theme.dart';
@@ -6,7 +8,7 @@ import 'shell_common.dart';
 import '../schedule/today_focus.dart';
 import '../schedule/today_quote_banner.dart';
 
-class TodayTabPage extends StatelessWidget {
+class TodayTabPage extends ConsumerWidget {
   const TodayTabPage({
     super.key,
     required this.data,
@@ -14,10 +16,8 @@ class TodayTabPage extends StatelessWidget {
     required this.semester,
     required this.insets,
     required this.scrollController,
-    required this.now,
     required this.demo,
     required this.onSelectTerm,
-    required this.hasRecordings,
   });
 
   final ScheduleData data;
@@ -25,13 +25,12 @@ class TodayTabPage extends StatelessWidget {
   final String semester;
   final EdgeInsets insets;
   final ScrollController scrollController;
-  final DateTime now;
   final bool demo;
   final ValueChanged<String?> onSelectTerm;
-  final bool Function(Course) hasRecordings;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = ref.watch(schoolClockProvider);
     final today = occurrencesOn(courses, now);
     final next = nextOccurrences(courses, now).firstOrNull;
     final current = today.where((e) => e.activeAt(now)).length;
@@ -121,7 +120,7 @@ class TodayTabPage extends StatelessWidget {
         TodayCourseTimeline(
           events: today,
           now: now,
-          hasRecordings: hasRecordings,
+          showRecordingBadges: !demo,
         ),
         const SizedBox(height: 16),
         Text(

@@ -13,13 +13,11 @@ class ScheduleSearchPage extends ConsumerStatefulWidget {
   const ScheduleSearchPage({
     super.key,
     required this.semester,
-    required this.hasRecordings,
     required this.onImport,
     this.demoData,
   });
 
   final String? semester;
-  final bool Function(Course) hasRecordings;
   final VoidCallback onImport;
   final ScheduleData? demoData;
 
@@ -168,7 +166,7 @@ class _ScheduleSearchPageState extends ConsumerState<ScheduleSearchPage> {
                     ...scheduleDayCourseRows(
                       occurrencesOn(courses, date),
                       now: now,
-                      hasRecordings: widget.hasRecordings,
+                      showRecordingBadges: !data.isDemo,
                       matchingCourses: matchingEvents
                           .map((event) => event.course)
                           .toSet(),

@@ -1971,7 +1971,6 @@ void main() {
             theme: appTheme(Brightness.light),
             home: ScheduleSearchPage(
               semester: null,
-              hasRecordings: (_) => false,
               onImport: () {},
               demoData: weeklyPreviewData(DateTime.now()),
             ),

@@ -4,6 +4,7 @@ import '../common/course_surface.dart';
 import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/appearance_controller.dart';
+import '../../application/recording_badge_provider.dart';
 import 'conflict_sheet.dart';
 import 'package:flutter/material.dart';
 import '../common/app_icons.dart';
@@ -88,9 +89,11 @@ class WeekGrid extends ConsumerStatefulWidget {
     required this.today,
     this.onSelectDay,
     this.hasRecordings,
+    this.showRecordingBadges = false,
   });
   final List<Course> courses;
   final bool Function(Course)? hasRecordings;
+  final bool showRecordingBadges;
   final DateTime monday, today;
   final ValueChanged<int>? onSelectDay;
   static double minimumHeight(BuildContext context) =>
@@ -387,8 +390,8 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
                         ),
                       for (var day = 0; day < count; day++)
                         for (final stack in stacks[day])
-                          Builder(
-                            builder: (context) {
+                          Consumer(
+                            builder: (context, ref, _) {
                               final primary =
                                   stack.events
                                       .where(
@@ -398,6 +401,10 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
                                       )
                                       .firstOrNull ??
                                   stack.events.first;
+                              final hasRecordings =
+                                  widget.hasRecordings?.call(primary.course) ??
+                                  (widget.showRecordingBadges &&
+                                      watchRecordingBadge(ref, primary.course));
                               final conflicting = stack.events.length > 1;
                               void target() => open(stack, primary);
                               return Positioned(
@@ -421,7 +428,7 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
                                   onTap: target,
                                   label: conflicting
                                       ? '时段重叠，${stack.events.length}门课程：${stack.events.map((event) => '${event.course.name}，${event.segment.start}到${event.segment.end}').join('；')}，点击展开全部课程'
-                                      : '${primary.course.name}，周${weekdays[day]}，${primary.segment.start}到${primary.segment.end}，${courseLocation(primary.course)}，${primary.course.teacher}${widget.hasRecordings?.call(primary.course) == true ? '，本地目录中有可播放录播' : ''}',
+                                      : '${primary.course.name}，周${weekdays[day]}，${primary.segment.start}到${primary.segment.end}，${courseLocation(primary.course)}，${primary.course.teacher}${hasRecordings ? '，本地目录中有可播放录播' : ''}',
                                   child: Stack(
                                     children: [
                                       if (conflicting)
@@ -451,11 +458,7 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
                                           colorIndex: colorIndex[stack]!,
                                           soft: settings.softCards,
                                           onTap: target,
-                                          hasRecordings:
-                                              widget.hasRecordings?.call(
-                                                primary.course,
-                                              ) ==
-                                              true,
+                                          hasRecordings: hasRecordings,
                                         ),
                                       ),
                                     ],

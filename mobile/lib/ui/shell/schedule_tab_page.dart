@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'school_clock.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/schedule.dart';
 import '../schedule/course_widgets.dart';
@@ -8,7 +10,7 @@ import '../schedule/week_grid.dart';
 import '../schedule/week_navigation.dart';
 import '../schedule/weekday_tabs.dart';
 
-class ScheduleTabPage extends StatelessWidget {
+class ScheduleTabPage extends ConsumerWidget {
   const ScheduleTabPage({
     super.key,
     required this.data,
@@ -17,7 +19,6 @@ class ScheduleTabPage extends StatelessWidget {
     required this.insets,
     required this.weeklyController,
     required this.dayController,
-    required this.now,
     required this.demo,
     required this.week,
     required this.day,
@@ -28,7 +29,6 @@ class ScheduleTabPage extends StatelessWidget {
     required this.onSelectCurrentWeek,
     required this.onSelectDay,
     required this.onOpenDay,
-    required this.hasRecordings,
   });
 
   final ScheduleData data;
@@ -37,7 +37,6 @@ class ScheduleTabPage extends StatelessWidget {
   final EdgeInsets insets;
   final ScrollController weeklyController;
   final ScrollController dayController;
-  final DateTime now;
   final bool demo;
   final int week;
   final int day;
@@ -48,10 +47,12 @@ class ScheduleTabPage extends StatelessWidget {
   final ValueChanged<int> onSelectCurrentWeek;
   final ValueChanged<int> onSelectDay;
   final ValueChanged<int> onOpenDay;
-  final bool Function(Course) hasRecordings;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = daily
+        ? ref.watch(schoolClockProvider)
+        : ref.watch(schoolClockProvider.select(dateOnly));
     final first = courses.first;
     final maximum = courses
         .map((c) => c.maxWeek)
@@ -120,7 +121,7 @@ class ScheduleTabPage extends StatelessWidget {
               ...scheduleDayCourseRows(
                 events,
                 now: now,
-                hasRecordings: hasRecordings,
+                showRecordingBadges: !demo,
               ),
             ],
           ),
@@ -169,7 +170,7 @@ class ScheduleTabPage extends StatelessWidget {
                         Duration.millisecondsPerDay,
                     child: WeekGrid(
                       courses: courses,
-                      hasRecordings: hasRecordings,
+                      showRecordingBadges: !demo,
                       monday: monday,
                       today: now,
                       onSelectDay: onOpenDay,

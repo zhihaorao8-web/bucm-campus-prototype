@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/appearance_controller.dart';
+import '../../application/recording_badge_provider.dart';
 import '../../domain/schedule.dart';
 import '../common/app_theme.dart';
 import '../classroom/classroom_course_page.dart';
@@ -35,7 +36,7 @@ Future<void> showCourseDetails(
 Iterable<CourseRow> scheduleDayCourseRows(
   List<Occurrence> events, {
   required DateTime now,
-  required bool Function(Course) hasRecordings,
+  bool showRecordingBadges = false,
   Set<Course>? matchingCourses,
 }) sync* {
   for (final (index, event) in events.indexed) {
@@ -44,7 +45,7 @@ Iterable<CourseRow> scheduleDayCourseRows(
     }
     yield CourseRow(
       event: event,
-      hasRecordings: hasRecordings(event.course),
+      showRecordingBadge: showRecordingBadges,
       colorIndex: index % 5,
       now: now,
       conflict: events.any((other) => other != event && event.overlaps(other)),
@@ -60,11 +61,12 @@ class CourseRow extends ConsumerWidget {
     this.now,
     this.colorIndex = 0,
     this.hasRecordings = false,
+    this.showRecordingBadge = false,
     this.translucent = true,
   });
   final Occurrence event;
   final bool conflict;
-  final bool hasRecordings;
+  final bool hasRecordings, showRecordingBadge;
   final bool translucent;
   final DateTime? now;
   final int colorIndex;
@@ -161,9 +163,13 @@ class CourseRow extends ConsumerWidget {
                   ),
                 ),
                 if (hasRecordings)
-                  const Tooltip(
-                    message: '本地目录中有可播放录播',
-                    child: AppIcon(AppIcons.mediaLibrary, size: 20),
+                  _recordingBadge
+                else if (showRecordingBadge)
+                  Consumer(
+                    builder: (context, ref, _) =>
+                        watchRecordingBadge(ref, event.course)
+                        ? _recordingBadge
+                        : const SizedBox.shrink(),
                   ),
                 const AppIcon(AppIcons.chevronRight, size: 20),
               ],
@@ -174,6 +180,11 @@ class CourseRow extends ConsumerWidget {
     );
   }
 }
+
+const _recordingBadge = Tooltip(
+  message: '本地目录中有可播放录播',
+  child: AppIcon(AppIcons.mediaLibrary, size: 20),
+);
 
 class EmptySchedule extends StatelessWidget {
   const EmptySchedule({
