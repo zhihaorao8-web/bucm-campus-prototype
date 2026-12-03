@@ -11,11 +11,11 @@
   - [PR #26](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/26)（`main@70a459d`）：校园登录集中在「更多」，功能页顶栏图钉、图书馆透明顶栏及教务线路控件等实看调整。
 - **分支与 CI 状态**：GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）。正式生产签名与后续版本发布均待用户对应授权。
 
-## 性能优化分支 Phase 4（已审核，真机补验中）
+## 性能优化分支 Phase 4（已审核，首轮真机补验完成）
 
 - 用户已审核通过 Phase 3，基线 `e0f0fe8`。[各分项检查与真机待验](STATUS.md#性能优化分支)
 - Phase 4A `ad5a874` 在主辅画面互换时更新轨道约束与纹理尺寸。Phase 4B `d5cb066` 在空闲、退后台和低内存时回收图书馆 WebView，保护在途请求与学校会话隔离。
-- 用户已审核通过 Phase 4。隔离 AndroidX 运行器已对齐，Android 模拟器验证通过双路播放、实际高清升档及原生 WebView 回收。Android 17 真机通过 WebView 生命周期断言，销毁后 renderer 仍驻留。双路播放功耗、基线对照和运行时 R8 XLS 解析继续单独验证。[真机 WebView 数据](STATUS.md#android-真机-webview-内存驻留) · [设备对照口径](STATUS.md#性能优化全分支收尾)
+- 用户已审核通过 Phase 4。隔离 AndroidX 运行器已对齐，Android 模拟器验证通过双路播放、实际高清升档及原生 WebView 回收。Android 17 真机通过 WebView 生命周期断言，销毁后 renderer 仍驻留。首轮六段播放验证实际选轨并取得整机放电功耗估算，基线 Release 对照和运行时 R8 XLS 解析仍待独立验证。[真机播放功耗](STATUS.md#android-真机双路播放功耗) · [真机 WebView 数据](STATUS.md#android-真机-webview-内存驻留) · [设备对照口径](STATUS.md#性能优化全分支收尾)
 
 ## 底栏实看调整（已审核，获准合入）
 
