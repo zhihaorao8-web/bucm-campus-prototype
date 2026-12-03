@@ -11,12 +11,11 @@
   - [PR #26](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/26)（`main@70a459d`）：校园登录集中在「更多」，功能页顶栏图钉、图书馆透明顶栏及教务线路控件等实看调整。
 - **分支与 CI 状态**：GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）。正式生产签名与后续版本发布均待用户对应授权。
 
-## 性能优化分支 Phase 2（进行中）
+## 性能优化分支 Phase 2（待审核）
 
 - 基线 `f5064b6`。Phase 1A 背景绘制与 Phase 1B 选座画布已提交到性能优化分支。
-- Phase 2A 收窄根节点、主壳、课表时钟和录播角标的更新。Phase 2B 复用同周布局与配色结果，减少单卡布局并隔离重绘。Phase 2C 评估楼层高亮淡出及校方加载动画。
-- 各分项先复核变更检查范围，执行 Flutter 静态分析与合成测试后分别提交推送。阶段结束同步证据并停审。周表切换帧耗时、局部动画和 GPU/功耗对比待物理手机验证。
-- Phase 3 的大 JSON 与 Android Release 裁剪核查、Phase 4 的辅流与无头 WebView 优化分别等待上阶段审核。
+- Phase 2A 收窄根节点、主壳、课表时钟和录播角标的更新。Phase 2B 复用同周布局与配色结果，移除单卡布局回调并隔离重绘。Phase 2C 把楼层淡出限制在最近选中的区域，校方加载环复用约 30 fps 的绘制采样。[宿主检查与真机待验](STATUS.md#性能优化分支)
+- 审核通过后进入 Phase 3，大 JSON 编解码离开主 Isolate，并核查 Android Release R8、资源裁剪与 ABI 分包。Phase 4 的辅流与无头 WebView 优化等待 Phase 3 审核。
 
 ## 底栏实看调整（已审核，获准合入）
 

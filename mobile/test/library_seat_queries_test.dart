@@ -2970,6 +2970,56 @@ void main() {
   );
 
   testWidgets(
+    'library floor highlight rebuilds only the recent zone material',
+    (tester) async {
+      var selections = 0;
+      await tester.pumpWidget(
+        appearanceScope(
+          MaterialApp(
+            builder: (context, child) => MiuixThemeBridge(child: child!),
+            home: Scaffold(
+              body: LibraryFloorSchematicView(
+                group: const LibraryFloorGroup(
+                  floor: '三层',
+                  kind: LibraryFloorKind.standard3to5,
+                  areas: [
+                    LibraryArea('31', '三层北区', '三层'),
+                    LibraryArea('33', '三层西A区', '三层'),
+                  ],
+                ),
+                recentZoneSlot: LibraryZoneSlot.north,
+                busy: false,
+                onSelectZone: (_, _, _) => selections++,
+                onBackToFloors: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      final board = find.byKey(
+        const ValueKey('library-floor-schematic-canvas'),
+      );
+      final north = find.byKey(const ValueKey('library-zone-north'));
+      final west = find.byKey(const ValueKey('library-zone-westA'));
+      Material materialOf(Finder zone) => tester.widget<Material>(
+        find.ancestor(of: zone, matching: find.byType(Material)).first,
+      );
+      final boardStack = tester.widget<SizedBox>(board).child;
+      final westMaterial = materialOf(west);
+      final northMaterial = materialOf(north);
+      final northHitTarget = tester.widget(north);
+      await tester.pump(AppMotion.libraryZoneHighlight ~/ 2);
+      expect(materialOf(north).color, isNot(northMaterial.color));
+      expect(materialOf(west), same(westMaterial));
+      expect(tester.widget(north), same(northHitTarget));
+      expect(tester.widget<SizedBox>(board).child, same(boardStack));
+      await tester.tap(north);
+      await tester.pumpAndSettle();
+      expect(selections, 1);
+    },
+  );
+
+  testWidgets(
     'Stage 8A 3-level spatial flow renders dedicated 2F map, L-shaped 西C dual-arm linkage, and lazy seat fetch',
     variant: androidOnly,
     (tester) async {

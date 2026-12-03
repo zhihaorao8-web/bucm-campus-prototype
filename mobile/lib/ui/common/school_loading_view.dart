@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../design/app_tokens.dart';
 import 'app_controls.dart';
 import 'app_icons.dart';
+import 'visual_policy.dart';
 
 /// Shared animated loading surface used while keeping underlying school
 /// WebViews hidden until ready or explicitly opened by the user.
@@ -167,10 +169,19 @@ class _SchoolOrbitalLoader extends StatefulWidget {
 
 class _SchoolOrbitalLoaderState extends State<_SchoolOrbitalLoader>
     with SingleTickerProviderStateMixin {
+  final _progress = ValueNotifier<double>(0);
+  final _cadence = AmbientRepaintCadence();
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1800),
-  );
+  )..addListener(_sampleProgress);
+
+  void _sampleProgress() {
+    final elapsed = _controller.lastElapsedDuration;
+    if (elapsed != null && _cadence.shouldRepaint(elapsed)) {
+      _progress.value = _controller.value;
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -193,6 +204,7 @@ class _SchoolOrbitalLoaderState extends State<_SchoolOrbitalLoader>
         TickerMode.valuesOf(context).enabled;
     if (shouldAnimate) {
       if (!_controller.isAnimating) {
+        _cadence.reset();
         _controller.repeat();
       }
     } else if (_controller.isAnimating) {
@@ -203,6 +215,7 @@ class _SchoolOrbitalLoaderState extends State<_SchoolOrbitalLoader>
   @override
   void dispose() {
     _controller.dispose();
+    _progress.dispose();
     super.dispose();
   }
 
@@ -216,117 +229,96 @@ class _SchoolOrbitalLoaderState extends State<_SchoolOrbitalLoader>
     return SizedBox(
       width: widget.size,
       height: widget.size,
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, child) {
-          final progress = staticMode ? 0.18 : _controller.value;
-          final pulse = staticMode
-              ? 1.0
-              : 0.92 + 0.08 * math.sin(progress * math.pi * 2);
-          return Stack(
-            alignment: Alignment.center,
-            children: [
-              Transform.scale(
-                scale: pulse,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: colors.primaryContainer.withValues(
-                      alpha: highContrast ? 0.88 : 0.42,
-                    ),
-                  ),
-                  child: SizedBox(
-                    width: widget.size * 0.72,
-                    height: widget.size * 0.72,
-                  ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          RepaintBoundary(
+            child: CustomPaint(
+              size: Size.square(widget.size),
+              painter: _OrbitalRingPainter(
+                progress: staticMode ? null : _progress,
+                center: colors.primaryContainer.withValues(
+                  alpha: highContrast ? 0.88 : 0.42,
                 ),
-              ),
-              CustomPaint(
-                size: Size.square(widget.size),
-                painter: _OrbitalRingPainter(
-                  progress: progress,
-                  primary: colors.primary,
-                  track: highContrast
-                      ? colors.outline
-                      : colors.outlineVariant.withValues(alpha: 0.55),
-                  secondary: colors.primary.withValues(
-                    alpha: highContrast ? 0.72 : 0.36,
-                  ),
-                  strokeWidth: widget.size >= 60 ? 2.8 : 2.4,
+                primary: colors.primary,
+                track: highContrast
+                    ? colors.outline
+                    : colors.outlineVariant.withValues(alpha: 0.55),
+                secondary: colors.primary.withValues(
+                  alpha: highContrast ? 0.72 : 0.36,
                 ),
+                strokeWidth: widget.size >= 60 ? 2.8 : 2.4,
               ),
-              child!,
-            ],
-          );
-        },
-        child: AppIcon(
-          widget.icon,
-          size: widget.iconSize,
-          color: colors.primary,
-        ),
+            ),
+          ),
+          AppIcon(widget.icon, size: widget.iconSize, color: colors.primary),
+        ],
       ),
     );
   }
 }
 
 class _OrbitalRingPainter extends CustomPainter {
-  const _OrbitalRingPainter({
+  _OrbitalRingPainter({
     required this.progress,
+    required Color center,
     required this.primary,
     required this.track,
     required this.secondary,
     required this.strokeWidth,
-  });
+  }) : _centerPaint = (Paint()..color = center),
+       _trackPaint = (Paint()
+         ..style = PaintingStyle.stroke
+         ..strokeWidth = 1.2
+         ..color = track),
+       _outerPaint = (Paint()
+         ..style = PaintingStyle.stroke
+         ..strokeWidth = strokeWidth
+         ..strokeCap = StrokeCap.round
+         ..color = primary),
+       _innerPaint = (Paint()
+         ..style = PaintingStyle.stroke
+         ..strokeWidth = strokeWidth * 0.75
+         ..strokeCap = StrokeCap.round
+         ..color = secondary),
+       super(repaint: progress);
 
-  final double progress;
-  final Color primary;
-  final Color track;
-  final Color secondary;
+  final ValueListenable<double>? progress;
+  final Color primary, track, secondary;
   final double strokeWidth;
+  final Paint _centerPaint, _trackPaint, _outerPaint, _innerPaint;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final phase = progress?.value ?? 0.18;
+    final angle = phase * math.pi * 2;
+    final pulse = progress == null ? 1.0 : 0.92 + 0.08 * math.sin(angle);
     final center = Offset(size.width / 2, size.height / 2);
     final outerRadius = (math.min(size.width, size.height) - strokeWidth) / 2;
     final innerRadius = outerRadius * 0.78;
 
-    final trackPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2
-      ..color = track;
-    canvas.drawCircle(center, outerRadius, trackPaint);
-
-    final angle = progress * math.pi * 2;
-    final outerPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round
-      ..color = primary;
+    canvas.drawCircle(center, size.shortestSide * 0.36 * pulse, _centerPaint);
+    canvas.drawCircle(center, outerRadius, _trackPaint);
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: outerRadius),
       -math.pi / 2 + angle,
       math.pi * 0.62,
       false,
-      outerPaint,
+      _outerPaint,
     );
-
-    final innerPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth * 0.75
-      ..strokeCap = StrokeCap.round
-      ..color = secondary;
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: innerRadius),
       math.pi / 2 - angle * 1.35,
       math.pi * 0.45,
       false,
-      innerPaint,
+      _innerPaint,
     );
   }
 
   @override
   bool shouldRepaint(_OrbitalRingPainter oldDelegate) =>
       oldDelegate.progress != progress ||
+      oldDelegate._centerPaint.color != _centerPaint.color ||
       oldDelegate.primary != primary ||
       oldDelegate.track != track ||
       oldDelegate.secondary != secondary ||

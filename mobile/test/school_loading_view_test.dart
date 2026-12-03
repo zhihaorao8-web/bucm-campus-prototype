@@ -4,6 +4,7 @@ import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/common/course_surface.dart';
 import 'package:campus_schedule/ui/common/school_loading_view.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/memory_appearance.dart';
@@ -28,6 +29,51 @@ Widget _wrapLoading(
 );
 
 void main() {
+  testWidgets('loading ring samples high refresh frames without rebuilding', (
+    tester,
+  ) async {
+    const loading = SchoolPageLoadingView(title: '正在连接学校页面');
+    Widget surface({bool visible = true, bool reduced = false}) => _wrapLoading(
+      TickerMode(enabled: visible, child: loading),
+      disableAnimations: reduced,
+    );
+
+    await tester.pumpWidget(surface());
+    final ring = find
+        .descendant(
+          of: find.byType(SchoolPageLoadingView),
+          matching: find.byType(CustomPaint),
+        )
+        .first;
+    final paintWidget = tester.widget<CustomPaint>(ring);
+    final paintBoundary = tester.renderObject<RenderRepaintBoundary>(
+      find.ancestor(of: ring, matching: find.byType(RepaintBoundary)).first,
+    );
+    Layer? picture() => paintBoundary.debugLayer?.firstChild;
+    var lastPicture = picture();
+    expect(lastPicture, isNotNull);
+    var paints = 0;
+    for (var frame = 0; frame < 120; frame++) {
+      await tester.pump(const Duration(microseconds: 8333));
+      final nextPicture = picture();
+      if (!identical(lastPicture, nextPicture)) paints++;
+      lastPicture = nextPicture;
+    }
+    expect(paints, inInclusiveRange(29, 31));
+    expect(tester.widget<CustomPaint>(ring), same(paintWidget));
+
+    await tester.pumpWidget(surface(visible: false));
+    lastPicture = picture();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(picture(), same(lastPicture));
+
+    await tester.pumpWidget(surface(reduced: true));
+    await tester.pumpAndSettle();
+    lastPicture = picture();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(picture(), same(lastPicture));
+  });
+
   testWidgets(
     'SchoolPageLoadingView animates when enabled and settles under reduced motion',
     (tester) async {
