@@ -1,18 +1,14 @@
 # 当前开发进度与下一步
 
-更新：2026-12-03。本页只维护当前基线、进行中阶段与独立待验事项；历史分项证据见[STATUS](STATUS.md)、各版本[发布记录](releases/0.6.md)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
-
-## 0.61 发布
-
-- 已获用户授权。基于已合入的 `main@70a459d` 冻结 `codex/release/0.61` 候选，同步版本与变更记录。
-- 以精确候选提交的 `quality` 和 `dual-preview`、本机同签名双包核验、模拟器覆盖升级及 GitHub 附件摘要一致为交付检查。发布说明见[0.61](releases/0.61.md)。
+更新：2026-12-03。本页只维护当前基线、进行中阶段与独立待验事项；历史分项证据见[STATUS](STATUS.md)、各版本[发布记录](releases/0.61.md)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
 ## 当前基线
 
-- **最新公开发布**：Android 预发布 **小杏er `0.6 / code20`**（主线源码 `main@4134f01`，[0.6 发布说明](releases/0.6.md)），涵盖课表与学期内找课、本科教务只读查询（考试安排、课程成绩、体测成绩）、轻新课堂录播、图书馆座位预约、原生校园登录及 12 套浅/深色背景主题。
-- **主线已合入、待下一次发布**：
+- **最新公开发布**：Android 预发布 **小杏er `0.61 / code21`**（发布提交 `16dd6a5` 基于 `main@70a459d`），已完成精确提交 CI、开发签名双包核验、模拟器覆盖升级及远端附件摘要核验。[0.61 发布说明](releases/0.61.md)
+- **本版包含的主线改动**：
   - [PR #23](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/23)（`main@2d17f72`）：默认 3 席底栏（「今日／课表／更多」）、可选 1 项固定常用入口（图书馆 / 考试 / 成绩 / 体测）与顶栏独立「应用设置」。
   - [PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24)（`main@7114dc1`）：代码结构优化阶段 1–4B（消除循环导入、统一受限 WebView 与会话代次守卫、瘦身 `AppShell`、拆解图书馆 UI 与 `ClassroomCoursePage`、`mobile/lib/ui/` 79 个文件按域归档为 8 个子目录）。
+  - [PR #26](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/26)（`main@70a459d`）：校园登录集中在「更多」，功能页顶栏图钉、图书馆透明顶栏及教务线路控件等实看调整。
 - **分支与 CI 状态**：GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）。正式生产签名与后续版本发布均待用户对应授权。
 
 ## 底栏实看调整（已审核，获准合入）

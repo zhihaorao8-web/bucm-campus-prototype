@@ -6,9 +6,16 @@
 
 | 维度 | 当前状态 |
 |---|---|
-| 最新公开发布 | Android 预发布 **小杏er `0.6 / code20`**（`main@4134f01`，[0.6 发布说明](releases/0.6.md)） |
-| 主线已合入未发布 | [PR #23](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/23)（`main@2d17f72`，3/4 席自选底栏与独立应用设置）；[PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24)（`main@7114dc1`，代码结构优化阶段 1–4B，`quality` CI [Run 46934394793](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46934394793) 通过） |
+| 最新公开发布 | Android 预发布 **小杏er `0.61 / code21`**（`16dd6a5` 基于 `main@70a459d`，[0.61 发布说明](releases/0.61.md)） |
+| 本版主线基线 | [PR #23](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/23)（`main@2d17f72`，3/4 席自选底栏与独立应用设置）；[PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24)（`main@7114dc1`，代码结构优化阶段 1–4B）；[PR #26](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/26)（`main@70a459d`，底栏及教务顶栏调整） |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
+
+## 0.61 发布验证
+
+- `v0.61` 指向干净候选 `16dd6a599f15d42efda247d58c2d91bb7551b7e1`，基于 `main@70a459d`。Android `0.61 / code21`，Flutter `0.61.0+21`。`quality` 和 `dual-preview` 均通过，Flutter 默认 579 通过 / 9 条件跳过，直取专项 23 通过。[精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47037107182)
+- 同一源码依次构建三架构 debug 与 R8 release。两包通过开发签名、模式、引擎与 ZIP 内容核验。正常包在 Pixel 8 API 36 模拟器从 0.6 覆盖升级，首次安装时间保留，设备 APK 摘要匹配且冷启动成功。本次验证范围为合成检查、构建和模拟器升级启动。
+- 本机测试版改用官方 Gradle 仓库，仅为本次命令绕过失效的本地代理，并通过 `:app:assembleDebug` 构建。正常版使用标准 Flutter release 构建入口。两包均使用固定工具链，源码与依赖锁保持干净。
+- GitHub 上的两份 APK、校验文件及构建元数据均已逐项核对大小与 SHA-256。[发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.61) · [附件摘要](releases/0.61.md#发布与校验)
 
 ## 2026-12-03 代码结构优化阶段 4B
 
