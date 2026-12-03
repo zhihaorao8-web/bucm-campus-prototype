@@ -30,11 +30,13 @@ class FileScheduleRepository implements RecoverableScheduleRepository {
   }
 
   Future<ScheduleData> _read(File file) async {
-    if (await file.length() > StoragePolicy.scheduleBytes) {
-      throw const FormatException('课表缓存超出限制');
-    }
     return ScheduleData.fromJson(
-      jsonDecode(await file.readAsString()) as Map<String, dynamic>,
+      (await readBoundedJson(
+            file,
+            maxBytes: StoragePolicy.scheduleBytes,
+            tooLargeMessage: '课表缓存超出限制',
+          ))
+          as Map<String, dynamic>,
     );
   }
 

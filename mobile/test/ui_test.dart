@@ -1,4 +1,4 @@
-import 'package:campus_schedule/ui/quiet_backdrop.dart';
+import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,9 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/library_seat_reader.dart';
-import 'package:campus_schedule/ui/app_shell.dart';
-import 'package:campus_schedule/ui/app_theme.dart';
-import 'package:campus_schedule/ui/glass_navigation.dart';
+import 'package:campus_schedule/ui/shell/app_shell.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
+import 'package:campus_schedule/ui/shell/glass_navigation.dart';
 import 'schedule_test.dart' show MemoryRepository, sample;
 import 'support/memory_appearance.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';

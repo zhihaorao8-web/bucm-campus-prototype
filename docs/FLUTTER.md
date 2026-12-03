@@ -1,6 +1,6 @@
 # Flutter Android开发与专项验证
 
-更新：2026-11-29。当前范围为课表、今日速览、录播与图书馆座位预约；需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，日常入口见[DEVELOPMENT](DEVELOPMENT.md)。认证采用学校官方页面，不保存密码，失效后由本人重新登录。
+更新：2026-12-03。当前交付范围为「小杏er」的课表、今日速览、本科教务只读查询、录播与图书馆座位预约；需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，日常入口见[DEVELOPMENT](DEVELOPMENT.md)。认证由本人在学校官方页面或 App 直连原生校园登录页完成；默认不保存密码，仅当本人主动勾选、完成学校全部验证（含短信二次验证）并匹配本次服务票据回跳后，才在本机 Android Keystore 加密保存一组账密。
 
 ## 工程与迁移边界
 
@@ -8,15 +8,18 @@
 
 ```text
 mobile/lib/
-  application/       Riverpod状态管理，校验后保存再发布状态
+  application/       Riverpod状态管理、角标与批量队列，校验后保存再发布状态
+  config/            固定业务配置、网络/域名策略、版本身份与编译开关
   data/              本机JSON原子替换存储、明确标记的合成示例
-  domain/            课程、教学周、分段授课与日历展开
-  platform/          学校接入接口与HTTPS域名校验
-  ui/                今日、周/日课表、详情、导入与设置
-mobile/android/      Android宿主与过渡XLS适配器
+  design/            固定配色、尺寸、动效、视觉降级策略与背景主题令牌
+  domain/            课程、教学周、分段授课、日历展开、图书馆领域计算与教务查询模型
+  platform/          学校接入接口、受限WebView模板、会话代次守卫与HTTPS域名校验
+  ui/                按域归档的 8 个子目录：common/、shell/、schedule/、classroom/、library/、teaching/、auth/、settings/
+mobile/shaders/      8 个液态玻璃与多背景主题片段着色器（.frag）
+mobile/android/      Android宿主、过渡XLS适配器、Keystore凭据桥接与Media3原生播放组
 ```
 
-界面、日历计算、模型与存储使用Dart。Riverpod负责状态；`flutter_inappwebview`承载可见的官方页面。无需开发者后端，不实现密码自动登录、隐式后台登录/保活、提醒或未获批模块。附带需求文档中的持久化Cookie文件、密码保险箱、全局明文HTTP配置均不采用。
+界面、日历计算、模型与存储使用Dart。Riverpod负责状态；`flutter_inappwebview`承载可见的官方页面。无需开发者后端；仅当本人前台查看录播课程或图书馆座位、有效会话不可用且官方直连密码表单就绪时，允许读取本机已主动保存的账密并自动提交一次（仍不启用默认勾选保存密码、隐式后台重登/保活、提醒或未获批模块）。附带需求文档中的持久化Cookie文件、全局明文HTTP配置仍不采用。
 
 **当前不宣称纯Dart或95%跨平台完成。** 学校官方格式是二进制XLS，暂通过Android方法通道复用已测试的Java HSSF、排课和时间规则。只传导出地址、课表候选和结构化课程；Cookie由Android下载器在内存中使用，不返回Dart、不写日志或独立Cookie文件。iOS/Windows还需要对应XLS及会话下载适配器；这两个平台尚未生成宿主、构建或验收。Flutter插件内部的原生实现与过渡适配层已明确隔离。
 
@@ -83,7 +86,7 @@ cd mobile/android
 
 界面随系统切换深色模式。合成示例仅内存展示，始终显示标记；退出示例恢复本人课表。课程详情展示教师原文，缺失时明确提示，不从其他字段猜测教师。
 
-界面已按用户要求更新为`flutter_miuix 1.3.0`，最低Dart版本随组件要求提高至3.12.2。主页面使用MIUIX可折叠大标题、卡片、按钮、标签和分组偏好设置。底栏为Apple风格的自定义悬浮玻璃胶囊；顶栏和底栏都仅对身后内容做有界模糊。列表保留可滚动安全间距，高对比度时改用不透明栏，减少动画时立即切换指示器；设计与参考来源见`DESIGN.md`。
+界面已按用户要求更新为`flutter_miuix 1.3.0`，最低Dart版本随组件要求提高至3.12.2。主页面使用MIUIX可折叠大标题、卡片、按钮、标签和分组偏好设置。底栏为默认 3 席（「今日／课表／更多」）、可选固定 1 项常用入口（图书馆 / 考试 / 成绩 / 体测）的悬浮液态玻璃胶囊（`LiquidGlassSurface`），顶栏右侧提供独立「应用设置」入口；顶栏和底栏都仅对身后内容做有界模糊。列表保留可滚动安全间距，高对比度时改用不透明栏，减少动画时立即切换指示器；设计与参考来源见`DESIGN.md`。
 
 课程与“下一节课”判断固定使用北京时间（UTC+8），不采用设备本地时区；周次日期使用日历天计算，避免设备夏令时影响排课日。
 
@@ -105,11 +108,11 @@ python scripts/check_native_media.py --ffmpeg 'C:\tools\ffmpeg.exe' --device emu
 
 实际覆盖范围与完整课时/听音/水印检查见[播放器验收清单](research/PLAYER_ACCEPTANCE.md)。本机模拟器通过不代表远程CI或真实学校全链路通过。
 
-外观偏好位于独立`appearance-v1.json`（schema 1），以临时文件flush/rename原子保存并串行处理修改；清空课程不删除外观偏好，退出学校会话不删除离线课表。应用主题、Material 3风格/对比度、顶/底栏模糊、悬浮/普通底栏、玻璃高光、主页面横滑与80%–120%整体缩放均读取该状态。系统字号在整体缩放之外继续生效。系统Monet种子通过只读原生通道读取Android 12及以上动态强调色，无动态色时提供手动选择；不读取壁纸图像。子页面的预测性返回动画要求Android 14及以上及系统手势支持，左边缘返回仅作用于新增设置子页，不拦截学校WebView的网页手势。
+外观偏好位于独立`appearance-v1.json`（schema 1），以临时文件flush/rename原子保存并串行处理修改；清空课程不删除外观偏好，退出学校会话不删除离线课表。应用主题、Material 3风格/对比度、12 套浅/深色背景主题及独立亮/暗模式偏好、纸张质感、柔卡、顶/底栏模糊、悬浮/普通底栏、玻璃高光、底栏固定常用入口（`pinnedDockFeature`）、周末显示、在线语录开关、主页面横滑与80%–120%整体缩放均读取该状态。系统字号在整体缩放之外继续生效。系统Monet种子通过只读原生通道读取Android 12及以上动态强调色，无动态色时提供手动选择；不读取壁纸图像。子页面的预测性返回动画要求Android 14及以上及系统手势支持，左边缘返回仅作用于二级子页，不拦截学校WebView的网页手势。
 
-项目信息版本来自Android实际包信息（最终由根Manifest构建），不从Dart写死版本。`prepare_flutter.py`同步`design/branding/`下的应用图标与GitHub开发者头像到被忽略的Flutter资产目录；头像离线显示，不需要运行时网络请求。开发者显示名Muzhi、账号zhihaorao8-web，外部主页/仓库以固定HTTPS地址交给浏览器，原生通道拒绝未知链接目标，不扩大学校下载域名白名单。预览与测试需等待两张图片实际解码后检查，避免把空占位误认为成功绘制。
+项目信息版本来自 Android 实际包信息，由根 Manifest 构建。`prepare_flutter.py` 将 `design/branding/` 下的应用图标、开发者头像与 ChatGPT、Gemini 产品图标同步到 Flutter 的离线资产目录。开发者主页和项目仓库使用固定的 HTTPS 外链，由原生通道校验链接目标后交给浏览器。
 
-`python scripts/check.py`检查旧解析器及新增教师原文、DOM范围控件；`flutter test`检查单双周、分段、冲突布局、同学期替换、重复批次拒绝、本机缓存重读、写入失败状态保留、域名、小屏大字与深浅色。全部用合成数据，不访问学校。
+`python scripts/check.py`检查已登记的全部 Java/Node 合成套件（课表解析、教师原文、DOM范围控件、录播目录/桥接、图书馆读写、教务查询、媒体传输）、图标资产与合成示例；`flutter test`检查单双周、分段、冲突布局、同学期替换、重复批次拒绝、本机缓存重读、写入失败状态保留、域名、小屏大字与深浅色。全部用合成数据，不访问学校。
 
 `flutter test integration_test/school_adapter_test.dart -d emulator-5554`在Android上实际验证方法通道，仍只使用合成课程，不打开学校页面。可选预览测试`flutter test test/preview_capture_test.dart --dart-define=CAPTURE_PREVIEW=true`使用本机Windows中文字体和SDK图标字体渲染合成PNG到`dist/flutter-preview/`，默认在普通测试与CI跳过；不会捕获真实学校页面。
 

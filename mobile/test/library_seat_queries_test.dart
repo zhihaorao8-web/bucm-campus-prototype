@@ -5,23 +5,25 @@ import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/application/library_seat_queries.dart';
 import 'package:campus_schedule/config/network_policy.dart';
 import 'package:campus_schedule/design/app_tokens.dart';
+import 'package:campus_schedule/domain/library_seat_projection.dart';
 import 'package:campus_schedule/domain/library_seats.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/campus_native_login.dart';
 import 'package:campus_schedule/platform/library_seat_reader.dart';
 import 'package:campus_schedule/platform/school_adapter.dart';
-import 'package:campus_schedule/ui/acrylic_surface.dart';
-import 'package:campus_schedule/ui/app_icon_controls.dart';
-import 'package:campus_schedule/ui/app_theme.dart';
-import 'package:campus_schedule/ui/campus_login_page.dart';
-import 'package:campus_schedule/ui/course_surface.dart';
-import 'package:campus_schedule/ui/glass_navigation.dart';
-import 'package:campus_schedule/ui/library_floor_overview.dart';
-import 'package:campus_schedule/ui/library_seat_bookings.dart';
-import 'package:campus_schedule/ui/library_seat_map.dart';
-import 'package:campus_schedule/ui/library_seat_query_page.dart';
-import 'package:campus_schedule/ui/liquid_glass_surface.dart';
-import 'package:campus_schedule/ui/quiet_backdrop.dart';
+import 'package:campus_schedule/ui/common/acrylic_surface.dart';
+import 'package:campus_schedule/ui/common/app_icon_controls.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
+import 'package:campus_schedule/ui/auth/campus_login_page.dart';
+import 'package:campus_schedule/ui/common/course_surface.dart';
+import 'package:campus_schedule/ui/shell/glass_navigation.dart';
+import 'package:campus_schedule/ui/library/library_floor_overview.dart';
+import 'package:campus_schedule/ui/library/library_seat_bookings.dart';
+import 'package:campus_schedule/ui/library/library_seat_map.dart';
+import 'package:campus_schedule/ui/library/library_seat_query_page.dart';
+import 'package:campus_schedule/ui/library/library_seat_time.dart';
+import 'package:campus_schedule/ui/common/liquid_glass_surface.dart';
+import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -339,6 +341,134 @@ void expectLibraryLiquidSurface(
 }
 
 void main() {
+  test(
+    'projection counts adjacent bookings and preserves booking section order',
+    () {
+      final from = DateTime.utc(2026, 1, 5, 2);
+      final mid = from.add(const Duration(minutes: 30));
+      final until = mid.add(const Duration(minutes: 30));
+      final partial = seat(id: 'p', reservations: [(mid, until)]);
+      final full = seat(id: 'f', reservations: [(from, mid), (mid, until)]);
+      final list = LibrarySeatListProjection(
+        seats: [full, partial],
+        date: DateTime(2026, 1, 5),
+        startMinutes: 600,
+        endMinutes: 660,
+        selectedId: 'p',
+      );
+      expect(
+        [list.available, list.partial, list.occupied, list.inactive],
+        [0, 1, 1, 0],
+      );
+      expect(list.selectedStatus, isNull);
+      expect(() => list.entries.clear(), throwsUnsupportedError);
+      LibraryBooking booking(String id, int? status) => LibraryBooking(
+        id,
+        'room',
+        'seat',
+        '2026-01-05 10:00',
+        '2026-01-05 11:00',
+        status,
+      );
+      final active = booking('1', 4),
+          ended = booking('2', 128),
+          pending = booking('3', 2),
+          unknown = booking('4', null);
+      final rows = partitionLibraryBookings([
+        ended,
+        active,
+        unknown,
+        pending,
+      ], from);
+      expect(rows.focus, [active, pending]);
+      expect(rows.history, [ended, unknown]);
+    },
+  );
+
+  test(
+    'library windows merge, clip school-day bookings and retain qualifying gaps',
+    () {
+      final date = DateTime(2026, 1, 5);
+      expect(
+        normalizeLibraryHours([(810, 900), (600, 750), (750, 800), (10, 5)]),
+        [(600, 800), (810, 900)],
+      );
+      expect(normalizeLibraryHours([(4, 4)]), [(510, 1320)]);
+      final busy = seat(
+        reservations: [
+          (DateTime.utc(2026, 1, 4, 15), DateTime.utc(2026, 1, 5, 2, 30)),
+          (DateTime.utc(2026, 1, 5, 2, 20), DateTime.utc(2026, 1, 5, 3)),
+          (DateTime.utc(2026, 1, 5, 7), DateTime.utc(2026, 1, 6)),
+        ],
+      );
+      expect(libraryMinutesOnDate(DateTime.utc(2026, 1, 4, 15), date), -60);
+      final booked = libraryBookedIntervalsOnDate(busy, date, 600, 960);
+      expect(booked, [(600, 660), (900, 960)]);
+      expect(
+        libraryFreeGapsOnDate(
+          [(600, 680), (720, 960)],
+          booked,
+          minDuration: 30,
+        ),
+        [(720, 900)],
+      );
+    },
+  );
+  test('floor grouping retains order and leaves duplicate slots unmapped', () {
+    const north = LibraryArea('1', '二层北区', '二层'),
+        duplicate = LibraryArea('2', '北区', '二层'),
+        west = LibraryArea('3', '西A', '三层');
+    final groups = groupLibraryFloors([north, west, duplicate]);
+    expect(groups.map((g) => g.floor), ['二层', '三层']);
+    expect(classifyLibraryFloor('二层', [north]), LibraryFloorKind.floor2);
+    expect(groups.last.kind, LibraryFloorKind.standard3to5);
+    final zones = resolveFloorZones(groups.first);
+    expect(zones.mapped, {LibraryZoneSlot.north: north});
+    expect(zones.unmapped, [duplicate]);
+  });
+  test('seat projection keeps selection independent of search and filter', () {
+    final a = seat(label: 'A01'),
+        b = seat(id: '2', label: 'B01', viewOnly: true);
+    LibrarySeatListProjection project(
+      int? start,
+      String selected, {
+      LibrarySeatStatus? filter,
+    }) => LibrarySeatListProjection(
+      seats: [a, b],
+      date: DateTime(2026, 1, 5),
+      startMinutes: start,
+      endMinutes: 660,
+      query: ' b0 ',
+      selectedId: selected,
+      filter: filter,
+    );
+    final valid = project(600, '1', filter: LibrarySeatStatus.viewOnly);
+    expect([valid.total, valid.available, valid.inactive], [2, 1, 1]);
+    expect(valid.searchMatches, [(b, LibrarySeatStatus.viewOnly)]);
+    expect(valid.selectedSeat, a);
+    expect(valid.selectedStatus, LibrarySeatStatus.available);
+    for (final start in <int?>[null, 660, 800]) {
+      final invalid = project(start, '1');
+      expect(invalid.entries, [
+        (a, LibrarySeatStatus.closed),
+        (b, LibrarySeatStatus.viewOnly),
+      ]);
+      expect(invalid.selectedSeat, isNull);
+    }
+    expect(project(600, '2').selectedSeat, isNull);
+  });
+
+  test('library time conversion round trips and uses a 24-hour clock', () {
+    for (final (minutes, label) in [
+      (0, '00:00'),
+      (305, '05:05'),
+      (1439, '23:59'),
+    ]) {
+      final time = libraryTimeOfDay(minutes);
+      expect(libraryTimeMinutes(time), minutes);
+      expect(formatLibraryTime(time), label);
+    }
+  });
   final androidOnly = TargetPlatformVariant.only(TargetPlatform.android);
   final messenger =
       TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;

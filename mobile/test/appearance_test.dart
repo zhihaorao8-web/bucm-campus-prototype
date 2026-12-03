@@ -1,4 +1,4 @@
-import 'package:campus_schedule/ui/quiet_backdrop.dart';
+import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -13,11 +13,11 @@ import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/design/app_palette.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/app_platform.dart';
-import 'package:campus_schedule/ui/app_icon_controls.dart';
-import 'package:campus_schedule/ui/app_icons.dart';
-import 'package:campus_schedule/ui/app_theme.dart';
-import 'package:campus_schedule/ui/appearance_page.dart';
-import 'package:campus_schedule/ui/interface_scale.dart';
+import 'package:campus_schedule/ui/common/app_icon_controls.dart';
+import 'package:campus_schedule/ui/common/app_icons.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
+import 'package:campus_schedule/ui/settings/appearance_page.dart';
+import 'package:campus_schedule/ui/common/interface_scale.dart';
 import 'schedule_test.dart' show MemoryRepository;
 import 'support/memory_appearance.dart';
 

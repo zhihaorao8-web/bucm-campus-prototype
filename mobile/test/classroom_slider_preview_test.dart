@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:campus_schedule/ui/classroom_seek_surface.dart';
+import 'package:campus_schedule/ui/classroom/classroom_seek_surface.dart';
 import 'classroom_controls_test.dart' show ControlsHarness;
 
 const preview = ValueKey('classroom-slider-seek-preview');

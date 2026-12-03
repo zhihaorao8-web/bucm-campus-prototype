@@ -76,7 +76,7 @@ class ClassroomPlaybackProgressStore extends ChangeNotifier {
   ClassroomPlaybackProgressStore({this.directory});
   static final shared = ClassroomPlaybackProgressStore();
   final Directory? directory;
-  Future<void> _tail = Future.value();
+  final _tasks = SerialTaskQueue();
   int _revision = 0;
   int get revision => _revision;
 
@@ -86,10 +86,13 @@ class ClassroomPlaybackProgressStore extends ChangeNotifier {
   Future<Map<String, ClassroomPlaybackProgress>> _read() async {
     final file = await _file();
     if (!await file.exists()) return {};
-    if (await file.length() > StoragePolicy.progressBytes) {
-      throw const FormatException('本机进度文件过大');
-    }
-    final data = jsonDecode(await file.readAsString()) as Map;
+    final data =
+        (await readBoundedJson(
+              file,
+              maxBytes: StoragePolicy.progressBytes,
+              tooLargeMessage: '本机进度文件过大',
+            ))
+            as Map;
     if (data['schema'] != 1 ||
         data['records'] is! Map ||
         (data['records'] as Map).length > StoragePolicy.progressEntries) {
@@ -110,7 +113,7 @@ class ClassroomPlaybackProgressStore extends ChangeNotifier {
     ClassroomPlaybackIdentity identity,
   ) async {
     final revision = _revision;
-    await _tail;
+    await _tasks.pending;
     final result = (await _read())[identity.key];
     return revision == _revision ? result : null;
   }
@@ -120,7 +123,7 @@ class ClassroomPlaybackProgressStore extends ChangeNotifier {
     ClassroomPlaybackProgress progress, {
     required int revision,
   }) {
-    final operation = _tail.then((_) async {
+    return _tasks.run(() async {
       if (revision != _revision) return;
       final values = await _read();
       if (revision != _revision) return;
@@ -145,20 +148,16 @@ class ClassroomPlaybackProgressStore extends ChangeNotifier {
         canCommit: () => revision == _revision,
       );
     });
-    _tail = operation.catchError((Object _) {});
-    return operation;
   }
 
   Future<void> clear() {
     _revision++;
     notifyListeners();
-    final operation = _tail.then((_) async {
+    return _tasks.run(() async {
       final file = await _file();
       if (await file.exists()) await file.delete();
       final pending = pendingFile(file);
       if (await pending.exists()) await pending.delete();
     });
-    _tail = operation.catchError((Object _) {});
-    return operation;
   }
 }

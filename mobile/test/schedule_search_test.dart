@@ -1,7 +1,7 @@
 import 'package:campus_schedule/domain/schedule.dart';
-import 'package:campus_schedule/ui/classroom_course_page.dart';
-import 'package:campus_schedule/ui/course_widgets.dart';
-import 'package:campus_schedule/ui/week_navigation.dart';
+import 'package:campus_schedule/ui/classroom/classroom_course_page.dart';
+import 'package:campus_schedule/ui/schedule/course_widgets.dart';
+import 'package:campus_schedule/ui/schedule/week_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';

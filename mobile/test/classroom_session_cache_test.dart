@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:campus_schedule/ui/classroom/classroom_webview_shell.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:campus_schedule/domain/classroom.dart';
@@ -42,6 +44,32 @@ void main() {
   );
   void save(Course course, ClassroomSession value) =>
       cache.put(course, value, revision: cache.revision);
+
+  testWidgets(
+    'trimming cancels removed timers immediately and releases only after a frame',
+    (tester) async {
+      final retained = ClassroomSchoolTab(purpose: ClassroomTabPurpose.records);
+      final popup = ClassroomSchoolTab(
+        windowId: 7,
+        purpose: ClassroomTabPurpose.browse,
+      );
+      final tabs = [retained, popup];
+      popup.loadTimer = Timer(const Duration(minutes: 1), () {});
+      tabs.trimTabs(1, cache);
+      expect(tabs, [retained]);
+      expect(popup.loadTimer!.isActive, isFalse);
+      expect(released, isEmpty);
+      tester.binding.scheduleFrame();
+      await tester.pump();
+      expect(released, [popup.retained]);
+      tabs.clearTabs(cache);
+      expect(tabs, isEmpty);
+      expect(released, [popup.retained]);
+      tester.binding.scheduleFrame();
+      await tester.pump();
+      expect(released, [popup.retained, retained.retained]);
+    },
+  );
 
   test('短时取用保留列表分页位置，只能取得一次且不释放正在使用的上下文', () {
     final value = session();

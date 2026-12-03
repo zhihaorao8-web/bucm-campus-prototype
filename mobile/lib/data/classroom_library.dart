@@ -137,7 +137,7 @@ class ClassroomLibrary {
   ClassroomLibrary({this.directory});
   static final shared = ClassroomLibrary();
   final Directory? directory;
-  Future<void> _tail = Future.value();
+  final _tasks = SerialTaskQueue();
   int _revision = 0;
   int get revision => _revision;
   final changes = ValueNotifier<int>(0);
@@ -153,10 +153,13 @@ class ClassroomLibrary {
   Future<Map<String, dynamic>> _read() async {
     final file = await _file();
     if (!await file.exists()) return {};
-    if (await file.length() > StoragePolicy.libraryBytes) {
-      throw const FormatException('录播目录文件过大');
-    }
-    final data = jsonDecode(await file.readAsString()) as Map;
+    final data =
+        (await readBoundedJson(
+              file,
+              maxBytes: StoragePolicy.libraryBytes,
+              tooLargeMessage: '录播目录文件过大',
+            ))
+            as Map;
     if (!const {1, 2}.contains(data['schema']) ||
         data['courses'] is! Map ||
         (data['courses'] as Map).length > ClassroomLimits.localCourses) {
@@ -167,7 +170,7 @@ class ClassroomLibrary {
 
   Future<ClassroomArchive?> lookup(Course course) async {
     final revision = _revision;
-    await _tail;
+    await _tasks.pending;
     final values = await _read();
     var value = values[key(course)];
     if (value == null) {
@@ -197,7 +200,7 @@ class ClassroomLibrary {
     List<Course> courses,
   ) async {
     final revision = _revision;
-    await _tail;
+    await _tasks.pending;
     final values = await _read();
     final exact = <String, ClassroomArchive>{};
     final names = <String, ClassroomArchive>{};
@@ -240,7 +243,7 @@ class ClassroomLibrary {
     ClassroomArchive archive, {
     required int revision,
   }) {
-    final operation = _tail.then((_) async {
+    return _tasks.run(() async {
       if (revision != _revision) return;
       if ((archive.nameMatched
               ? !archive.course.matches(course)
@@ -276,26 +279,22 @@ class ClassroomLibrary {
         _changed();
       }
     });
-    _tail = operation.catchError((Object _) {});
-    return operation;
   }
 
   Future<void> remove(Course course) {
-    final operation = _tail.then((_) async {
+    return _tasks.run(() async {
       final values = await _read();
       if (values.remove(key(course)) == null) return;
       final file = await _file();
       await writeAtomicText(file, jsonEncode({'schema': 2, 'courses': values}));
       _changed();
     });
-    _tail = operation.catchError((Object _) {});
-    return operation;
   }
 
   Future<void> clear() {
     _revision++;
     _changed();
-    final operation = _tail.then((_) async {
+    return _tasks.run(() async {
       final file = await _file();
       final obsolete = File(
         '${file.parent.path}/${StoragePolicy.obsoleteLinksFile}',
@@ -309,7 +308,5 @@ class ClassroomLibrary {
         if (await target.exists()) await target.delete();
       }
     });
-    _tail = operation.catchError((Object _) {});
-    return operation;
   }
 }
