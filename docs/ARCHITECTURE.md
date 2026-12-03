@@ -98,7 +98,9 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 
 ## 公共文件操作
 
-[data/local_files.dart](../mobile/lib/data/local_files.dart)负责应用私有文件定位、同目录pending暂存/flush/rename及finally清理，并提供 `readBoundedJson`（读取前按字节上限校验）与 `SerialTaskQueue`（按调用顺序串行化异步写入且单项失败不阻塞后续任务）。writeAtomicText返回false表示提交前canCommit拒绝替换，不得当作已保存；同一目标由调用仓库串行化。保存成功后仓库才发布状态/通知，失败原数据保留；课表备份/损坏副本、目录完整性和账号revision继续在各仓库校验。对应检查为atomic_file_test及各仓库存储测试。
+[data/local_files.dart](../mobile/lib/data/local_files.dart) 负责应用私有文件定位、同目录暂存、刷盘、替换及暂存清理。`readBoundedJson` 读取前检查字节上限，文件达到 128 KiB 时在后台 Isolate 读取并解码。课表和录播目录通过 `writeAtomicJson` 编码 UTF-8，按同一预算估算工作量并选择 Isolate。录播保存以实际字节数校验上限。
+
+`writeAtomicText` 和 `writeAtomicJson` 返回 `false` 表示提交前 `canCommit` 拒绝替换。仓库负责同一目标的写入互斥，`SerialTaskQueue` 保证录播写入按调用顺序执行，单项失败后队列继续。课表备份和损坏副本、目录完整性、账号 `revision` 和状态通知仍由使用方管理。对应检查为 `atomic_file_test.dart` 及仓库存储测试。
 
 ## 业务配置维护入口
 

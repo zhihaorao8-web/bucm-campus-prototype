@@ -1,6 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+
 import 'package:path_provider/path_provider.dart';
+
+import '../config/storage_policy.dart';
 
 /// Resolve existing app-private file names. Repositories still own their schema,
 /// backup policy and write queue; this helper never enumerates user data.
@@ -19,10 +23,71 @@ Future<bool> writeAtomicText(
   File file,
   String content, {
   bool Function()? canCommit,
+}) => _writeAtomic(
+  file,
+  (pending) => pending.writeAsString(content, flush: true),
+  canCommit,
+);
+
+/// Encode JSON as UTF-8 once, then use the same atomic staging and commit guard.
+/// The callers pass a snapshot of JSON primitives, lists and maps.
+Future<bool> writeAtomicJson(
+  File file,
+  Map<String, dynamic> value, {
+  (int, String)? sizeLimit,
+  bool Function()? canCommit,
 }) async {
+  final bytes =
+      _remainingJsonBudget(value, StoragePolicy.jsonIsolateThresholdBytes) <= 0
+      ? await _encodeLargeJson(value)
+      : JsonUtf8Encoder().convert(value);
+  if (sizeLimit case (
+    final maxBytes,
+    final message,
+  ) when bytes.length > maxBytes) {
+    throw FormatException(message);
+  }
+  return _writeAtomic(
+    file,
+    (pending) => pending.writeAsBytes(bytes, flush: true),
+    canCommit,
+  );
+}
+
+Future<List<int>> _encodeLargeJson(Map<String, dynamic> value) =>
+    Isolate.run(() => JsonUtf8Encoder().convert(value));
+
+// Estimate only enough of the prefix to decide where to encode. An approximate
+// UTF-16 weight keeps the scan cheap. Exact limits use the encoded byte count.
+int _remainingJsonBudget(Object? value, int remaining) {
+  if (value is String) return remaining - value.length * 2 - 3;
+  if (value is List) {
+    for (final item in value) {
+      remaining = _remainingJsonBudget(item, remaining);
+      if (remaining <= 0) break;
+    }
+    return remaining - 3;
+  }
+  if (value is Map) {
+    for (final entry in value.entries) {
+      remaining = _remainingJsonBudget(entry.key, remaining) - 1;
+      if (remaining <= 0) break;
+      remaining = _remainingJsonBudget(entry.value, remaining);
+      if (remaining <= 0) break;
+    }
+    return remaining - 3;
+  }
+  return remaining - 26;
+}
+
+Future<bool> _writeAtomic(
+  File file,
+  Future<File> Function(File) stage,
+  bool Function()? canCommit,
+) async {
   final pending = pendingFile(file);
   try {
-    await pending.writeAsString(content, flush: true);
+    await stage(pending);
     if (canCommit != null && !canCommit()) return false;
     await pending.rename(file.path);
     return true;
@@ -37,10 +102,43 @@ Future<Object?> readBoundedJson(
   required int maxBytes,
   required String tooLargeMessage,
 }) async {
-  if (await file.length() > maxBytes) {
-    throw FormatException(tooLargeMessage);
+  final bytes = await _readJsonBytes(
+    file.path,
+    maxBytes,
+    tooLargeMessage,
+    deferAt: StoragePolicy.jsonIsolateThresholdBytes,
+  );
+  return bytes == null
+      ? _readLargeJson(file.path, maxBytes, tooLargeMessage)
+      : jsonDecode(utf8.decode(bytes));
+}
+
+Future<Object?> _readLargeJson(String path, int maxBytes, String message) =>
+    Isolate.run(() async {
+      final bytes = await _readJsonBytes(path, maxBytes, message);
+      return jsonDecode(utf8.decode(bytes!));
+    });
+
+Future<List<int>?> _readJsonBytes(
+  String path,
+  int maxBytes,
+  String message, {
+  int? deferAt,
+}) async {
+  final input = await File(path).open();
+  try {
+    final length = await input.length();
+    if (length > maxBytes) throw FormatException(message);
+    if (deferAt != null && length >= deferAt) return null;
+    final bytes = await input.read(length + 1);
+    if (bytes.length > maxBytes) throw FormatException(message);
+    if (bytes.length > length) {
+      throw const FormatException('本地 JSON 文件在读取期间发生变化');
+    }
+    return bytes;
+  } finally {
+    await input.close();
   }
-  return jsonDecode(await file.readAsString());
 }
 
 /// Run writes in call order. An operation's failure reaches its caller, and

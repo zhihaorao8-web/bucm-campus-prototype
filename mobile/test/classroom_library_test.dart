@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:convert';
+import 'package:campus_schedule/config/storage_policy.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/data/classroom_library.dart';
@@ -190,6 +191,51 @@ void main() {
     expect(raw, isNot(contains('NEVER_EXPORT')));
     expect(raw, isNot(contains('mediaUrl')));
   });
+  test(
+    'large legacy archive retains complete pages and account isolation',
+    () async {
+      const pages = 64;
+      final large = ClassroomArchive([
+        for (var i = 1; i <= pages; i++)
+          RecordingPage.fromJson(
+            page(i, total: pages * 2, ids: [i * 2 - 1, i * 2]).toJson()..update(
+              'records',
+              (records) => [
+                for (final record in records as List)
+                  {...record as Map, 'label': '合成' * 200},
+              ],
+            ),
+          ),
+      ], DateTime.utc(2031));
+      final file = File('${directory.path}/${StoragePolicy.libraryFile}');
+      await file.writeAsString(
+        jsonEncode({
+          'schema': 1,
+          'courses': {ClassroomLibrary.key(local): large.toJson()},
+        }),
+      );
+      expect(
+        await file.length(),
+        greaterThan(StoragePolicy.jsonIsolateThresholdBytes),
+      );
+      expect((await library.lookup(local))?.toJson(), large.toJson());
+
+      final revision = library.revision;
+      await library.save(local, large, revision: revision);
+      expect(jsonDecode(await file.readAsString())['schema'], 2);
+      final reader = ClassroomLibrary(directory: directory);
+      expect(
+        (await reader.lookup(
+          local,
+        ))?.sourcePage('school-synthetic', 'synthetic-128')?.page,
+        pages,
+      );
+      await library.clear();
+      await library.save(local, large, revision: revision);
+      expect(await file.exists(), isFalse);
+      expect(await library.lookup(local), isNull);
+    },
+  );
   test('不完整、重复、课程改变或分页总数变化时不接受，已有目录不被改写', () async {
     await library.save(local, archive(), revision: library.revision);
     for (final pages in [

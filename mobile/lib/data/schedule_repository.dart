@@ -1,6 +1,5 @@
 import 'local_files.dart';
 import '../config/storage_policy.dart';
-import 'dart:convert';
 import 'dart:io';
 import '../domain/schedule.dart';
 
@@ -67,7 +66,7 @@ class FileScheduleRepository implements RecoverableScheduleRepository {
         await entry.delete();
       }
     }
-    await writeAtomicText(file, jsonEncode(const ScheduleData().toJson()));
+    await writeAtomicJson(file, const ScheduleData().toJson());
   }
 
   @override
@@ -91,6 +90,6 @@ class FileScheduleRepository implements RecoverableScheduleRepository {
         );
       }
     }
-    await writeAtomicText(file, jsonEncode(data.toJson()));
+    await writeAtomicJson(file, data.toJson());
   }
 }

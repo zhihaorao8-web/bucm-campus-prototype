@@ -266,14 +266,11 @@ class ClassroomLibrary {
         }
       }
       values[key(course)] = safe.toJson();
-      final content = jsonEncode({'schema': 2, 'courses': values});
-      if (utf8.encode(content).length > StoragePolicy.libraryBytes) {
-        throw const FormatException('录播目录文件过大');
-      }
       final file = await _file();
-      if (await writeAtomicText(
+      if (await writeAtomicJson(
         file,
-        content,
+        {'schema': 2, 'courses': values},
+        sizeLimit: (StoragePolicy.libraryBytes, '录播目录文件过大'),
         canCommit: () => revision == _revision,
       )) {
         _changed();
@@ -286,7 +283,7 @@ class ClassroomLibrary {
       final values = await _read();
       if (values.remove(key(course)) == null) return;
       final file = await _file();
-      await writeAtomicText(file, jsonEncode({'schema': 2, 'courses': values}));
+      await writeAtomicJson(file, {'schema': 2, 'courses': values});
       _changed();
     });
   }

@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'package:campus_schedule/config/storage_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/data/local_files.dart';
 
@@ -55,6 +57,45 @@ void main() {
     expect(calls, ['first', 'second']);
     await second;
   });
+
+  test(
+    'large JSON keeps UTF-8 byte limits and the staged commit guard',
+    () async {
+      final value = {'value': '合成\n"😀' * 16000};
+      final encoded = jsonEncode(value);
+      final size = utf8.encode(encoded).length;
+      expect(size, greaterThan(StoragePolicy.jsonIsolateThresholdBytes));
+      await file.writeAsString('synthetic previous');
+      await expectLater(
+        writeAtomicJson(file, value, sizeLimit: (size - 1, 'too big')),
+        throwsA(
+          isA<FormatException>().having((e) => e.message, 'message', 'too big'),
+        ),
+      );
+      expect(
+        await writeAtomicJson(
+          file,
+          value,
+          sizeLimit: (size, 'too big'),
+          canCommit: () {
+            expect(pendingFile(file).readAsStringSync(), encoded);
+            return false;
+          },
+        ),
+        isFalse,
+      );
+      expect(await file.readAsString(), 'synthetic previous');
+      expect(await pendingFile(file).exists(), isFalse);
+      expect(
+        await writeAtomicJson(file, value, sizeLimit: (size, 'too big')),
+        isTrue,
+      );
+      expect(
+        await readBoundedJson(file, maxBytes: size, tooLargeMessage: 'too big'),
+        value,
+      );
+    },
+  );
 
   test('successful replacement preserves text and removes staging', () async {
     await file.writeAsString('synthetic old');
