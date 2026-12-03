@@ -1,10 +1,16 @@
+import 'dart:collection';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/domain/schedule.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/schedule/week_grid.dart';
 import 'package:campus_schedule/ui/schedule/course_widgets.dart';
 import 'schedule_test.dart' show MemoryRepository;
 import 'ui_test.dart' show app;
+import 'support/memory_appearance.dart';
 
 // Entirely invented data, unrelated to the user's reference screenshot.
 ScheduleData weeklyPreviewData(DateTime now) {
@@ -48,7 +54,96 @@ ScheduleData weeklyPreviewData(DateTime now) {
   );
 }
 
+class _TrackedCourses extends ListBase<Course> {
+  _TrackedCourses(this._courses);
+
+  final List<Course> _courses;
+  int reads = 0;
+
+  @override
+  int get length => _courses.length;
+
+  @override
+  Course operator [](int index) {
+    reads++;
+    return _courses[index];
+  }
+
+  @override
+  set length(int value) => throw UnsupportedError('Course snapshot');
+
+  @override
+  void operator []=(int index, Course value) =>
+      throw UnsupportedError('Course snapshot');
+}
+
 void main() {
+  testWidgets(
+    'week grid reuses layout across rebuilds and invalidates inputs',
+    (tester) async {
+      final monday = DateTime(2026, 11, 9);
+      final data = weeklyPreviewData(monday);
+      final courses = _TrackedCourses(data.courses);
+      final container = ProviderContainer.test(
+        overrides: [
+          appearanceRepositoryProvider.overrideWithValue(
+            MemoryAppearanceRepository(),
+          ),
+        ],
+      );
+      await container.read(appearanceProvider.future);
+      Widget surface(List<Course> courses, DateTime week, DateTime today) =>
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              builder: (context, child) => MiuixThemeBridge(child: child!),
+              home: Scaffold(
+                body: WeekGrid(courses: courses, monday: week, today: today),
+              ),
+            ),
+          );
+      final board = find.byKey(const ValueKey('week-overview'));
+      final weekendLesson = find.byKey(
+        const ValueKey('week-primary-morning-6'),
+      );
+      await tester.pumpWidget(surface(courses, monday, monday));
+      expect(courses.reads, greaterThan(0));
+      final boundary = tester
+          .element(board)
+          .findAncestorWidgetOfExactType<RepaintBoundary>();
+      expect(boundary?.child, same(tester.widget(board)));
+      expect(weekendLesson, findsNothing);
+
+      final initialReads = courses.reads;
+      await tester.pumpWidget(surface(courses, monday, calendarAdd(monday, 1)));
+      expect(courses.reads, initialReads);
+      final highlighted = find.byKey(const ValueKey('week-today-date'));
+      expect(highlighted, findsOneWidget);
+
+      final nextWeek = calendarAdd(monday, 7);
+      await tester.pumpWidget(surface(courses, nextWeek, nextWeek));
+      expect(courses.reads, greaterThan(initialReads));
+
+      final weekdayReads = courses.reads;
+      await container
+          .read(appearanceProvider.notifier)
+          .change((settings) => settings.copyWith(showWeekend: true));
+      await tester.pumpAndSettle();
+      expect(courses.reads, greaterThan(weekdayReads));
+      expect(weekendLesson, findsOneWidget);
+
+      await tester.pumpWidget(
+        surface(List.unmodifiable(data.courses.take(2)), nextWeek, nextWeek),
+      );
+      expect(weekendLesson, findsNothing);
+      expect(
+        find.byKey(const ValueKey('week-primary-morning-1')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final dark in [false, true]) {
     testWidgets(
       'adjacent same-name cards have different ${dark ? 'dark' : 'light'} colors',

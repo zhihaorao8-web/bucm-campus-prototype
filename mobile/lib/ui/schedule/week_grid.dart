@@ -91,6 +91,8 @@ class WeekGrid extends ConsumerStatefulWidget {
     this.hasRecordings,
     this.showRecordingBadges = false,
   });
+
+  /// The ordered course snapshot for the selected semester. Replace on edits.
   final List<Course> courses;
   final bool Function(Course)? hasRecordings;
   final bool showRecordingBadges;
@@ -112,12 +114,22 @@ class WeekGrid extends ConsumerStatefulWidget {
 class _WeekGridState extends ConsumerState<WeekGrid> {
   final preferred = <String, String>{};
   bool opening = false;
+
+  ({
+    List<Course> courses,
+    DateTime monday,
+    int days,
+    List<List<EventStack>> stacks,
+    Map<EventStack, int> colorIndex,
+  })?
+  _layout;
   @override
   void didUpdateWidget(WeekGrid old) {
     super.didUpdateWidget(old);
     if (old.monday != widget.monday ||
-        old.courses.firstOrNull?.semester !=
-            widget.courses.firstOrNull?.semester) {
+        (!identical(old.courses, widget.courses) &&
+            old.courses.firstOrNull?.semester !=
+                widget.courses.firstOrNull?.semester)) {
       preferred.clear();
     }
   }
@@ -146,12 +158,14 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final settings = ref.watch(currentAppearanceProvider);
-    final count = settings.showWeekend ? 7 : 5;
-    final scale = MediaQuery.textScalerOf(context);
+  void _updateLayout(int count) {
+    final cached = _layout;
+    if (cached != null &&
+        identical(cached.courses, widget.courses) &&
+        cached.monday == widget.monday &&
+        cached.days == count) {
+      return;
+    }
     final stacks = [
       for (var day = 0; day < count; day++)
         stackEvents(
@@ -171,6 +185,29 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
     final colorIndex = {
       for (var i = 0; i < all.length; i++) all[i]: colorIndices[i],
     };
+    _layout = (
+      courses: widget.courses,
+      monday: widget.monday,
+      days: count,
+      stacks: stacks,
+      colorIndex: colorIndex,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final settings = ref.watch(currentAppearanceProvider);
+    final count = settings.showWeekend ? 7 : 5;
+    final scale = MediaQuery.textScalerOf(context);
+    _updateLayout(count);
+    final layout = _layout!;
+    final cardPadding = EdgeInsets.fromLTRB(
+      settings.softCards ? AppSpace.xs : 7,
+      AppSpace.xs,
+      3,
+      AppSpace.xs,
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         const header = 48.0, rest = 16.0;
@@ -196,7 +233,7 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
 
         String clock(int minute) =>
             '${(minute ~/ 60).toString().padLeft(2, '0')}:${(minute % 60).toString().padLeft(2, '0')}';
-        return SizedBox(
+        final board = SizedBox(
           key: const ValueKey('week-overview'),
           height: height,
           child: Column(
@@ -389,7 +426,7 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
                           ),
                         ),
                       for (var day = 0; day < count; day++)
-                        for (final stack in stacks[day])
+                        for (final stack in layout.stacks[day])
                           Consumer(
                             builder: (context, ref, _) {
                               final primary =
@@ -406,17 +443,29 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
                                   (widget.showRecordingBadges &&
                                       watchRecordingBadge(ref, primary.course));
                               final conflicting = stack.events.length > 1;
+                              final width = math.max(1.0, col - 3);
+                              final start = position(stack.start);
+                              final height = math.max(
+                                1.0,
+                                position(stack.end) - start - 4,
+                              );
+                              final stackInset = conflicting ? 3.0 : 0.0;
+                              final contentSize = Size(
+                                math.max(
+                                  0.0,
+                                  width - stackInset - cardPadding.horizontal,
+                                ),
+                                math.max(
+                                  0.0,
+                                  height - stackInset - cardPadding.vertical,
+                                ),
+                              );
                               void target() => open(stack, primary);
                               return Positioned(
                                 left: gutter + day * col + 1.5,
-                                width: math.max(1, col - 3),
-                                top: position(stack.start) + 2,
-                                height: math.max(
-                                  1,
-                                  position(stack.end) -
-                                      position(stack.start) -
-                                      4,
-                                ),
+                                width: width,
+                                top: start + 2,
+                                height: height,
                                 child: Semantics(
                                   key: ValueKey(
                                     conflicting
@@ -439,7 +488,7 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
                                             decoration: BoxDecoration(
                                               color: AppColors.courseAt(
                                                 context,
-                                                colorIndex[stack]!,
+                                                layout.colorIndex[stack]!,
                                               ),
                                               borderRadius:
                                                   BorderRadius.circular(9),
@@ -450,13 +499,15 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
                                           ),
                                         ),
                                       Positioned.fill(
-                                        right: conflicting ? 3 : 0,
-                                        bottom: conflicting ? 3 : 0,
+                                        right: stackInset,
+                                        bottom: stackInset,
                                         child: _WeekCourseCard(
                                           event: primary,
                                           additional: stack.events.length - 1,
-                                          colorIndex: colorIndex[stack]!,
+                                          colorIndex: layout.colorIndex[stack]!,
                                           soft: settings.softCards,
+                                          padding: cardPadding,
+                                          contentSize: contentSize,
                                           onTap: target,
                                           hasRecordings: hasRecordings,
                                         ),
@@ -474,6 +525,7 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
             ],
           ),
         );
+        return RepaintBoundary(child: board);
       },
     );
   }
@@ -485,17 +537,33 @@ class _WeekCourseCard extends StatelessWidget {
     required this.additional,
     required this.colorIndex,
     required this.soft,
+    required this.padding,
+    required this.contentSize,
     required this.onTap,
     required this.hasRecordings,
   });
   final Occurrence event;
   final int additional, colorIndex;
   final bool soft, hasRecordings;
+  final EdgeInsets padding;
+  final Size contentSize;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final ink = AppColors.courseInk(context, colorIndex);
+    final line = MediaQuery.textScalerOf(context).scale(12) * 1.25;
+    final badge = additional > 0 && contentSize.height >= 28;
+    final available = contentSize.height - (badge ? 14 : 0);
+    final showPlace = available >= line * 3 + 3 && contentSize.width >= 22;
+    final showTeacher = available >= line * 4 + 6 && contentSize.width >= 44;
+    final lines =
+        ((available -
+                    (showPlace ? line + 3 : 0) -
+                    (showTeacher ? line + 3 : 0)) /
+                line)
+            .floor()
+            .clamp(1, 4);
     return CoursePressable(
       radius: 8,
       dense: true,
@@ -529,114 +597,87 @@ class _WeekCourseCard extends StatelessWidget {
                 ),
               Positioned.fill(
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    soft ? AppSpace.xs : 7,
-                    AppSpace.xs,
-                    3,
-                    AppSpace.xs,
-                  ),
-                  child: LayoutBuilder(
-                    builder: (context, box) {
-                      final line =
-                          MediaQuery.textScalerOf(context).scale(12) * 1.25;
-                      final badge = additional > 0 && box.maxHeight >= 28;
-                      final available = box.maxHeight - (badge ? 14 : 0);
-                      final showPlace =
-                          available >= line * 3 + 3 && box.maxWidth >= 22;
-                      final showTeacher =
-                          available >= line * 4 + 6 && box.maxWidth >= 44;
-                      final lines =
-                          ((available -
-                                      (showPlace ? line + 3 : 0) -
-                                      (showTeacher ? line + 3 : 0)) /
-                                  line)
-                              .floor()
-                              .clamp(1, 4);
-                      return ClipRect(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (badge)
-                              SizedBox(
-                                height: 14,
-                                child: Align(
-                                  alignment: Alignment.centerRight,
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      '+$additional 冲突',
-                                      style: TextStyle(
-                                        fontSize: AppType.dense,
-                                        fontWeight: FontWeight.w700,
-                                        color: colors.error,
-                                      ),
-                                    ),
+                  padding: padding,
+                  child: ClipRect(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (badge)
+                          SizedBox(
+                            height: 14,
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  '+$additional 冲突',
+                                  style: TextStyle(
+                                    fontSize: AppType.dense,
+                                    fontWeight: FontWeight.w700,
+                                    color: colors.error,
                                   ),
-                                ),
-                              ),
-                            Flexible(
-                              child: Text(
-                                event.course.name,
-                                maxLines: lines,
-                                overflow: TextOverflow.clip,
-                                style: TextStyle(
-                                  fontSize: AppType.smallLabel,
-                                  height: 1.25,
-                                  fontWeight: FontWeight.w600,
-                                  color: soft ? ink : colors.onSurface,
                                 ),
                               ),
                             ),
-                            if (showPlace) ...[
-                              const SizedBox(height: 3),
-                              Text(
-                                additional > 0
-                                    ? '${event.segment.start}–${event.segment.end}'
-                                    : '@${courseLocation(event.course)}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: AppType.micro,
-                                  height: 1.25,
-                                  color: soft ? ink : colors.onSurfaceVariant,
-                                  fontFeatures: tabularTime,
+                          ),
+                        Flexible(
+                          child: Text(
+                            event.course.name,
+                            maxLines: lines,
+                            overflow: TextOverflow.clip,
+                            style: TextStyle(
+                              fontSize: AppType.smallLabel,
+                              height: 1.25,
+                              fontWeight: FontWeight.w600,
+                              color: soft ? ink : colors.onSurface,
+                            ),
+                          ),
+                        ),
+                        if (showPlace) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            additional > 0
+                                ? '${event.segment.start}–${event.segment.end}'
+                                : '@${courseLocation(event.course)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: AppType.micro,
+                              height: 1.25,
+                              color: soft ? ink : colors.onSurfaceVariant,
+                              fontFeatures: tabularTime,
+                            ),
+                          ),
+                        ],
+                        if (showTeacher && event.course.teacher.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  event.course.teacher,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: AppType.micro,
+                                    height: 1.25,
+                                    color: soft ? ink : colors.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
+                              if (hasRecordings &&
+                                  contentSize.width >= 44 &&
+                                  available >= line * 7 + 24)
+                                AppIcon(
+                                  AppIcons.mediaLibrary,
+                                  size: 12,
+                                  color: ink,
+                                ),
                             ],
-                            if (showTeacher &&
-                                event.course.teacher.isNotEmpty) ...[
-                              const SizedBox(height: 3),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      event.course.teacher,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: AppType.micro,
-                                        height: 1.25,
-                                        color: soft
-                                            ? ink
-                                            : colors.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ),
-                                  if (hasRecordings &&
-                                      box.maxWidth >= 44 &&
-                                      available >= line * 7 + 24)
-                                    AppIcon(
-                                      AppIcons.mediaLibrary,
-                                      size: 12,
-                                      color: ink,
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ],
-                        ),
-                      );
-                    },
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
               ),
