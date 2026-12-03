@@ -682,15 +682,11 @@ class _AppShellState extends ConsumerState<AppShell>
     AppDestination destination,
     AsyncValue<ScheduleData> stored,
     AppearanceSettings appearance,
-  ) => ListenableBuilder(
-    listenable: scrollFor(destination),
-    builder: (context, _) => BackdropTransitionBuilder(
+  ) => HeaderTintBuilder(
+    scroll: scrollFor(destination),
+    builder: (context, tint) => BackdropTransitionBuilder(
       builder: (context, suspended) {
         final opaque = AppVisualPolicy.of(context, appearance).opaque;
-        final scroll = scrollFor(destination);
-        final tint = AppHeader.tint(
-          scroll.hasClients ? scroll.positions.last.pixels : 0,
-        );
         final surface = Theme.of(context).colorScheme.surface;
         final behavior = _scrollBehaviors[destination]!;
         final topBar = MiuixTopAppBar(

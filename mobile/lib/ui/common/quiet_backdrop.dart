@@ -38,6 +38,12 @@ class QuietSliverAppBar extends ConsumerWidget {
   final Widget title;
   final ScrollController scroll;
   final List<Widget>? actions;
+  static final _blurFilter = ui.ImageFilter.blur(
+    sigmaX: AppHeader.blur,
+    sigmaY: AppHeader.blur,
+    tileMode: ui.TileMode.clamp,
+  );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(currentAppearanceProvider);
@@ -50,25 +56,18 @@ class QuietSliverAppBar extends ConsumerWidget {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
-      flexibleSpace: ListenableBuilder(
-        listenable: scroll,
-        builder: (context, _) => BackdropTransitionBuilder(
+      flexibleSpace: HeaderTintBuilder(
+        scroll: scroll,
+        builder: (context, tint) => BackdropTransitionBuilder(
           builder: (context, suspended) => ClipRect(
             child: BackdropFilter(
               enabled: !opaque && !suspended,
-              filter: ui.ImageFilter.blur(
-                sigmaX: AppHeader.blur,
-                sigmaY: AppHeader.blur,
-                tileMode: ui.TileMode.clamp,
-              ),
+              filter: _blurFilter,
               child: ColoredBox(
                 key: const ValueKey('quiet-appbar-scrim'),
-                color: Theme.of(context).colorScheme.surface.withValues(
-                  alpha: AppHeader.tint(
-                    scroll.hasClients ? scroll.offset : 0,
-                    opaque: opaque,
-                  ),
-                ),
+                color: Theme.of(
+                  context,
+                ).colorScheme.surface.withValues(alpha: opaque ? 1 : tint),
               ),
             ),
           ),
@@ -127,6 +126,9 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
 
   late final Ticker _motionTicker;
   final ValueNotifier<int> _clockTick = ValueNotifier<int>(0);
+  final _repaintCadence = AmbientRepaintCadence();
+  final _lightPaperPainter = _PaperPainter(false);
+  final _darkPaperPainter = _PaperPainter(true);
   late final AnimationController _tabTransition;
   late final AnimationController _scrubHandoff;
   BackdropTheme? _resolvedTheme;
@@ -145,6 +147,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
   bool _scrubBoostFired = false;
   Duration? _lastTickElapsed;
   double _elapsedSeconds = 0;
+  double _paintElapsedSeconds = 0;
   ui.FragmentProgram? _program;
   ui.FragmentShader? _shader;
   bool _shaderFailed = false;
@@ -279,6 +282,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
         phase.index > SchedulerPhase.idle.index &&
         phase.index < SchedulerPhase.postFrameCallbacks.index;
     _lastTickElapsed = inFrame ? Duration.zero : null;
+    _repaintCadence.reset();
     _motionTicker.start();
   }
 
@@ -326,11 +330,16 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
     final dt = (elapsed - previous).inMicroseconds / 1e6;
     if (dt <= 0) return;
 
+    final interactive =
+        _boostActive ||
+        _isScrubbing ||
+        _tabTransition.isAnimating ||
+        _scrubHandoff.isAnimating;
     final boostArea = _consumeBoostIntegral(dt);
-    final scaledDelta =
+    _elapsedSeconds +=
         dt + (AppMotion.ambientBoostMultiplier - 1.0) * boostArea;
-    if (scaledDelta > 0) {
-      _elapsedSeconds += scaledDelta;
+    if (_repaintCadence.shouldRepaint(elapsed, interactive: interactive)) {
+      _paintElapsedSeconds = _elapsedSeconds;
       _clockTick.value++;
     }
   }
@@ -599,7 +608,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
                             dark: dark,
                             grainEnabled: settings.paperTexture,
                             specResolver: () => _resolveSpec(activeTheme, dark),
-                            timeResolver: () => _elapsedSeconds,
+                            timeResolver: () => _paintElapsedSeconds,
                             onShaderError: () {
                               if (!_shaderFailed && mounted) {
                                 WidgetsBinding.instance.addPostFrameCallback((
@@ -617,7 +626,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
                             theme: activeTheme,
                             tab: widget.tab,
                             dark: dark,
-                            timeResolver: () => _elapsedSeconds,
+                            timeResolver: () => _paintElapsedSeconds,
                             specResolver: () => _resolveSpec(activeTheme, dark),
                             repaint: repaint,
                           ),
@@ -633,7 +642,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
               child: RepaintBoundary(
                 child: CustomPaint(
                   key: const ValueKey('paper-grain'),
-                  painter: _PaperPainter(dark),
+                  painter: dark ? _darkPaperPainter : _lightPaperPainter,
                 ),
               ),
             ),
@@ -953,23 +962,30 @@ class _DiffusionBackdropPainter extends CustomPainter {
 }
 
 class _PaperPainter extends CustomPainter {
-  const _PaperPainter(this.dark);
+  _PaperPainter(this.dark)
+    : _paint = (Paint()
+        ..color = (dark ? Colors.white : Colors.black).withValues(alpha: .015)
+        ..strokeWidth = .90
+        ..strokeCap = StrokeCap.round);
+
   final bool dark;
+  final Paint _paint;
+  Size? _pointSize;
+  Float32List? _points;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final random = math.Random(17);
-    final paint = Paint()
-      ..color = (dark ? Colors.white : Colors.black).withValues(alpha: .015);
-    for (var i = 0; i < (size.width * size.height / 130).round(); i++) {
-      canvas.drawCircle(
-        Offset(
-          random.nextDouble() * size.width,
-          random.nextDouble() * size.height,
-        ),
-        .45,
-        paint,
-      );
+    if (_pointSize != size) {
+      final random = math.Random(17);
+      final points = Float32List(2 * (size.width * size.height / 130).round());
+      for (var i = 0; i < points.length; i += 2) {
+        points[i] = random.nextDouble() * size.width;
+        points[i + 1] = random.nextDouble() * size.height;
+      }
+      _points = points;
+      _pointSize = size;
     }
+    canvas.drawRawPoints(ui.PointMode.points, _points!, _paint);
   }
 
   @override

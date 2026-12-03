@@ -54,15 +54,14 @@ class _SettingsScaffoldState extends ConsumerState<SettingsScaffold> {
             tab: 3,
             child: MiuixScaffold(
               containerColor: Colors.transparent,
-              topBar: ListenableBuilder(
-                listenable: scroll,
-                builder: (context, _) => BackdropTransitionBuilder(
+              topBar: HeaderTintBuilder(
+                scroll: scroll,
+                builder: (context, tint) => BackdropTransitionBuilder(
                   builder: (context, suspended) {
-                    final translucent =
-                        AppVisualPolicy.of(context, settings).translucent;
-                    final tint = AppHeader.tint(
-                      scroll.hasClients ? scroll.offset : 0,
-                    );
+                    final translucent = AppVisualPolicy.of(
+                      context,
+                      settings,
+                    ).translucent;
                     final surface = Theme.of(context).colorScheme.surface;
                     return MiuixTopAppBar(
                       title: widget.title,
