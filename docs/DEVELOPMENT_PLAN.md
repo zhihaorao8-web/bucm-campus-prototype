@@ -15,7 +15,8 @@
 
 - 用户已审核通过 Phase 3，基线 `e0f0fe8`。[各分项检查与真机待验](STATUS.md#性能优化分支)
 - Phase 4A `ad5a874` 在主辅画面互换时更新轨道约束与纹理尺寸。Phase 4B `d5cb066` 在空闲、退后台和低内存时回收图书馆 WebView，保护在途请求与学校会话隔离。
-- 用户已审核通过 Phase 4。隔离 AndroidX 运行器已对齐，Android 模拟器验证通过双路播放、实际高清升档及原生 WebView 回收。Android 17 真机完成 `e0f0fe8` 与 `6bccb78` 的六段 Release 双路对照，当前版小窗确认降档，整机放电功耗均值低约 2.0%，中位数在配对间有波动。真机通过 WebView 生命周期断言，销毁后 renderer 仍驻留，长时驻留的基线 Release 对照待验证。[Release 播放功耗对照](STATUS.md#android-真机-release-双路功耗对照) · [真机 WebView 数据](STATUS.md#android-真机-webview-内存驻留) · [设备对照口径](STATUS.md#性能优化全分支收尾)
+- 用户已审核通过 Phase 4。隔离 AndroidX 运行器已对齐，Android 模拟器验证通过双路播放、实际高清升档及原生 WebView 回收。Android 17 真机完成 `e0f0fe8` 与 `6bccb78` 的六段 Release 双路对照，当前版小窗确认降档，整机放电功耗均值低约 2.0%，中位数在配对间有波动。[Release 播放功耗对照](STATUS.md#android-真机-release-双路功耗对照)
+- Android 17 真机完成 `e0f0fe8` 与 `b01f1ce` 的 Release WebView 长时驻留对照。当前版空闲和后台销毁及重新打开均成功，关联 renderer 仍驻留，前台 5 分钟和后台 3 分钟的合计 PSS 未见优势。[Release WebView 对照](STATUS.md#android-真机-release-webview-长时驻留对照) · [设备对照口径](STATUS.md#性能优化全分支收尾)
 - Phase 3B 隔离 R8 XLS 运行时测试已在当前分支 `9c42098` 的裁剪包上补跑通过（Android 16 模拟器 1/1），本地普通 Release 产物已恢复并核验。[构建与运行验证](STATUS.md#phase-3b-android-release)
 
 ## 底栏实看调整（已审核，获准合入）
