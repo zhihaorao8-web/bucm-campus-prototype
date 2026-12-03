@@ -102,7 +102,7 @@ cd mobile/android
 python scripts/check_native_media.py --ffmpeg 'C:\tools\ffmpeg.exe' --device emulator-5554
 ```
 
-沿用上方`JAVA_HOME`/`PUB_CACHE`配置及既有Android SDK。脚本只接受唯一在线的指定模拟器，生成素材/SHA清单到忽略的`mobile/build/app/generated/synthetic-media/`，仅执行`:app:connectedDebugAndroidTest -PcampusMediaTest=true`，要求六项新鲜JUnit检查齐全通过，并核对执行期间原生源码未改变。汇总为本地`build/native-media-summary.json`，不提交设备日志或生成的媒体。
+沿用上方 `JAVA_HOME`、`PUB_CACHE` 配置及既有 Android SDK。脚本只接受唯一在线的指定模拟器，生成素材和 SHA 清单到忽略的 `mobile/build/app/generated/synthetic-media/`，执行 `:app:connectedDebugAndroidTest -PcampusMediaTest=true`。七项 JUnit 检查包括双档 HLS 主辅互换和单档源回退。脚本校验报告新鲜度及原生源码完整性。汇总写入本地 `build/native-media-summary.json`。
 
 测试运行器版本对齐仅作用于隔离媒体目标，覆盖应用和 Flutter `integration_test` 插件的依赖图。缓存已备齐时可在脚本命令中加 `--offline`。素材只属于媒体仪器测试源集，正常应用和 Release 解析检查继续使用各自的构建配置。检查结束后重新执行普通 `flutter build apk --debug` 恢复正常包名产物，安装前验证包名与素材排除。发布另按 Release 检查。
 
