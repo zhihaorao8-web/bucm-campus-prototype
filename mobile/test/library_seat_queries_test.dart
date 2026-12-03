@@ -340,7 +340,339 @@ void expectLibraryLiquidSurface(
   }
 }
 
+Finder get _floorMapPaint => find.byWidgetPredicate(
+  (widget) => widget is CustomPaint && widget.painter is LibrarySeatMapPainter,
+);
+
+LibrarySeatMapPainter _floorMapPainter(WidgetTester tester) =>
+    tester.widget<CustomPaint>(_floorMapPaint).painter!
+        as LibrarySeatMapPainter;
+
+List<Invocation> _floorMapPaintCalls(WidgetTester tester) {
+  final canvas = TestRecordingCanvas();
+  _floorMapPainter(tester).paint(canvas, tester.getSize(_floorMapPaint));
+  return [for (final call in canvas.invocations) call.invocation];
+}
+
+List<Offset> _paintedFloorMapLabels(WidgetTester tester) {
+  final labels = <Offset>[];
+  Offset? center;
+  for (final call in _floorMapPaintCalls(tester)) {
+    if (call.memberName == #translate) {
+      center = Offset(
+        call.positionalArguments[0] as double,
+        call.positionalArguments[1] as double,
+      );
+    } else if (call.memberName == #drawParagraph) {
+      labels.add(center!);
+    }
+  }
+  return labels;
+}
+
+Rect _floorMapSeatRect(WidgetTester tester, String label) =>
+    _floorMapPainter(tester)
+        .semanticsBuilder(tester.getSize(_floorMapPaint))
+        .singleWhere((node) => node.properties.label!.startsWith('$label，'))
+        .rect;
+
+Future<void> _tapFloorMapSeat(WidgetTester tester, String label) async {
+  await reveal(tester, _floorMapPaint);
+  final rect = _floorMapSeatRect(tester, label);
+  final point = tester
+      .renderObject<RenderBox>(_floorMapPaint)
+      .localToGlobal(rect.center);
+  final viewport = find.byKey(const ValueKey('library-floor-map-viewport'));
+  expect(tester.getRect(viewport).contains(point), isTrue);
+  await tester.tapAt(point);
+}
+
+Widget _wrapSeatMap(
+  LibrarySeatFloorMap map, {
+  double width = 340,
+  Brightness brightness = Brightness.light,
+}) => ProviderScope(
+  overrides: [
+    currentAppearanceProvider.overrideWithValue(const AppearanceSettings()),
+  ],
+  child: MaterialApp(
+    theme: appTheme(brightness),
+    builder: (context, child) => MiuixThemeBridge(child: child!),
+    home: Scaffold(
+      body: Center(
+        child: SizedBox(width: width, child: map),
+      ),
+    ),
+  ),
+);
+
 void main() {
+  testWidgets('floor map caches layout across pinch, label and seat updates', (
+    tester,
+  ) async {
+    final items = [
+      for (var i = 0; i < 48; i++)
+        (
+          seat(id: '$i', label: 'S$i', x: i % 24 * 3.8, y: 50 + i ~/ 24 * 7.0),
+          LibrarySeatStatus.available,
+        ),
+    ];
+    Future<void> show({
+      double width = 340,
+      String? selected,
+      bool filter = false,
+    }) => tester.pumpWidget(
+      _wrapSeatMap(
+        LibrarySeatFloorMap(
+          allSeats: items,
+          visibleSeats: filter ? items.take(1).toList() : [...items],
+          selectedSeatId: selected,
+          busy: false,
+          onSelectSeat: (_) {},
+          onInspectPartial: (_) {},
+          onUnavailableTap: (_, _) {},
+        ),
+        width: width,
+      ),
+    );
+
+    await show();
+    final painter = _floorMapPainter(tester);
+    final layout = painter.layout;
+    expect(_paintedFloorMapLabels(tester), isEmpty);
+
+    final viewer = find.byKey(const ValueKey('library-floor-map-viewer'));
+    final controller = tester
+        .widget<InteractiveViewer>(viewer)
+        .transformationController!;
+    bool enabled(String control) =>
+        tester
+            .widget<IconButton>(
+              find.byKey(ValueKey('library-map-zoom-$control')),
+            )
+            .onPressed !=
+        null;
+    expect(enabled('in'), isTrue);
+    expect(enabled('out'), isFalse);
+    expect(enabled('fit'), isFalse);
+
+    final focalPoint = tester.getCenter(viewer);
+    final left = await tester.startGesture(focalPoint - const Offset(12, 0));
+    final right = await tester.startGesture(focalPoint + const Offset(12, 0));
+    final pinchScales = <double>{};
+    for (var i = 1; i <= 5; i++) {
+      await left.moveTo(focalPoint - Offset(12 + i * 7, 0));
+      await right.moveTo(focalPoint + Offset(12 + i * 7, 0));
+      await tester.pump();
+      final scale = controller.value.getMaxScaleOnAxis();
+      if (scale <= 1.05) continue;
+      expect(find.text('平面分布 · 缩放 ${(scale * 100).round()}%'), findsOneWidget);
+      expect(_floorMapPainter(tester), same(painter));
+      expect(_floorMapPainter(tester).layout, same(layout));
+      pinchScales.add(scale);
+    }
+    expect(pinchScales.length, greaterThanOrEqualTo(3));
+    await left.up();
+    await right.up();
+    await tester.pumpAndSettle();
+    expect(_paintedFloorMapLabels(tester), isNotEmpty);
+    expect(enabled('out'), isTrue);
+    expect(enabled('fit'), isTrue);
+
+    // Around the exact label threshold, a small reverse motion keeps its label.
+    final threshold = 12.5 / layout.medianNodeWidth;
+    void scaleTo(double scale) {
+      controller.value = Matrix4.diagonal3Values(scale, scale, 1);
+    }
+
+    scaleTo(threshold + 0.01);
+    await tester.pump();
+    final labels = _paintedFloorMapLabels(tester);
+    expect(labels, isNotEmpty);
+    scaleTo(threshold - 0.02);
+    await tester.pump();
+    expect(_paintedFloorMapLabels(tester), labels);
+    scaleTo(threshold - 0.06);
+    await tester.pump();
+    expect(_paintedFloorMapLabels(tester), isEmpty);
+    expect(_floorMapPainter(tester), same(painter));
+
+    scaleTo(6);
+    await tester.pump();
+    expect(find.text('平面分布 · 缩放 600%'), findsOneWidget);
+    expect(enabled('in'), isFalse);
+    await tester.tap(find.byKey(const ValueKey('library-map-zoom-out')));
+    await tester.pumpAndSettle();
+    expect(find.text('平面分布 · 缩放 400%'), findsOneWidget);
+    expect(enabled('in'), isTrue);
+    await tester.tap(find.byKey(const ValueKey('library-map-zoom-fit')));
+    await tester.pumpAndSettle();
+    expect(find.text('平面分布 · 双指缩放或点选座位'), findsOneWidget);
+    expect(enabled('out'), isFalse);
+    expect(enabled('fit'), isFalse);
+    expect(controller.value, Matrix4.identity());
+    expect(_floorMapPainter(tester).layout, same(layout));
+
+    await show(selected: '0');
+    expect(_floorMapPainter(tester).layout, same(layout));
+    await show(selected: '0', filter: true);
+    expect(_floorMapPainter(tester).layout, same(layout));
+
+    // The inputs use the same list instance. A changed coordinate must still
+    // invalidate the cached snapshot.
+    items[0] = (seat(id: '0', label: 'S0', x: 1, y: 50), items[0].$2);
+    await show();
+    final editedLayout = _floorMapPainter(tester).layout;
+    expect(editedLayout, isNot(same(layout)));
+    expect(editedLayout.positions, isNot(layout.positions));
+
+    await show(width: 310);
+    expect(_floorMapPainter(tester).layout, isNot(same(editedLayout)));
+    expect(
+      _floorMapPainter(tester).layout.canvasWidth,
+      lessThan(layout.canvasWidth),
+    );
+  });
+
+  testWidgets('transformed floor map taps and semantics share seat bounds', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final items = [
+      for (var i = 0; i <= 5; i++)
+        (
+          seat(id: '$i', label: 'S$i', x: 20 + i * 12.0, y: 50),
+          switch (i) {
+            2 => LibrarySeatStatus.partial,
+            3 => LibrarySeatStatus.occupied,
+            4 => LibrarySeatStatus.closed,
+            _ => LibrarySeatStatus.available,
+          },
+        ),
+    ];
+    final actions = <String>[];
+    Future<void> show({bool busy = false, String? selected}) =>
+        tester.pumpWidget(
+          _wrapSeatMap(
+            LibrarySeatFloorMap(
+              allSeats: items,
+              visibleSeats: [...items.take(4), items.last],
+              selectedSeatId: selected,
+              busy: busy,
+              onSelectSeat: (seat) => actions.add('select ${seat.id}'),
+              onInspectPartial: (seat) => actions.add('inspect ${seat.id}'),
+              onUnavailableTap: (seat, status) =>
+                  actions.add('${status.name} ${seat.id}'),
+            ),
+            brightness: Brightness.dark,
+          ),
+        );
+
+    await show(selected: '1');
+    final layout = _floorMapPainter(tester).layout;
+    await tester.tap(find.byKey(const ValueKey('library-map-zoom-in')));
+    await tester.pumpAndSettle();
+    final viewer = find.byKey(const ValueKey('library-floor-map-viewer'));
+    final controller = tester
+        .widget<InteractiveViewer>(viewer)
+        .transformationController!;
+    final zoomTransform = controller.value.clone();
+
+    final pan = await tester.startGesture(tester.getCenter(viewer));
+    await pan.moveBy(const Offset(-24, 0));
+    await tester.pump(const Duration(milliseconds: 200));
+    await pan.moveBy(const Offset(-8, 0));
+    await tester.pump(const Duration(milliseconds: 200));
+    await pan.up();
+    await tester.pumpAndSettle();
+    expect(controller.value.getMaxScaleOnAxis(), 1.5);
+    expect(
+      controller.value.getTranslation().x,
+      lessThan(zoomTransform.getTranslation().x),
+    );
+    expect(actions, isEmpty);
+
+    final viewport = tester.getRect(viewer);
+    Future<void> tapIndex(int index) async {
+      final point = tester
+          .renderObject<RenderBox>(_floorMapPaint)
+          .localToGlobal(layout.positions[index]);
+      expect(viewport.contains(point), isTrue);
+      await tester.tapAt(point);
+      await tester.pump();
+    }
+
+    for (var i = 1; i <= 4; i++) {
+      await tapIndex(i);
+    }
+    expect(actions, ['select 1', 'inspect 2', 'occupied 3']);
+
+    final available = find.semantics.byLabel('S1，空闲');
+    final partial = find.semantics.byLabel('S2，半空闲');
+    final occupied = find.semantics.byLabel('S3，使用中');
+    final hidden = find.semantics.byLabel('S4，不开放');
+    expect(
+      available.evaluate().single,
+      matchesSemantics(
+        label: 'S1，空闲',
+        isButton: true,
+        hasSelectedState: true,
+        isSelected: true,
+        hasTapAction: true,
+        isEnabled: true,
+        hasEnabledState: true,
+        textDirection: TextDirection.ltr,
+      ),
+    );
+    expect(hidden.evaluate(), isEmpty);
+    tester.semantics.tap(available);
+    tester.semantics.tap(partial);
+    tester.semantics.tap(occupied);
+    expect(actions, [
+      'select 1',
+      'inspect 2',
+      'occupied 3',
+      'select 1',
+      'inspect 2',
+      'occupied 3',
+    ]);
+
+    actions.clear();
+    await show(busy: true);
+    expect(_floorMapPainter(tester).layout, same(layout));
+    for (var i = 1; i <= 4; i++) {
+      await tapIndex(i);
+    }
+    expect(actions, isEmpty);
+    expect(
+      available.evaluate().single,
+      matchesSemantics(
+        label: 'S1，空闲',
+        isButton: true,
+        hasSelectedState: true,
+        hasTapAction: false,
+        isEnabled: false,
+        hasEnabledState: true,
+        textDirection: TextDirection.ltr,
+      ),
+    );
+    expect(hidden.evaluate(), isEmpty);
+
+    await show();
+    Focus.of(tester.element(_floorMapPaint)).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(actions, ['select 0', 'inspect 2', 'select 1']);
+    semantics.dispose();
+  });
+
   test(
     'projection counts adjacent bookings and preserves booking section order',
     () {
@@ -1809,7 +2141,7 @@ void main() {
       expect(find.text('平面分布 · 双指缩放或点选座位'), findsOneWidget);
 
       // Tap a seat in map -> floating selected capsule appears.
-      await tester.tap(find.text('2N001'));
+      await _tapFloorMapSeat(tester, '2N001');
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('library-selected-capsule')),
@@ -2030,8 +2362,7 @@ void main() {
         await tester.pumpAndSettle();
         await enterLibraryArea(tester);
 
-        await reveal(tester, find.text('2N001'));
-        await tester.tap(find.text('2N001'));
+        await _tapFloorMapSeat(tester, '2N001');
         await tester.pumpAndSettle();
         expectLibraryLiquidSurface(
           tester,
@@ -2128,19 +2459,12 @@ void main() {
       expect(zoomRect.overlaps(viewportRect), false);
       expect(zoomRect.bottom <= viewportRect.top, true);
 
-      final seatMaterials = find
-          .descendant(
-            of: find.byKey(const ValueKey('library-floor-map-viewer')),
-            matching: find.byType(Material),
-          )
-          .evaluate()
-          .toList();
-      expect(seatMaterials.length, items.length);
-
-      final rects = <Rect>[
-        for (final element in seatMaterials)
-          tester.getRect(find.byElementPredicate((e) => e == element)),
+      final rects = [
+        for (final call in _floorMapPaintCalls(tester))
+          if (call.memberName == #drawRRect)
+            (call.positionalArguments.first as RRect).outerRect,
       ];
+      expect(rects, hasLength(items.length));
       for (var i = 0; i < rects.length; i++) {
         for (var j = i + 1; j < rects.length; j++) {
           expect(
@@ -2158,7 +2482,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('library-map-zoom-in')));
       await tester.pumpAndSettle();
       expect(find.textContaining('225%'), findsOneWidget);
-      expect(find.text('3S049'), findsOneWidget);
+      expect(
+        _paintedFloorMapLabels(tester),
+        contains(_floorMapSeatRect(tester, '3S049').center),
+      );
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -2742,7 +3069,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('library-zone-westC-east')));
       await tester.pumpAndSettle();
       expect(seatRequests, ['35']);
-      expect(find.text('3WC01'), findsOneWidget);
+      expect(
+        _paintedFloorMapLabels(tester),
+        contains(_floorMapSeatRect(tester, '3WC01').center),
+      );
       expect(find.text('中庭东南翼 · ↑ 北'), findsOneWidget);
 
       // Tapping locator pill returns to 3F schematic; tapping south arm of 西C also opens 西C.
@@ -2755,7 +3085,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('library-zone-westC-south')));
       await tester.pumpAndSettle();
       expect(seatRequests, ['35', '35']);
-      expect(find.text('3WC01'), findsOneWidget);
+      expect(
+        _paintedFloorMapLabels(tester),
+        contains(_floorMapSeatRect(tester, '3WC01').center),
+      );
 
       // 4F shows extra unmapped zone button cleanly beneath schematic.
       await tester.tap(find.byKey(const ValueKey('library-breadcrumb-floors')));
@@ -3268,21 +3601,19 @@ void main() {
       expect(find.byType(FilterChip), findsNothing);
 
       // 3. Dense 西A区 suppresses crowded labels consistently at 1.0x and reveals cleanly on zoom.
-      final seatTextCount1x = find
-          .descendant(
-            of: find.byKey(const ValueKey('library-floor-map-viewer')),
-            matching: find.byType(Text),
-          )
-          .evaluate()
-          .length;
-      expect(seatTextCount1x, 0);
+      expect(_paintedFloorMapLabels(tester), isEmpty);
 
       await tester.tap(find.byKey(const ValueKey('library-map-zoom-in')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('library-map-zoom-in')));
       await tester.pumpAndSettle();
-      expect(find.text('5WA001'), findsOneWidget);
-      expect(find.text('5WA048'), findsOneWidget);
+      expect(
+        _paintedFloorMapLabels(tester),
+        containsAll([
+          _floorMapSeatRect(tester, '5WA001').center,
+          _floorMapSeatRect(tester, '5WA048').center,
+        ]),
+      );
       await tester.pumpWidget(const SizedBox());
     },
   );

@@ -1,6 +1,9 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 
 import '../../design/app_tokens.dart';
 import '../../domain/library_seats.dart';
@@ -12,7 +15,6 @@ import 'library_seat_palette.dart';
 export 'library_seat_palette.dart';
 
 export 'library_seat_controls.dart' show LibrarySeatGridControls;
-
 
 bool canUseLibraryFloorMap(List<LibrarySeat>? seats) =>
     seats != null && seats.any((seat) => seat.hasCoordinates);
@@ -120,8 +122,9 @@ LibraryFloorMapLayout computeLibraryFloorMapLayout(
 
   final sizes = _computeIsotropicNodeSizes(positions, usableW, usableH);
   final sortedWidths = [for (final s in sizes) s.width]..sort();
-  final medianNodeWidth =
-      sortedWidths.isEmpty ? 0.0 : sortedWidths[sortedWidths.length ~/ 2];
+  final medianNodeWidth = sortedWidths.isEmpty
+      ? 0.0
+      : sortedWidths[sortedWidths.length ~/ 2];
   return LibraryFloorMapLayout(
     canvasWidth: safeWidth,
     canvasHeight: canvasHeight,
@@ -277,7 +280,22 @@ class LibrarySeatFloorMap extends StatefulWidget {
 class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap> {
   static const double _minScale = 1.0, _maxScale = 6.0;
   final TransformationController _controller = TransformationController();
-  double _scale = 1.0;
+  final _zoomControls = ValueNotifier((
+    percent: 100,
+    showPercent: false,
+    canZoomIn: true,
+    canZoomOut: false,
+  ));
+  final _labelCutoff = ValueNotifier(0.0);
+  final _keyboardSeatId = ValueNotifier<String?>(null);
+  late final Listenable _paintUpdates = Listenable.merge([
+    _labelCutoff,
+    _keyboardSeatId,
+  ]);
+  final _labelPainters = <int, TextPainter>{};
+  List<(String, double, double)> _geometrySignature = const [];
+  double? _geometryWidth;
+  _LibraryMapGeometry? _geometry;
 
   @override
   void initState() {
@@ -289,14 +307,62 @@ class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap> {
   void dispose() {
     _controller.removeListener(_onMatrixChanged);
     _controller.dispose();
+    _zoomControls.dispose();
+    _labelCutoff.dispose();
+    _keyboardSeatId.dispose();
+    for (final label in _labelPainters.values) {
+      label.dispose();
+    }
     super.dispose();
   }
 
   void _onMatrixChanged() {
-    final next = _controller.value.getMaxScaleOnAxis();
-    if ((next - _scale).abs() > 0.02 && mounted) {
-      setState(() => _scale = next);
+    final scale = _controller.value.getMaxScaleOnAxis();
+    _zoomControls.value = (
+      percent: (scale * 100).round(),
+      showPercent: scale > 1.05,
+      canZoomIn: scale < _maxScale - 0.05,
+      canZoomOut: scale > _minScale + 0.05,
+    );
+    _updateLabelCutoff(scale, hysteresis: scale > _minScale);
+  }
+
+  void _updateLabelCutoff(double scale, {required bool hysteresis}) {
+    final thresholds = _geometry?.sortedThresholds;
+    if (thresholds == null) return;
+    // Show labels at the original threshold, then keep them until the scale
+    // falls slightly below it. A pan or a scale update between thresholds
+    // only updates the InteractiveViewer transform.
+    final target = hysteresis
+        ? _labelCutoff.value.clamp(scale, scale + 0.05)
+        : scale;
+    var low = 0;
+    var high = thresholds.length;
+    while (low < high) {
+      final mid = (low + high) ~/ 2;
+      if (thresholds[mid] <= target) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
     }
+    _labelCutoff.value = low == 0 ? 0 : thresholds[low - 1];
+  }
+
+  _LibraryMapGeometry _geometryFor(List<LibrarySeat> seats, double width) {
+    final signature = [for (final seat in seats) (seat.id, seat.x!, seat.y!)];
+    if (_geometryWidth != width || !listEquals(signature, _geometrySignature)) {
+      _geometrySignature = signature;
+      _geometryWidth = width;
+      _geometry = _LibraryMapGeometry(
+        computeLibraryFloorMapLayout(seats, width),
+      );
+      _updateLabelCutoff(
+        _controller.value.getMaxScaleOnAxis(),
+        hysteresis: false,
+      );
+    }
+    return _geometry!;
   }
 
   void _zoomBy(double factor, Size viewport) {
@@ -340,93 +406,128 @@ class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap> {
         padding: const EdgeInsets.all(AppSpace.md),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final layout = computeLibraryFloorMapLayout(
-              coordSeats,
-              constraints.maxWidth,
+            final geometry = _geometryFor(coordSeats, constraints.maxWidth);
+            final layout = geometry.layout;
+            final viewportSize = Size(layout.canvasWidth, layout.canvasHeight);
+            final painter = LibrarySeatMapPainter._(
+              geometry,
+              [
+                for (var i = 0; i < coordEntries.length; i++)
+                  (
+                    seat: coordEntries[i].$1,
+                    status: coordEntries[i].$2,
+                    visible: visibleIds.contains(coordEntries[i].$1.id),
+                    selected:
+                        widget.selectedSeatId == coordEntries[i].$1.id &&
+                        coordEntries[i].$2 == LibrarySeatStatus.available &&
+                        visibleIds.contains(coordEntries[i].$1.id),
+                  ),
+              ],
+              tones: {
+                for (final status in LibrarySeatStatus.values)
+                  status: LibrarySeatPalette.toneOf(context, status),
+              },
+              selectedTone: LibrarySeatPalette.toneOf(
+                context,
+                LibrarySeatStatus.available,
+                selected: true,
+              ),
+              hiddenBorder: colors.outlineVariant.withValues(alpha: .35),
+              highContrast: highContrast,
+              busy: widget.busy,
+              onSeatTap: _activateSeat,
+              labelCutoff: _labelCutoff,
+              keyboardSeatId: _keyboardSeatId,
+              keyboardOutline: colors.onSurface,
+              repaint: _paintUpdates,
+              textStyle: theme.textTheme.bodyMedium ?? const TextStyle(),
+              textScaler: MediaQuery.textScalerOf(context),
+              textDirection: Directionality.of(context),
+              locale: Localizations.maybeLocaleOf(context),
+              labelPainters: _labelPainters,
             );
-            final canvasWidth = layout.canvasWidth;
-            final canvasHeight = layout.canvasHeight;
-            final positions = layout.positions;
-            final sizes = layout.sizes;
-            final medianNodeWidth = layout.medianNodeWidth;
-            final viewportSize = Size(canvasWidth, canvasHeight);
+            for (final label in _labelPainters.values) {
+              label.dispose();
+            }
+            _labelPainters.clear();
 
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: AppSpace.sm,
-                  runSpacing: AppSpace.xs,
-                  children: [
-                    Text(
-                      _scale > 1.05
-                          ? '平面分布 · 缩放 ${(_scale * 100).round()}%'
-                          : '平面分布 · 双指缩放或点选座位',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                        fontFeatures: tabularTime,
+                ValueListenableBuilder(
+                  valueListenable: _zoomControls,
+                  builder: (context, zoom, _) => Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpace.sm,
+                    runSpacing: AppSpace.xs,
+                    children: [
+                      Text(
+                        zoom.showPercent
+                            ? '平面分布 · 缩放 ${zoom.percent}%'
+                            : '平面分布 · 双指缩放或点选座位',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontFeatures: tabularTime,
+                        ),
                       ),
-                    ),
-                    CourseSurface(
-                      dense: true,
-                      radius: AppRadius.input,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            key: const ValueKey('library-map-zoom-in'),
-                            tooltip: '放大平面图',
-                            constraints: const BoxConstraints(
-                              minWidth: 40,
-                              minHeight: 40,
+                      CourseSurface(
+                        dense: true,
+                        radius: AppRadius.input,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              key: const ValueKey('library-map-zoom-in'),
+                              tooltip: '放大平面图',
+                              constraints: const BoxConstraints(
+                                minWidth: 40,
+                                minHeight: 40,
+                              ),
+                              padding: EdgeInsets.zero,
+                              icon: const AppIcon(
+                                AppIcons.zoomIn,
+                                size: AppControl.icon,
+                              ),
+                              onPressed: !zoom.canZoomIn
+                                  ? null
+                                  : () => _zoomBy(1.5, viewportSize),
                             ),
-                            padding: EdgeInsets.zero,
-                            icon: const AppIcon(
-                              AppIcons.zoomIn,
-                              size: AppControl.icon,
+                            IconButton(
+                              key: const ValueKey('library-map-zoom-out'),
+                              tooltip: '缩小平面图',
+                              constraints: const BoxConstraints(
+                                minWidth: 40,
+                                minHeight: 40,
+                              ),
+                              padding: EdgeInsets.zero,
+                              icon: const AppIcon(
+                                AppIcons.zoomOut,
+                                size: AppControl.icon,
+                              ),
+                              onPressed: !zoom.canZoomOut
+                                  ? null
+                                  : () => _zoomBy(1 / 1.5, viewportSize),
                             ),
-                            onPressed: _scale >= _maxScale - 0.05
-                                ? null
-                                : () => _zoomBy(1.5, viewportSize),
-                          ),
-                          IconButton(
-                            key: const ValueKey('library-map-zoom-out'),
-                            tooltip: '缩小平面图',
-                            constraints: const BoxConstraints(
-                              minWidth: 40,
-                              minHeight: 40,
+                            IconButton(
+                              key: const ValueKey('library-map-zoom-fit'),
+                              tooltip: '重置视图',
+                              constraints: const BoxConstraints(
+                                minWidth: 40,
+                                minHeight: 40,
+                              ),
+                              padding: EdgeInsets.zero,
+                              icon: const AppIcon(
+                                AppIcons.zoomFit,
+                                size: AppControl.icon,
+                              ),
+                              onPressed: !zoom.canZoomOut ? null : _resetZoom,
                             ),
-                            padding: EdgeInsets.zero,
-                            icon: const AppIcon(
-                              AppIcons.zoomOut,
-                              size: AppControl.icon,
-                            ),
-                            onPressed: _scale <= _minScale + 0.05
-                                ? null
-                                : () => _zoomBy(1 / 1.5, viewportSize),
-                          ),
-                          IconButton(
-                            key: const ValueKey('library-map-zoom-fit'),
-                            tooltip: '重置视图',
-                            constraints: const BoxConstraints(
-                              minWidth: 40,
-                              minHeight: 40,
-                            ),
-                            padding: EdgeInsets.zero,
-                            icon: const AppIcon(
-                              AppIcons.zoomFit,
-                              size: AppControl.icon,
-                            ),
-                            onPressed: _scale <= _minScale + 0.05
-                                ? null
-                                : _resetZoom,
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: AppSpace.sm),
                 ClipRRect(
@@ -446,36 +547,49 @@ class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap> {
                     ),
                     child: SizedBox(
                       key: const ValueKey('library-floor-map-viewport'),
-                      width: canvasWidth,
-                      height: canvasHeight,
+                      width: layout.canvasWidth,
+                      height: layout.canvasHeight,
                       child: InteractiveViewer(
                         key: const ValueKey('library-floor-map-viewer'),
                         transformationController: _controller,
                         minScale: _minScale,
                         maxScale: _maxScale,
+                        clipBehavior: Clip.none,
                         boundaryMargin: const EdgeInsets.symmetric(
                           horizontal: 28,
                           vertical: 12,
                         ),
-                        child: SizedBox(
-                          width: canvasWidth,
-                          height: canvasHeight,
-                          child: Stack(
-                            children: [
-                              for (var i = 0; i < coordEntries.length; i++)
-                                _buildSeatNode(
-                                  context,
-                                  seat: coordEntries[i].$1,
-                                  status: coordEntries[i].$2,
-                                  visible: visibleIds.contains(
-                                    coordEntries[i].$1.id,
-                                  ),
-                                  center: positions[i],
-                                  width: sizes[i].width,
-                                  height: sizes[i].height,
-                                  medianNodeWidth: medianNodeWidth,
-                                ),
-                            ],
+                        child: Focus(
+                          includeSemantics: false,
+                          canRequestFocus:
+                              !widget.busy &&
+                              painter._nextSeatId(null, backwards: false) !=
+                                  null,
+                          onFocusChange: (focused) {
+                            _keyboardSeatId.value = focused
+                                ? painter._nextSeatId(
+                                    null,
+                                    backwards: HardwareKeyboard
+                                        .instance
+                                        .isShiftPressed,
+                                  )
+                                : null;
+                          },
+                          onKeyEvent: (node, event) =>
+                              _handleSeatKey(event, painter),
+                          child: RepaintBoundary(
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              excludeFromSemantics: true,
+                              onTapUp: widget.busy
+                                  ? null
+                                  : (details) =>
+                                        painter._tapAt(details.localPosition),
+                              child: CustomPaint(
+                                size: viewportSize,
+                                painter: painter,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -490,115 +604,274 @@ class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap> {
     );
   }
 
-  Widget _buildSeatNode(
-    BuildContext context, {
-    required LibrarySeat seat,
-    required LibrarySeatStatus status,
-    required bool visible,
-    required Offset center,
-    required double width,
-    required double height,
-    required double medianNodeWidth,
-  }) {
-    final colors = Theme.of(context).colorScheme;
-    final highContrast = MediaQuery.highContrastOf(context);
-    final selected =
-        widget.selectedSeatId == seat.id &&
-        status == LibrarySeatStatus.available &&
-        visible;
-
-    final radius = (math.min(width, height) * 0.24).clamp(2.0, 7.0);
-    if (!visible) {
-      return Positioned(
-        left: center.dx - width / 2,
-        top: center.dy - height / 2,
-        width: width,
-        height: height,
-        child: IgnorePointer(
-          child: ExcludeSemantics(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(radius),
-                border: Border.all(
-                  width: width < 12 ? 0.55 : 0.7,
-                  color: colors.outlineVariant.withValues(alpha: .35),
-                ),
-              ),
-            ),
-          ),
-        ),
+  KeyEventResult _handleSeatKey(KeyEvent event, LibrarySeatMapPainter painter) {
+    if (widget.busy || event is KeyUpEvent) return KeyEventResult.ignored;
+    final id = _keyboardSeatId.value;
+    if (event.logicalKey == LogicalKeyboardKey.tab) {
+      final next = painter._nextSeatId(
+        id,
+        backwards: HardwareKeyboard.instance.isShiftPressed,
       );
+      // The normal traversal policy handles leaving the canvas at either end.
+      if (next == null) return KeyEventResult.ignored;
+      _keyboardSeatId.value = next;
+      return KeyEventResult.handled;
     }
+    if (event.logicalKey == LogicalKeyboardKey.enter ||
+        event.logicalKey == LogicalKeyboardKey.space) {
+      if (event is KeyDownEvent) painter._activateId(id);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
 
-    final tone = LibrarySeatPalette.toneOf(
-      context,
-      status,
-      selected: selected,
+  void _activateSeat(LibrarySeat seat, LibrarySeatStatus status) {
+    if (widget.busy) return;
+    switch (status) {
+      case LibrarySeatStatus.available:
+        widget.onSelectSeat(seat);
+      case LibrarySeatStatus.partial:
+        widget.onInspectPartial(seat);
+      default:
+        widget.onUnavailableTap(seat, status);
+    }
+  }
+}
+
+class _LibraryMapGeometry {
+  _LibraryMapGeometry(this.layout)
+    : rects = [
+        for (var i = 0; i < layout.positions.length; i++)
+          Rect.fromCenter(
+            center: layout.positions[i],
+            width: layout.sizes[i].width,
+            height: layout.sizes[i].height,
+          ),
+      ],
+      labelThresholds = [
+        for (final size in layout.sizes)
+          math.max(12.5 / layout.medianNodeWidth, 10.5 / size.width),
+      ] {
+    sortedThresholds = labelThresholds.toSet().toList()..sort();
+  }
+
+  final LibraryFloorMapLayout layout;
+  final List<Rect> rects;
+  final List<double> labelThresholds;
+  late final List<double> sortedThresholds;
+}
+
+typedef _LibraryMapSeat = ({
+  LibrarySeat seat,
+  LibrarySeatStatus status,
+  bool visible,
+  bool selected,
+});
+
+@visibleForTesting
+class LibrarySeatMapPainter extends CustomPainter {
+  LibrarySeatMapPainter._(
+    this._geometry,
+    this._nodes, {
+    required this.tones,
+    required this.selectedTone,
+    required this.hiddenBorder,
+    required this.highContrast,
+    required this.busy,
+    required this.onSeatTap,
+    required this.labelCutoff,
+    required this.keyboardSeatId,
+    required this.keyboardOutline,
+    required Listenable repaint,
+    required this.textStyle,
+    required this.textScaler,
+    required this.textDirection,
+    required this.locale,
+    required this.labelPainters,
+  }) : super(repaint: repaint);
+
+  final _LibraryMapGeometry _geometry;
+  final List<_LibraryMapSeat> _nodes;
+  final Map<LibrarySeatStatus, LibrarySeatTone> tones;
+  final LibrarySeatTone selectedTone;
+  final Color hiddenBorder;
+  final bool highContrast;
+  final bool busy;
+  final void Function(LibrarySeat, LibrarySeatStatus) onSeatTap;
+  final ValueListenable<double> labelCutoff;
+  final ValueListenable<String?> keyboardSeatId;
+  final Color keyboardOutline;
+  final TextStyle textStyle;
+  final TextScaler textScaler;
+  final TextDirection textDirection;
+  final Locale? locale;
+  final Map<int, TextPainter> labelPainters;
+
+  LibraryFloorMapLayout get layout => _geometry.layout;
+
+  String? _nextSeatId(String? currentId, {required bool backwards}) {
+    final start = _nodes.indexWhere(
+      (node) => node.visible && node.seat.id == currentId,
     );
-    final statusText = LibrarySeatPalette.statusLabel(status);
-    final showLabel = medianNodeWidth * _scale >= 12.5 && width * _scale >= 10.5;
-    final borderWidth = selected
-        ? (width < 12 ? 1.0 : 1.5)
-        : (highContrast ? 1.0 : (width < 12 ? 0.55 : 0.8));
+    final step = backwards ? -1 : 1;
+    final initial = start == -1 && backwards ? _nodes.length : start;
+    for (var i = initial + step; i >= 0 && i < _nodes.length; i += step) {
+      if (_nodes[i].visible) return _nodes[i].seat.id;
+    }
+    return null;
+  }
 
-    return Positioned(
-      left: center.dx - width / 2,
-      top: center.dy - height / 2,
-      width: width,
-      height: height,
-      child: Semantics(
-        button: true,
-        selected: selected,
-        label: '${seat.label}，$statusText',
-        child: Material(
-          color: tone.background,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(radius),
-            side: BorderSide(width: borderWidth, color: tone.border),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: widget.busy
-                ? null
-                : () {
-                    if (status == LibrarySeatStatus.available) {
-                      widget.onSelectSeat(seat);
-                    } else if (status == LibrarySeatStatus.partial) {
-                      widget.onInspectPartial(seat);
-                    } else {
-                      widget.onUnavailableTap(seat, status);
-                    }
-                  },
-            child: showLabel
-                ? Center(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: (width * 0.08).clamp(0.5, 3.0),
-                        vertical: (height * 0.06).clamp(0.5, 2.0),
-                      ),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          seat.label,
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontSize: AppType.caption,
-                            fontWeight: selected
-                                ? FontWeight.w700
-                                : FontWeight.w600,
-                            color: tone.foreground,
-                            fontFeatures: tabularTime,
-                          ),
-                        ),
-                      ),
-                    ),
-                  )
-                : const SizedBox.expand(),
-          ),
-        ),
-      ),
+  void _activateId(String? id) {
+    for (final node in _nodes) {
+      if (node.visible && node.seat.id == id) {
+        onSeatTap(node.seat, node.status);
+        return;
+      }
+    }
+  }
+
+  void _tapAt(Offset point) {
+    // Hit test in reverse paint order, as Stack did for coincident seats.
+    for (var i = _nodes.length - 1; i >= 0; i--) {
+      final node = _nodes[i];
+      if (node.visible && _geometry.rects[i].contains(point)) {
+        onSeatTap(node.seat, node.status);
+        return;
+      }
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fill = Paint();
+    final outline = Paint()..style = PaintingStyle.stroke;
+    final cutoff = labelCutoff.value;
+    final focusedId = keyboardSeatId.value;
+    for (var i = 0; i < _nodes.length; i++) {
+      final node = _nodes[i];
+      final rect = _geometry.rects[i];
+      final radius = (rect.shortestSide * 0.24).clamp(2.0, 7.0);
+      final shape = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+      final narrow = rect.width < 12;
+      if (!node.visible) {
+        _paintHiddenSeat(canvas, shape, outline, narrow ? 0.55 : 0.7);
+        continue;
+      }
+      final tone = node.selected ? selectedTone : tones[node.status]!;
+      final borderWidth = node.selected
+          ? (narrow ? 1.0 : 1.5)
+          : (highContrast ? 1.0 : (narrow ? 0.55 : 0.8));
+      canvas.drawRRect(shape, fill..color = tone.background);
+      canvas.drawDRRect(
+        shape,
+        shape.deflate(borderWidth),
+        fill..color = tone.border,
+      );
+      if (_geometry.labelThresholds[i] <= cutoff) {
+        _paintLabel(canvas, i, node, rect, tone.foreground);
+      }
+      if (node.seat.id == focusedId) {
+        canvas.drawRRect(
+          shape.deflate(.75),
+          outline
+            ..color = keyboardOutline
+            ..strokeWidth = 1.5,
+        );
+      }
+    }
+  }
+
+  void _paintHiddenSeat(Canvas canvas, RRect shape, Paint paint, double width) {
+    final path = Path()..addRRect(shape.deflate(width / 2));
+    final dashes = Path();
+    for (final metric in path.computeMetrics()) {
+      for (var start = 0.0; start < metric.length; start += 3.5) {
+        dashes.addPath(
+          metric.extractPath(start, math.min(start + 2, metric.length)),
+          Offset.zero,
+        );
+      }
+    }
+    canvas.drawPath(
+      dashes,
+      paint
+        ..color = hiddenBorder
+        ..strokeWidth = width,
     );
   }
+
+  void _paintLabel(
+    Canvas canvas,
+    int index,
+    _LibraryMapSeat node,
+    Rect rect,
+    Color foreground,
+  ) {
+    final label = labelPainters.putIfAbsent(
+      index,
+      () => TextPainter(
+        text: TextSpan(
+          text: node.seat.label,
+          style: textStyle.copyWith(
+            color: foreground,
+            fontSize: AppType.caption,
+            fontWeight: node.selected ? FontWeight.w700 : FontWeight.w600,
+            fontFeatures: tabularTime,
+          ),
+        ),
+        textScaler: textScaler,
+        textDirection: textDirection,
+        locale: locale,
+        maxLines: 1,
+        textWidthBasis: TextWidthBasis.longestLine,
+      )..layout(),
+    );
+    final availableWidth = rect.width - 2 * (rect.width * 0.08).clamp(0.5, 3.0);
+    final availableHeight =
+        rect.height - 2 * (rect.height * 0.06).clamp(0.5, 2.0);
+    final scale = math.min(
+      1.0,
+      math.min(availableWidth / label.width, availableHeight / label.height),
+    );
+    canvas.save();
+    canvas.translate(rect.center.dx, rect.center.dy);
+    canvas.scale(scale);
+    label.paint(canvas, Offset(-label.width / 2, -label.height / 2));
+    canvas.restore();
+  }
+
+  @override
+  SemanticsBuilderCallback get semanticsBuilder =>
+      (_) => [
+        for (var i = 0; i < _nodes.length; i++)
+          if (_nodes[i].visible)
+            CustomPainterSemantics(
+              key: ValueKey((_nodes[i].seat.id, i)),
+              rect: _geometry.rects[i],
+              properties: SemanticsProperties(
+                label:
+                    '${_nodes[i].seat.label}，${LibrarySeatPalette.statusLabel(_nodes[i].status)}',
+                textDirection: textDirection,
+                button: true,
+                selected: _nodes[i].selected,
+                enabled: !busy,
+                onTap: busy
+                    ? null
+                    : () => onSeatTap(_nodes[i].seat, _nodes[i].status),
+              ),
+            ),
+      ];
+
+  @override
+  bool shouldRebuildSemantics(LibrarySeatMapPainter oldDelegate) =>
+      _geometry != oldDelegate._geometry ||
+      busy != oldDelegate.busy ||
+      onSeatTap != oldDelegate.onSeatTap ||
+      textDirection != oldDelegate.textDirection ||
+      !listEquals(_nodes, oldDelegate._nodes);
+
+  @override
+  bool shouldRepaint(LibrarySeatMapPainter oldDelegate) => true;
 }
 
 class LibrarySeatGridRow extends StatelessWidget {
@@ -664,11 +937,7 @@ class LibrarySeatGridRow extends StatelessWidget {
     final theme = Theme.of(context);
     final selected =
         selectedSeatId == seat.id && status == LibrarySeatStatus.available;
-    final tone = LibrarySeatPalette.toneOf(
-      context,
-      status,
-      selected: selected,
-    );
+    final tone = LibrarySeatPalette.toneOf(context, status, selected: selected);
     final label = LibrarySeatPalette.statusLabel(status);
     final highContrast = MediaQuery.highContrastOf(context);
     final canSelect = status == LibrarySeatStatus.available;
