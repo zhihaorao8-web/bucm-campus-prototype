@@ -41,6 +41,7 @@
 | x86 64 位 | x86_64 | 4021 | 26.7 MiB |
 
 - `:app:connectedReleaseAndroidTest -PcampusReleaseParserTest=true --dry-run` 任务图通过。`--flow schedule-import` 的 Java/网页脚本合成检查、静态分析和 22 项 Flutter 测试通过，报告 `report-6df4c7d840cc4f759862b5def2eb0227.json`。本次无在线模拟器，压缩 APK 的 XLS 运行时验证待补。未执行设备安装和发布。
+- 当前分支在干净源码 `9c4209897e90855296a7fc3bbf8cd58a16b3b1e6` 上补跑通过。使用 `-PcampusReleaseParserTest=true` 离线构建 `:app:assembleRelease` 和 `:app:assembleReleaseAndroidTest`，实际执行 R8 `8.11.18` 与资源裁剪。验签并核对目标包 `cn.bucm.campus_schedule.releasetest` 和嵌入源码后，仅在离线 Android 16 隔离模拟器运行 `ReleaseParserTest#optimizedBinaryXlsKeepsTeacherWeeksAndSegments`，1/1 通过。测试从合成二进制 XLS 读取学期、教师、周次、地点和无课表课程标记，并核对分段时间。测试后从同一源码恢复本地普通 Release `cn.bucm.campus_schedule`（`0.61 / code21`），签名、ZIP、AOT 及夹具排除检查通过。构建和运行日志在本地 `build/r8-xls-9c420989/`。
 
 ### Phase 4A HLS 小窗辅流
 
