@@ -24,8 +24,23 @@
 - Phase 2A `d640fe2` 的 `--changed --base origin/main` 覆盖既有着色器，运行全量宿主检查。静态分析无问题，Flutter 默认 583 通过 / 9 条件跳过，直取专项 23 通过。新增合成断言核对跨日、退后台停表、回前台刷新，以及角标与取色更新的重建范围。报告 `report-4bb92e25edb149e88efc2555d50c6a87.json`。
 - Phase 2B `6f65f86` 的周表、冲突、角标及动效专项 36 项通过，覆盖缓存命中与换周、周末列切换和课程替换时的失效。`--changed --base origin/main` 静态分析无问题，Flutter 默认 584 通过 / 9 条件跳过，直取专项 23 通过。报告 `report-8f4fe182dbb54f0ead758194b1179c2b.json`。
 - Phase 2C 的楼层与加载视图专项 64 项通过。测试覆盖淡出时整图和其他区域无需重建，以及模拟 120 Hz 驱动下加载环约每秒绘制 30 次、减少动画和停用 ticker 时保持静态。用 `--changed --base 6f65f86` 检查组件的传递消费者，静态分析无问题，Flutter 默认 437 通过 / 6 条件跳过，直取专项 23 通过。报告 `report-c173bc80a00f47d5a56d117d46254f16.json`。
-- Phase 3A `--module storage --module classroom --direct-catalog` 静态分析无问题，Flutter 默认 164 通过 / 7 条件跳过，直取专项 23 通过。大体积合成样本覆盖 schema 1/2、UTF-8 实际字节上限、账号代次、课表备份及损坏副本。报告 `report-502be47027d548c3b998bfd84c72601c.json`。Windows Dart 合成计时中，约 1.64 MB 数据在调用 Isolate 编码和解码的中位耗时为 4.4 ms 和 7.4 ms，后台编码总耗时为 5.4 ms。约 13 KB 数据的后台编码总耗时为 0.32 ms，调用 Isolate 编码为 0.08 ms。该样本衡量宿主编解码，设备上的帧耗时和领域对象转换另计。
+- Phase 3A `1c61f5a` 的 `--module storage --module classroom --direct-catalog` 静态分析无问题，Flutter 默认 164 通过 / 7 条件跳过，直取专项 23 通过。大体积合成样本覆盖 schema 1/2、UTF-8 实际字节上限、账号代次、课表备份及损坏副本。报告 `report-502be47027d548c3b998bfd84c72601c.json`。Windows Dart 合成计时中，约 1.64 MB 数据在调用 Isolate 编码和解码的中位耗时为 4.4 ms 和 7.4 ms，后台编码总耗时为 5.4 ms。约 13 KB 数据的后台编码总耗时为 0.32 ms，调用 Isolate 编码为 0.08 ms。该样本衡量宿主编解码，设备上的帧耗时和领域对象转换另计。
 - 物理真机待验。对照 `f5064b6`，固定设备、亮度、温度、刷新率和内容，采今日/日课表前后台切换、窄屏大字周表切周、楼层淡出和长时间加载的 UI/Raster 帧耗时及丢帧，记录 GPU 频率驻留与功耗。比较 Phase 1 的整体收益时使用 `8b525e9` 基线。当前证据来自合成宿主检查。
+
+### Phase 3B Android Release
+
+- 在干净源码 `1c61f5ad8ee312db4a91b7fb20df5a21ea779c1e` 上使用固定 Flutter `3.47.9`、Gradle `9.5.0`、AGP `8.11.1`、同盘 pub 缓存与现有开发签名构建。根级 `flutter build apk --release` 在 `:integration_test:extractReleaseAnnotations` 解析 `androidx.test:runner:1.3.0` 时失败。沿用 Flutter 生成的编译参数及官方依赖仓库，用 `:app:assembleRelease` 实际构建通用包，再加 `-Psplit-per-abi=true` 生成三个分包。两次退出码均为 0。
+- 两次均执行 `minifyReleaseWithR8`（R8 `8.11.18`）、`convertShrunkResourcesToBinaryRelease` 和 `optimizeReleaseResources`。实际报告列出未用资源，映射显示类名混淆。生效的规则保留 `ExportWorkbook`、HSSF `BOFRecord` 和 `BoundSheetRecord`、`POIFSFileSystem` 及 Log4j `SimpleLoggerContextFactory`。隔离测试专用规则仅在隔离配置启用。
+- 四份 APK 回读包名均为 `cn.bucm.campus_schedule`，版本名均为 `0.61`。验签、同签名、嵌入源码、Release 引擎、AOT、ZIP、公开资产和测试数据排除检查通过。摘要在本地 `build/phase-3b-artifacts/apk-audit.json`。分包版本码带偏移，后续版本码更低的通用包无法作为常规升级安装，现有双包入口继续产出通用 APK。
+
+| APK | APK 内架构 | 版本码 | 体积 |
+|---|---|---:|---:|
+| 通用 | armeabi-v7a、arm64-v8a、x86_64 | 21 | 66.6 MiB |
+| ARM 32 位 | armeabi-v7a | 1021 | 23.2 MiB |
+| ARM 64 位 | arm64-v8a | 2021 | 25.2 MiB |
+| x86 64 位 | x86_64 | 4021 | 26.7 MiB |
+
+- `:app:connectedReleaseAndroidTest -PcampusReleaseParserTest=true --dry-run` 任务图通过。`--flow schedule-import` 的 Java/网页脚本合成检查、静态分析和 22 项 Flutter 测试通过，报告 `report-6df4c7d840cc4f759862b5def2eb0227.json`。本次无在线模拟器，压缩 APK 的 XLS 运行时验证待补。未执行设备安装和发布。
 
 ## 2026-12-03 代码结构优化阶段 4B
 

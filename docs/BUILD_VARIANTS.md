@@ -15,6 +15,8 @@
 
 [scripts/build_flutter_previews.ps1](../scripts/build_flutter_previews.ps1)在同一源码顺序构建debug/release，分别传入直取true及诊断true/false；保留成功/失败详细日志和退出码。不可并发刷新插件注册表。CI已分quality检查与受门禁控制的dual-preview任务；普通工作分支/PR不默认构建APK，main/发布候选或显式preview才顺序构建双包。构建后使用verify_apks.py核验，远端运行结果另记STATUS。
 
+当前发布入口生成通用 APK。Flutter 的 ABI 分包会给各架构添加 `versionCode` 偏移。启用分包分发前须确定后续通用包的覆盖升级版本号策略。[实包核验](STATUS.md#phase-3b-android-release)
+
 预览输出每次使用新的build/flutter-previews/<源码前8位>-<随机ID>/，日志在build/flutter-preview-logs/；避免旧包/旧成功元数据冒充本次产物。文件名沿用已发布规则：
 
 - campus-schedule-<版本>-android-debug.apk

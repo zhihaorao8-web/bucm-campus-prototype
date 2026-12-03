@@ -11,11 +11,11 @@
   - [PR #26](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/26)（`main@70a459d`）：校园登录集中在「更多」，功能页顶栏图钉、图书馆透明顶栏及教务线路控件等实看调整。
 - **分支与 CI 状态**：GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）。正式生产签名与后续版本发布均待用户对应授权。
 
-## 性能优化分支 Phase 3（进行中）
+## 性能优化分支 Phase 3（待审核）
 
 - 用户已审核通过 Phase 2，基线 `cda9e26`。[各分项检查与真机待验](STATUS.md#性能优化分支)
-- Phase 3A 将大 JSON 编解码移出主 Isolate，用存储、录播模块的合成回归验证旧格式、字节上限、备份恢复与账号代次。Phase 3B 用 Android Release 构建或 Gradle 配置核查 R8、资源裁剪、ABI 分包与 POI 规则，记录实际证据。
-- 两项分别验证、提交并推送，阶段完成后停审。Phase 4 的辅流与无头 WebView 优化等待 Phase 3 审核。
+- Phase 3A `1c61f5a` 将大 JSON 编解码移出主 Isolate，存储与录播合成回归通过。Phase 3B 用同一源码构建通用包和三个 ABI APK，核验 R8、资源裁剪与 POI 保留规则，维持通用包分发入口。[Phase 3B 构建证据](STATUS.md#phase-3b-android-release)
+- 审核通过后进入 Phase 4，评估多路 HLS 小窗辅流降载和图书馆无头 WebView 空闲回收。运行时 R8 XLS 解析和 JSON 帧耗时仍待设备验证。
 
 ## 底栏实看调整（已审核，获准合入）
 
