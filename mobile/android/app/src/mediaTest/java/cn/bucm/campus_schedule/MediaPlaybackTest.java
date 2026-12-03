@@ -8,6 +8,7 @@ import android.os.SystemClock;
 import android.view.WindowManager;
 import androidx.media3.common.Player;
 import androidx.media3.common.C;
+import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.datasource.AssetDataSource;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -136,6 +137,11 @@ public class MediaPlaybackTest {
     @Test public void layoutKeepsPositionAndReleasesDroppedDecoders() throws Exception {
         create("asset:///index.m3u8");
         await("initial layout",this::ready);
+        main(()->{
+            assertVideoRole(group.streams.get("ppt"),false);
+            assertVideoRole(group.streams.get("teacher"),true);
+            return null;
+        });
         main(()->{group.seek(12000);return null;});
         await("saved position",()->ready()&&Math.abs(group.master().player.getCurrentPosition()-12000)<500);
         ClassroomPlayerGroup.Stream dropped=main(()->{ClassroomPlayerGroup.Stream old=group.streams.get("teacher");group.layout("ppt",null);return old;});
@@ -144,11 +150,24 @@ public class MediaPlaybackTest {
         main(()->{
             assertNear(12000);assertSingleAudio();
             ClassroomPlayerGroup.Stream teacher=group.streams.get("teacher"),student=group.streams.get("student");
+            assertVideoRole(student,false);assertVideoRole(teacher,true);
             group.layout("teacher","student");assertSame(teacher,group.streams.get("teacher"));assertSame(student,group.streams.get("student"));assertSingleAudio();
+            assertVideoRole(teacher,false);assertVideoRole(student,true);
             try{group.layout("teacher","teacher");fail("Duplicate layout accepted");}catch(IllegalArgumentException expected){}
             group.close();assertTrue(group.streams.isEmpty());assertTrue(group.urls.isEmpty());
             assertEquals(Player.STATE_IDLE,teacher.player.getPlaybackState());assertEquals(Player.STATE_IDLE,student.player.getPlaybackState());return null;
         });
+    }
+
+    private void assertVideoRole(ClassroomPlayerGroup.Stream stream,boolean small) {
+        TrackSelectionParameters params=stream.player.getTrackSelectionParameters();
+        assertEquals(small?640:Integer.MAX_VALUE,params.maxVideoWidth);
+        assertEquals(small?360:Integer.MAX_VALUE,params.maxVideoHeight);
+        assertEquals(small?1_200_000:Integer.MAX_VALUE,params.maxVideoBitrate);
+        if(small) {
+            assertTrue(stream.surface.getWidth()<=640);
+            assertTrue(stream.surface.getHeight()<=360);
+        }
     }
 
     @Test public void missingLocalAssetReportsErrorAndStops() throws Exception {
