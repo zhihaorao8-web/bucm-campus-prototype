@@ -74,6 +74,7 @@ abstract final class LibrarySeatPolicy {
   static const bookingStatusFilter = '8582';
   static const timeout = Duration(seconds: 12);
   static const sessionReuseTimeout = Duration(seconds: 6);
+  static const idleViewTimeout = Duration(minutes: 2);
   static const maxRows = 2048;
   static const maxBodyBytes = 4 * 1024 * 1024;
 }

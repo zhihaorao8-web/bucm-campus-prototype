@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:campus_schedule/application/appearance_controller.dart';
@@ -35,6 +36,71 @@ import 'schedule_test.dart' show MemoryRepository;
 import 'support/campus_login_webview.dart';
 import 'support/memory_appearance.dart';
 import 'ui_test.dart' show app;
+
+class _LibraryHeadlessPlatform extends InAppWebViewPlatform {
+  final views = <_LibraryHeadlessView>[];
+
+  @override
+  PlatformHeadlessInAppWebView createPlatformHeadlessInAppWebView(
+    PlatformHeadlessInAppWebViewCreationParams params,
+  ) {
+    final view = _LibraryHeadlessView(params);
+    views.add(view);
+    return view;
+  }
+}
+
+class _LibraryHeadlessView extends PlatformHeadlessInAppWebView {
+  _LibraryHeadlessView(super.params) : super.implementation();
+
+  static const areas = '{"status":"ok","rows":[]}';
+  final controller = CampusLoginTestController()
+    ..executeAsync = (_, _) => areas;
+  int disposals = 0;
+
+  @override
+  Future<void> run() async {
+    params.onLoadStop?.call(
+      params.controllerFromPlatform!(controller),
+      params.initialUrlRequest?.url,
+    );
+  }
+
+  @override
+  Future<void> dispose() async {
+    disposals++;
+  }
+}
+
+_LibraryHeadlessPlatform _stubLibraryHeadlessView() {
+  final previous = InAppWebViewPlatform.instance ?? CampusLoginTestPlatform();
+  final platform = _LibraryHeadlessPlatform();
+  InAppWebViewPlatform.instance = platform;
+  addTearDown(() => InAppWebViewPlatform.instance = previous);
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  const assets = [LibrarySeatPolicy.readAsset, LibrarySeatPolicy.writeAsset];
+  for (final asset in assets) {
+    rootBundle.evict(asset);
+  }
+  messenger.setMockMessageHandler('flutter/assets', (message) async {
+    final asset = utf8.decode(
+      message!.buffer.asUint8List(message.offsetInBytes, message.lengthInBytes),
+    );
+    return assets.contains(asset)
+        ? ByteData.sublistView(
+            utf8.encode('__LIBRARY_SEAT_COMMAND__; __LIBRARY_SEAT_CONFIG__;'),
+          )
+        : null;
+  });
+  addTearDown(() {
+    messenger.setMockMessageHandler('flutter/assets', null);
+    for (final asset in assets) {
+      rootBundle.evict(asset);
+    }
+  });
+  return platform;
+}
 
 LibrarySeat seat({
   String id = '1',
@@ -407,6 +473,109 @@ Widget _wrapSeatMap(
 );
 
 void main() {
+  testWidgets(
+    'idle and background reclaim the headless reader and allow reopen',
+    (tester) async {
+      final platform = _stubLibraryHeadlessView();
+      final reader = LibrarySeatReader();
+      addTearDown(reader.reset);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      expect(await reader.areas(), isEmpty);
+      final initial = platform.views.single;
+      const lastSecond = Duration(seconds: 1);
+      await tester.pump(LibrarySeatPolicy.idleViewTimeout - lastSecond);
+      expect(initial.disposals, 0);
+      expect(await reader.areas(), isEmpty);
+      await tester.pump(lastSecond);
+      expect(platform.views, hasLength(1));
+      expect(initial.disposals, 0);
+      await tester.pump(LibrarySeatPolicy.idleViewTimeout);
+      expect(initial.disposals, 1);
+
+      expect(await reader.areas(), isEmpty);
+      expect(platform.views, hasLength(2));
+      final next = platform.views.last;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(next.disposals, 1);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      expect(await reader.areas(), isEmpty);
+      expect(platform.views, hasLength(3));
+      await reader.reset();
+      expect(platform.views.map((view) => view.disposals), everyElement(1));
+    },
+  );
+
+  testWidgets(
+    'memory pressure waits for concurrent read and write completion',
+    (tester) async {
+      final platform = _stubLibraryHeadlessView();
+      final reader = LibrarySeatReader();
+      addTearDown(reader.reset);
+      await reader.areas();
+      final view = platform.views.single;
+      final readReply = Completer<String>();
+      final writeReply = Completer<String>();
+      view.controller.executeAsync = (body, _) =>
+          body.contains('"action":"reserve"')
+          ? writeReply.future
+          : readReply.future;
+      final read = reader.areas();
+      final write = reader.reserve(
+        seatId: 'synthetic-seat',
+        date: DateTime(2026, 10, 10),
+        startMinutes: 540,
+        endMinutes: 600,
+      );
+      await tester.pump();
+      expect(view.controller.asyncCalls, hasLength(3));
+      tester.binding.handleMemoryPressure();
+      expect(view.disposals, 0);
+      readReply.complete(_LibraryHeadlessView.areas);
+      expect(await read, isEmpty);
+      expect(view.disposals, 0);
+      writeReply.complete('{"status":"ok","bookingId":"synthetic-booking"}');
+      expect((await write).bookingId, 'synthetic-booking');
+      expect(view.disposals, 1);
+      expect(await reader.areas(), isEmpty);
+      expect(platform.views.last.controller.asyncCalls, hasLength(1));
+      await reader.reset();
+    },
+  );
+
+  testWidgets('school session change discards the reader and its late result', (
+    tester,
+  ) async {
+    final platform = _stubLibraryHeadlessView();
+    final reader = LibrarySeatReader();
+    addTearDown(reader.reset);
+    await reader.areas();
+    final initial = platform.views.single;
+    final response = Completer<String>();
+    initial.controller.executeAsync = (_, _) => response.future;
+    final read = reader.areas();
+    final stale = expectLater(read, throwsA(LibraryReadFailure.unavailable));
+    await tester.pump();
+    // Publish the same epoch notification as sign-out, without touching storage.
+    final changes = SchoolAdapter.sessionChanges as ValueNotifier<int>;
+    changes.value++;
+    expect(initial.disposals, 1);
+    expect(await reader.areas(), isEmpty);
+    final current = platform.views.last;
+    tester.binding.handleMemoryPressure();
+    expect(current.disposals, 1);
+    expect(await reader.areas(), isEmpty);
+    final reopened = platform.views.last;
+    response.complete(_LibraryHeadlessView.areas);
+    await stale;
+    expect(reopened.disposals, 0);
+    await reader.reset();
+  });
+
   testWidgets('floor map caches layout across pinch, label and seat updates', (
     tester,
   ) async {

@@ -47,6 +47,11 @@
 - `--module player` 静态分析及 Java/Node 合成检查通过，Flutter 71 通过 / 1 条件跳过。报告 `report-ca188cc101744d31a5a7ea5e1f5925b3.json`。正常包 `:app:compileReleaseJavaWithJavac` 通过。已编译应用类配合本机缓存，由 `javac` 复核隔离媒体测试的 3 份 Java 源码。
 - 隔离 Android Gradle 编译先遇本机代理不可用，离线重试在 `integration_test` 解析严格约束的 `androidx.test:runner:1.3.0` 时失败。改动后的实际双路解码和主辅交换仍待 Android 验证。本次无在线模拟器，`check_native_media.py` 的六项设备测试及真机带宽、纹理内存、音画和高清恢复未验。
 
+### Phase 4B 图书馆 WebView 回收
+
+- 图书馆专项 62 项通过。通过 Headless 平台替身验证两分钟空闲释放、后台释放、内存压力延迟到并发读写完成、新操作重新打开、会话代次变化丢弃迟到结果且旧请求不阻碍新 WebView 回收。现有预约与取消中断用例覆盖无自动写入重试。
+- `--changed --base origin/main` 静态分析通过，Flutter 默认 592 通过 / 9 条件跳过，直取专项 23 通过。报告 `report-28db5dfb8f6045e68dc9019400ac35a3.json`。
+
 ## 2026-12-03 代码结构优化阶段 4B
 
 - 用户已审核通过阶段 4A（`3b987cf`）与阶段 4B（`a631736`），整轮阶段 1–4B 已于 2026-12-03 经 [PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24) 合入 `main@7114dc1`（`quality` CI [Run 46934394793](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46934394793) 通过）。基于 `3b987cf`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 4B 由 Codex（`gpt-6.2-astra`，`high`）实施并经主 Agent 审核通过。
