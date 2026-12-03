@@ -16,7 +16,6 @@ import 'package:campus_schedule/ui/shell/app_shell.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/auth/campus_login_page.dart';
 import 'package:campus_schedule/ui/common/course_surface.dart';
-import 'package:campus_schedule/ui/shell/dock_customization_page.dart';
 import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'package:campus_schedule/ui/common/school_loading_view.dart';
 import 'package:campus_schedule/ui/teaching/teaching_exam_page.dart';
@@ -396,7 +395,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.widget<AppArrowPreference>(entry).enabled, isFalse);
-      expect(find.text('退出示例后可查询本人考试安排'), findsOneWidget);
       await tester.tap(entry);
       await tester.pumpAndSettle();
       expect(find.byType(TeachingExamPage), findsNothing);
@@ -1468,6 +1466,12 @@ void main() {
       await tester.tap(queryButtonFinder);
       await tester.pumpAndSettle();
       expect(loginCardFinder, findsOneWidget);
+      final routeMenu = find.byKey(const ValueKey('teaching-exam-route-menu'));
+      expect(routeMenu, findsOneWidget);
+      expect(
+        tester.getRect(routeMenu).bottom,
+        lessThan(tester.getRect(controlsFinder).top),
+      );
       expect(
         find.descendant(
           of: loginCardFinder,
@@ -1481,7 +1485,7 @@ void main() {
       expect(loginCardFinder, findsOneWidget);
 
       // 6) Connection-level failure stays preserved and cannot be cleared by term switching.
-      await tester.tap(find.byKey(const ValueKey('teaching-exam-route-menu')));
+      await tester.tap(routeMenu);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('teaching-exam-target-vpn')));
       await tester.pumpAndSettle();
@@ -1942,25 +1946,35 @@ void main() {
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
-        for (final triggerKey in const [
-          ValueKey('teaching-exam-route-menu'),
-          ValueKey('teaching-exam-term-selector'),
-        ]) {
-          final triggerMaterial = tester.widget<Material>(
-            find
-                .ancestor(
-                  of: find.byKey(triggerKey),
-                  matching: find.byType(Material),
-                )
-                .first,
-          );
-          final triggerShape = triggerMaterial.shape as RoundedRectangleBorder;
-          expect(triggerShape.side, isNot(BorderSide.none));
-        }
-
-        await tester.tap(
-          find.byKey(const ValueKey('teaching-exam-route-menu')),
+        final routeTrigger = find.byKey(
+          const ValueKey('teaching-exam-route-menu'),
         );
+        final routeDecoration =
+            tester
+                    .widget<Ink>(
+                      find.descendant(
+                        of: routeTrigger,
+                        matching: find.byType(Ink),
+                      ),
+                    )
+                    .decoration!
+                as ShapeDecoration;
+        expect(
+          (routeDecoration.shape as RoundedRectangleBorder).side,
+          isNot(BorderSide.none),
+        );
+        final termTrigger = find.byKey(
+          const ValueKey('teaching-exam-term-selector'),
+        );
+        final termMaterial = tester
+            .element(termTrigger)
+            .findAncestorWidgetOfExactType<Material>()!;
+        expect(
+          (termMaterial.shape as RoundedRectangleBorder).side,
+          isNot(BorderSide.none),
+        );
+
+        await tester.tap(routeTrigger);
         await tester.pumpAndSettle();
         final routeMenuPopup = find.byKey(
           const ValueKey('teaching-exam-route-menu-popup'),
@@ -2124,19 +2138,29 @@ void main() {
       expect(factoryCalls, 0);
       expect(loginCalls, 0);
 
-      // Pin exam from 更多 -> DockCustomizationPage.
       await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('more-dock-customization')));
+      final entry = find.byKey(const ValueKey('settings-teaching-exam'));
+      await tester.ensureVisible(entry);
+      await tester.tap(entry);
+      await tester.pump();
+      final standalone = sessions.single;
+      standalone.emit(
+        status: TeachingExamStatus.ready,
+        terms: const ['2026-2027-1'],
+        selectedTerm: '2026-2027-1',
+      );
       await tester.pumpAndSettle();
-      expect(find.byType(DockCustomizationPage), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('dock-option-exam')));
+      final connectsBeforePin = List.of(standalone.connectCalls);
+      await tester.tap(find.byKey(const ValueKey('dock-pin-exam')));
       await tester.pumpAndSettle();
-      final applyBtn = find.byKey(const ValueKey('dock-manage-apply'));
-      await tester.ensureVisible(applyBtn);
+      expect(standalone.connectCalls, connectsBeforePin);
+      expect(standalone.queryCalls, isEmpty);
+      expect(loginCalls, 0);
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await tester.tap(applyBtn);
-      await tester.pumpAndSettle();
+      sessions.clear();
+      factoryCalls = 0;
 
       expect(appearanceRepo.value.pinnedDockFeature, PinnedDockFeature.exam);
       expect(find.byKey(const ValueKey('dock-tab-exam')), findsOneWidget);
@@ -2571,12 +2595,39 @@ void main() {
 
         await tester.tap(find.byKey(const ValueKey('tab-2')));
         await tester.pumpAndSettle();
-        expect(
-          tester
-              .getSize(find.byKey(const ValueKey('teaching-exam-route-menu')))
-              .height,
-          greaterThanOrEqualTo(48),
+        final routeMenu = find.byKey(
+          const ValueKey('teaching-exam-route-menu'),
         );
+        final pin = find.byKey(const ValueKey('dock-pin-exam'));
+        expect(tester.getSize(routeMenu).height, greaterThanOrEqualTo(48));
+        expect(tester.getSize(pin).height, greaterThanOrEqualTo(48));
+        expect(
+          tester.getRect(pin).left - tester.getRect(routeMenu).right,
+          greaterThanOrEqualTo(8),
+        );
+        final visual = find.descendant(
+          of: routeMenu,
+          matching: find.byType(Ink),
+        );
+        final decoration =
+            tester.widget<Ink>(visual).decoration! as ShapeDecoration;
+        final shape = decoration.shape as RoundedRectangleBorder;
+        expect(shape.side.color.a, scenario.hc ? 1.0 : lessThan(.5));
+        expect(decoration.color!.a, scenario.hc ? 1.0 : lessThan(.1));
+        final hitRect = tester.getRect(routeMenu);
+        final visualRect = tester.getRect(visual);
+        expect(hitRect.width, greaterThanOrEqualTo(48));
+        expect(visualRect.height, 32);
+        expect(visualRect.center, hitRect.center);
+
+        await tester.tapAt(Offset(hitRect.center.dx, hitRect.top + 2));
+        await tester.pumpAndSettle();
+        final popup = find.byKey(
+          const ValueKey('teaching-exam-route-menu-popup'),
+        );
+        expect(tester.getRect(popup).top, closeTo(visualRect.bottom + 6, 1));
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
         final connectBtn = find.byKey(
           const ValueKey('teaching-exam-connect-button'),
         );

@@ -19,7 +19,6 @@ import 'package:campus_schedule/ui/shell/app_shell.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/auth/campus_login_page.dart';
 import 'package:campus_schedule/ui/common/course_surface.dart';
-import 'package:campus_schedule/ui/shell/dock_customization_page.dart';
 import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'package:campus_schedule/ui/common/school_loading_view.dart';
 import 'package:campus_schedule/ui/teaching/teaching_exam_page.dart';
@@ -382,7 +381,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.widget<AppArrowPreference>(fitnessEntry).enabled, isFalse);
-      expect(find.text('退出示例后可查询本人体测成绩'), findsOneWidget);
       await tester.tap(fitnessEntry);
       await tester.pumpAndSettle();
       expect(find.byType(TeachingFitnessPage), findsNothing);
@@ -1572,19 +1570,30 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Pin fitness from 更多 -> DockCustomizationPage.
       await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('more-dock-customization')));
+      final entry = find.byKey(const ValueKey('settings-teaching-fitness'));
+      await tester.ensureVisible(entry);
+      await tester.tap(entry);
+      await tester.pump();
+      final standalone = sessions.single;
+      standalone.emit(
+        status: TeachingQueryStatus.ready,
+        terms: const ['2026-2027-1'],
+        selectedTerm: '2026-2027-1',
+      );
       await tester.pumpAndSettle();
-      expect(find.byType(DockCustomizationPage), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('dock-option-fitness')));
+      final connectsBeforePin = List.of(standalone.connectCalls);
+      await tester.tap(find.byKey(const ValueKey('dock-pin-fitness')));
       await tester.pumpAndSettle();
-      final applyBtn = find.byKey(const ValueKey('dock-manage-apply'));
-      await tester.ensureVisible(applyBtn);
+      expect(standalone.connectCalls, connectsBeforePin);
+      expect(standalone.queryCalls, isEmpty);
+      expect(loginCalls, 0);
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await tester.tap(applyBtn);
-      await tester.pumpAndSettle();
+      sessions.clear();
+      factoryCalls = 0;
+
       expect(appearanceRepo.value.pinnedDockFeature, PinnedDockFeature.fitness);
       expect(find.byKey(const ValueKey('dock-tab-fitness')), findsOneWidget);
       expect(factoryCalls, 0);

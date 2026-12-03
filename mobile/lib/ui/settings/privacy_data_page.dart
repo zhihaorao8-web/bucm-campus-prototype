@@ -216,7 +216,7 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
                     const SizedBox(width: AppSpace.md),
                     Expanded(
                       child: Text(
-                        '凭据与本地数据说明',
+                        '凭据与本地数据',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
@@ -224,17 +224,8 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
                 ),
                 const SizedBox(height: AppSpace.md),
                 const Text(
-                  '默认不保存校园账号密码。仅当你主动勾选“保存账号密码”并完成学校全部验证后，应用才会使用本机加密保存一组账密，不上传课表或凭据。',
+                  '勾选「保存账号密码」并完成学校全部验证后，账号密码才会加密保存在本机。课表与凭据不会上传。',
                   style: TextStyle(fontSize: AppType.body, height: 1.5),
-                ),
-                const SizedBox(height: AppSpace.sm),
-                Text(
-                  '退出学校会话、清除已保存的校园账号密码与清空本地课表相互独立确认；退出学校会话时会一并清除已保存账密，但不删除离线课表。',
-                  style: TextStyle(
-                    fontSize: AppType.secondary,
-                    height: 1.5,
-                    color: colors.onSurfaceVariant,
-                  ),
                 ),
               ],
             ),

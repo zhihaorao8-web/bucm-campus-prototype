@@ -110,7 +110,7 @@ python scripts/check_native_media.py --ffmpeg 'C:\tools\ffmpeg.exe' --device emu
 
 外观偏好位于独立`appearance-v1.json`（schema 1），以临时文件flush/rename原子保存并串行处理修改；清空课程不删除外观偏好，退出学校会话不删除离线课表。应用主题、Material 3风格/对比度、12 套浅/深色背景主题及独立亮/暗模式偏好、纸张质感、柔卡、顶/底栏模糊、悬浮/普通底栏、玻璃高光、底栏固定常用入口（`pinnedDockFeature`）、周末显示、在线语录开关、主页面横滑与80%–120%整体缩放均读取该状态。系统字号在整体缩放之外继续生效。系统Monet种子通过只读原生通道读取Android 12及以上动态强调色，无动态色时提供手动选择；不读取壁纸图像。子页面的预测性返回动画要求Android 14及以上及系统手势支持，左边缘返回仅作用于二级子页，不拦截学校WebView的网页手势。
 
-项目信息版本来自Android实际包信息（最终由根Manifest构建），不从Dart写死版本。`prepare_flutter.py`同步`design/branding/`下的应用图标与GitHub开发者头像到被忽略的Flutter资产目录；头像离线显示，不需要运行时网络请求。开发者显示名Muzhi、账号zhihaorao8-web，外部主页/仓库以固定HTTPS地址交给浏览器，原生通道拒绝未知链接目标，不扩大学校下载域名白名单。预览与测试需等待两张图片实际解码后检查，避免把空占位误认为成功绘制。
+项目信息版本来自 Android 实际包信息，由根 Manifest 构建。`prepare_flutter.py` 将 `design/branding/` 下的应用图标、开发者头像与 ChatGPT、Gemini 产品图标同步到 Flutter 的离线资产目录。开发者主页和项目仓库使用固定的 HTTPS 外链，由原生通道校验链接目标后交给浏览器。
 
 `python scripts/check.py`检查已登记的全部 Java/Node 合成套件（课表解析、教师原文、DOM范围控件、录播目录/桥接、图书馆读写、教务查询、媒体传输）、图标资产与合成示例；`flutter test`检查单双周、分段、冲突布局、同学期替换、重复批次拒绝、本机缓存重读、写入失败状态保留、域名、小屏大字与深浅色。全部用合成数据，不访问学校。
 

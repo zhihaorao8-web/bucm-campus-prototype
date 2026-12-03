@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../data/appearance_repository.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/teaching_fitness_result.dart';
 import '../../platform/teaching_fitness_session.dart';
@@ -22,7 +23,7 @@ final _fitnessCopy = TeachingQueryCopy(
   pageTitle: '体测成绩查询',
   cardTitle: '本科体测成绩',
   cardSubtitle: '仅本人点击查询，不保存在本机；保留学校原文与原有单位',
-  demoDetail: '合成示例模式下不访问学校教务系统，退出示例后可查询本人体测成绩。',
+  demoDetail: '退出示例后可查询本人体测成绩。',
   platformDetail: '体测成绩查询目前仅支持 Android。',
   termFieldLabel: '学年学期',
   termSheetTitle: '选择学年学期',
@@ -99,6 +100,7 @@ class TeachingFitnessPage extends StatelessWidget {
       copy: _fitnessCopy,
       sessionFactory: sessionFactory ?? TeachingFitnessSession.new,
       hasCustomSessionFactory: sessionFactory != null,
+      dockFeature: PinnedDockFeature.fitness,
       loginOpener: loginOpener,
       officialPageBuilder: officialPageBuilder,
       resultsBuilder: _buildFitnessResults,

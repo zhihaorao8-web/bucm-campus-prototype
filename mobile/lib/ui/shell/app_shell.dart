@@ -27,7 +27,7 @@ import 'today_tab_page.dart';
 import '../library/library_seat_query_page.dart';
 import 'glass_navigation.dart';
 import '../settings/app_settings_page.dart';
-import 'dock_customization_page.dart';
+import 'dock_pin_button.dart';
 import '../classroom/classroom_import_page.dart';
 import '../common/quiet_backdrop.dart';
 import '../common/macintosh_hello_title.dart';
@@ -40,10 +40,34 @@ import '../teaching/teaching_query_view.dart';
 enum AppDestination {
   today(id: 'today', title: '今日', backdropTab: 0, artisticTitle: true),
   schedule(id: 'schedule', title: '课表', backdropTab: 1, artisticTitle: true),
-  library(id: 'library', title: '图书馆', backdropTab: 2, artisticTitle: true),
-  exam(id: 'exam', title: '考试安排查询', backdropTab: 2, artisticTitle: false),
-  grade(id: 'grade', title: '课程成绩查询', backdropTab: 2, artisticTitle: false),
-  fitness(id: 'fitness', title: '体测成绩查询', backdropTab: 2, artisticTitle: false),
+  library(
+    id: 'library',
+    title: '图书馆',
+    backdropTab: 2,
+    artisticTitle: true,
+    pin: PinnedDockFeature.library,
+  ),
+  exam(
+    id: 'exam',
+    title: '考试安排查询',
+    backdropTab: 2,
+    artisticTitle: false,
+    pin: PinnedDockFeature.exam,
+  ),
+  grade(
+    id: 'grade',
+    title: '课程成绩查询',
+    backdropTab: 2,
+    artisticTitle: false,
+    pin: PinnedDockFeature.grade,
+  ),
+  fitness(
+    id: 'fitness',
+    title: '体测成绩查询',
+    backdropTab: 2,
+    artisticTitle: false,
+    pin: PinnedDockFeature.fitness,
+  ),
   more(id: 'more', title: '更多', backdropTab: 3, artisticTitle: false);
 
   const AppDestination({
@@ -51,12 +75,14 @@ enum AppDestination {
     required this.title,
     required this.backdropTab,
     required this.artisticTitle,
+    this.pin,
   });
 
   final String id;
   final String title;
   final int backdropTab;
   final bool artisticTitle;
+  final PinnedDockFeature? pin;
 
   bool get isTeachingQuery => this == exam || this == grade || this == fitness;
 
@@ -72,13 +98,9 @@ enum AppDestination {
 }
 
 List<AppDestination> _destinationsFor(PinnedDockFeature pinned) {
-  final extra = switch (pinned) {
-    PinnedDockFeature.none => null,
-    PinnedDockFeature.library => AppDestination.library,
-    PinnedDockFeature.exam => AppDestination.exam,
-    PinnedDockFeature.grade => AppDestination.grade,
-    PinnedDockFeature.fitness => AppDestination.fitness,
-  };
+  final extra = AppDestination.values
+      .where((destination) => destination.pin == pinned)
+      .firstOrNull;
   return [
     AppDestination.today,
     AppDestination.schedule,
@@ -123,7 +145,7 @@ class _AppShellState extends ConsumerState<AppShell>
   bool _remapping = false;
   bool _scrubbing = false;
   bool _animatingToTarget = false;
-  bool _openingSettings = false, _openingDockManager = false;
+  bool _openingSettings = false;
   int week = 0, day = schoolNow().weekday;
   bool daily = false, demo = false, busy = false;
   double tabDrag = 0, _dockBottomInset = 0;
@@ -375,33 +397,6 @@ class _AppShellState extends ConsumerState<AppShell>
     }
   }
 
-  Future<void> openDockCustomization() async {
-    if (_openingDockManager) return;
-    _openingDockManager = true;
-    try {
-      ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
-      final saved = await Navigator.of(context).push<PinnedDockFeature?>(
-        MaterialPageRoute<PinnedDockFeature?>(
-          builder: (_) => const DockCustomizationPage(),
-        ),
-      );
-      if (!mounted || saved == null) return;
-      if (_destinations.contains(AppDestination.more) &&
-          _currentDestination != AppDestination.more) {
-        selectDestination(AppDestination.more);
-      }
-      final pinnedItem = GlassNavigation.pinnedItemFor(saved);
-      message(
-        pinnedItem != null
-            ? '已将「${pinnedItem.label}」固定到底栏（4 席）'
-            : '已移除底栏常用入口，恢复 3 席',
-        success: true,
-      );
-    } finally {
-      _openingDockManager = false;
-    }
-  }
-
   Future<void> openLibraryPage() async {
     if (demo || busy) return;
     await runAction(
@@ -476,7 +471,7 @@ class _AppShellState extends ConsumerState<AppShell>
       reason: '登录后返回更多',
     );
     if (mounted && opened) {
-      message('校园账号登录成功，教务系统已可访问', success: true);
+      message('校园账号登录成功', success: true);
     }
   });
 
@@ -738,19 +733,6 @@ class _AppShellState extends ConsumerState<AppShell>
                   child: const AppIcon(AppIcons.sync),
                 ),
               ),
-            if (!demo &&
-                stored.hasValue &&
-                destination == AppDestination.schedule)
-              Tooltip(
-                message: '统一导入录播',
-                child: MiuixIconButton(
-                  key: const ValueKey('classroom-import-button'),
-                  minWidth: AppLayout.minTap,
-                  minHeight: AppLayout.minTap,
-                  onPressed: importClassroom,
-                  child: const AppIcon(AppIcons.mediaLibrary),
-                ),
-              ),
             if (!demo && destination == AppDestination.library) ...[
               Tooltip(
                 message: '刷新座位或预约',
@@ -796,6 +778,7 @@ class _AppShellState extends ConsumerState<AppShell>
                   child: const AppIcon(AppIcons.sliders),
                 ),
               ),
+            if (destination.pin case final feature?) DockPinButton(feature),
             const SizedBox(width: 8),
           ],
         );
@@ -894,7 +877,6 @@ class _AppShellState extends ConsumerState<AppShell>
     selectedSemester: selectedSemester,
     busy: busy,
     demo: demo,
-    onOpenDockCustomization: openDockCustomization,
     onOpenLibraryPage: openLibraryPage,
     onOpenTeachingExam: openTeachingExam,
     onOpenTeachingGrade: openTeachingGrade,
@@ -973,7 +955,8 @@ class _AppShellState extends ConsumerState<AppShell>
                       courses: courses,
                       semester: semester!,
                       insets: insets,
-                      weeklyController: _pageControllers[AppDestination.schedule]!,
+                      weeklyController:
+                          _pageControllers[AppDestination.schedule]!,
                       dayController: dayController,
                       now: now,
                       demo: demo,

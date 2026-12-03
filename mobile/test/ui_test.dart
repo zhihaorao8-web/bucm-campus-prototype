@@ -266,10 +266,7 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('tab-2')));
         await tester.pumpAndSettle();
         expect(find.byKey(const PageStorageKey('more-page')), findsOneWidget);
-        expect(
-          find.byKey(const ValueKey('more-dock-customization')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const ValueKey('more-campus-login')), findsOneWidget);
         await tester.tap(find.byKey(const ValueKey('more-settings-button')));
         await tester.pumpAndSettle();
         expect(

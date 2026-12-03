@@ -839,8 +839,6 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                                       icon: AppIcons.calendar,
                                       badge: _entry.label,
                                       title: waitingTitle,
-                                      subtitle:
-                                          '课表导入会在后台学校页面完成导航与读取，如需手动查看或切换学期可打开学校页面。',
                                       openSchoolButtonKey: const ValueKey(
                                         'import-open-school-page',
                                       ),

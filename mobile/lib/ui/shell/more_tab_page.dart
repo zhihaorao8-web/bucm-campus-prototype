@@ -5,7 +5,6 @@ import '../../domain/schedule.dart';
 import '../common/app_icon_controls.dart';
 import '../common/app_icons.dart';
 import '../common/course_surface.dart';
-import 'glass_navigation.dart';
 import '../schedule/schedule_sync_card.dart';
 import 'shell_common.dart';
 
@@ -19,7 +18,6 @@ class MoreTabPage extends StatelessWidget {
     required this.selectedSemester,
     required this.busy,
     required this.demo,
-    required this.onOpenDockCustomization,
     required this.onOpenLibraryPage,
     required this.onOpenTeachingExam,
     required this.onOpenTeachingGrade,
@@ -36,7 +34,6 @@ class MoreTabPage extends StatelessWidget {
   final String? selectedSemester;
   final bool busy;
   final bool demo;
-  final VoidCallback onOpenDockCustomization;
   final VoidCallback onOpenLibraryPage;
   final VoidCallback onOpenTeachingExam;
   final VoidCallback onOpenTeachingGrade;
@@ -52,7 +49,6 @@ class MoreTabPage extends StatelessWidget {
         ? selectedSemester
         : data.semesters.firstOrNull;
     final pinned = appearance.pinnedDockFeature;
-    final pinnedItem = GlassNavigation.pinnedItemFor(pinned);
     final accountEnabled = !busy && !demo;
     return FocusTraversalGroup(
       child: CustomScrollView(
@@ -65,116 +61,6 @@ class MoreTabPage extends StatelessWidget {
             padding: shellPagePadding(insets.copyWith(top: 0)),
             sliver: SliverList.list(
               children: [
-                _sectionLabel(context, '底栏定制'),
-                QuietCard(
-                  key: const ValueKey('more-dock-customization-card'),
-                  cornerRadius: AppRadius.card,
-                  insideMargin: EdgeInsets.zero,
-                  child: AppArrowPreference(
-                    key: const ValueKey('more-dock-customization'),
-                    title: '底栏常用入口',
-                    summary: pinnedItem != null
-                        ? '当前 4 席 · 已固定「${pinnedItem.label}」，点击更换或移除'
-                        : '当前 3 席 · 可选 1 项固定到「课表」与「更多」之间',
-                    startAction: Container(
-                      width: 36,
-                      height: 36,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: colors.primaryContainer,
-                        borderRadius: BorderRadius.circular(AppRadius.small),
-                      ),
-                      child: AppIcon(
-                        AppIcons.dock,
-                        size: 20,
-                        color: colors.primary,
-                      ),
-                    ),
-                    onClick: onOpenDockCustomization,
-                  ),
-                ),
-                const SizedBox(height: AppSpace.xl),
-                _sectionLabel(context, '校园服务与教务查询'),
-                QuietCard(
-                  key: const ValueKey('teaching-exam-entry-card'),
-                  cornerRadius: AppRadius.card,
-                  insideMargin: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      AppArrowPreference(
-                        key: const ValueKey('more-library-seat'),
-                        title: '图书馆座位预约',
-                        summary: demo
-                            ? '退出示例后可预约图书馆座位'
-                            : pinned == PinnedDockFeature.library
-                            ? '已固定到底栏「图书馆」，仍可在此打开独立页'
-                            : '选座与我的预约 · 需校园网直连',
-                        startAction: const AppIcon(AppIcons.book),
-                        enabled: accountEnabled,
-                        onClick: onOpenLibraryPage,
-                      ),
-                      Divider(
-                        height: 1,
-                        thickness: 0.5,
-                        indent: AppSpace.comfortable,
-                        endIndent: AppSpace.comfortable,
-                        color: colors.outlineVariant,
-                      ),
-                      AppArrowPreference(
-                        key: const ValueKey('settings-teaching-exam'),
-                        title: '考试安排查询',
-                        summary: demo
-                            ? '退出示例后可查询本人考试安排'
-                            : pinned == PinnedDockFeature.exam
-                            ? '已固定到底栏「考试」，仍可在此打开独立页'
-                            : '查看本科教务系统考试安排',
-                        startAction: const AppIcon(AppIcons.calendarWeek),
-                        enabled: accountEnabled,
-                        onClick: onOpenTeachingExam,
-                      ),
-                      Divider(
-                        height: 1,
-                        thickness: 0.5,
-                        indent: AppSpace.comfortable,
-                        endIndent: AppSpace.comfortable,
-                        color: colors.outlineVariant,
-                      ),
-                      AppArrowPreference(
-                        key: const ValueKey('settings-teaching-grade'),
-                        title: '课程成绩查询',
-                        summary: demo
-                            ? '退出示例后可查询本人课程成绩'
-                            : pinned == PinnedDockFeature.grade
-                            ? '已固定到底栏「成绩」，仍可在此打开独立页'
-                            : '查看本科教务系统课程成绩',
-                        startAction: const AppIcon(AppIcons.book),
-                        enabled: accountEnabled,
-                        onClick: onOpenTeachingGrade,
-                      ),
-                      Divider(
-                        height: 1,
-                        thickness: 0.5,
-                        indent: AppSpace.comfortable,
-                        endIndent: AppSpace.comfortable,
-                        color: colors.outlineVariant,
-                      ),
-                      AppArrowPreference(
-                        key: const ValueKey('settings-teaching-fitness'),
-                        title: '体测成绩查询',
-                        summary: demo
-                            ? '退出示例后可查询本人体测成绩'
-                            : pinned == PinnedDockFeature.fitness
-                            ? '已固定到底栏「体测」，仍可在此打开独立页'
-                            : '查看本科教务系统体测成绩',
-                        startAction: const AppIcon(AppIcons.clock),
-                        enabled: accountEnabled,
-                        onClick: onOpenTeachingFitness,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpace.xl),
-                _sectionLabel(context, '账号与课表维护'),
                 QuietCard(
                   key: const ValueKey('more-campus-account-card'),
                   cornerRadius: AppRadius.card,
@@ -182,9 +68,7 @@ class MoreTabPage extends StatelessWidget {
                   child: AppArrowPreference(
                     key: const ValueKey('more-campus-login'),
                     title: '登录校园账号',
-                    summary: demo
-                        ? '退出示例后可通过学校官方页面登录'
-                        : '北京中医药大学统一身份认证 · 官方页面登录',
+                    summary: demo ? '退出示例后可通过学校官方页面登录' : null,
                     enabled: accountEnabled,
                     startAction: Container(
                       width: 36,
@@ -205,7 +89,82 @@ class MoreTabPage extends StatelessWidget {
                     onClick: onCampusLogin,
                   ),
                 ),
-                const SizedBox(height: AppSpace.md),
+                const SizedBox(height: AppSpace.xl),
+                _sectionLabel(context, '校园服务与教务查询'),
+                QuietCard(
+                  key: const ValueKey('teaching-exam-entry-card'),
+                  cornerRadius: AppRadius.card,
+                  insideMargin: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      AppArrowPreference(
+                        key: const ValueKey('more-library-seat'),
+                        title: '图书馆座位预约',
+                        summary: demo
+                            ? null
+                            : pinned == PinnedDockFeature.library
+                            ? '已固定 · 需校园网直连'
+                            : '需校园网直连',
+                        startAction: const AppIcon(AppIcons.book),
+                        enabled: accountEnabled,
+                        onClick: onOpenLibraryPage,
+                      ),
+                      Divider(
+                        height: 1,
+                        thickness: 0.5,
+                        indent: AppSpace.comfortable,
+                        endIndent: AppSpace.comfortable,
+                        color: colors.outlineVariant,
+                      ),
+                      AppArrowPreference(
+                        key: const ValueKey('settings-teaching-exam'),
+                        title: '考试安排查询',
+                        summary: pinned == PinnedDockFeature.exam
+                            ? '已固定'
+                            : null,
+                        startAction: const AppIcon(AppIcons.calendarWeek),
+                        enabled: accountEnabled,
+                        onClick: onOpenTeachingExam,
+                      ),
+                      Divider(
+                        height: 1,
+                        thickness: 0.5,
+                        indent: AppSpace.comfortable,
+                        endIndent: AppSpace.comfortable,
+                        color: colors.outlineVariant,
+                      ),
+                      AppArrowPreference(
+                        key: const ValueKey('settings-teaching-grade'),
+                        title: '课程成绩查询',
+                        summary: pinned == PinnedDockFeature.grade
+                            ? '已固定'
+                            : null,
+                        startAction: const AppIcon(AppIcons.book),
+                        enabled: accountEnabled,
+                        onClick: onOpenTeachingGrade,
+                      ),
+                      Divider(
+                        height: 1,
+                        thickness: 0.5,
+                        indent: AppSpace.comfortable,
+                        endIndent: AppSpace.comfortable,
+                        color: colors.outlineVariant,
+                      ),
+                      AppArrowPreference(
+                        key: const ValueKey('settings-teaching-fitness'),
+                        title: '体测成绩查询',
+                        summary: pinned == PinnedDockFeature.fitness
+                            ? '已固定'
+                            : null,
+                        startAction: const AppIcon(AppIcons.clock),
+                        enabled: accountEnabled,
+                        onClick: onOpenTeachingFitness,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpace.xl),
+                _sectionLabel(context, '课表与录播'),
                 ScheduleSyncCard(
                   semester: semester,
                   updated: semester == null
@@ -217,10 +176,10 @@ class MoreTabPage extends StatelessWidget {
                     key: const ValueKey('settings-import-recordings'),
                     title: '导入本学期录播',
                     summary: demo
-                        ? '退出示例后可导入本学期录播'
+                        ? '请先退出示例'
                         : data.courses.isEmpty
                         ? '请先导入本学期课表'
-                        : '汇总当前学期课程的轻新课堂录播',
+                        : null,
                     startAction: const AppIcon(AppIcons.mediaLibrary),
                     enabled: !busy && !demo && data.courses.isNotEmpty,
                     onClick: onImportClassroom,

@@ -1,19 +1,18 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../config/runtime_config.dart';
 import '../../design/app_tokens.dart';
-import '../common/app_icon_controls.dart';
-import '../common/app_icons.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../platform/app_platform.dart';
 import '../../platform/test_diagnostics.dart';
-import 'test_diagnostics_page.dart';
+import '../common/acrylic_surface.dart';
+import '../common/app_icon_controls.dart';
+import '../common/app_icons.dart';
 import 'settings_scaffold.dart';
+import 'test_diagnostics_page.dart';
 
 const developerName = 'Muzhi';
 const developerLogin = 'zhihaorao8-web';
-const developerUrl = AppLinks.developer;
-const repositoryUrl = AppLinks.repository;
 
 class ProjectInfoPage extends ConsumerWidget {
   const ProjectInfoPage({super.key});
@@ -24,17 +23,8 @@ class ProjectInfoPage extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(const SnackBar(content: Text('无法打开浏览器，可复制地址后访问')));
+        ).showSnackBar(const SnackBar(content: Text('无法打开链接')));
       }
-    }
-  }
-
-  Future<void> copy(BuildContext context, String value) async {
-    await Clipboard.setData(ClipboardData(text: value));
-    if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('已复制地址')));
     }
   }
 
@@ -51,50 +41,8 @@ class ProjectInfoPage extends ConsumerWidget {
       ),
       child: Text(text, style: TextStyle(color: colors.onSurfaceVariant)),
     );
-    Widget linkGroup({
-      required String target,
-      required String title,
-      required String address,
-      required AppIconData icon,
-    }) => settingsGroup([
-      AppArrowPreference(
-        title: title,
-        startAction: AppIcon(icon),
-        onClick: () => open(context, target),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpace.comfortable,
-          0,
-          AppSpace.comfortable,
-          6,
-        ),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: SelectableText(
-            address,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium!.copyWith(color: colors.onSurfaceVariant),
-          ),
-        ),
-      ),
-      Align(
-        alignment: Alignment.centerRight,
-        child: Padding(
-          padding: const EdgeInsets.only(
-            right: AppSpace.sm,
-            bottom: AppSpace.sm,
-          ),
-          child: TextButton.icon(
-            key: ValueKey('copy-$target'),
-            onPressed: () => copy(context, address),
-            icon: const AppIcon(AppIcons.copy, size: 18),
-            label: const Text('复制地址'),
-          ),
-        ),
-      ),
-    ]);
+    Widget brandLogo(String asset) =>
+        Image.asset(asset, width: 28, height: 28, excludeFromSemantics: true);
     return SettingsScaffold(
       title: '项目信息',
       children: [
@@ -167,29 +115,42 @@ class ProjectInfoPage extends ConsumerWidget {
             ),
           ]),
         heading('开发者信息'),
-        settingsGroup([
-          AppArrowPreference(
-            title: developerName,
-            summary: '@$developerLogin',
-            startAction: ClipOval(
-              child: Image.asset(
-                AppAssets.developerAvatar,
-                key: const ValueKey('developer-avatar'),
-                width: 48,
-                height: 48,
-                cacheWidth: 144,
-                semanticLabel: '开发者 GitHub 头像',
-              ),
+        _ProjectCard(
+          id: 'developer',
+          title: developerName,
+          subtitle: '@$developerLogin',
+          icon: ClipOval(
+            child: Image.asset(
+              AppAssets.developerAvatar,
+              key: const ValueKey('developer-avatar'),
+              width: 40,
+              height: 40,
+              cacheWidth: 120,
+              excludeFromSemantics: true,
             ),
-            onClick: () => open(context, 'developer'),
           ),
-        ]),
+          onTap: () => open(context, 'developer'),
+        ),
+        const SizedBox(height: AppSpace.sm),
+        _ProjectCard(
+          id: 'chatgpt',
+          title: 'ChatGPT',
+          icon: brandLogo(AppAssets.chatGptIcon),
+        ),
+        const SizedBox(height: AppSpace.sm),
+        _ProjectCard(
+          id: 'gemini',
+          title: 'Gemini',
+          icon: brandLogo(AppAssets.geminiIcon),
+        ),
+        const SizedBox(height: AppSpace.md),
         heading('项目仓库'),
-        linkGroup(
-          target: 'repository',
+        _ProjectCard(
+          id: 'repository',
           title: 'bucm-campus-prototype',
-          address: repositoryUrl,
-          icon: AppIcons.code,
+          subtitle: 'GitHub',
+          icon: const AppIcon(AppIcons.globe),
+          onTap: () => open(context, 'repository'),
         ),
         const Padding(
           padding: EdgeInsets.symmetric(
@@ -199,6 +160,58 @@ class ProjectInfoPage extends ConsumerWidget {
           child: Text('非官方校园课表应用', textAlign: TextAlign.center),
         ),
       ],
+    );
+  }
+}
+
+class _ProjectCard extends StatelessWidget {
+  const _ProjectCard({
+    required this.id,
+    required this.title,
+    required this.icon,
+    this.subtitle,
+    this.onTap,
+  });
+
+  final String id, title;
+  final String? subtitle;
+  final Widget icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return AcrylicSurface(
+      key: ValueKey('project-card-$id'),
+      radius: AppRadius.card,
+      blurKey: ValueKey('project-card-blur-$id'),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          minTileHeight: AppLayout.minTap,
+          minVerticalPadding: AppSpace.sm,
+          contentPadding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+          leading: Container(
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: colors.primaryContainer,
+              borderRadius: BorderRadius.circular(AppRadius.small),
+            ),
+            child: IconTheme.merge(
+              data: IconThemeData(color: colors.onPrimaryContainer),
+              child: icon,
+            ),
+          ),
+          title: Text(title),
+          subtitle: subtitle == null ? null : Text(subtitle!),
+          trailing: onTap == null ? null : const AppIcon(AppIcons.chevronRight),
+          onTap: onTap,
+        ),
+      ),
     );
   }
 }

@@ -198,9 +198,7 @@ class ClassroomNativeView extends StatelessWidget {
                                 ).colorScheme.onSurfaceVariant,
                               ),
                               const SizedBox(width: 12),
-                              const Expanded(
-                                child: Text('学校直播暂未开放\n开放后将在这里提供有权限的课堂直播。'),
-                              ),
+                              const Expanded(child: Text('学校直播暂未开放')),
                             ],
                           ),
                         ),
@@ -213,8 +211,7 @@ class ClassroomNativeView extends StatelessWidget {
                               compact: true,
                               icon: AppIcons.mediaLibrary,
                               title: connectionStatus.label,
-                              subtitle:
-                                  message ?? '正在连接学校课程平台并读取录播，如需也可直接打开学校页面。',
+                              subtitle: message,
                               openSchoolButtonKey: const ValueKey(
                                 'classroom-loading-open-school',
                               ),
@@ -282,9 +279,7 @@ class ClassroomNativeView extends StatelessWidget {
                                   ).colorScheme.onSurfaceVariant,
                                 ),
                                 const SizedBox(width: 10),
-                                const Expanded(
-                                  child: Text('合成示例不连接学校；请使用本人导入的课程。'),
-                                ),
+                                const Expanded(child: Text('示例模式不连接学校')),
                               ],
                             ),
                           ),

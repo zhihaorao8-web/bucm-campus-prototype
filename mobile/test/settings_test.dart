@@ -10,6 +10,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:campus_schedule/main.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/config/network_policy.dart';
+import 'package:campus_schedule/config/runtime_config.dart';
 import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/data/classroom_library.dart';
@@ -18,18 +19,17 @@ import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
 import 'package:campus_schedule/platform/campus_native_login.dart';
 import 'package:campus_schedule/platform/school_adapter.dart';
-import 'package:campus_schedule/ui/common/app_controls.dart';
+import 'package:campus_schedule/ui/auth/campus_login_page.dart';
+import 'package:campus_schedule/ui/common/acrylic_surface.dart';
 import 'package:campus_schedule/ui/common/app_icon_controls.dart';
 import 'package:campus_schedule/ui/common/app_icons.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
+import 'package:campus_schedule/ui/common/course_surface.dart';
 import 'package:campus_schedule/ui/settings/app_settings_page.dart';
-import 'package:campus_schedule/ui/shell/app_shell.dart';
-import 'package:campus_schedule/ui/auth/campus_login_page.dart';
-import 'package:campus_schedule/ui/shell/dock_customization_page.dart';
-import 'package:campus_schedule/ui/shell/glass_navigation.dart';
 import 'package:campus_schedule/ui/settings/project_info_page.dart';
 import 'package:campus_schedule/ui/settings/settings_scaffold.dart';
-import 'package:campus_schedule/ui/common/course_surface.dart';
-import 'package:campus_schedule/ui/common/app_theme.dart';
+import 'package:campus_schedule/ui/shell/app_shell.dart';
+import 'package:campus_schedule/ui/shell/glass_navigation.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'schedule_test.dart' show MemoryRepository, sample;
 import 'support/campus_login_webview.dart';
@@ -152,7 +152,7 @@ void main() {
   });
 
   testWidgets(
-    'settings login keeps the official page until teaching service is ready',
+    'More login keeps the official page until teaching service is ready',
     (tester) async {
       final platform = CampusLoginTestPlatform();
       final previous = InAppWebViewPlatform.instance;
@@ -169,8 +169,6 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('tab-2')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('more-settings-button')));
       await tester.pumpAndSettle();
       final login = find.text('登录校园账号');
       await reveal(tester, login);
@@ -215,7 +213,7 @@ void main() {
       view.controller.ready = true;
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
-      expect(find.text('校园账号登录成功，教务系统已可访问'), findsOneWidget);
+      expect(find.text('校园账号登录成功'), findsOneWidget);
       expect(
         tester.widget<SnackBar>(find.byType(SnackBar)).behavior,
         SnackBarBehavior.floating,
@@ -764,7 +762,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('schedule-sync-card')), findsOneWidget);
       expect(find.text('导入或刷新课表'), findsOneWidget);
-      expect(find.text('本学期更新时间未知，已保存的课表可离线查看'), findsOneWidget);
+      expect(find.text('更新时间未知'), findsOneWidget);
       for (final removed in [
         '体验合成示例',
         '导入结果',
@@ -781,7 +779,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('外观设置'), findsOneWidget);
       expect(find.text('隐私与数据'), findsOneWidget);
-      expect(find.text('退出学校会话、管理本地课表'), findsOneWidget);
+      expect(find.text('学校会话与本地课表'), findsOneWidget);
       expect(find.text('登录与隐私'), findsNothing);
       expect(find.text('退出学校会话'), findsNothing);
       expect(find.text('清空本地课表'), findsNothing);
@@ -793,15 +791,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text(
-          '默认不保存校园账号密码。仅当你主动勾选“保存账号密码”并完成学校全部验证后，应用才会使用本机加密保存一组账密，不上传课表或凭据。',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.text(
-          '退出学校会话、清除已保存的校园账号密码与清空本地课表相互独立确认；退出学校会话时会一并清除已保存账密，但不删除离线课表。',
-        ),
+        find.text('勾选「保存账号密码」并完成学校全部验证后，账号密码才会加密保存在本机。课表与凭据不会上传。'),
         findsOneWidget,
       );
       expect(find.text('学校会话'), findsOneWidget);
@@ -905,34 +895,27 @@ void main() {
     },
   );
   testWidgets(
-    'project page uses package metadata and real links/copy with browser fallback',
+    'project page uses translucent credit and repository cards with direct links',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final links = <String>[];
-      String? copied;
+      var browserAvailable = false;
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(appChannel, (call) async {
         if (call.method == 'openProjectLink') {
           links.add(call.arguments as String);
-          if (call.arguments == 'repository') {
+          if (call.arguments == 'repository' && !browserAvailable) {
             throw PlatformException(code: 'NO_BROWSER');
           }
         }
         return null;
       });
-      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String;
-        }
-        return null;
-      });
       addTearDown(() {
         messenger.setMockMethodCallHandler(appChannel, null);
-        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
       });
       final container = ProviderContainer(
         overrides: [
@@ -1014,15 +997,57 @@ void main() {
       await tester.tap(avatar);
       await tester.pumpAndSettle();
       expect(links, ['developer']);
-      await reveal(tester, find.text('bucm-campus-prototype'));
-      await tester.tap(find.text('bucm-campus-prototype'));
+      final repository = find.byKey(const ValueKey('project-card-repository'));
+      for (final (id, title, brandAsset) in [
+        ('developer', developerName, null),
+        ('chatgpt', 'ChatGPT', AppAssets.chatGptIcon),
+        ('gemini', 'Gemini', AppAssets.geminiIcon),
+        ('repository', 'bucm-campus-prototype', null),
+      ]) {
+        final card = find.byKey(ValueKey('project-card-$id'));
+        await reveal(tester, card);
+        expect(tester.widget(card), isA<AcrylicSurface>());
+        expect(
+          find.descendant(of: card, matching: find.text(title)),
+          findsOneWidget,
+        );
+        if (brandAsset != null) {
+          final logo = find.descendant(of: card, matching: find.byType(Image));
+          expect(logo, findsOneWidget);
+          final image = tester.widget<Image>(logo);
+          expect(image.image, AssetImage(brandAsset));
+          await tester.runAsync(
+            () => precacheImage(image.image, tester.element(logo)),
+          );
+          await tester.pump();
+          expect(
+            tester
+                .widget<RawImage>(
+                  find.descendant(of: logo, matching: find.byType(RawImage)),
+                )
+                .image,
+            isNotNull,
+          );
+        }
+      }
+      final tile = find.descendant(
+        of: repository,
+        matching: find.byType(ListTile),
+      );
+      expect(tester.getSize(tile).height, greaterThanOrEqualTo(48));
+      expect(find.text(AppLinks.repository), findsNothing);
+      expect(find.byKey(const ValueKey('copy-repository')), findsNothing);
+      await tester.tapAt(tester.getCenter(tile));
       await tester.pumpAndSettle();
       expect(links, ['developer', 'repository']);
-      expect(find.text('无法打开浏览器，可复制地址后访问'), findsOneWidget);
-      await reveal(tester, find.byKey(const ValueKey('copy-repository')));
-      await tester.tap(find.byKey(const ValueKey('copy-repository')));
+      expect(find.text('无法打开链接'), findsOneWidget);
+      browserAvailable = true;
+      await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
-      expect(copied, repositoryUrl);
+      await tester.tapAt(tester.getCenter(tile));
+      await tester.pumpAndSettle();
+      expect(links, ['developer', 'repository', 'repository']);
+      expect(find.text('无法打开链接'), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
@@ -1093,7 +1118,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('小杏er'), findsOneWidget);
       expect(find.text('校园课表'), findsNothing);
-      await reveal(tester, find.byKey(const ValueKey('copy-repository')));
+      await reveal(
+        tester,
+        find.byKey(const ValueKey('project-card-repository')),
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
@@ -1224,9 +1252,8 @@ void main() {
 
       expect(accountCard, findsOneWidget);
       expect(syncCard, findsOneWidget);
-      expect(find.text('账号与课表维护'), findsOneWidget);
+      expect(find.text('课表与录播'), findsOneWidget);
       expect(find.text('教务课表'), findsOneWidget);
-      expect(find.text('北京中医药大学统一身份认证 · 官方页面登录'), findsOneWidget);
       expect(find.text('尚未导入课表'), findsOneWidget);
       expect(find.text('从学校导入课表'), findsOneWidget);
       expect(find.text('请先导入本学期课表'), findsOneWidget);
@@ -1250,19 +1277,8 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('more-settings-button')));
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('settings-campus-account-card')),
-        findsOneWidget,
-      );
-      final appearanceText = find.text('外观设置');
-      expect(appearanceText, findsOneWidget);
-      expect(
-        tester
-            .getTopLeft(find.byKey(const ValueKey('settings-campus-login')))
-            .dy,
-        lessThan(tester.getTopLeft(appearanceText).dy),
-      );
-      expect(rowEnabled('settings-campus-login'), isTrue);
+      expect(find.text('登录校园账号'), findsNothing);
+      expect(find.text('外观设置'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
 
@@ -1276,13 +1292,13 @@ void main() {
       await reveal(tester, syncCard);
       expect(find.text('退出示例后可通过学校官方页面登录'), findsOneWidget);
       expect(find.text('退出示例后导入本人课表'), findsOneWidget);
-      expect(find.text('退出示例后可导入本学期录播'), findsOneWidget);
+      expect(find.text('请先退出示例'), findsOneWidget);
       expect(rowEnabled('more-campus-login'), isFalse);
       expect(tester.widget<FilledButton>(scheduleCta).onPressed, isNull);
       expect(rowEnabled('settings-import-recordings'), isFalse);
       await tester.tap(find.byKey(const ValueKey('more-settings-button')));
       await tester.pumpAndSettle();
-      expect(rowEnabled('settings-campus-login'), isFalse);
+      expect(find.text('登录校园账号'), findsNothing);
       await tester.pumpWidget(const SizedBox());
 
       // 3. Populated schedule + canceled login + busy state
@@ -1302,7 +1318,7 @@ void main() {
       await reveal(tester, syncCard);
       expect(find.text('2026-2027-1 学期'), findsOneWidget);
       expect(find.text('导入或刷新课表'), findsOneWidget);
-      expect(find.text('汇总当前学期课程的轻新课堂录播'), findsOneWidget);
+      expect(find.text('导入本学期录播'), findsOneWidget);
       expect(rowEnabled('more-campus-login'), isTrue);
       expect(tester.widget<FilledButton>(scheduleCta).onPressed, isNotNull);
       expect(rowEnabled('settings-import-recordings'), isTrue);
@@ -1337,7 +1353,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(CampusLoginPage), findsNothing);
-      expect(find.text('校园账号登录成功，教务系统已可访问'), findsNothing);
+      expect(find.text('校园账号登录成功'), findsNothing);
       expect(rowEnabled('more-campus-login'), isTrue);
       expect(tester.widget<FilledButton>(scheduleCta).onPressed, isNotNull);
       expect(rowEnabled('settings-import-recordings'), isTrue);
@@ -1480,11 +1496,7 @@ void main() {
         expect(find.text(removed), findsNothing);
       }
 
-      final dockTop = tester
-          .getTopLeft(
-            find.byKey(const ValueKey('more-dock-customization-card')),
-          )
-          .dy;
+      expect(find.text('底栏常用入口'), findsNothing);
       final servicesCard = find.byKey(
         const ValueKey('teaching-exam-entry-card'),
       );
@@ -1513,36 +1525,18 @@ void main() {
           .getTopLeft(find.byKey(const ValueKey('settings-import-recordings')))
           .dy;
 
-      expect(dockTop, lessThan(servicesTop));
+      expect(accountTop, lessThan(servicesTop));
       expect(libTop, lessThan(examTop));
       expect(examTop, lessThan(gradeTop));
       expect(gradeTop, lessThan(fitnessTop));
-      expect(tester.getBottomLeft(servicesCard).dy, lessThan(accountTop));
+      expect(tester.getBottomLeft(servicesCard).dy, lessThan(syncTop));
       expect(accountTop, lessThan(syncTop));
       expect(scheduleBottom, lessThan(recordingsTop));
-
-      final dockEntry = find.byKey(const ValueKey('more-dock-customization'));
-      await tester.tap(dockEntry);
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('settings-route-管理底栏常用入口')),
-        findsOneWidget,
-      );
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('settings-route-管理底栏常用入口')),
-        findsNothing,
-      );
 
       await tester.tap(find.byKey(const ValueKey('more-settings-button')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('settings-route-应用设置')), findsOneWidget);
-      final settingsAccountTop = tester
-          .getTopLeft(
-            find.byKey(const ValueKey('settings-campus-account-card')),
-          )
-          .dy;
+      expect(find.text('登录校园账号'), findsNothing);
       final appearanceTop = tester
           .getTopLeft(find.byKey(const ValueKey('settings-appearance-entry')))
           .dy;
@@ -1552,7 +1546,6 @@ void main() {
       final projectEntry = find.byKey(const ValueKey('project-info-entry'));
       final projectTop = tester.getTopLeft(projectEntry).dy;
 
-      expect(settingsAccountTop, lessThan(appearanceTop));
       expect(appearanceTop, lessThan(privacyTop));
       expect(privacyTop, lessThan(projectTop));
 
@@ -1883,7 +1876,7 @@ void main() {
   );
 
   testWidgets(
-    'today and more top-bar settings return to origin while schedule keeps three actions',
+    'top-bar settings return to origin; schedule shows search and sync',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -1932,11 +1925,8 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(
-          of: scheduleTopBar,
-          matching: find.byKey(const ValueKey('classroom-import-button')),
-        ),
-        findsOneWidget,
+        find.descendant(of: scheduleTopBar, matching: find.byTooltip('统一导入录播')),
+        findsNothing,
       );
 
       await tester.tap(find.byKey(const ValueKey('tab-2')));
@@ -1961,13 +1951,8 @@ void main() {
   );
 
   testWidgets(
-    'dock customization manages draft preview, cancel/back discard, in-flight lock, error retry and remove',
+    'page pin waits for persistence, preserves old selection on failure and can be retried',
     (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
       final appearanceRepo = _PendingAppearanceRepository();
       await tester.pumpWidget(
         app(
@@ -1976,153 +1961,44 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-
       await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('more-dock-customization')));
+      await tester.tap(find.byKey(const ValueKey('more-library-seat')));
       await tester.pumpAndSettle();
+      final pin = find.byKey(const ValueKey('dock-pin-library'));
+      expect(tester.widget<IconButton>(pin).isSelected, isFalse);
+      expect(tester.widget<IconButton>(pin).tooltip, '固定到底栏');
 
-      expect(find.byType(DockCustomizationPage), findsOneWidget);
-      expect(find.byKey(const ValueKey('dock-option-none')), findsOneWidget);
-      expect(find.byKey(const ValueKey('dock-option-library')), findsOneWidget);
-      expect(find.byKey(const ValueKey('dock-manage-remove')), findsNothing);
-      expect(
-        find.byKey(const ValueKey('dock-preview-slot-today')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('dock-preview-slot-schedule')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('dock-preview-slot-library')),
-        findsNothing,
-      );
-      expect(
-        find.byKey(const ValueKey('dock-preview-slot-more')),
-        findsOneWidget,
-      );
-
-      // Selecting library updates draft preview without touching saved dock; cancel discards.
-      await reveal(tester, find.byKey(const ValueKey('dock-option-library')));
-      await tester.tap(find.byKey(const ValueKey('dock-option-library')));
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('dock-preview-slot-library')),
-        findsOneWidget,
-      );
-      expect(appearanceRepo.saveCalls, 0);
-      expect(appearanceRepo.value.pinnedDockFeature, PinnedDockFeature.none);
-      await reveal(tester, find.byKey(const ValueKey('dock-manage-cancel')));
-      await tester.tap(find.byKey(const ValueKey('dock-manage-cancel')));
-      await tester.pumpAndSettle();
-      expect(find.byType(DockCustomizationPage), findsNothing);
-      expect(find.byKey(const ValueKey('tab-3')), findsNothing);
-      expect(appearanceRepo.saveCalls, 0);
-
-      // System back also discards dirty draft.
-      await tester.tap(find.byKey(const ValueKey('more-dock-customization')));
-      await tester.pumpAndSettle();
-      await reveal(tester, find.byKey(const ValueKey('dock-option-library')));
-      await tester.tap(find.byKey(const ValueKey('dock-option-library')));
-      await tester.pumpAndSettle();
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(find.byType(DockCustomizationPage), findsNothing);
-      expect(appearanceRepo.saveCalls, 0);
-      expect(find.byKey(const ValueKey('tab-3')), findsNothing);
-
-      // Save failure retains draft, displays retry panel and leaves saved dock unchanged.
-      appearanceRepo.fail = true;
-      await tester.tap(find.byKey(const ValueKey('more-dock-customization')));
-      await tester.pumpAndSettle();
-      await reveal(tester, find.byKey(const ValueKey('dock-option-library')));
-      await tester.tap(find.byKey(const ValueKey('dock-option-library')));
-      await tester.pumpAndSettle();
-      final applyFinder = find.byKey(const ValueKey('dock-manage-apply'));
-      await reveal(tester, applyFinder);
-      await tester.tap(applyFinder);
-      await tester.pumpAndSettle();
-
-      expect(find.byType(DockCustomizationPage), findsOneWidget);
-      expect(find.byKey(const ValueKey('dock-manage-error')), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('dock-preview-slot-library')),
-        findsOneWidget,
-      );
-      await reveal(tester, find.byKey(const ValueKey('dock-option-library')));
-      expect(
-        tester
-            .widget<Semantics>(
-              find.byKey(const ValueKey('dock-option-library')),
-            )
-            .properties
-            .selected,
-        isTrue,
-      );
+      appearanceRepo.gate = Completer<void>();
+      await tester.tap(pin);
+      await tester.pump();
+      expect(tester.widget<IconButton>(pin).onPressed, isNull);
       expect(appearanceRepo.saveCalls, 1);
       expect(appearanceRepo.value.pinnedDockFeature, PinnedDockFeature.none);
-
-      // Retry locks controls and PopScope during in-flight persistence, then succeeds back to 更多.
-      appearanceRepo.fail = false;
-      appearanceRepo.gate = Completer<void>();
-      final retryFinder = find.byKey(const ValueKey('dock-manage-retry'));
-      await reveal(tester, retryFinder);
-      await tester.tap(retryFinder);
-      await tester.pump();
-
-      await reveal(tester, applyFinder);
-      expect(tester.widget<AppActionButton>(applyFinder).onPressed, isNull);
-      final cancelFinder = find.byKey(const ValueKey('dock-manage-cancel'));
-      await reveal(tester, cancelFinder);
-      expect(tester.widget<AppActionButton>(cancelFinder).onPressed, isNull);
-      await tester.tap(applyFinder);
-      await reveal(tester, find.byKey(const ValueKey('dock-option-none')));
-      await tester.tap(find.byKey(const ValueKey('dock-option-none')));
-      await tester.binding.handlePopRoute();
-      await tester.pump();
-      expect(find.byType(DockCustomizationPage), findsOneWidget);
-      expect(appearanceRepo.saveCalls, 2);
-
+      appearanceRepo.fail = true;
       appearanceRepo.gate!.complete();
-      appearanceRepo.gate = null;
       await tester.pumpAndSettle();
+      expect(find.text('未能保存固定项，请重试'), findsOneWidget);
+      expect(tester.widget<IconButton>(pin).isSelected, isFalse);
 
-      expect(find.byType(DockCustomizationPage), findsNothing);
+      appearanceRepo.fail = false;
+      await tester.tap(pin);
+      await tester.pumpAndSettle();
       expect(appearanceRepo.value.pinnedDockFeature, PinnedDockFeature.library);
-      expect(find.byKey(const ValueKey('tab-3')), findsOneWidget);
-      expect(
-        tester
-            .widget<Semantics>(find.byKey(const ValueKey('tab-3')))
-            .properties
-            .selected,
-        isTrue,
-      );
-      expect(find.byKey(const ValueKey('dock-tab-library')), findsOneWidget);
+      expect(tester.widget<IconButton>(pin).isSelected, isTrue);
+      expect(tester.widget<IconButton>(pin).tooltip, '从底栏移除');
+      expect(find.text('图书馆座位预约'), findsOneWidget);
 
-      // Re-entering offers destructive remove to restore 3-slot dock and return to 更多.
-      await tester.tap(find.byKey(const ValueKey('more-dock-customization')));
+      await tester.tap(pin);
       await tester.pumpAndSettle();
-      final removeFinder = find.byKey(const ValueKey('dock-manage-remove'));
-      await reveal(tester, removeFinder);
-      expect(removeFinder, findsOneWidget);
-      expect(tester.widget<AppActionButton>(removeFinder).destructive, isTrue);
-      await tester.tap(removeFinder);
-      await tester.pumpAndSettle();
-
-      expect(find.byType(DockCustomizationPage), findsNothing);
       expect(appearanceRepo.value.pinnedDockFeature, PinnedDockFeature.none);
+      expect(find.text('图书馆座位预约'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const PageStorageKey('more-page')), findsOneWidget);
       expect(find.byKey(const ValueKey('tab-3')), findsNothing);
-      expect(
-        tester
-            .widget<Semantics>(find.byKey(const ValueKey('tab-2')))
-            .properties
-            .selected,
-        isTrue,
-      );
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
     },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
   );
 
   for (final scenario in [
@@ -2144,7 +2020,7 @@ void main() {
     ),
   ]) {
     testWidgets(
-      '320dp stage 1 dock, settings and customization preserve 48dp targets and semantics: ${scenario.name}',
+      '320dp dock, page pin and settings preserve 48dp targets and semantics: ${scenario.name}',
       (tester) async {
         final semantics = tester.ensureSemantics();
         try {
@@ -2193,76 +2069,24 @@ void main() {
           expect(moreBtnSize.width, greaterThanOrEqualTo(48));
           expect(moreBtnSize.height, greaterThanOrEqualTo(48));
 
-          await tester.tap(
-            find.byKey(const ValueKey('more-dock-customization')),
-          );
+          await tester.tap(find.byKey(const ValueKey('tab-2')));
           await tester.pumpAndSettle();
-
-          final noneFinder = find.byKey(const ValueKey('dock-option-none'));
-          final libFinder = find.byKey(const ValueKey('dock-option-library'));
-          await reveal(tester, noneFinder);
-          expect(tester.getSize(noneFinder).height, greaterThanOrEqualTo(48));
-          expect(tester.getRect(noneFinder).right, lessThanOrEqualTo(320.5));
-          final noneSem = tester.widget<Semantics>(noneFinder).properties;
-          expect(noneSem.inMutuallyExclusiveGroup, isTrue);
-          expect(noneSem.checked, isFalse);
-          expect(noneSem.selected, isFalse);
-          expect(
-            tester.getSemantics(noneFinder),
-            matchesSemantics(
-              hasCheckedState: true,
-              hasSelectedState: true,
-              isInMutuallyExclusiveGroup: true,
-              hasEnabledState: true,
-              isEnabled: true,
-              hasTapAction: true,
-              isButton: true,
-            ),
-          );
-
-          await reveal(tester, libFinder);
-          expect(tester.getSize(libFinder).height, greaterThanOrEqualTo(48));
-          expect(tester.getRect(libFinder).right, lessThanOrEqualTo(320.5));
-          final libSem = tester.widget<Semantics>(libFinder).properties;
-          expect(libSem.inMutuallyExclusiveGroup, isTrue);
-          expect(libSem.checked, isTrue);
-          expect(libSem.selected, isTrue);
-          expect(
-            tester.getSemantics(libFinder),
-            matchesSemantics(
-              hasCheckedState: true,
-              isChecked: true,
-              hasSelectedState: true,
-              isSelected: true,
-              isInMutuallyExclusiveGroup: true,
-              hasEnabledState: true,
-              isEnabled: true,
-              hasTapAction: true,
-              isButton: true,
-            ),
-          );
-
-          for (final keyName in [
-            'dock-manage-apply',
-            'dock-manage-cancel',
-            'dock-manage-remove',
-          ]) {
-            final finder = find.byKey(ValueKey(keyName));
-            await reveal(tester, finder);
-            final rect = tester.getRect(finder);
-            expect(rect.height, greaterThanOrEqualTo(48));
-            expect(rect.right, lessThanOrEqualTo(320.5));
-          }
-
-          final cancelBtn = find.byKey(const ValueKey('dock-manage-cancel'));
-          await reveal(tester, cancelBtn);
-          await tester.tap(cancelBtn);
+          final pin = find.byKey(const ValueKey('dock-pin-library'));
+          expect(tester.getSize(pin).width, greaterThanOrEqualTo(48));
+          expect(tester.getSize(pin).height, greaterThanOrEqualTo(48));
+          expect(tester.getRect(pin).right, lessThanOrEqualTo(320.5));
+          expect(tester.widget<IconButton>(pin).tooltip, '从底栏移除');
+          await tester.tap(pin);
           await tester.pumpAndSettle();
+          expect(
+            appearanceRepo.value.pinnedDockFeature,
+            PinnedDockFeature.none,
+          );
+          expect(find.byKey(const PageStorageKey('more-page')), findsOneWidget);
 
           await tester.tap(find.byKey(const ValueKey('more-settings-button')));
           await tester.pumpAndSettle();
           for (final keyName in [
-            'settings-campus-login',
             'settings-appearance-entry',
             'privacy-data-entry',
             'project-info-entry',
@@ -2280,127 +2104,60 @@ void main() {
           semantics.dispose();
         }
       },
+      variant: TargetPlatformVariant.only(TargetPlatform.linux),
     );
   }
 
   testWidgets(
-    'stage 2 dock customization previews, adds, replaces across all teaching features, aligns saved draft, drops legacy copy and fits 320dp 2.0x',
+    'opening feature pages can replace the one pinned slot without changing pages',
     (tester) async {
-      final semantics = tester.ensureSemantics();
-      try {
-        tester.view.physicalSize = const Size(320, 720);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
-
-        final appearanceRepo = MemoryAppearanceRepository();
-        await tester.pumpWidget(
-          app(
-            MemoryRepository(ScheduleData(courses: [sample()])),
-            dark: true,
-            scale: 2.0,
-            highContrast: true,
-            reduceMotion: true,
-            appearanceRepository: appearanceRepo,
-          ),
-        );
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final appearanceRepo = MemoryAppearanceRepository();
+      await tester.pumpWidget(
+        app(
+          MemoryRepository(ScheduleData(courses: [sample()])),
+          dark: true,
+          scale: 2,
+          highContrast: true,
+          reduceMotion: true,
+          appearanceRepository: appearanceRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      for (final (feature, entryKey) in [
+        (PinnedDockFeature.exam, 'settings-teaching-exam'),
+        (PinnedDockFeature.grade, 'settings-teaching-grade'),
+        (PinnedDockFeature.fitness, 'settings-teaching-fitness'),
+        (PinnedDockFeature.library, 'more-library-seat'),
+      ]) {
+        final entry = find.byKey(ValueKey(entryKey));
+        await reveal(tester, entry);
+        await tester.tap(entry);
         await tester.pumpAndSettle();
-
-        await tester.tap(find.byKey(const ValueKey('tab-2')));
+        final pin = find.byKey(ValueKey('dock-pin-${feature.name}'));
+        expect(tester.getSize(pin).width, greaterThanOrEqualTo(48));
+        expect(tester.getSize(pin).height, greaterThanOrEqualTo(48));
+        expect(tester.getRect(pin).right, lessThanOrEqualTo(320.5));
+        await tester.tap(pin);
         await tester.pumpAndSettle();
-        expect(find.textContaining('只支持图书馆'), findsNothing);
-        expect(find.textContaining('仅开放'), findsNothing);
-
-        await tester.tap(find.byKey(const ValueKey('more-dock-customization')));
+        expect(tester.widget<IconButton>(pin).isSelected, isTrue);
+        expect(appearanceRepo.value.pinnedDockFeature, feature);
+        await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
-        expect(find.textContaining('只支持图书馆'), findsNothing);
-        expect(find.textContaining('仅开放'), findsNothing);
-
-        for (final (feature, optionKey, slotId, label) in [
-          (PinnedDockFeature.exam, 'dock-option-exam', 'exam', '考试'),
-          (PinnedDockFeature.grade, 'dock-option-grade', 'grade', '成绩'),
-          (PinnedDockFeature.fitness, 'dock-option-fitness', 'fitness', '体测'),
-          (PinnedDockFeature.library, 'dock-option-library', 'library', '图书馆'),
-        ]) {
-          final optionFinder = find.byKey(ValueKey(optionKey));
-          await reveal(tester, optionFinder);
-          expect(tester.getSize(optionFinder).height, greaterThanOrEqualTo(48));
-          expect(tester.getRect(optionFinder).right, lessThanOrEqualTo(320.5));
-          await tester.tap(optionFinder);
-          await tester.pumpAndSettle();
-
-          await reveal(
-            tester,
-            find.byKey(const ValueKey('dock-draft-preview')),
-          );
-          expect(
-            find.byKey(ValueKey('dock-preview-slot-$slotId')),
-            findsOneWidget,
-          );
-          expect(find.textContaining('第 3 席为「$label」'), findsWidgets);
-
-          final applyBtn = find.byKey(const ValueKey('dock-manage-apply'));
-          await reveal(tester, applyBtn);
-          await tester.tap(applyBtn);
-          await tester.pumpAndSettle();
-
-          expect(appearanceRepo.value.pinnedDockFeature, feature);
-          expect(find.byKey(ValueKey('dock-tab-$slotId')), findsOneWidget);
-          expect(
-            find.textContaining('已固定到底栏「$label」，仍可在此打开独立页'),
-            findsOneWidget,
-          );
-
-          await tester.tap(
-            find.byKey(const ValueKey('more-dock-customization')),
-          );
-          await tester.pumpAndSettle();
-          await reveal(tester, optionFinder);
-          expect(
-            tester.widget<Semantics>(optionFinder).properties.selected,
-            isTrue,
-          );
-        }
-
-        // Changing draft from saved library -> exam shows aligned saved-state summary; failure retains exam & retries.
-        await reveal(tester, find.byKey(const ValueKey('dock-option-exam')));
-        await tester.tap(find.byKey(const ValueKey('dock-option-exam')));
-        await tester.pumpAndSettle();
-        await reveal(tester, find.byKey(const ValueKey('dock-draft-preview')));
-        expect(find.text('当前已生效：4 席（第 3 席为「图书馆」）'), findsOneWidget);
-
-        appearanceRepo.fail = true;
-        await reveal(tester, find.byKey(const ValueKey('dock-manage-apply')));
-        await tester.tap(find.byKey(const ValueKey('dock-manage-apply')));
-        await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('dock-manage-error')), findsOneWidget);
         expect(
-          appearanceRepo.value.pinnedDockFeature,
-          PinnedDockFeature.library,
+          find.byKey(ValueKey('dock-tab-${feature.name}')),
+          findsOneWidget,
         );
-
-        appearanceRepo.fail = false;
-        await reveal(tester, find.byKey(const ValueKey('dock-manage-retry')));
-        await tester.tap(find.byKey(const ValueKey('dock-manage-retry')));
-        await tester.pumpAndSettle();
-        expect(appearanceRepo.value.pinnedDockFeature, PinnedDockFeature.exam);
-        expect(find.byKey(const ValueKey('dock-tab-exam')), findsOneWidget);
-
-        // Remove returns cleanly to 3 slots.
-        await tester.tap(find.byKey(const ValueKey('more-dock-customization')));
-        await tester.pumpAndSettle();
-        final removeBtn = find.byKey(const ValueKey('dock-manage-remove'));
-        await reveal(tester, removeBtn);
-        await tester.tap(removeBtn);
-        await tester.pumpAndSettle();
-        expect(appearanceRepo.value.pinnedDockFeature, PinnedDockFeature.none);
-        expect(find.byKey(const ValueKey('tab-3')), findsNothing);
-        expect(tester.takeException(), isNull);
-        await tester.pumpWidget(const SizedBox());
-      } finally {
-        semantics.dispose();
+        expect(find.byKey(const ValueKey('tab-4')), findsNothing);
       }
+      expect(tester.takeException(), isNull);
     },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
   );
 }
 

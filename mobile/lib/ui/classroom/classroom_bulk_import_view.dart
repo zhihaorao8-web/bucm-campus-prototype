@@ -118,7 +118,7 @@ class ClassroomBulkImportView extends StatelessWidget {
               ),
             const Padding(
               padding: EdgeInsets.symmetric(vertical: AppSpace.lg),
-              child: Text('同学期同名课程的回放全部汇总，教师仅用于展示来源。未匹配项请检查课程名称或学校学期。'),
+              child: Text('同学期同名课程合并。匹配失败时请核对课程名与学期。'),
             ),
             for (final status in [
               ImportTaskStatus.running,

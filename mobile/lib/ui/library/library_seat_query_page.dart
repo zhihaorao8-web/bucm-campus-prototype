@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../application/library_seat_queries.dart';
+import '../../data/appearance_repository.dart' show PinnedDockFeature;
 import '../../design/app_tokens.dart';
 import '../../domain/library_seat_projection.dart';
 import '../../domain/library_seats.dart';
@@ -18,6 +19,7 @@ import '../common/app_icons.dart';
 import '../auth/campus_login_page.dart';
 import '../classroom/classroom_section_switch.dart';
 import '../common/course_surface.dart';
+import '../shell/dock_pin_button.dart';
 import 'library_floor_overview.dart';
 import 'library_seat_bookings.dart';
 import 'library_seat_controls.dart';
@@ -816,7 +818,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
           contentInsets: widget.contentInsets,
           scrollController: widget.scrollController,
           title: '合成示例模式',
-          detail: '合成示例模式下不访问学校图书馆预约，退出示例后可使用。',
+          detail: '示例模式不连接图书馆。',
           actions: [
             if (widget.onExitDemo != null)
               AppActionButton(
@@ -851,7 +853,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
             contentInsets: widget.contentInsets,
             scrollController: widget.scrollController,
             title: '合成示例模式',
-            detail: '合成示例模式下不访问学校图书馆预约，退出示例后可使用。',
+            detail: '示例模式不连接图书馆。',
             actions: [
               if (widget.onExitDemo != null)
                 AppActionButton(
@@ -877,42 +879,50 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
         child: Scaffold(
           backgroundColor: Colors.transparent,
           appBar: AppBar(
-            title: const Text('图书馆座位预约'),
+            backgroundColor: Colors.transparent,
+            surfaceTintColor: Colors.transparent,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            title: const Text(
+              '图书馆座位预约',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             leading: IconButton(
               tooltip: '返回',
               icon: const AppIcon(AppIcons.arrowBack),
               onPressed: () => Navigator.of(context).maybePop(),
             ),
-            actions: !widget.demo && _canRunNativeQueries
-                ? [
-                    ListenableBuilder(
-                      listenable: _queries,
-                      builder: (_, _) => Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Tooltip(
-                            message: '刷新座位或预约',
-                            child: IconButton(
-                              key: const ValueKey('library-refresh-button'),
-                              onPressed: _busy || _queries.loading
-                                  ? null
-                                  : _handleTabRefresh,
-                              icon: const AppIcon(AppIcons.refresh),
-                            ),
-                          ),
-                          Tooltip(
-                            message: '打开学校预约网页',
-                            child: IconButton(
-                              key: const ValueKey('library-official-button'),
-                              onPressed: _busy ? null : _official,
-                              icon: const AppIcon(AppIcons.globe),
-                            ),
-                          ),
-                        ],
+            actions: [
+              if (!widget.demo && _canRunNativeQueries)
+                ListenableBuilder(
+                  listenable: _queries,
+                  builder: (_, _) => Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Tooltip(
+                        message: '刷新座位或预约',
+                        child: IconButton(
+                          key: const ValueKey('library-refresh-button'),
+                          onPressed: _busy || _queries.loading
+                              ? null
+                              : _handleTabRefresh,
+                          icon: const AppIcon(AppIcons.refresh),
+                        ),
                       ),
-                    ),
-                  ]
-                : null,
+                      Tooltip(
+                        message: '打开学校预约网页',
+                        child: IconButton(
+                          key: const ValueKey('library-official-button'),
+                          onPressed: _busy ? null : _official,
+                          icon: const AppIcon(AppIcons.globe),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              const DockPinButton(PinnedDockFeature.library),
+            ],
           ),
           body: SafeArea(top: false, child: body),
         ),
@@ -1280,7 +1290,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
                 const SizedBox(height: AppSpace.md),
                 LibrarySeatStatusCard(
                   title: '学校会话已清除',
-                  detail: '点击后优先复用校园登录状态并自动获取座位；如需验证，将在学校官方页面完成后自动返回。',
+                  detail: '必要时在学校页面完成验证。',
                   actions: [
                     AppActionButton(
                       label: '登录校园账号',
@@ -1307,7 +1317,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
                 const SizedBox(height: AppSpace.md),
                 LibrarySeatStatusCard(
                   title: '需要登录学校账号',
-                  detail: '点击后优先复用校园登录状态并自动获取座位；如需验证，将在学校官方页面完成后自动返回。',
+                  detail: '必要时在学校页面完成验证。',
                   isError: false,
                   actions: [
                     AppActionButton(

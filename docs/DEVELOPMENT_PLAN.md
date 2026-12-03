@@ -10,6 +10,11 @@
   - [PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24)（`main@7114dc1`）：代码结构优化阶段 1–4B（消除循环导入、统一受限 WebView 与会话代次守卫、瘦身 `AppShell`、拆解图书馆 UI 与 `ClassroomCoursePage`、`mobile/lib/ui/` 79 个文件按域归档为 8 个子目录）。
 - **分支与 CI 状态**：GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）。正式生产签名与后续版本发布均待用户对应授权。
 
+## 底栏实看调整（已审核，获准合入）
+
+- 「更多」首卡集中校园登录，图书馆与教务页面可直接用顶栏图钉固定。独立图书馆页顶栏透明，课表顶栏保留找课与同步，录播导入入口在「更多」。
+- 项目信息使用透明卡片与官方品牌标志，教务访问线路在顶栏采用近透明紧凑胶囊。用户于 2026-12-03 授权把本轮改动合入 `main`。[验证记录](STATUS.md#2026-12-02-底栏实看调整)
+
 ## 代码结构优化与精简（已完成并合入 `main@7114dc1`）
 
 | 阶段 | 交付与影响范围 | 审核与验证结论 |
@@ -47,7 +52,7 @@
 | 学校认证与 WebVPN | 模拟器已有 WebVPN 课表回跳与录播原任务回跳样本；待补门户直连回跳、上游故障、录播自然失效恢复、直连 CAS 真机扫码/手机号，以及 7 天自然跨天会话复用。[课表恢复](STATUS.md#2026-11-23-课表完整学期与-webvpn-恢复验收) · [录播恢复](STATUS.md#2026-11-23-录播-webvpn-回跳验收) · [会话采样](research/SESSION_LONGEVITY_TEST.md) |
 | 录播 | 人工实际听音质量与完整课时播放已获用户真机验证通过（无需重验）。剩余待验：启用水印的画面组合、不同媒体节点/网络组合及真实中断后的同步恢复。[播放器验收表](research/PLAYER_ACCEPTANCE.md) |
 | 图书馆 | 物理真机上的真实提交、查单与取消，按学校回执核对（模拟器已有真实端到端样本）。[真实验收记录](STATUS.md#2026-11-20-图书馆座位预约真实验收) |
-| Android 真机与无障碍 | 「更多」/「应用设置」/底栏定制页真机目检、真机性能与功耗（`FrameTiming`）、完整 TalkBack、预测返回预览与取消、物理键盘反向遍历。[UI 验证记录](research/UI_VALIDATION.md) |
+| Android 真机与无障碍 | 「更多」、「应用设置」及功能页固定入口真机目检、真机性能与功耗（`FrameTiming`）、完整 TalkBack、预测返回预览与取消、物理键盘反向遍历。[UI 验证记录](research/UI_VALIDATION.md) |
 | 分支保护与发布 | `main` 已启用 `quality` 必过保护；正式生产签名待建立；已合入主线的底栏自选入口（PR #23）与代码结构优化（PR #24）待后续版本发布授权。[版本与发布规范](VERSIONING.md) |
 | 结构整理 | 阶段 1–4B 已全部完成并合入 `main@7114dc1`；剩余大型页面（`teaching_query_view.dart`、`campus_login_page.dart`、`classroom_player_page.dart`、`import_page.dart` 等）的进一步拆解尚未排期。[架构记录](ARCHITECTURE.md#结构边界与遗留大文件) |
 

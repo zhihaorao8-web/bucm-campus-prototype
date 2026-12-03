@@ -81,7 +81,7 @@ void main() {
             const PageStorageKey('more-page'),
             skipOffstage: false,
           ),
-          matching: find.text('底栏常用入口', skipOffstage: false),
+          matching: find.text('登录校园账号', skipOffstage: false),
         );
         final moreY = tester.getTopLeft(moreTitle).dy;
         await tester.tap(find.byKey(const ValueKey('tab-0')));

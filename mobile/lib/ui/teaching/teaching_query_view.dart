@@ -23,6 +23,7 @@ import '../auth/campus_login_page.dart';
 import '../common/course_surface.dart';
 import '../common/school_loading_view.dart';
 import '../settings/settings_scaffold.dart';
+import '../shell/dock_pin_button.dart';
 import '../common/visual_policy.dart';
 
 /// User-facing route label for undergraduate teaching queries.
@@ -873,6 +874,7 @@ class TeachingQueryView<T, S extends TeachingQuerySession<T>>
     required this.demo,
     this.onExitDemo,
     required this.autoConnect,
+    required this.dockFeature,
     required this.icon,
     required this.keys,
     required this.copy,
@@ -893,6 +895,7 @@ class TeachingQueryView<T, S extends TeachingQuerySession<T>>
   final bool demo;
   final VoidCallback? onExitDemo;
   final bool autoConnect;
+  final PinnedDockFeature dockFeature;
   final AppIconData icon;
   final TeachingQueryKeys keys;
   final TeachingQueryCopy copy;
@@ -1685,7 +1688,11 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       if (widget.embedded) {
         return _buildEmbeddedScrollBody(children: [notice]);
       }
-      return SettingsScaffold(title: copy.pageTitle, children: [notice]);
+      return SettingsScaffold(
+        title: copy.pageTitle,
+        actions: [DockPinButton(widget.dockFeature)],
+        children: [notice],
+      );
     }
 
     if (!_canRunSession || (!widget.embedded && _session == null)) {
@@ -1698,7 +1705,11 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       if (widget.embedded) {
         return _buildEmbeddedScrollBody(children: [notice]);
       }
-      return SettingsScaffold(title: copy.pageTitle, children: [notice]);
+      return SettingsScaffold(
+        title: copy.pageTitle,
+        actions: [DockPinButton(widget.dockFeature)],
+        children: [notice],
+      );
     }
 
     final session = _session;
@@ -1770,6 +1781,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
           highContrast: policy.highContrast,
           onTap: _openRouteMenu,
         ),
+        DockPinButton(widget.dockFeature),
       ],
       fillChild: fillChild,
     );
@@ -2231,75 +2243,95 @@ class _TeachingRouteMenuButton extends StatelessWidget {
     final iconOnly = width < 340 || scale >= 1.6;
     final fill = highContrast
         ? colors.surfaceContainerHighest
-        : colors.surfaceContainerHighest.withValues(alpha: .74);
+        : colors.surfaceContainerHighest.withValues(
+            alpha: AppHeader.routeMenuFillAlpha,
+          );
     final border = highContrast
         ? colors.outline
-        : colors.outlineVariant.withValues(alpha: .85);
+        : colors.outlineVariant.withValues(alpha: .32);
     final fg = enabled
         ? colors.onSurface
         : colors.onSurfaceVariant.withValues(alpha: .48);
+    final radius = BorderRadius.circular(AppRadius.button);
 
-    return Tooltip(
+    final button = Tooltip(
       message: '访问线路：$label',
       child: Semantics(
         button: true,
         enabled: enabled,
         label: '访问线路，$label，点击切换',
         child: Material(
-          key: anchorKey,
-          color: fill,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.button),
-            side: BorderSide(width: highContrast ? 1.1 : .7, color: border),
-          ),
-          clipBehavior: Clip.antiAlias,
+          type: MaterialType.transparency,
           child: InkWell(
             key: buttonKey,
+            borderRadius: radius,
             onTap: enabled ? onTap : null,
             child: ConstrainedBox(
               constraints: BoxConstraints(
                 minWidth: AppLayout.minTap,
                 minHeight: AppLayout.minTap,
-                maxWidth: iconOnly ? 60 : 168,
-                maxHeight: 50,
+                maxWidth: iconOnly
+                    ? AppLayout.minTap
+                    : AppHeader.routeMenuMaxWidth,
               ),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: iconOnly ? AppSpace.sm : AppSpace.md,
-                  vertical: AppSpace.xs,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    AppIcon(
-                      AppIcons.globe,
-                      size: 16,
-                      color: enabled ? colors.primary : fg,
-                    ),
-                    if (!iconOnly) ...[
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: fg,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+              child: Align(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Ink(
+                  key: anchorKey,
+                  height: AppHeader.routeMenuHeight,
+                  decoration: ShapeDecoration(
+                    color: fill,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: radius,
+                      side: BorderSide(
+                        width: highContrast ? 1.1 : .7,
+                        color: border,
                       ),
-                    ],
-                    const SizedBox(width: 4),
-                    AppIcon(AppIcons.chevronDown, size: 14, color: fg),
-                  ],
+                    ),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: iconOnly ? AppSpace.compact : AppSpace.sm,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        AppIcon(
+                          AppIcons.globe,
+                          size: 16,
+                          color: enabled ? colors.primary : fg,
+                        ),
+                        if (!iconOnly) ...[
+                          const SizedBox(width: AppSpace.xs),
+                          Flexible(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: fg,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(width: AppSpace.xs),
+                        AppIcon(AppIcons.chevronDown, size: 12, color: fg),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
         ),
       ),
+    );
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: AppSpace.sm),
+      child: button,
     );
   }
 }

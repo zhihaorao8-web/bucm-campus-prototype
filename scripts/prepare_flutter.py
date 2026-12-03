@@ -21,9 +21,9 @@ def main():
     for name in ('extract.js', 'school-viewport.js', 'export-nav.js', 'coverage-check.js', 'teaching-exam.js', 'teaching-portal.js', 'teaching-grade.js', 'teaching-fitness.js', 'classroom.js', 'classroom-entry.js', 'recording-api-bridge.js', 'recording-api.cjs', 'library-seat-read.js', 'library-seat-write.js'):
         (app / 'assets').mkdir(exist_ok=True)
         shutil.copyfile(ROOT / 'assets' / name, app / 'assets' / name)
-    # Shared user-supplied artwork; generated Flutter assets remain ignored.
-    shutil.copyfile(ROOT / 'design/branding/app-icon.png', app / 'assets/app-icon.png')
-    shutil.copyfile(ROOT / 'design/branding/developer-avatar.png', app / 'assets/developer-avatar.png')
+    # Shared brand artwork; generated Flutter assets remain ignored.
+    for name in ('app-icon.png', 'developer-avatar.png', 'chatgpt-icon.png', 'gemini-icon.png'):
+        shutil.copyfile(ROOT / 'design/branding' / name, app / 'assets' / name)
     parser_folder = target / 'src/main/java/cn/bucm/campusprobe'
     parser_folder.mkdir(parents=True, exist_ok=True)
     for name in ('ScheduleParser', 'CourseTimes', 'CourseImportPlan', 'AcademicTerm', 'ExportWorkbook', 'SchoolExport', 'ClassroomMediaTransport'):
