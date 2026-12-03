@@ -56,6 +56,23 @@
 - Phase 4 审核后，在离线 Android 16 专用模拟器运行 `library_webview_lifecycle_test.dart`。隔离 APK 通过 `:app:assembleDebug --offline -PcampusMediaTest=true` 构建，验包名后用 `flutter drive --use-application-binary` 执行。实测两分钟空闲释放、在途读取期间内存压力延迟回收、Android Home 后释放及恢复前台重建，四个原生 WebView 均由 Android Flutter 插件创建和释放。所有站点响应来自测试拦截，前后台事件由 Android 实际切换。测试约 2 分 3 秒，日志 `build/phase-4-device-webview-prebuilt.log`。
 - 恢复普通 APK 时复现同一 AndroidX 依赖冲突，随后将对齐范围补到 Flutter 测试插件和消费该插件的普通 Debug 配置。根任务 `assembleDebug --offline` 与隔离 `:app:compileDebugAndroidTestJavaWithJavac --offline -PcampusMediaTest=true` 均通过。普通 Debug 包回读为 `cn.bucm.campus_schedule`、版本 `0.61 / code21`，未包含测试素材。正常 Release 应用包已重建，最终 Release 运行时依赖图中无 `androidx.test:runner`。
 
+#### Android 真机 WebView 内存驻留
+
+- 基于 `5a47a87` 构建隔离 Debug 包，在 Android 17 ARM64 真机、Android System WebView `157.0.8103.50` 上运行合成座位请求。断言通过，覆盖两分钟空闲销毁、在途读取遇 Flutter 内存压力后延迟销毁、按系统 Home 后销毁、回到前台重新查询和最终 reset。应用及其关联 Chromium renderer 的 PSS 通过 `dumpsys meminfo` 采集，各阶段取三次样本的中位数，Home 前一行仅采一次。
+
+| 采样阶段 | 应用 PSS (MiB) | 关联 renderer PSS (MiB) | 合计 PSS (MiB) |
+|---|---:|---:|---:|
+| 首次请求前 | 332.85 | 12.45 | 345.30 |
+| 首次打开并复用 | 360.18 | 51.83 | 412.01 |
+| 空闲销毁后 1–6 秒 | 372.93 | 55.86 | 428.79 |
+| 内存压力触发销毁后 1–6 秒 | 374.04 | 57.54 | 431.57 |
+| 按 Home 前 | 374.74 | 57.95 | 432.68 |
+| 后台销毁后 2–10 秒 | 298.38 | 57.95 | 356.31 |
+| 返回前台并重新打开 | 373.10 | 59.12 | 432.22 |
+| 最终 reset 后 | 373.70 | 59.11 | 432.80 |
+
+- 空闲销毁后总 PSS 未下降，采样中一直能看到一个关联的 renderer。退后台时总 PSS 下降 76.37 MiB，降幅来自应用进程，renderer PSS 基本持平。前后台状态同时改变，无法从本轮数据分离由 WebView 销毁带来的净内存收益。当前证据来自单台设备的一轮合成 Debug 测试，`e0f0fe8` 对照与 Release 驻留待验证。原始采样仅保存在本机构建目录。
+
 ### 性能优化全分支收尾
 
 - 四阶段覆盖持续背景与选座画布、主壳与周表的更新范围、大 JSON 与 Android Release 裁剪实证，以及 HLS 辅流与 WebView 生命周期。功能源码为 `d5cb0663ed458909f7ddf1a21b3fad5405c032f3`。
