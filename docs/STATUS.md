@@ -52,6 +52,13 @@
 - 图书馆专项 62 项通过。通过 Headless 平台替身验证两分钟空闲释放、后台释放、内存压力延迟到并发读写完成、新操作重新打开、会话代次变化丢弃迟到结果且旧请求不阻碍新 WebView 回收。现有预约与取消中断用例覆盖无自动写入重试。
 - `--changed --base origin/main` 静态分析通过，Flutter 默认 592 通过 / 9 条件跳过，直取专项 23 通过。报告 `report-28db5dfb8f6045e68dc9019400ac35a3.json`。
 
+### 性能优化全分支收尾
+
+- 四阶段覆盖持续背景与选座画布、主壳与周表的更新范围、大 JSON 与 Android Release 裁剪实证，以及 HLS 辅流与 WebView 生命周期。功能源码为 `d5cb0663ed458909f7ddf1a21b3fad5405c032f3`。
+- 在干净的功能提交上运行 `python scripts/check.py --all --flutter C:/studentsAPP/build/toolchain/flutter/bin/flutter.bat`，27 个宿主步骤通过。静态分析无问题，Flutter 默认 592 通过 / 9 条件跳过，直取专项 23 通过。报告 `report-0884eebbcffa4753a666180bff4a9a03.json`。
+- 物理设备对照。整轮优化与 `8b525e9` 对照，单看 Phase 4 时与 `e0f0fe8` 对照。使用相同设备、构建模式、亮度、温度、网络与输入。用 Flutter `FrameTiming` 和 Perfetto 在设备支持的 60/90/120 Hz 下记录 UI/Raster 帧耗时 p50/p95/p99、丢帧、实际刷新率、GPU 驻留和功耗。覆盖背景稳态、课表切周、座位缩放、加载等待和大档案读写。
+- HLS 对照。先用隔离设备测试验证同步与播放控制，再用包含高低两档且由用户授权的样本核对辅流选档、主画面升档、单档回退，并比较双路解码帧耗时、带宽和纹理内存。图书馆在同一设备对比请求完成、空闲到期、退后台及重入后的进程 PSS 和响应时间，核对在途预约或取消的结果只处理一次。
+
 ## 2026-12-03 代码结构优化阶段 4B
 
 - 用户已审核通过阶段 4A（`3b987cf`）与阶段 4B（`a631736`），整轮阶段 1–4B 已于 2026-12-03 经 [PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24) 合入 `main@7114dc1`（`quality` CI [Run 46934394793](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46934394793) 通过）。基于 `3b987cf`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 4B 由 Codex（`gpt-6.2-astra`，`high`）实施并经主 Agent 审核通过。
