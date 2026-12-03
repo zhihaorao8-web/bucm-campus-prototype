@@ -46,6 +46,7 @@
 
 - `--module player` 静态分析及 Java/Node 合成检查通过，Flutter 71 通过 / 1 条件跳过。报告 `report-ca188cc101744d31a5a7ea5e1f5925b3.json`。正常包 `:app:compileReleaseJavaWithJavac` 通过。已编译应用类配合本机缓存，由 `javac` 复核隔离媒体测试的 3 份 Java 源码。
 - 隔离 Android Gradle 编译先遇本机代理不可用，离线重试在 `integration_test` 解析严格约束的 `androidx.test:runner:1.3.0` 时失败。改动后的实际双路解码和主辅交换仍待 Android 验证。本次无在线模拟器，`check_native_media.py` 的六项设备测试及真机带宽、纹理内存、音画和高清恢复未验。
+- Phase 4 审核后，隔离媒体 Gradle 配置在应用和 Flutter `integration_test` 插件的依赖图中统一使用 AndroidX Runner `1.6.2` 和 JUnit 扩展 `1.2.1`。使用本机缓存执行 `:app:compileDebugAndroidTestJavaWithJavac --offline -PcampusMediaTest=true` 通过。设备运行结果另记。
 
 ### Phase 4B 图书馆 WebView 回收
 

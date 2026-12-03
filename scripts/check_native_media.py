@@ -64,6 +64,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ffmpeg', default=shutil.which('ffmpeg'))
     parser.add_argument('--device', help='Run isolated instrumentation on the only attached emulator.')
+    parser.add_argument('--offline', action='store_true', help='Resolve Gradle dependencies from the local cache.')
     args = parser.parse_args()
     if not args.ffmpeg or not Path(args.ffmpeg).is_file():
         parser.error('Provide --ffmpeg with a local FFmpeg executable (or add it to PATH).')
@@ -97,7 +98,10 @@ def main():
     summary.unlink(missing_ok=True)
     started = time.time()
     # A qualified task avoids running unrelated plugins' own instrumentation.
-    subprocess.run([str(gradle), ':app:connectedDebugAndroidTest', '-PcampusMediaTest=true', '--info'],
+    gradle_args = [str(gradle), ':app:connectedDebugAndroidTest', '-PcampusMediaTest=true', '--info']
+    if args.offline:
+        gradle_args.append('--offline')
+    subprocess.run(gradle_args,
                    cwd=ROOT / 'mobile/android', env=env, check=True)
     reports = ROOT / 'mobile/build/app/outputs/androidTest-results/connected/debug'
     cases = []
