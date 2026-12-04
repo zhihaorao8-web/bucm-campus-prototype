@@ -11,6 +11,7 @@ import '../common/app_icons.dart';
 import '../common/app_theme.dart';
 import 'course_widgets.dart';
 import '../common/quiet_backdrop.dart';
+import '../common/visual_policy.dart';
 
 double lessonProgress(Occurrence event, DateTime now) =>
     (now.difference(event.start).inMilliseconds /
@@ -201,11 +202,13 @@ class TodayCourseTimeline extends StatelessWidget {
     super.key,
     required this.events,
     required this.now,
-    required this.hasRecordings,
+    this.hasRecordings,
+    this.showRecordingBadges = false,
   });
   final List<Occurrence> events;
   final DateTime now;
-  final bool Function(Course) hasRecordings;
+  final bool Function(Course)? hasRecordings;
+  final bool showRecordingBadges;
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -250,7 +253,8 @@ class TodayCourseTimeline extends StatelessWidget {
             first: index == 0,
             last: index == events.length - 1,
             colorIndex: index % 5,
-            hasRecordings: hasRecordings(event.course),
+            hasRecordings: hasRecordings?.call(event.course) ?? false,
+            showRecordingBadge: showRecordingBadges,
             conflict: events.any(
               (other) =>
                   other != event &&
@@ -306,16 +310,26 @@ class WavyProgressIndicator extends ConsumerStatefulWidget {
 class _WavyProgressIndicatorState extends ConsumerState<WavyProgressIndicator>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _phase;
+  final _paintPhase = ValueNotifier(0.0);
+  final _repaintCadence = AmbientRepaintCadence();
   bool _foreground = true;
 
   @override
   void initState() {
     super.initState();
-    _phase = AnimationController(vsync: this, duration: AppMotion.wave);
+    _phase = AnimationController(vsync: this, duration: AppMotion.wave)
+      ..addListener(_samplePhase);
     _foreground =
         WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  void _samplePhase() {
+    final elapsed = _phase.lastElapsedDuration;
+    if (elapsed != null && _repaintCadence.shouldRepaint(elapsed)) {
+      _paintPhase.value = _phase.value;
+    }
   }
 
   @override
@@ -328,6 +342,7 @@ class _WavyProgressIndicatorState extends ConsumerState<WavyProgressIndicator>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _phase.dispose();
+    _paintPhase.dispose();
     super.dispose();
   }
 
@@ -341,9 +356,12 @@ class _WavyProgressIndicatorState extends ConsumerState<WavyProgressIndicator>
         TickerMode.valuesOf(context).enabled &&
         ref.watch(ambientMotionEnabledProvider);
     if (animate && !_phase.isAnimating) {
+      _repaintCadence.reset();
       _phase.repeat();
     } else if (!animate && _phase.isAnimating) {
       _phase.stop();
+      // Resume from the last painted phase.
+      _phase.value = _paintPhase.value;
     }
 
     final theme = Theme.of(context);
@@ -367,7 +385,7 @@ class _WavyProgressIndicatorState extends ConsumerState<WavyProgressIndicator>
           child: CustomPaint(
             painter: _WavyProgressPainter(
               value: progress,
-              phase: _phase,
+              phase: _paintPhase,
               activeColor: active,
               trackColor: track,
               strokeWidth: widget.strokeWidth,
@@ -394,10 +412,17 @@ class _WavyProgressPainter extends CustomPainter {
     required this.amplitude,
     required this.wavelength,
     required this.gap,
-  }) : super(repaint: phase);
+  }) : _activePaint = (Paint()
+         ..color = activeColor
+         ..style = PaintingStyle.stroke
+         ..strokeWidth = strokeWidth
+         ..strokeCap = StrokeCap.round
+         ..strokeJoin = StrokeJoin.round),
+       _trackPaint = (Paint()..color = trackColor),
+       super(repaint: phase);
 
   final double value;
-  final Animation<double> phase;
+  final ValueNotifier<double> phase;
   final Color activeColor;
   final Color trackColor;
   final double strokeWidth;
@@ -405,6 +430,9 @@ class _WavyProgressPainter extends CustomPainter {
   final double amplitude;
   final double wavelength;
   final double gap;
+  final Paint _activePaint;
+  final Paint _trackPaint;
+  final Path _path = Path();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -418,27 +446,21 @@ class _WavyProgressPainter extends CustomPainter {
     final activeWidth = usable * value;
 
     if (value > 0) {
-      final path = Path();
+      _path.reset();
       final endX = halfStroke + activeWidth;
       final phaseShift = phase.value * math.pi * 2;
       double yAt(double x) =>
           centerY -
           effectiveAmp *
-              math.sin((2 * math.pi * (x - halfStroke) / wavelength) - phaseShift);
-      path.moveTo(halfStroke, yAt(halfStroke));
+              math.sin(
+                (2 * math.pi * (x - halfStroke) / wavelength) - phaseShift,
+              );
+      _path.moveTo(halfStroke, yAt(halfStroke));
       for (var x = halfStroke + 1.5; x < endX; x += 1.5) {
-        path.lineTo(x, yAt(x));
+        _path.lineTo(x, yAt(x));
       }
-      path.lineTo(endX, yAt(endX));
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = activeColor
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = strokeWidth
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
+      _path.lineTo(endX, yAt(endX));
+      canvas.drawPath(_path, _activePaint);
     }
 
     if (value < 1) {
@@ -453,7 +475,7 @@ class _WavyProgressPainter extends CustomPainter {
             centerY + trackHeight / 2,
             Radius.circular(trackHeight / 2),
           ),
-          Paint()..color = trackColor,
+          _trackPaint,
         );
       }
     }
@@ -479,11 +501,12 @@ class _TimelineEvent extends StatelessWidget {
     required this.last,
     required this.colorIndex,
     required this.hasRecordings,
+    required this.showRecordingBadge,
     required this.conflict,
   });
   final Occurrence event;
   final DateTime now;
-  final bool first, last, hasRecordings, conflict;
+  final bool first, last, hasRecordings, showRecordingBadge, conflict;
   final int colorIndex;
   @override
   Widget build(BuildContext context) {
@@ -548,6 +571,7 @@ class _TimelineEvent extends StatelessWidget {
                 colorIndex: colorIndex,
                 conflict: conflict,
                 hasRecordings: hasRecordings,
+                showRecordingBadge: showRecordingBadge,
               ),
             ),
           ),

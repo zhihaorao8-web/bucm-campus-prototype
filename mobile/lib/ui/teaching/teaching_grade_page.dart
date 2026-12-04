@@ -110,17 +110,15 @@ class TeachingGradePage extends StatelessWidget {
       dockFeature: PinnedDockFeature.grade,
       loginOpener: loginOpener,
       officialPageBuilder: officialPageBuilder,
-      resultsBuilder: _buildGradeResults,
+      sliverResultsBuilder: _buildGradeResults,
     );
   }
 
-  Widget _buildGradeResults(
+  TeachingQuerySliverResults _buildGradeResults(
     BuildContext context, {
     required TeachingGradeSession session,
     required String selectedTerm,
     required AppVisualPolicy policy,
-    required VoidCallback? onOpenOfficial,
-    required VoidCallback? onOpenLogin,
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -130,63 +128,80 @@ class TeachingGradePage extends StatelessWidget {
         : '$selectedTerm 课程成绩';
     final records = session.records;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: AppSpace.sm,
-                runSpacing: AppSpace.xs,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      headerTitle,
-                      style: theme.textTheme.titleMedium,
+    return (
+      semanticChildCount: records.length,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.xs,
+              0,
+              AppSpace.xs,
+              AppSpace.md,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: AppSpace.sm,
+                  runSpacing: AppSpace.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        headerTitle,
+                        style: theme.textTheme.titleMedium,
+                      ),
                     ),
-                  ),
-                  Text(
-                    '共 ${records.length} 条记录',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colors.primary,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: tabularTime,
+                    Text(
+                      '共 ${records.length} 条记录',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.primary,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: tabularTime,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '本次筛选：$filterLabel',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                  fontFeatures: tabularTime,
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 2),
+                Text(
+                  '本次筛选：$filterLabel',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontFeatures: tabularTime,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: AppSpace.md),
-        for (var i = 0; i < records.length; i++) ...[
-          _GradeRecordCard(
-            key: ValueKey('teaching-grade-card-$i'),
-            grade: records[i],
-            highContrast: policy.highContrast,
+        SliverList.builder(
+          itemCount: records.length,
+          itemBuilder: (context, i) => Padding(
+            padding: EdgeInsets.only(
+              bottom: i < records.length - 1 ? AppSpace.md : 0,
+            ),
+            child: _GradeRecordCard(
+              key: ValueKey('teaching-grade-card-$i'),
+              grade: records[i],
+              highContrast: policy.highContrast,
+            ),
           ),
-          if (i < records.length - 1) const SizedBox(height: AppSpace.md),
-        ],
-        const SizedBox(height: AppSpace.md),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
-          child: Text(
-            '以上成绩读取自学校教务页面，分数、绩点与标识均保留学校原文，不自动推算 GPA；离开页面后不留存本机记录。',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.xs,
+              AppSpace.md,
+              AppSpace.xs,
+              0,
+            ),
+            child: Text(
+              '以上成绩读取自学校教务页面，分数、绩点与标识均保留学校原文，不自动推算 GPA；离开页面后不留存本机记录。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
             ),
           ),
         ),

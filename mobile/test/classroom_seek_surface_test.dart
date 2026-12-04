@@ -21,7 +21,7 @@ void main() {
             child: ValueListenableBuilder<(int, int, bool)>(
               valueListenable: state,
               builder: (_, value, _) => ClassroomSeekSurface(
-                position: value.$1,
+                readPosition: () => state.value.$1,
                 duration: value.$2,
                 enabled: value.$3,
                 formatTime: (value) => '$value',

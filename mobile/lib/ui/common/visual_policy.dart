@@ -1,6 +1,105 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import '../../application/appearance_controller.dart';
+import '../../design/app_tokens.dart';
+
+/// Samples decorative paint at about 30 fps while its source clock keeps time.
+class AmbientRepaintCadence {
+  static const _intervalMicros = 33000;
+  int? _lastPaintMicros;
+
+  bool shouldRepaint(Duration elapsed, {bool interactive = false}) {
+    final now = elapsed.inMicroseconds;
+    final previous = _lastPaintMicros;
+    if (!interactive && previous != null && now - previous < _intervalMicros) {
+      return false;
+    }
+    _lastPaintMicros = now;
+    return true;
+  }
+
+  void reset() => _lastPaintMicros = null;
+}
+
+/// Publishes only changes in the header scrim's quantized scroll tint.
+class HeaderTintBuilder extends StatefulWidget {
+  const HeaderTintBuilder({
+    super.key,
+    required this.scroll,
+    required this.builder,
+  });
+
+  final ScrollController scroll;
+  final Widget Function(BuildContext, double tint) builder;
+
+  @override
+  State<HeaderTintBuilder> createState() => _HeaderTintBuilderState();
+}
+
+class _HeaderTintBuilderState extends State<HeaderTintBuilder> {
+  static const _steps = 32;
+  late int _step;
+  bool _syncScheduled = false;
+
+  int _readStep() {
+    final scroll = widget.scroll;
+    final position = scroll.hasClients ? scroll.positions.last : null;
+    final offset = position != null && position.hasPixels
+        ? position.pixels
+        : 0.0;
+    return ((offset / AppHeader.fadeDistance).clamp(0.0, 1.0) * _steps).round();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _step = _readStep();
+    widget.scroll.addListener(_syncTint);
+    _syncAfterFrame();
+  }
+
+  @override
+  void didUpdateWidget(covariant HeaderTintBuilder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scroll == widget.scroll) return;
+    oldWidget.scroll.removeListener(_syncTint);
+    widget.scroll.addListener(_syncTint);
+    _step = _readStep();
+    _syncAfterFrame();
+  }
+
+  void _syncAfterFrame() {
+    if (_syncScheduled) return;
+    _syncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncScheduled = false;
+      if (mounted) _syncTint();
+    });
+  }
+
+  void _syncTint() {
+    final next = _readStep();
+    if (next == _step) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      _syncAfterFrame();
+      return;
+    }
+    setState(() => _step = next);
+  }
+
+  @override
+  void dispose() {
+    widget.scroll.removeListener(_syncTint);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(
+    context,
+    AppHeader.tint(AppHeader.fadeDistance * _step / _steps),
+  );
+}
 
 /// Shared system/user accessibility decisions. Background animation still owns
 /// foreground/TickerMode checks; reduced motion does not remove static material.

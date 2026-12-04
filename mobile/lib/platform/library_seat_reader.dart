@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import '../config/network_policy.dart';
@@ -38,14 +39,78 @@ class LibraryWriteResult {
   final String reason;
 }
 
-class LibrarySeatReader {
+class LibrarySeatReader with WidgetsBindingObserver {
   HeadlessInAppWebView? _view;
   Future<InAppWebViewController?>? _opening;
   HeadlessInAppWebView? _reuseView;
   Completer<bool>? _reuseDone;
+  Timer? _idleTimer;
+  VoidCallback? _stopSessionListener;
+  int _generation = 0;
+  int _activeRequests = 0;
+  bool _releaseWhenIdle = false;
   static const _document = '$_origin$_path';
   static const _origin = LibrarySeatPolicy.origin;
   static const _path = LibrarySeatPolicy.document;
+
+  bool _isBackground(AppLifecycleState? state) =>
+      state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
+
+  Future<T> _useReader<T>(Future<T> Function() request) async {
+    _idleTimer?.cancel();
+    _idleTimer = null;
+    if (_stopSessionListener == null) {
+      final binding = WidgetsBinding.instance;
+      binding.addObserver(this);
+      _releaseWhenIdle = _isBackground(binding.lifecycleState);
+      _stopSessionListener = schoolSessionEpoch.listen(() {
+        // Session invalidation intentionally supersedes even in-flight work.
+        unawaited(_reclaim());
+      });
+    }
+    final generation = _generation;
+    _activeRequests++;
+    try {
+      return await request();
+    } finally {
+      _finishRequest(generation);
+    }
+  }
+
+  void _finishRequest(int generation) {
+    if (generation != _generation) return;
+    _activeRequests--;
+    if (_activeRequests != 0 || _opening == null) return;
+    if (_releaseWhenIdle) {
+      unawaited(_reclaim());
+    } else {
+      _idleTimer = Timer(LibrarySeatPolicy.idleViewTimeout, _requestReclaim);
+    }
+  }
+
+  void _requestReclaim() {
+    _idleTimer?.cancel();
+    _idleTimer = null;
+    _releaseWhenIdle = true;
+    if (_activeRequests == 0) unawaited(_reclaim());
+  }
+
+  Future<void> _reclaim() async {
+    try {
+      await reset();
+    } catch (_) {
+      // Detachment is synchronous. A native disposal failure must not prevent
+      // the next user action from opening a new reader.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_isBackground(state)) _requestReclaim();
+  }
+
+  @override
+  void didHaveMemoryPressure() => _requestReclaim();
 
   Future<InAppWebViewController?> _open() async {
     final ready = Completer<InAppWebViewController?>();
@@ -229,6 +294,17 @@ class LibrarySeatReader {
   }
 
   Future<void> reset() async {
+    _generation++;
+    _activeRequests = 0;
+    _idleTimer?.cancel();
+    _idleTimer = null;
+    _releaseWhenIdle = false;
+    final stopListening = _stopSessionListener;
+    if (stopListening != null) {
+      _stopSessionListener = null;
+      stopListening();
+      WidgetsBinding.instance.removeObserver(this);
+    }
     final view = _view;
     final reuseView = _reuseView;
     final reuseDone = _reuseDone;
@@ -245,7 +321,10 @@ class LibrarySeatReader {
     ]);
   }
 
-  Future<Map<String, dynamic>> _read(Map<String, Object> job) async {
+  Future<Map<String, dynamic>> _read(Map<String, Object> job) =>
+      _useReader(() => _readCommand(job));
+
+  Future<Map<String, dynamic>> _readCommand(Map<String, Object> job) async {
     final opening = _opening ??= _open();
     final web = await opening.catchError((Object _) => null);
     if (web == null || !identical(_opening, opening)) {
@@ -256,9 +335,7 @@ class LibrarySeatReader {
       final src = await rootBundle.loadString(LibrarySeatPolicy.readAsset);
       if (!identical(_opening, opening)) throw LibraryReadFailure.unavailable;
       final response = await web
-          .callAsyncJavaScript(
-            functionBody: _scriptWithCommand(src, job),
-          )
+          .callAsyncJavaScript(functionBody: _scriptWithCommand(src, job))
           .timeout(LibrarySeatPolicy.timeout + const Duration(seconds: 2));
       final value = response?.value;
       if (!identical(_opening, opening) ||
@@ -331,7 +408,10 @@ class LibrarySeatReader {
     'page': page,
   });
 
-  Future<LibraryWriteResult> _write(Map<String, Object> command) async {
+  Future<LibraryWriteResult> _write(Map<String, Object> command) =>
+      _useReader(() => _writeCommand(command));
+
+  Future<LibraryWriteResult> _writeCommand(Map<String, Object> command) async {
     final opening = _opening ??= _open();
     final web = await opening.catchError((Object _) => null);
     if (web == null || !identical(_opening, opening)) {
@@ -358,7 +438,8 @@ class LibrarySeatReader {
         return const LibraryWriteResult(LibraryWriteStatus.uncertain);
       }
       final payload = jsonDecode(value) as Map<String, dynamic>;
-      String field(String key) => payload[key] is String ? payload[key] as String : '';
+      String field(String key) =>
+          payload[key] is String ? payload[key] as String : '';
       switch (payload['status']) {
         case 'ok':
           return LibraryWriteResult(
@@ -389,7 +470,9 @@ class LibrarySeatReader {
     } catch (_) {
       if (identical(_opening, opening)) await reset();
       return LibraryWriteResult(
-        invoked ? LibraryWriteStatus.uncertain : LibraryWriteStatus.precheckFailed,
+        invoked
+            ? LibraryWriteStatus.uncertain
+            : LibraryWriteStatus.precheckFailed,
       );
     }
   }

@@ -38,7 +38,22 @@ class LiquidGlassSurface extends ConsumerStatefulWidget {
 class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
   ui.FragmentProgram? _program;
   ui.FragmentShader? _shader;
+  late ui.ImageFilter _blurFilter = _createBlurFilter();
   bool _failed = false;
+
+  ui.ImageFilter _createBlurFilter() => ui.ImageFilter.blur(
+    sigmaX: widget.blur,
+    sigmaY: widget.blur,
+    tileMode: ui.TileMode.clamp,
+  );
+
+  @override
+  void didUpdateWidget(covariant LiquidGlassSurface oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.blur != oldWidget.blur) {
+      _blurFilter = _createBlurFilter();
+    }
+  }
 
   @override
   void dispose() {
@@ -69,11 +84,7 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
           borderRadius: BorderRadius.circular(widget.radius),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              ui.ImageFilter filter = ui.ImageFilter.blur(
-                sigmaX: widget.blur,
-                sigmaY: widget.blur,
-                tileMode: ui.TileMode.clamp,
-              );
+              var filter = _blurFilter;
               final shader = enableBackdrop ? _shader : null;
               if (shader != null &&
                   !_failed &&

@@ -26,6 +26,12 @@ class AcrylicSurface extends ConsumerWidget {
   final bool liquidGlass;
   final double edgeDepth, refraction;
 
+  static final _focusBlurFilter = ui.ImageFilter.blur(
+    sigmaX: AppSurface.focusBlur,
+    sigmaY: AppSurface.focusBlur,
+    tileMode: ui.TileMode.clamp,
+  );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(currentAppearanceProvider);
@@ -99,11 +105,7 @@ class AcrylicSurface extends ConsumerWidget {
                           child: BackdropFilter(
                             key: blurKey,
                             enabled: !opaque && !suspended,
-                            filter: ui.ImageFilter.blur(
-                              sigmaX: AppSurface.focusBlur,
-                              sigmaY: AppSurface.focusBlur,
-                              tileMode: ui.TileMode.clamp,
-                            ),
+                            filter: _focusBlurFilter,
                             child: DecoratedBox(
                               decoration: surfaceDecoration,
                               child: const SizedBox.expand(),

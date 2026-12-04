@@ -6,12 +6,14 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:campus_schedule/config/playback_policy.dart';
 import 'package:campus_schedule/data/classroom_playback_progress.dart';
 import 'package:campus_schedule/application/classroom_playback_progress_session.dart';
 import 'package:campus_schedule/platform/classroom_player.dart';
 import 'package:campus_schedule/platform/school_adapter.dart';
 import 'package:campus_schedule/ui/classroom/classroom_player_page.dart';
 import 'package:campus_schedule/ui/classroom/classroom_player_route.dart';
+import 'package:campus_schedule/ui/classroom/classroom_seek_surface.dart';
 import 'package:campus_schedule/ui/classroom/classroom_course_page.dart';
 import 'package:campus_schedule/platform/classroom_access.dart';
 import 'package:campus_schedule/platform/classroom_session_cache.dart';
@@ -39,7 +41,7 @@ ClassroomPlaybackProgress progress(int position, {int duration = 600000}) =>
 
 class MemoryProgress extends ClassroomPlaybackProgressStore {
   final values = <String, ClassroomPlaybackProgress>{};
-  int epoch = 0, writes = 0, reads = 0;
+  int epoch = 0, writes = 0, reads = 0, saveCalls = 0;
   bool failRead = false, failSave = false;
   Completer<ClassroomPlaybackProgress?>? readGate;
   Completer<void>? writeGate;
@@ -60,6 +62,7 @@ class MemoryProgress extends ClassroomPlaybackProgressStore {
     ClassroomPlaybackProgress progress, {
     required int revision,
   }) async {
+    saveCalls++;
     if (failSave) throw FileSystemException('synthetic storage failure');
     if (writeGate != null) await writeGate!.future;
     if (revision != epoch) return;
@@ -213,7 +216,7 @@ void main() {
     },
   );
 
-  testWidgets('continue, periodic updates and final snapshot are local only', (
+  testWidgets('paused timers skip writes and save seek and exit changes', (
     tester,
   ) async {
     final h = ProgressHarness();
@@ -221,19 +224,56 @@ void main() {
     await h.start(tester);
     expect(h.session!.choicePosition, 120000);
     expect(h.session!.blocked, isTrue);
-    expect(h.store.writes, 0);
+    expect(h.store.saveCalls, 0);
     await h.session!.choose(resume: true);
     expect(h.data['position'], 120000);
     expect(h.data['playing'], isTrue);
+    expect(h.store.saveCalls, 1);
     h.data['position'] = 125000;
     await h.refresh(tester);
     await tester.pump(const Duration(seconds: 5));
     expect(h.store.values[h.id.key]!.position, 125000);
-    h.data['position'] = 128000;
-    await h.refresh(tester);
-    await h.close(tester);
+    expect(h.store.saveCalls, 2);
+
+    await h.player.command('pause');
+    await tester.pump(const Duration(minutes: 1));
+    expect(h.store.saveCalls, 2);
+    await h.player.command('seek', {'position': 128000});
+    await tester.pump(const Duration(seconds: 5));
     expect(h.store.values[h.id.key]!.position, 128000);
+    expect(h.store.saveCalls, 3);
+
+    await h.player.command('seek', {'position': 130000});
+    await h.close(tester);
+    expect(h.store.values[h.id.key]!.position, 130000);
+    expect(h.store.saveCalls, 4);
     expect(h.commands, isNot(contains('report')));
+  });
+
+  testWidgets('deduplication uses the clamped position and the duration', (
+    tester,
+  ) async {
+    final h = ProgressHarness();
+    h.data.addAll({'position': 601000, 'duration': 600000});
+    await h.start(tester);
+    await h.player.command('play');
+    await h.session!.save();
+    expect(h.store.values[h.id.key]!.position, 600000);
+    expect(h.store.saveCalls, 1);
+
+    h.data['position'] = 600000;
+    await h.refresh(tester);
+    await h.session!.save();
+    expect(h.store.saveCalls, 1);
+
+    h.data['duration'] = 601000;
+    await h.refresh(tester);
+    await h.session!.save();
+    expect(h.store.values[h.id.key]!.position, 600000);
+    expect(h.store.values[h.id.key]!.duration, 601000);
+    expect(h.store.saveCalls, 2);
+    await h.close(tester);
+    expect(h.store.saveCalls, 2);
   });
 
   testWidgets(
@@ -267,16 +307,27 @@ void main() {
       expect(h.session!.warning, contains('未能读取'));
       await h.player.command('play');
       await tester.pump(const Duration(seconds: 10));
-      expect(h.store.writes, 0);
+      expect(h.store.saveCalls, 0);
       await h.close(tester);
+      expect(h.store.saveCalls, 0);
       final write = ProgressHarness();
-      write.store.failSave = true;
+      write.data['position'] = 30000;
       await write.start(tester);
       await write.player.command('play');
       await write.session!.save();
+      expect(write.store.values[write.id.key]!.position, 30000);
+
+      write.store.failSave = true;
+      await write.player.command('seek', {'position': 40000});
+      await write.session!.save();
       expect(write.session!.warning, contains('未能保存'));
       expect(write.player.state.playing, isTrue);
+      expect(write.store.saveCalls, 2);
+      write.store.failSave = false;
+      await tester.pump(const Duration(seconds: 10));
       await write.close(tester);
+      expect(write.store.saveCalls, 2);
+      expect(write.store.values[write.id.key]!.position, 30000);
     },
   );
 
@@ -331,19 +382,50 @@ void main() {
     tester,
   ) async {
     final h = ProgressHarness();
+    h.data['position'] = 40000;
     await h.start(tester);
     await h.player.command('play');
+    await h.session!.save();
+    expect(h.store.values[h.id.key]!.position, 40000);
+
     h.store.writeGate = Completer();
-    h.data['position'] = 30000;
-    await h.refresh(tester);
+    await h.player.command('seek', {'position': 30000});
     final writing = h.session!.save();
-    h.data['position'] = 40000;
-    await h.refresh(tester);
+    await h.player.command('seek', {'position': 40000});
+    await h.session!.save();
     await h.close(tester);
+    expect(h.store.saveCalls, 2);
     h.store.writeGate!.complete();
     await writing;
     await tester.pump();
+    expect(h.store.saveCalls, 3);
+    expect(h.store.writes, 3);
     expect(h.store.values[h.id.key]!.position, 40000);
+  });
+
+  testWidgets('clear blocks an in-flight save and its queued change', (
+    tester,
+  ) async {
+    final h = ProgressHarness();
+    await h.start(tester);
+    await h.player.command('play');
+    await h.player.command('seek', {'position': 30000});
+    await h.session!.save();
+    expect(h.store.writes, 1);
+
+    h.store.writeGate = Completer();
+    await h.player.command('seek', {'position': 40000});
+    final writing = h.session!.save();
+    await h.player.command('seek', {'position': 50000});
+    await h.session!.save();
+    await h.store.clear();
+    expect(h.session!.invalidated, isTrue);
+    h.store.writeGate!.complete();
+    await writing;
+    await h.close(tester);
+    expect(h.store.saveCalls, 2);
+    expect(h.store.writes, 1);
+    expect(h.store.values, isEmpty);
   });
 
   for (final choice in ['继续观看', '从头播放', '返回列表', '清除会话']) {
@@ -460,6 +542,124 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets(
+    'position polls isolate playback widgets and keep both seek inputs current',
+    (tester) async {
+      final h = ProgressHarness();
+      h.data.addAll({'position': 30000, 'small': null});
+      h.setup();
+      addTearDown(h.store.dispose);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (_) async => null,
+      );
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      tester.view.physicalSize = const Size(640, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ClassroomPlayerPage(
+            title: '合成课堂',
+            controller: h.player,
+            identity: h.id,
+            progressStore: h.store,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(h.store.reads, 1);
+
+      Future<void> poll() async {
+        await tester.pump(PlaybackPolicy.statePoll);
+        await tester.pump();
+      }
+
+      final page = find.byType(Scaffold);
+      final slider = find.byType(Slider);
+      final texture = find.byWidgetPredicate(
+        (widget) => widget is Texture && widget.textureId == 1,
+      );
+      final surface = find.byWidgetPredicate(
+        (widget) => widget is ClassroomSeekSurface,
+      );
+      final forward = find.byWidgetPredicate(
+        (widget) => widget is IconButton && widget.tooltip == '前进10秒',
+      );
+      final initialPage = tester.widget(page);
+      final initialTexture = tester.widget(texture);
+      final initialSurface = tester.widget(surface);
+      final initialForward = tester.widget(forward);
+      final initialLabel = find.text('00:30 / 10:00');
+      final initialTime = tester.widget(initialLabel);
+
+      h.data['position'] = 30400;
+      await poll();
+      expect(tester.widget<Slider>(slider).value, 30400);
+      expect(tester.widget(initialLabel), same(initialTime));
+      h.data['position'] = 31500;
+      await poll();
+      expect(tester.widget<Slider>(slider).value, 31500);
+      expect(find.text('00:31 / 10:00'), findsOneWidget);
+      expect(tester.widget(page), same(initialPage));
+      expect(tester.widget(texture), same(initialTexture));
+      expect(tester.widget(surface), same(initialSurface));
+      expect(tester.widget(forward), same(initialForward));
+      await tester.tap(forward);
+      await tester.pump();
+      expect(h.data['position'], 41500);
+
+      Future<int> swipeTarget() async {
+        final seeks = h.commands.where((command) => command == 'seek');
+        final count = seeks.length;
+        await tester.drag(surface, const Offset(72, 0));
+        await tester.pump();
+        expect(seeks, hasLength(count + 1));
+        return h.data['position']! as int;
+      }
+
+      final firstTarget = await swipeTarget();
+      expect(firstTarget, greaterThan(41500));
+      final beforePoll = tester.widget(surface);
+      h.data['position'] = 91500;
+      await poll();
+      expect(tester.widget(surface), same(beforePoll));
+      final secondTarget = await swipeTarget();
+      expect(secondTarget - firstTarget, 50000);
+
+      await tester.tap(find.text('横屏'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('切换画面'));
+      await tester.pumpAndSettle();
+      final teacherChip = find.byKey(const ValueKey('main-view-teacher'));
+      final fullscreenPage = tester.widget(page);
+      final fullscreenTexture = tester.widget(texture);
+      final drawerChip = tester.widget<ChoiceChip>(teacherChip);
+      expect(drawerChip.selected, isFalse);
+      h.data['position'] = 125400;
+      await poll();
+      expect(tester.widget<Slider>(slider).value, 125400);
+      expect(find.text('02:05 / 10:00'), findsOneWidget);
+      expect(tester.widget(page), same(fullscreenPage));
+      expect(tester.widget(texture), same(fullscreenTexture));
+      expect(tester.widget(teacherChip), same(drawerChip));
+
+      h.data['main'] = 'teacher';
+      await poll();
+      expect(tester.widget<ChoiceChip>(teacherChip).selected, isTrue);
+      await tester.tap(find.text('完成'));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'small landscape keeps progress warning and media error controls reachable',

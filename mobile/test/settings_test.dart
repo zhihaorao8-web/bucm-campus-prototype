@@ -647,6 +647,8 @@ void main() {
         glass: mode != 'no-glass',
         contrast: mode == 'contrast' ? 1 : 0,
       );
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -664,6 +666,7 @@ void main() {
             ),
             home: SettingsScaffold(
               title: '设置合成测试',
+              scrollController: scroll,
               children: [
                 for (var i = 0; i < 12; i++)
                   settingsGroup([ListTile(title: Text('设置项目 $i'))]),
@@ -693,11 +696,26 @@ void main() {
         tester.widget<MiuixTopAppBar>(header).blurTintAlpha,
         closeTo(.04, .001),
       );
+      scroll.jumpTo(40);
+      await tester.pumpAndSettle();
+      final midpoint = tester.widget<MiuixTopAppBar>(header);
+      expect(midpoint.blurTintAlpha, closeTo(.42, .001));
+      scroll.jumpTo(41);
+      await tester.pumpAndSettle();
+      expect(tester.widget<MiuixTopAppBar>(header), same(midpoint));
+
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      final saturated = tester.widget<MiuixTopAppBar>(header);
+      expect(saturated.blurTintAlpha, closeTo(.8, .001));
+      scroll.jumpTo(100);
+      await tester.pumpAndSettle();
+      expect(tester.widget<MiuixTopAppBar>(header), same(saturated));
+      scroll.jumpTo(0);
       await tester.pumpAndSettle();
       expect(
         tester.widget<MiuixTopAppBar>(header).blurTintAlpha,
-        closeTo(.8, .001),
+        closeTo(.04, .001),
       );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

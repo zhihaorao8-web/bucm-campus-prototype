@@ -47,7 +47,9 @@ class _CampusAppState extends ConsumerState<CampusApp>
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(currentAppearanceProvider);
-    final info = ref.watch(appInfoProvider).asData?.value;
+    final systemAccent = settings.monet
+        ? ref.watch(appInfoProvider.select((info) => info.value?.systemAccent))
+        : null;
     return MaterialApp(
       title: AppIdentity.displayName,
       debugShowCheckedModeBanner: false,
@@ -58,12 +60,12 @@ class _CampusAppState extends ConsumerState<CampusApp>
       theme: appTheme(
         Brightness.light,
         settings: settings,
-        systemAccent: info?.systemAccent,
+        systemAccent: systemAccent,
       ),
       darkTheme: appTheme(
         Brightness.dark,
         settings: settings,
-        systemAccent: info?.systemAccent,
+        systemAccent: systemAccent,
       ),
       builder: (context, child) {
         final dark = Theme.of(context).brightness == Brightness.dark;

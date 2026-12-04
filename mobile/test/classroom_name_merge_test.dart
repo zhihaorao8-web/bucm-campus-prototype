@@ -488,9 +488,36 @@ void main() {
       await file.writeAsString(jsonEncode(old));
       expect((await library.lookup(local))!.nameMatched, isFalse);
       await library.save(other, single('b'), revision: library.revision);
-      await library.save(local, merged(), revision: library.revision);
-      expect((jsonDecode(await file.readAsString()) as Map)['schema'], 2);
-      expect((await library.lookup(other))!.courses.length, 2);
+      final otherSemester = Course.fromJson(
+        local.toJson()..['semester'] = '2033-2034-1',
+      );
+      final otherName = Course.fromJson(local.toJson()..['name'] = '其他合成课程');
+      final otherSemesterArchive = single(
+        'a',
+        semester: otherSemester.semester,
+      );
+      final otherNameArchive = single('c', name: otherName.name);
+      await library.save(
+        otherSemester,
+        otherSemesterArchive,
+        revision: library.revision,
+      );
+      await library.save(
+        otherName,
+        otherNameArchive,
+        revision: library.revision,
+      );
+      final refreshed = merged();
+      await library.save(local, refreshed, revision: library.revision);
+      final saved = jsonDecode(await file.readAsString()) as Map;
+      expect(saved['schema'], 2);
+      final expected = refreshed.toJson();
+      expect(saved['courses'], {
+        ClassroomLibrary.key(local): expected,
+        ClassroomLibrary.key(other): expected,
+        ClassroomLibrary.key(otherSemester): otherSemesterArchive.toJson(),
+        ClassroomLibrary.key(otherName): otherNameArchive.toJson(),
+      });
       final changed = Course.fromJson(
         other.toJson()..['id'] = 'new-teacher-slot',
       );

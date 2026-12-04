@@ -13,7 +13,6 @@ import '../../application/schedule_controller.dart';
 import '../../application/recording_badge_provider.dart';
 import '../../application/appearance_controller.dart';
 import '../../data/demo_schedule.dart';
-import '../../data/classroom_library.dart';
 import '../../domain/schedule.dart';
 import '../../platform/library_seat_reader.dart';
 import '../../platform/campus_login_navigation.dart';
@@ -23,6 +22,7 @@ import '../schedule/import_page.dart';
 import 'more_tab_page.dart';
 import 'schedule_tab_page.dart';
 import 'shell_common.dart';
+import 'school_clock.dart';
 import 'today_tab_page.dart';
 import '../library/library_seat_query_page.dart';
 import 'glass_navigation.dart';
@@ -36,6 +36,10 @@ import '../teaching/teaching_exam_page.dart';
 import '../teaching/teaching_fitness_page.dart';
 import '../teaching/teaching_grade_page.dart';
 import '../teaching/teaching_query_view.dart';
+
+final _demoScheduleProvider = Provider.autoDispose<ScheduleData>(
+  (ref) => demoSchedule(ref.watch(schoolClockProvider.select(dateOnly))),
+);
 
 enum AppDestination {
   today(id: 'today', title: '今日', backdropTab: 0, artisticTitle: true),
@@ -146,10 +150,10 @@ class _AppShellState extends ConsumerState<AppShell>
   bool _scrubbing = false;
   bool _animatingToTarget = false;
   bool _openingSettings = false;
-  int week = 0, day = schoolNow().weekday;
   bool daily = false, demo = false, busy = false;
   double tabDrag = 0, _dockBottomInset = 0;
   final _backdropScrubbing = ValueNotifier<bool>(false);
+  final _scheduleDate = ValueNotifier((week: 0, day: schoolNow().weekday));
   final navigation = PageController();
   final dayController = ScrollController();
   final _libraryTabController = LibrarySeatTabController();
@@ -176,11 +180,35 @@ class _AppShellState extends ConsumerState<AppShell>
       .indexOf(_currentDestination)
       .clamp(0, _destinations.length - 1);
   String? selectedSemester;
-  DateTime now = schoolNow();
-  late final Timer ticker;
-  Set<String> get recordingKeys => ref.read(recordingBadgeKeysProvider);
-  bool hasRecordings(Course course) =>
-      !demo && recordingKeys.contains(ClassroomLibrary.key(course));
+  ({
+    ScheduleData data,
+    String? selection,
+    String? semester,
+    List<Course> courses,
+  })?
+  _semesterCourses;
+
+  ({String? semester, List<Course> courses}) _coursesFor(ScheduleData data) {
+    var cached = _semesterCourses;
+    if (cached == null ||
+        !identical(cached.data, data) ||
+        cached.selection != selectedSemester) {
+      final semesters = data.semesters;
+      final semester = semesters.contains(selectedSemester)
+          ? selectedSemester
+          : semesters.firstOrNull;
+      cached = (
+        data: data,
+        selection: selectedSemester,
+        semester: semester,
+        courses: List.unmodifiable(
+          data.courses.where((c) => c.semester == semester),
+        ),
+      );
+      _semesterCourses = cached;
+    }
+    return (semester: cached.semester, courses: cached.courses);
+  }
 
   @override
   void initState() {
@@ -190,21 +218,16 @@ class _AppShellState extends ConsumerState<AppShell>
     );
     WidgetsBinding.instance.addObserver(this);
     // Keep badge refresh active while a pushed route covers the shell.
-    ref.listenManual(recordingBadgeKeysProvider, (_, _) {
-      if (mounted) setState(() {});
-    });
+    ref.listenManual(recordingBadgeKeysProvider, (_, _) {});
     ref.listenManual(currentAppearanceProvider, (_, next) {
       _syncDestinations(next.pinnedDockFeature, inBuild: false);
-    });
-    ticker = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() => now = schoolNow());
     });
   }
 
   @override
   void dispose() {
-    ticker.cancel();
     _backdropScrubbing.dispose();
+    _scheduleDate.dispose();
     navigation.dispose();
     dayController.dispose();
     _libraryTabController.dispose();
@@ -302,7 +325,6 @@ class _AppShellState extends ConsumerState<AppShell>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       ref.read(recordingBadgeKeysProvider.notifier).refresh();
-      setState(() => now = schoolNow());
     }
   }
 
@@ -315,18 +337,26 @@ class _AppShellState extends ConsumerState<AppShell>
   );
   void selectTerm(String? value) => setState(() {
     selectedSemester = value;
-    week = 0;
+    _selectScheduleWeek(0);
   });
   void _exitDemo() => setState(() {
     demo = false;
-    week = 0;
+    _selectScheduleWeek(0);
     selectedSemester = null;
   });
   void startDemo() => setState(() {
     demo = true;
     selectedSemester = null;
-    week = 0;
+    _selectScheduleWeek(0);
   });
+  void _selectScheduleWeek(int week) {
+    _scheduleDate.value = (week: week, day: _scheduleDate.value.day);
+  }
+
+  void _selectScheduleDay(int day) {
+    _scheduleDate.value = (week: _scheduleDate.value.week, day: day);
+  }
+
   Future<void> openImport() async {
     if (demo) {
       message('请先退出合成示例，再导入本人课表');
@@ -352,28 +382,21 @@ class _AppShellState extends ConsumerState<AppShell>
     if (demo || busy) return;
     final data = ref.read(scheduleProvider).value;
     if (data == null) return;
-    final semester = data.semesters.contains(selectedSemester)
-        ? selectedSemester
-        : data.semesters.firstOrNull;
-    await openClassroomImport(
-      context,
-      data.courses.where((c) => c.semester == semester).toList(),
-    );
+    await openClassroomImport(context, _coursesFor(data).courses);
   }
 
   void openScheduleSearch() {
-    final demoData = demo ? demoSchedule(now) : null;
+    final demoData = demo
+        ? demoSchedule(ref.read(schoolTimeSourceProvider)())
+        : null;
     final data = demoData ?? ref.read(scheduleProvider).value;
     if (data == null) return;
-    final semester = data.semesters.contains(selectedSemester)
-        ? selectedSemester
-        : data.semesters.firstOrNull;
+    final semester = _coursesFor(data).semester;
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => ScheduleSearchPage(
           semester: semester,
           demoData: demoData,
-          hasRecordings: hasRecordings,
           onImport: openImport,
         ),
       ),
@@ -682,15 +705,11 @@ class _AppShellState extends ConsumerState<AppShell>
     AppDestination destination,
     AsyncValue<ScheduleData> stored,
     AppearanceSettings appearance,
-  ) => ListenableBuilder(
-    listenable: scrollFor(destination),
-    builder: (context, _) => BackdropTransitionBuilder(
+  ) => HeaderTintBuilder(
+    scroll: scrollFor(destination),
+    builder: (context, tint) => BackdropTransitionBuilder(
       builder: (context, suspended) {
         final opaque = AppVisualPolicy.of(context, appearance).opaque;
-        final scroll = scrollFor(destination);
-        final tint = AppHeader.tint(
-          scroll.hasClients ? scroll.positions.last.pixels : 0,
-        );
         final surface = Theme.of(context).colorScheme.surface;
         final behavior = _scrollBehaviors[destination]!;
         final topBar = MiuixTopAppBar(
@@ -917,72 +936,82 @@ class _AppShellState extends ConsumerState<AppShell>
                       if (mounted) message(text);
                     },
                   ),
-            data: (saved) {
-              final data = demo ? demoSchedule(now) : saved;
-              final semester = data.semesters.contains(selectedSemester)
-                  ? selectedSemester
-                  : data.semesters.firstOrNull;
-              final courses = data.courses
-                  .where((c) => c.semester == semester)
-                  .toList();
-              return destination == AppDestination.more
-                  ? morePage(data, insets, appearance)
-                  : courses.isEmpty
-                  ? ListView(
-                      key: PageStorageKey(
-                        'empty-page-${destination.backdropTab}',
-                      ),
-                      controller: _pageControllers[destination],
-                      padding: shellPagePadding(insets),
-                      children: [
-                        EmptySchedule(onImport: openImport, onDemo: startDemo),
-                      ],
-                    )
-                  : destination == AppDestination.today
-                  ? TodayTabPage(
-                      data: data,
-                      courses: courses,
-                      semester: semester!,
-                      insets: insets,
-                      scrollController: _pageControllers[AppDestination.today]!,
-                      now: now,
-                      demo: demo,
-                      onSelectTerm: selectTerm,
-                      hasRecordings: hasRecordings,
-                    )
-                  : ScheduleTabPage(
-                      data: data,
-                      courses: courses,
-                      semester: semester!,
-                      insets: insets,
-                      weeklyController:
-                          _pageControllers[AppDestination.schedule]!,
-                      dayController: dayController,
-                      now: now,
-                      demo: demo,
-                      week: week,
-                      day: day,
-                      daily: daily,
-                      onSelectTerm: selectTerm,
-                      onSetDaily: (value) => setState(() => daily = value),
-                      onSelectWeek: (value) => setState(() => week = value),
-                      onSelectCurrentWeek: (currentWeek) => setState(() {
-                        week = currentWeek;
-                        day = now.weekday;
-                      }),
-                      onSelectDay: (value) => setState(() => day = value),
-                      onOpenDay: (value) => setState(() {
-                        day = value;
-                        daily = true;
-                      }),
-                      hasRecordings: hasRecordings,
-                    );
-            },
+            data: (saved) => demo
+                ? Consumer(
+                    builder: (context, ref, _) {
+                      final data = ref.watch(_demoScheduleProvider);
+                      return _schedulePage(
+                        destination,
+                        insets,
+                        data,
+                        appearance,
+                      );
+                    },
+                  )
+                : _schedulePage(destination, insets, saved, appearance),
           ),
         },
       ),
     ),
   );
+
+  Widget _schedulePage(
+    AppDestination destination,
+    EdgeInsets insets,
+    ScheduleData data,
+    AppearanceSettings appearance,
+  ) {
+    if (destination == AppDestination.more) {
+      return morePage(data, insets, appearance);
+    }
+    final (:semester, :courses) = _coursesFor(data);
+    return courses.isEmpty
+        ? ListView(
+            key: PageStorageKey('empty-page-${destination.backdropTab}'),
+            controller: _pageControllers[destination],
+            padding: shellPagePadding(insets),
+            children: [EmptySchedule(onImport: openImport, onDemo: startDemo)],
+          )
+        : destination == AppDestination.today
+        ? TodayTabPage(
+            data: data,
+            courses: courses,
+            semester: semester!,
+            insets: insets,
+            scrollController: _pageControllers[AppDestination.today]!,
+            demo: demo,
+            onSelectTerm: selectTerm,
+          )
+        : ValueListenableBuilder(
+            valueListenable: _scheduleDate,
+            builder: (context, date, child) => ScheduleTabPage(
+              data: data,
+              courses: courses,
+              semester: semester!,
+              insets: insets,
+              weeklyController: _pageControllers[AppDestination.schedule]!,
+              dayController: dayController,
+              demo: demo,
+              week: date.week,
+              day: date.day,
+              daily: daily,
+              onSelectTerm: selectTerm,
+              onSetDaily: (value) => setState(() => daily = value),
+              onSelectWeek: _selectScheduleWeek,
+              onSelectCurrentWeek: (week) {
+                _scheduleDate.value = (
+                  week: week,
+                  day: ref.read(schoolClockProvider).weekday,
+                );
+              },
+              onSelectDay: _selectScheduleDay,
+              onOpenDay: (day) {
+                _selectScheduleDay(day);
+                setState(() => daily = true);
+              },
+            ),
+          );
+  }
 
   void selectDestination(AppDestination destination) {
     final index = _destinations.indexOf(destination);

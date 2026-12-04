@@ -1,6 +1,5 @@
 import 'local_files.dart';
 import '../config/storage_policy.dart';
-import 'dart:convert';
 import 'dart:io';
 import '../domain/schedule.dart';
 
@@ -19,6 +18,8 @@ abstract interface class RecoverableScheduleRepository
 class FileScheduleRepository implements RecoverableScheduleRepository {
   FileScheduleRepository({this.directory});
   final Directory? directory;
+  static const _tooLargeMessage = '课表缓存超出限制';
+
   Future<File> _file() =>
       applicationFile(StoragePolicy.scheduleFile, directory: directory);
 
@@ -29,16 +30,26 @@ class FileScheduleRepository implements RecoverableScheduleRepository {
     return _read(file);
   }
 
-  Future<ScheduleData> _read(File file) async {
-    return ScheduleData.fromJson(
-      (await readBoundedJson(
-            file,
-            maxBytes: StoragePolicy.scheduleBytes,
-            tooLargeMessage: '课表缓存超出限制',
-          ))
-          as Map<String, dynamic>,
+  Future<ScheduleData> _read(File file) async => _decodeSchedule(
+    await readBoundedJson(
+      file,
+      maxBytes: StoragePolicy.scheduleBytes,
+      tooLargeMessage: _tooLargeMessage,
+    ),
+  );
+
+  Future<List<int>> _readValidatedBytes(File file) async {
+    final snapshot = await readBoundedJsonWithBytes(
+      file,
+      maxBytes: StoragePolicy.scheduleBytes,
+      tooLargeMessage: _tooLargeMessage,
     );
+    _decodeSchedule(snapshot.decoded);
+    return snapshot.bytes;
   }
+
+  ScheduleData _decodeSchedule(Object? decoded) =>
+      ScheduleData.fromJson(decoded as Map<String, dynamic>);
 
   @override
   Future<ScheduleData?> loadBackup() async {
@@ -67,7 +78,7 @@ class FileScheduleRepository implements RecoverableScheduleRepository {
         await entry.delete();
       }
     }
-    await writeAtomicText(file, jsonEncode(const ScheduleData().toJson()));
+    await writeAtomicJson(file, const ScheduleData().toJson());
   }
 
   @override
@@ -76,11 +87,8 @@ class FileScheduleRepository implements RecoverableScheduleRepository {
     final file = await _file();
     if (await file.exists()) {
       try {
-        await _read(file);
-        await writeAtomicText(
-          File('${file.path}.backup'),
-          await file.readAsString(),
-        );
+        final bytes = await _readValidatedBytes(file);
+        await writeAtomicBytes(File('${file.path}.backup'), bytes);
       } on FormatException {
         await file.copy(
           '${file.path}.damaged-${DateTime.now().microsecondsSinceEpoch}',
@@ -91,6 +99,6 @@ class FileScheduleRepository implements RecoverableScheduleRepository {
         );
       }
     }
-    await writeAtomicText(file, jsonEncode(data.toJson()));
+    await writeAtomicJson(file, data.toJson());
   }
 }

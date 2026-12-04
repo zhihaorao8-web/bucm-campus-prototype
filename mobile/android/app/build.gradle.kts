@@ -20,6 +20,20 @@ val sourceIdentity = try {
 val isolatedParserTest = providers.gradleProperty("campusReleaseParserTest").orNull == "true"
 val isolatedMediaTest = providers.gradleProperty("campusMediaTest").orNull == "true"
 check(!(isolatedParserTest && isolatedMediaTest)) { "Choose one isolated instrumentation target." }
+val androidTestRunner = "androidx.test:runner:1.6.2"
+val androidTestJunit = "androidx.test.ext:junit:1.2.1"
+
+// Flutter's integration_test plugin requests dynamic AndroidX versions. Resolve
+// its compile graph and the Debug app that consumes it with the same versions.
+val flutterTestPlugin = rootProject.findProject(":integration_test")
+flutterTestPlugin?.configurations?.configureEach {
+    resolutionStrategy.force(androidTestRunner, androidTestJunit)
+}
+configurations.configureEach {
+    if (isolatedMediaTest || (flutterTestPlugin != null && name.startsWith("debug", ignoreCase = true))) {
+        resolutionStrategy.force(androidTestRunner, androidTestJunit)
+    }
+}
 
 android {
     namespace = "cn.bucm.campus_schedule"
@@ -78,13 +92,13 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
     implementation(fileTree("libs") { include("*.jar") })
-    androidTestImplementation("androidx.test:runner:1.6.2")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation(androidTestRunner)
+    androidTestImplementation(androidTestJunit)
     if (isolatedMediaTest) {
         // integration_test contributes an older runner to debug. AGP requires
         // consistent app/test resolution; align only this isolated target.
-        debugImplementation("androidx.test:runner:1.6.2")
-        debugImplementation("androidx.test.ext:junit:1.2.1")
+        debugImplementation(androidTestRunner)
+        debugImplementation(androidTestJunit)
     }
 }
 

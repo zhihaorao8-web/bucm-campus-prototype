@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 class ClassroomSeekSurface extends StatefulWidget {
   const ClassroomSeekSurface({
     super.key,
-    required this.position,
+    required this.readPosition,
     required this.duration,
     required this.enabled,
     required this.formatTime,
@@ -17,7 +17,8 @@ class ClassroomSeekSurface extends StatefulWidget {
     this.previewTopInset = 0,
     this.previewExclusion,
   });
-  final int position, duration;
+  final ValueGetter<int> readPosition;
+  final int duration;
   final bool enabled;
   final String Function(int) formatTime;
   final ValueChanged<int> onSeek;
@@ -54,7 +55,7 @@ class _ClassroomSeekSurfaceState extends State<ClassroomSeekSurface> {
     }
     widget.onInteraction();
     setState(() {
-      origin = widget.position.clamp(0, widget.duration);
+      origin = widget.readPosition().clamp(0, widget.duration);
       duration = widget.duration;
       startX = details.localPosition.dx;
       startWidth = width;

@@ -35,6 +35,12 @@ class GlassNavigation extends ConsumerWidget {
   final ValueChanged<int> onSelect;
   final List<GlassNavigationItem>? items;
 
+  static final _dockBlurFilter = ui.ImageFilter.blur(
+    sigmaX: AppSurface.dockBlur,
+    sigmaY: AppSurface.dockBlur,
+    tileMode: ui.TileMode.clamp,
+  );
+
   static const defaultItems = [
     GlassNavigationItem(id: 'today', label: '今日', icon: AppIcons.sun),
     GlassNavigationItem(
@@ -193,14 +199,12 @@ class GlassNavigation extends ConsumerWidget {
                         child: ExcludeSemantics(
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(radius),
+                            // The moving lens overlaps and samples this painted
+                            // dock, so the two filters need independent inputs.
                             child: BackdropFilter(
                               key: const ValueKey('dock-blur'),
                               enabled: !opaque && !suspended,
-                              filter: ui.ImageFilter.blur(
-                                sigmaX: AppSurface.dockBlur,
-                                sigmaY: AppSurface.dockBlur,
-                                tileMode: ui.TileMode.clamp,
-                              ),
+                              filter: _dockBlurFilter,
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
                                   color:

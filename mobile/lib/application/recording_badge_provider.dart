@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/classroom_library.dart';
+import '../domain/schedule.dart';
 import 'schedule_controller.dart';
 
 final classroomLibraryProvider = Provider<ClassroomLibrary>(
@@ -13,6 +14,13 @@ final recordingBadgeKeysProvider =
     NotifierProvider.autoDispose<RecordingBadgeController, Set<String>>(
       RecordingBadgeController.new,
     );
+
+bool watchRecordingBadge(WidgetRef ref, Course course) {
+  final key = ClassroomLibrary.key(course);
+  return ref.watch(
+    recordingBadgeKeysProvider.select((keys) => keys.contains(key)),
+  );
+}
 
 class RecordingBadgeController extends Notifier<Set<String>> {
   Timer? _timer;

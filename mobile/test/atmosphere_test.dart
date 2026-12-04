@@ -10,6 +10,7 @@ import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
 import 'package:campus_schedule/ui/settings/appearance_page.dart';
 import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
+import 'package:campus_schedule/ui/common/visual_policy.dart';
 import 'package:campus_schedule/ui/common/acrylic_surface.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/schedule/schedule_search_page.dart';
@@ -54,6 +55,34 @@ class _AtmosphereLibraryReader extends LibrarySeatReader {
 }
 
 void main() {
+  test(
+    'ambient repaint cadence samples high-refresh clocks and yields to interaction',
+    () {
+      for (final hz in [60, 90, 120]) {
+        final cadence = AmbientRepaintCadence();
+        final paints = [
+          for (var frame = 0; frame < hz; frame++)
+            if (cadence.shouldRepaint(
+              Duration(microseconds: (frame * 1000000 / hz).round()),
+            ))
+              frame,
+        ];
+        expect(paints, hasLength(30), reason: '$hz Hz');
+      }
+
+      final cadence = AmbientRepaintCadence();
+      expect(cadence.shouldRepaint(Duration.zero), isTrue);
+      const interactiveFrame = Duration(milliseconds: 8);
+      expect(
+        cadence.shouldRepaint(interactiveFrame, interactive: true),
+        isTrue,
+      );
+      expect(cadence.shouldRepaint(const Duration(milliseconds: 16)), isFalse);
+      cadence.reset();
+      expect(cadence.shouldRepaint(Duration.zero), isTrue);
+    },
+  );
+
   for (final brightness in [Brightness.dark, Brightness.light]) {
     for (final tab in [1, 2, 3]) {
       testWidgets(
@@ -401,11 +430,13 @@ void main() {
             await tester.tap(find.text('日'));
             await tester.pumpAndSettle();
             final tuesday = find.text('周二');
-            await Scrollable.ensureVisible(
+            final days = Scrollable.of(
               tester.element(tuesday),
-              alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+              axis: Axis.horizontal,
             );
-            await tester.tap(tuesday);
+            await days.position.ensureVisible(tester.renderObject(tuesday));
+            await tester.pumpAndSettle();
+            await tester.tap(tuesday.hitTestable());
             await tester.pumpAndSettle();
           }
           final header = find.byKey(ValueKey('topbar-$index'));
@@ -1942,7 +1973,6 @@ void main() {
             theme: appTheme(Brightness.light),
             home: ScheduleSearchPage(
               semester: null,
-              hasRecordings: (_) => false,
               onImport: () {},
               demoData: weeklyPreviewData(DateTime.now()),
             ),

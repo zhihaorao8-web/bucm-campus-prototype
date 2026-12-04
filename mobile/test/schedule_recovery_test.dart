@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'package:campus_schedule/config/storage_policy.dart';
 import 'package:flutter/material.dart';
 import 'ui_test.dart' as ui;
 import 'package:flutter_test/flutter_test.dart';
@@ -77,6 +79,47 @@ void main() {
     expect(await file.readAsString(), original);
     expect((await repo.loadBackup())!.courses.single.id, 'synthetic-1');
   });
+
+  test(
+    'large legacy schedule preserves exact backup bytes through recovery',
+    () async {
+      final dir = await Directory.systemTemp.createTemp(
+        'synthetic-large-recovery-',
+      );
+      addTearDown(() => dir.delete(recursive: true));
+      final repo = FileScheduleRepository(directory: dir);
+      final course = sample();
+      final data = ScheduleData(
+        courses: [course],
+        summary: '多学期合成导入说明\n' * 6000,
+      );
+      final primary = File('${dir.path}/${StoragePolicy.scheduleFile}');
+      final legacy = jsonEncode(data.toJson()..['schema'] = 1);
+      final legacyBytes = utf8.encode('\uFEFF \r\n$legacy\r\n\t');
+      final backup = File('${primary.path}.backup');
+      await primary.writeAsBytes(legacyBytes);
+      expect(
+        await primary.length(),
+        greaterThan(StoragePolicy.jsonIsolateThresholdBytes),
+      );
+      expect((await repo.load()).summary, data.summary);
+      await repo.save(data);
+      expect((await repo.load()).toJson(), data.toJson());
+      expect(await backup.readAsBytes(), legacyBytes);
+
+      final invalid = '${legacy.substring(0, legacy.length - 1)}?';
+      await primary.writeAsString(invalid);
+      await expectLater(repo.load(), throwsFormatException);
+      expect((await repo.restoreBackup()).toJson(), data.toJson());
+      expect(await backup.readAsBytes(), legacyBytes);
+      final damaged = (await dir.list().toList()).whereType<File>().singleWhere(
+        (file) => file.uri.pathSegments.last.startsWith(
+          '${StoragePolicy.scheduleFile}.damaged-',
+        ),
+      );
+      expect(await damaged.readAsString(), invalid);
+    },
+  );
 
   test(
     'damaged primary remains preserved; validated backup restores and explicit clear removes copies',

@@ -17,12 +17,19 @@ class SettingsScaffold extends ConsumerStatefulWidget {
     this.children = const [],
     this.actions,
     this.fillChild,
+    this.contentSliver,
+    this.semanticChildCount,
     this.scrollController,
-  }) : assert(fillChild == null || children.length == 0);
+  }) : assert(fillChild == null || children.length == 0),
+       assert(
+         contentSliver == null || (fillChild == null && children.length == 0),
+       );
   final String title;
   final List<Widget> children;
   final List<Widget>? actions;
   final Widget? fillChild;
+  final Widget? contentSliver;
+  final int? semanticChildCount;
   final ScrollController? scrollController;
   @override
   ConsumerState<SettingsScaffold> createState() => _SettingsScaffoldState();
@@ -54,15 +61,14 @@ class _SettingsScaffoldState extends ConsumerState<SettingsScaffold> {
             tab: 3,
             child: MiuixScaffold(
               containerColor: Colors.transparent,
-              topBar: ListenableBuilder(
-                listenable: scroll,
-                builder: (context, _) => BackdropTransitionBuilder(
+              topBar: HeaderTintBuilder(
+                scroll: scroll,
+                builder: (context, tint) => BackdropTransitionBuilder(
                   builder: (context, suspended) {
-                    final translucent =
-                        AppVisualPolicy.of(context, settings).translucent;
-                    final tint = AppHeader.tint(
-                      scroll.hasClients ? scroll.offset : 0,
-                    );
+                    final translucent = AppVisualPolicy.of(
+                      context,
+                      settings,
+                    ).translucent;
                     final surface = Theme.of(context).colorScheme.surface;
                     return MiuixTopAppBar(
                       title: widget.title,
@@ -89,6 +95,7 @@ class _SettingsScaffoldState extends ConsumerState<SettingsScaffold> {
                   child: CustomScrollView(
                     key: ValueKey('settings-route-${widget.title}'),
                     controller: scroll,
+                    semanticChildCount: widget.semanticChildCount,
                     slivers: [
                       // The externally painted bar must count as viewport obstruction.
                       PinnedHeaderSliver(child: SizedBox(height: insets.top)),
@@ -131,7 +138,9 @@ class _SettingsScaffoldState extends ConsumerState<SettingsScaffold> {
                             AppSpace.lg + insets.right,
                             insets.bottom + AppSpace.xxl,
                           ),
-                          sliver: SliverList.list(children: widget.children),
+                          sliver:
+                              widget.contentSliver ??
+                              SliverList.list(children: widget.children),
                         ),
                     ],
                   ),

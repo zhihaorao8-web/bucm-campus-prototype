@@ -8,6 +8,8 @@ import android.os.SystemClock;
 import android.view.WindowManager;
 import androidx.media3.common.Player;
 import androidx.media3.common.C;
+import androidx.media3.common.TrackSelectionParameters;
+import androidx.media3.common.Tracks;
 import androidx.media3.datasource.AssetDataSource;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -92,7 +94,8 @@ public class MediaPlaybackTest {
         JSONArray files=manifest.getJSONArray("files");assertTrue(files.length()>2);
         for(int i=0;i<files.length();i++) {
             JSONObject item=files.getJSONObject(i);String name=item.getString("file");
-            assertTrue(name.equals("index.m3u8")||name.equals("short.m3u8")||name.matches("segment-\\d{3}\\.ts"));
+            assertTrue(Arrays.asList("index.m3u8","short.m3u8","hd.m3u8","adaptive.m3u8").contains(name)
+                    ||name.matches("(?:hd-)?segment-\\d{3}\\.ts"));
             StringBuilder digest=new StringBuilder();
             for(byte b:MessageDigest.getInstance("SHA-256").digest(read(name)))digest.append(String.format(Locale.ROOT,"%02x",b&255));
             assertEquals(item.getString("sha256"),digest.toString());
@@ -136,6 +139,11 @@ public class MediaPlaybackTest {
     @Test public void layoutKeepsPositionAndReleasesDroppedDecoders() throws Exception {
         create("asset:///index.m3u8");
         await("initial layout",this::ready);
+        main(()->{
+            assertVideoRole(group.streams.get("ppt"),false);
+            assertVideoRole(group.streams.get("teacher"),true);
+            return null;
+        });
         main(()->{group.seek(12000);return null;});
         await("saved position",()->ready()&&Math.abs(group.master().player.getCurrentPosition()-12000)<500);
         ClassroomPlayerGroup.Stream dropped=main(()->{ClassroomPlayerGroup.Stream old=group.streams.get("teacher");group.layout("ppt",null);return old;});
@@ -144,11 +152,70 @@ public class MediaPlaybackTest {
         main(()->{
             assertNear(12000);assertSingleAudio();
             ClassroomPlayerGroup.Stream teacher=group.streams.get("teacher"),student=group.streams.get("student");
+            assertVideoRole(student,false);assertVideoRole(teacher,true);
             group.layout("teacher","student");assertSame(teacher,group.streams.get("teacher"));assertSame(student,group.streams.get("student"));assertSingleAudio();
+            assertVideoRole(teacher,false);assertVideoRole(student,true);
             try{group.layout("teacher","teacher");fail("Duplicate layout accepted");}catch(IllegalArgumentException expected){}
             group.close();assertTrue(group.streams.isEmpty());assertTrue(group.urls.isEmpty());
             assertEquals(Player.STATE_IDLE,teacher.player.getPlaybackState());assertEquals(Player.STATE_IDLE,student.player.getPlaybackState());return null;
         });
+    }
+
+    private void assertVideoRole(ClassroomPlayerGroup.Stream stream,boolean small) {
+        TrackSelectionParameters params=stream.player.getTrackSelectionParameters();
+        assertEquals(small?640:Integer.MAX_VALUE,params.maxVideoWidth);
+        assertEquals(small?360:Integer.MAX_VALUE,params.maxVideoHeight);
+        assertEquals(small?1_200_000:Integer.MAX_VALUE,params.maxVideoBitrate);
+        if(small) {
+            assertTrue(stream.surface.getWidth()<=640);
+            assertTrue(stream.surface.getHeight()<=360);
+        }
+    }
+
+    @Test public void decodedVideoTracksFollowMainAndSmallRoles() throws Exception {
+        create("asset:///adaptive.m3u8");
+        main(()->{
+            // Select the highest eligible rendition so the test is independent of
+            // Media3's bandwidth estimate for an asset-backed, offline stream.
+            for(ClassroomPlayerGroup.Stream stream:group.streams.values()) {
+                stream.player.setTrackSelectionParameters(stream.player.getTrackSelectionParameters().buildUpon()
+                        .setForceHighestSupportedBitrate(true).build());
+            }
+            group.play();
+            return null;
+        });
+        await("main decodes HD and small decodes SD",()->ready()&&decodedWidth("ppt")==960&&decodedWidth("teacher")==160);
+        main(()->{group.layout("teacher","ppt");return null;});
+        // The demoted renderer may still decode already-buffered HD samples.
+        // Verify the next selection, plus the promotion's actual decoder output.
+        await("promoted teacher regains HD",()->ready()&&decodedWidth("teacher")==960&&selectedWidth("ppt",160));
+        main(()->{
+            assertSingleAudio();
+            assertVideoRole(group.streams.get("teacher"),false);
+            assertVideoRole(group.streams.get("ppt"),true);
+            group.close();
+            return null;
+        });
+
+        create("asset:///index.m3u8","asset:///hd.m3u8");
+        main(()->{group.play();return null;});
+        await("small falls back when only HD exists",()->ready()&&decodedWidth("teacher")==960
+                &&rendered.containsAll(Arrays.asList("ppt","teacher")));
+        main(()->{assertVideoRole(group.streams.get("teacher"),true);return null;});
+    }
+
+    private int decodedWidth(String kind) {
+        return group.streams.get(kind).player.getVideoSize().width;
+    }
+
+    private boolean selectedWidth(String kind,int width) {
+        for(Tracks.Group tracks:group.streams.get(kind).player.getCurrentTracks().getGroups()) {
+            if(tracks.getType()!=C.TRACK_TYPE_VIDEO)continue;
+            for(int i=0;i<tracks.length;i++) {
+                if(tracks.isTrackSelected(i)&&tracks.getTrackFormat(i).width==width)return true;
+            }
+        }
+        return false;
     }
 
     @Test public void missingLocalAssetReportsErrorAndStops() throws Exception {

@@ -44,8 +44,8 @@ class _LibraryFloorSchematicViewState extends State<LibraryFloorSchematicView>
   bool _didInit = false;
 
   void _triggerRecentHighlight() {
-    if (widget.recentZoneSlot == null) return;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (widget.recentZoneSlot == null ||
+        MediaQuery.disableAnimationsOf(context)) {
       _highlightController.value = 0.0;
     } else {
       _highlightController.reverse(from: 1.0);
@@ -179,199 +179,164 @@ class _LibraryFloorSchematicViewState extends State<LibraryFloorSchematicView>
                         key: const ValueKey('library-floor-schematic-canvas'),
                         width: canvasWidth,
                         height: canvasHeight,
-                        child: AnimatedBuilder(
-                          animation: _highlightController,
-                          builder: (context, _) {
-                            final highlightStrength =
-                                _highlightController.value;
-                            return Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                Positioned.fill(
-                                  child: CustomPaint(
-                                    painter: _SchematicBackgroundPainter(
-                                      kind: kind,
-                                      colors: colors,
-                                      dark: dark,
-                                      highContrast: highContrast,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Positioned.fill(
+                              child: CustomPaint(
+                                painter: _SchematicBackgroundPainter(
+                                  kind: kind,
+                                  colors: colors,
+                                  dark: dark,
+                                  highContrast: highContrast,
+                                ),
+                              ),
+                            ),
+                            // Central architectural atrium landmark (non-clickable).
+                            Positioned.fromRect(
+                              rect: courtyardPx,
+                              child: ExcludeSemantics(
+                                child: Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(4),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        '中庭',
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                              color: colors.onSurfaceVariant
+                                                  .withValues(alpha: .72),
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
                                     ),
                                   ),
                                 ),
-                                // Central architectural atrium landmark (non-clickable).
-                                Positioned.fromRect(
-                                  rect: courtyardPx,
-                                  child: ExcludeSemantics(
-                                    child: Center(
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(4),
-                                        child: FittedBox(
-                                          fit: BoxFit.scaleDown,
-                                          child: Text(
-                                            '中庭',
-                                            style: theme.textTheme.titleSmall
-                                                ?.copyWith(
-                                                  color: colors.onSurfaceVariant
-                                                      .withValues(alpha: .72),
-                                                  fontWeight: FontWeight.w600,
-                                                ),
+                              ),
+                            ),
+                            // Top-right ↑ 北 compass indicator.
+                            Positioned.fromRect(
+                              rect: compassPx,
+                              child: Semantics(
+                                label: '方向 上北下南',
+                                child: Center(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      '↑ 北',
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                            fontWeight: FontWeight.w700,
                                           ),
-                                        ),
-                                      ),
                                     ),
                                   ),
                                 ),
-                                // Top-right ↑ 北 compass indicator.
-                                Positioned.fromRect(
-                                  rect: compassPx,
-                                  child: Semantics(
-                                    label: '方向 上北下南',
-                                    child: Center(
-                                      child: FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        child: Text(
-                                          '↑ 北',
-                                          style: theme.textTheme.bodySmall
-                                              ?.copyWith(
-                                                color: colors.onSurfaceVariant,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
+                              ),
+                            ),
+                            // Northeast wing `北区` (shared coordinates on 2F & 3F-5F).
+                            _buildRectZone(
+                              context,
+                              slot: LibraryZoneSlot.north,
+                              area: mapped[LibraryZoneSlot.north],
+                              rect: scaleLibraryRect(
+                                libraryNorthZoneRect,
+                                canvasSize,
+                              ),
+                              label: '北区',
+                              reduced: reduced,
+                            ),
+                            if (kind == LibraryFloorKind.standard3to5) ...[
+                              _buildRectZone(
+                                context,
+                                slot: LibraryZoneSlot.westA,
+                                area: mapped[LibraryZoneSlot.westA],
+                                rect: scaleLibraryRect(
+                                  libraryWestARect,
+                                  canvasSize,
                                 ),
-                                // Northeast wing `北区` (shared coordinates on 2F & 3F-5F).
-                                _buildRectZone(
-                                  context,
-                                  slot: LibraryZoneSlot.north,
-                                  area: mapped[LibraryZoneSlot.north],
-                                  rect: scaleLibraryRect(
-                                    libraryNorthZoneRect,
-                                    canvasSize,
-                                  ),
-                                  label: '北区',
-                                  highlightStrength:
-                                      widget.recentZoneSlot ==
-                                          LibraryZoneSlot.north
-                                      ? highlightStrength
-                                      : 0.0,
-                                  reduced: reduced,
+                                label: '西\nA',
+                                reduced: reduced,
+                              ),
+                              _buildRectZone(
+                                context,
+                                slot: LibraryZoneSlot.westB,
+                                area: mapped[LibraryZoneSlot.westB],
+                                rect: scaleLibraryRect(
+                                  libraryWestBRect,
+                                  canvasSize,
                                 ),
-                                if (kind == LibraryFloorKind.standard3to5) ...[
-                                  _buildRectZone(
-                                    context,
-                                    slot: LibraryZoneSlot.westA,
-                                    area: mapped[LibraryZoneSlot.westA],
-                                    rect: scaleLibraryRect(
-                                      libraryWestARect,
-                                      canvasSize,
-                                    ),
-                                    label: '西\nA',
-                                    highlightStrength:
-                                        widget.recentZoneSlot ==
-                                            LibraryZoneSlot.westA
-                                        ? highlightStrength
-                                        : 0.0,
-                                    reduced: reduced,
-                                  ),
-                                  _buildRectZone(
-                                    context,
-                                    slot: LibraryZoneSlot.westB,
-                                    area: mapped[LibraryZoneSlot.westB],
-                                    rect: scaleLibraryRect(
-                                      libraryWestBRect,
-                                      canvasSize,
-                                    ),
-                                    label: '西\nB',
-                                    highlightStrength:
-                                        widget.recentZoneSlot ==
-                                            LibraryZoneSlot.westB
-                                        ? highlightStrength
-                                        : 0.0,
-                                    reduced: reduced,
-                                  ),
-                                  _buildRectZone(
-                                    context,
-                                    slot: LibraryZoneSlot.south,
-                                    area: mapped[LibraryZoneSlot.south],
-                                    rect: scaleLibraryRect(
-                                      librarySouthZoneRect,
-                                      canvasSize,
-                                    ),
-                                    label: '南区',
-                                    highlightStrength:
-                                        widget.recentZoneSlot ==
-                                            LibraryZoneSlot.south
-                                        ? highlightStrength
-                                        : 0.0,
-                                    reduced: reduced,
-                                  ),
-                                  // Continuous L-shaped 西C rendered & scaled as one wing.
-                                  Positioned.fill(
-                                    child: IgnorePointer(
-                                      child: AnimatedScale(
-                                        scale:
+                                label: '西\nB',
+                                reduced: reduced,
+                              ),
+                              _buildRectZone(
+                                context,
+                                slot: LibraryZoneSlot.south,
+                                area: mapped[LibraryZoneSlot.south],
+                                rect: scaleLibraryRect(
+                                  librarySouthZoneRect,
+                                  canvasSize,
+                                ),
+                                label: '南区',
+                                reduced: reduced,
+                              ),
+                              // Continuous L-shaped 西C rendered & scaled as one wing.
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: AnimatedScale(
+                                    scale:
+                                        _pressedSlot == LibraryZoneSlot.westC &&
+                                            !reduced
+                                        ? 0.985
+                                        : 1.0,
+                                    alignment: const Alignment(0.05, 0.25),
+                                    duration: reduced
+                                        ? Duration.zero
+                                        : AppMotion.libraryFloorPress,
+                                    curve: AppMotion.navigationCurve,
+                                    child: CustomPaint(
+                                      painter: _WestCZonePainter(
+                                        active: westCArea != null,
+                                        pressed:
                                             _pressedSlot ==
-                                                    LibraryZoneSlot.westC &&
-                                                !reduced
-                                            ? 0.985
-                                            : 1.0,
-                                        alignment: const Alignment(0.05, 0.25),
-                                        duration: reduced
-                                            ? Duration.zero
-                                            : AppMotion.libraryFloorPress,
-                                        curve: AppMotion.navigationCurve,
-                                        child: CustomPaint(
-                                          painter: _WestCZonePainter(
-                                            active: westCArea != null,
-                                            pressed:
-                                                _pressedSlot ==
-                                                LibraryZoneSlot.westC,
-                                            recent:
-                                                widget.recentZoneSlot ==
-                                                LibraryZoneSlot.westC,
-                                            highlightStrength:
-                                                widget.recentZoneSlot ==
-                                                    LibraryZoneSlot.westC
-                                                ? highlightStrength
-                                                : 0.0,
-                                            colors: colors,
-                                            dark: dark,
-                                            highContrast: highContrast,
-                                          ),
-                                        ),
+                                            LibraryZoneSlot.westC,
+                                        highlight:
+                                            widget.recentZoneSlot ==
+                                                LibraryZoneSlot.westC
+                                            ? _highlightController
+                                            : null,
+                                        colors: colors,
+                                        dark: dark,
+                                        highContrast: highContrast,
                                       ),
                                     ),
                                   ),
-                                  _buildWestCHitArm(
-                                    context,
-                                    key: const ValueKey(
-                                      'library-zone-westC-east',
-                                    ),
-                                    rect: westCEastPx,
-                                    label: '西\nC',
-                                    area: westCArea,
-                                    southArm: false,
-                                    labelRectBottomInset:
-                                        westCSouthPx.height * 0.65,
-                                    reduced: reduced,
-                                  ),
-                                  _buildWestCHitArm(
-                                    context,
-                                    key: const ValueKey(
-                                      'library-zone-westC-south',
-                                    ),
-                                    rect: westCSouthPx,
-                                    label: '西C',
-                                    area: westCArea,
-                                    southArm: true,
-                                    labelRectBottomInset: 0,
-                                    reduced: reduced,
-                                  ),
-                                ],
-                              ],
-                            );
-                          },
+                                ),
+                              ),
+                              _buildWestCHitArm(
+                                context,
+                                key: const ValueKey('library-zone-westC-east'),
+                                rect: westCEastPx,
+                                label: '西\nC',
+                                area: westCArea,
+                                southArm: false,
+                                labelRectBottomInset:
+                                    westCSouthPx.height * 0.65,
+                                reduced: reduced,
+                              ),
+                              _buildWestCHitArm(
+                                context,
+                                key: const ValueKey('library-zone-westC-south'),
+                                rect: westCSouthPx,
+                                label: '西C',
+                                area: westCArea,
+                                southArm: true,
+                                labelRectBottomInset: 0,
+                                reduced: reduced,
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ),
@@ -426,7 +391,6 @@ class _LibraryFloorSchematicViewState extends State<LibraryFloorSchematicView>
     required LibraryArea? area,
     required Rect rect,
     required String label,
-    required double highlightStrength,
     required bool reduced,
   }) {
     final theme = Theme.of(context);
@@ -436,28 +400,6 @@ class _LibraryFloorSchematicViewState extends State<LibraryFloorSchematicView>
     final active = area != null;
     final pressed = _pressedSlot == slot;
     final recent = widget.recentZoneSlot == slot;
-
-    final fill = !active
-        ? colors.surfaceContainerHighest.withValues(alpha: dark ? 0.25 : 0.38)
-        : (pressed
-              ? colors.primaryContainer.withValues(
-                  alpha: highContrast ? 0.96 : 0.92,
-                )
-              : colors.primaryContainer.withValues(
-                  alpha:
-                      (dark ? 0.56 : 0.68) +
-                      (recent ? 0.22 * highlightStrength : 0.0),
-                ));
-    final borderColor = !active
-        ? colors.outlineVariant.withValues(alpha: 0.45)
-        : (pressed || recent
-              ? colors.primary
-              : colors.primary.withValues(alpha: highContrast ? 0.95 : 0.48));
-    final borderWidth = pressed
-        ? 1.8
-        : (recent
-              ? 1.5 + 0.5 * highlightStrength
-              : (highContrast ? 1.2 : 0.95));
 
     return Positioned.fromRect(
       rect: rect,
@@ -471,13 +413,50 @@ class _LibraryFloorSchematicViewState extends State<LibraryFloorSchematicView>
           label: active
               ? '${area.name}，${libraryZoneDirectionLabel(slot)}'
               : '$label 暂未开放',
-          child: Material(
-            color: fill,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-              side: BorderSide(width: borderWidth, color: borderColor),
-            ),
-            clipBehavior: Clip.antiAlias,
+          child: AnimatedBuilder(
+            animation: recent
+                ? _highlightController
+                : kAlwaysDismissedAnimation,
+            builder: (context, child) {
+              final highlightStrength = recent
+                  ? _highlightController.value
+                  : 0.0;
+              final fill = !active
+                  ? colors.surfaceContainerHighest.withValues(
+                      alpha: dark ? 0.25 : 0.38,
+                    )
+                  : (pressed
+                        ? colors.primaryContainer.withValues(
+                            alpha: highContrast ? 0.96 : 0.92,
+                          )
+                        : colors.primaryContainer.withValues(
+                            alpha:
+                                (dark ? 0.56 : 0.68) +
+                                (recent ? 0.22 * highlightStrength : 0.0),
+                          ));
+              final borderColor = !active
+                  ? colors.outlineVariant.withValues(alpha: 0.45)
+                  : (pressed || recent
+                        ? colors.primary
+                        : colors.primary.withValues(
+                            alpha: highContrast ? 0.95 : 0.48,
+                          ));
+              final borderWidth = pressed
+                  ? 1.8
+                  : (recent
+                        ? 1.5 + 0.5 * highlightStrength
+                        : (highContrast ? 1.2 : 0.95));
+
+              return Material(
+                color: fill,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: BorderSide(width: borderWidth, color: borderColor),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: child,
+              );
+            },
             child: InkWell(
               key: ValueKey('library-zone-${slot.name}'),
               onTap: !active || widget.busy
@@ -760,23 +739,24 @@ class _SchematicBackgroundPainter extends CustomPainter {
 }
 
 class _WestCZonePainter extends CustomPainter {
-  const _WestCZonePainter({
+  _WestCZonePainter({
     required this.active,
     required this.pressed,
-    required this.recent,
-    required this.highlightStrength,
+    required this.highlight,
     required this.colors,
     required this.dark,
     required this.highContrast,
-  });
+  }) : super(repaint: highlight);
 
-  final bool active, pressed, recent, dark, highContrast;
-  final double highlightStrength;
+  final bool active, pressed, dark, highContrast;
+  final Animation<double>? highlight;
   final ColorScheme colors;
 
   @override
   void paint(Canvas canvas, Size size) {
     final path = libraryWestCPath(size, 10.0);
+    final recent = highlight != null;
+    final highlightStrength = highlight?.value ?? 0.0;
     final fill = !active
         ? colors.surfaceContainerHighest.withValues(alpha: dark ? 0.25 : 0.38)
         : (pressed
@@ -814,8 +794,7 @@ class _WestCZonePainter extends CustomPainter {
   bool shouldRepaint(covariant _WestCZonePainter old) =>
       old.active != active ||
       old.pressed != pressed ||
-      old.recent != recent ||
-      old.highlightStrength != highlightStrength ||
+      old.highlight != highlight ||
       old.dark != dark ||
       old.highContrast != highContrast ||
       old.colors != colors;

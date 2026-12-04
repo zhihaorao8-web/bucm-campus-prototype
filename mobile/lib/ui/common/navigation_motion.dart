@@ -69,25 +69,35 @@ class ScheduleModeTransition extends StatefulWidget {
     super.key,
     required this.daily,
     required this.weekly,
-    required this.dailyView,
+    required this.buildDailyView,
   });
   final bool daily;
-  final Widget weekly, dailyView;
+  final Widget weekly;
+  final Widget Function(Key contentKey) buildDailyView;
   @override
   State<ScheduleModeTransition> createState() => _ScheduleModeTransitionState();
 }
 
 class _ScheduleModeTransitionState extends State<ScheduleModeTransition>
     with SingleTickerProviderStateMixin {
+  Widget? _dailyView;
+  Key _dayContentKey = UniqueKey();
   late final AnimationController progress = AnimationController(
     vsync: this,
     value: widget.daily ? 1 : 0,
-  );
+  )..addListener(_releaseExitedDailyView);
+
+  void _releaseExitedDailyView() {
+    if (!widget.daily && !progress.isAnimating && progress.value == 0) {
+      _dailyView = null;
+    }
+  }
+
   void synchronize() {
     final target = widget.daily ? 1.0 : 0.0;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (MediaQuery.disableAnimationsOf(context) || progress.value == target) {
       progress.value = target;
-    } else if (progress.value != target) {
+    } else {
       progress.animateTo(
         target,
         duration: AppMotion.segment,
@@ -105,7 +115,12 @@ class _ScheduleModeTransitionState extends State<ScheduleModeTransition>
   @override
   void didUpdateWidget(ScheduleModeTransition old) {
     super.didUpdateWidget(old);
-    if (old.daily != widget.daily) synchronize();
+    if (old.daily != widget.daily) {
+      // Start the day content at its latest date without a second entrance
+      // animation. The surrounding scroll view keeps its element and offset.
+      if (widget.daily) _dayContentKey = UniqueKey();
+      synchronize();
+    }
   }
 
   @override
@@ -115,48 +130,55 @@ class _ScheduleModeTransitionState extends State<ScheduleModeTransition>
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: progress,
-    builder: (context, _) => ClipRect(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          for (var index = 0; index < 2; index++)
-            Offstage(
-              offstage: index == 0 ? progress.value == 1 : progress.value == 0,
-              child: TickerMode(
-                enabled: (index == 1) == widget.daily,
-                child: ExcludeSemantics(
-                  excluding: (index == 1) != widget.daily,
-                  child: IgnorePointer(
-                    ignoring: (index == 1) != widget.daily,
-                    child: FractionalTranslation(
-                      translation: Offset(
-                        index == 0
-                            ? -.015 * progress.value
-                            : .015 * (1 - progress.value),
-                        0,
-                      ),
-                      child: Opacity(
-                        opacity: index == 0
-                            ? 1 - progress.value
-                            : progress.value,
-                        child: BackdropSuspensionScope(
-                          suspended:
-                              isBackdropAnimationActive(progress) ||
-                              BackdropSuspensionScope.maybeOf(context),
-                          child: index == 0 ? widget.weekly : widget.dailyView,
+  Widget build(BuildContext context) {
+    // Keep the last day view through its exit. The scroll view restores its
+    // offset from PageStorage when it mounts again.
+    if (widget.daily) _dailyView = widget.buildDailyView(_dayContentKey);
+    return AnimatedBuilder(
+      animation: progress,
+      builder: (context, _) => ClipRect(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            for (var index = 0; index < (_dailyView == null ? 1 : 2); index++)
+              Offstage(
+                offstage: index == 0
+                    ? progress.value == 1
+                    : progress.value == 0,
+                child: TickerMode(
+                  enabled: (index == 1) == widget.daily,
+                  child: ExcludeSemantics(
+                    excluding: (index == 1) != widget.daily,
+                    child: IgnorePointer(
+                      ignoring: (index == 1) != widget.daily,
+                      child: FractionalTranslation(
+                        translation: Offset(
+                          index == 0
+                              ? -.015 * progress.value
+                              : .015 * (1 - progress.value),
+                          0,
+                        ),
+                        child: Opacity(
+                          opacity: index == 0
+                              ? 1 - progress.value
+                              : progress.value,
+                          child: BackdropSuspensionScope(
+                            suspended:
+                                isBackdropAnimationActive(progress) ||
+                                BackdropSuspensionScope.maybeOf(context),
+                            child: index == 0 ? widget.weekly : _dailyView!,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Only course content changes; headers and scroll viewports stay in place.

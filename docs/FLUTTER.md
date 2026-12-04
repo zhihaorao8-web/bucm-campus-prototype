@@ -102,11 +102,27 @@ cd mobile/android
 python scripts/check_native_media.py --ffmpeg 'C:\tools\ffmpeg.exe' --device emulator-5554
 ```
 
-沿用上方`JAVA_HOME`/`PUB_CACHE`配置及既有Android SDK。脚本只接受唯一在线的指定模拟器，生成素材/SHA清单到忽略的`mobile/build/app/generated/synthetic-media/`，仅执行`:app:connectedDebugAndroidTest -PcampusMediaTest=true`，要求六项新鲜JUnit检查齐全通过，并核对执行期间原生源码未改变。汇总为本地`build/native-media-summary.json`，不提交设备日志或生成的媒体。
+沿用上方 `JAVA_HOME`、`PUB_CACHE` 配置及既有 Android SDK。脚本只接受唯一在线的指定模拟器，生成素材和 SHA 清单到忽略的 `mobile/build/app/generated/synthetic-media/`，执行 `:app:connectedDebugAndroidTest -PcampusMediaTest=true`。七项 JUnit 检查包括双档 HLS 主辅互换和单档源回退。脚本校验报告新鲜度及原生源码完整性。汇总写入本地 `build/native-media-summary.json`。
 
-测试运行器版本对齐仅作用于隔离目标；正常应用和release解析检查不增加这些debug运行依赖。素材只属于媒体仪器测试源集，不打包进普通应用。检查结束后重新执行普通`flutter build apk --debug`恢复正常包名产物，安装前验证包名与素材排除；发布另按release检查，不用隔离/debug结果替代。
+Flutter `integration_test` 插件和消费它的 Debug 应用使用同一组 AndroidX 版本，隔离媒体构建也对齐仪器测试配置。缓存已备齐时可在脚本命令中加 `--offline`。素材只属于媒体仪器测试源集，正常应用的 Release 运行时依赖图独立。检查结束后恢复普通 Debug 包名产物，安装前验证包名与素材排除。发布另按 Release 检查。
 
 实际覆盖范围与完整课时/听音/水印检查见[播放器验收清单](research/PLAYER_ACCEPTANCE.md)。本机模拟器通过不代表远程CI或真实学校全链路通过。
+
+### 图书馆无头 WebView 设备检查
+
+`integration_test/library_webview_lifecycle_test.dart` 在 Android 原生 WebView 中运行实际读取脚本。测试拦截所有资源请求并返回合成响应，复用独立 `cn.bucm.campus_schedule.mediatest` 包。以下命令从 `mobile/` 开始，以 x86_64 模拟器为例。已有依赖缓存时可保留 `--offline`。
+
+```powershell
+$libraryTestDefine = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('CAMPUS_WEBVIEW_OS_BACKGROUND=true'))
+Push-Location android
+.\gradlew.bat :app:assembleDebug --offline -PcampusMediaTest=true '-Ptarget=integration_test/library_webview_lifecycle_test.dart' '-Ptarget-platform=android-x64' '-Pbase-application-name=android.app.Application' "-Pdart-defines=$libraryTestDefine"
+Pop-Location
+flutter drive --no-pub -d <指定模拟器> --driver=test_driver/integration_test.dart --target=integration_test/library_webview_lifecycle_test.dart --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk --keep-app-running
+```
+
+启动前确认 APK 包名为 `cn.bucm.campus_schedule.mediatest`。测试等待实际两分钟空闲期，并验证在途读取期间的内存压力处理。看到 `CAMPUS_WEBVIEW_BACKGROUND_READY` 后让专用模拟器回到桌面，看到 `CAMPUS_WEBVIEW_BACKGROUND_RELEASED` 后再打开隔离应用。测试继续确认原生实例已释放，回前台后的新请求可重建。省略上面的 Dart 定义时，可用测试绑定产生生命周期事件，仍执行原生 WebView 的打开和释放。
+
+### 本地状态与宿主检查
 
 外观偏好位于独立`appearance-v1.json`（schema 1），以临时文件flush/rename原子保存并串行处理修改；清空课程不删除外观偏好，退出学校会话不删除离线课表。应用主题、Material 3风格/对比度、12 套浅/深色背景主题及独立亮/暗模式偏好、纸张质感、柔卡、顶/底栏模糊、悬浮/普通底栏、玻璃高光、底栏固定常用入口（`pinnedDockFeature`）、周末显示、在线语录开关、主页面横滑与80%–120%整体缩放均读取该状态。系统字号在整体缩放之外继续生效。系统Monet种子通过只读原生通道读取Android 12及以上动态强调色，无动态色时提供手动选择；不读取壁纸图像。子页面的预测性返回动画要求Android 14及以上及系统手势支持，左边缘返回仅作用于二级子页，不拦截学校WebView的网页手势。
 

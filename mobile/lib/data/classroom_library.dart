@@ -253,27 +253,27 @@ class ClassroomLibrary {
       }
       final values = await _read();
       final safe = ClassroomArchive.fromJson(archive.toJson());
+      final snapshot = safe.toJson();
+      final safeCourse = safe.course;
+      final safeName = safe.nameMatched ? classroomName(safeCourse.name) : null;
       for (final key in values.keys.toList()) {
         final previous = ClassroomArchive.fromJson(
           Map<String, dynamic>.from(values[key] as Map),
         );
-        if (previous.course.semester == safe.course.semester &&
-            (safe.nameMatched
-                ? classroomName(previous.course.name) ==
-                      classroomName(safe.course.name)
-                : previous.course.id == safe.course.id)) {
-          values[key] = safe.toJson();
+        final previousCourse = previous.course;
+        if (previousCourse.semester == safeCourse.semester &&
+            (safeName != null
+                ? classroomName(previousCourse.name) == safeName
+                : previousCourse.id == safeCourse.id)) {
+          values[key] = snapshot;
         }
       }
-      values[key(course)] = safe.toJson();
-      final content = jsonEncode({'schema': 2, 'courses': values});
-      if (utf8.encode(content).length > StoragePolicy.libraryBytes) {
-        throw const FormatException('录播目录文件过大');
-      }
+      values[key(course)] = snapshot;
       final file = await _file();
-      if (await writeAtomicText(
+      if (await writeAtomicJson(
         file,
-        content,
+        {'schema': 2, 'courses': values},
+        sizeLimit: (StoragePolicy.libraryBytes, '录播目录文件过大'),
         canCommit: () => revision == _revision,
       )) {
         _changed();
@@ -286,7 +286,7 @@ class ClassroomLibrary {
       final values = await _read();
       if (values.remove(key(course)) == null) return;
       final file = await _file();
-      await writeAtomicText(file, jsonEncode({'schema': 2, 'courses': values}));
+      await writeAtomicJson(file, {'schema': 2, 'courses': values});
       _changed();
     });
   }
