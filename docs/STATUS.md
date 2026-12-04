@@ -177,7 +177,7 @@
 - 合成计数覆盖初始周模式、连续切周、回到本周及打开过日表后再次切周，每次均只记录周网格每个日期一次筛选。首帧断言覆盖最新日期、替换后的课程、当前时钟及冲突，另核对出场画面、点击与无障碍隔离、快速反向、减少动画和滚动位置。
 - 用最终夹具在隔离的 `6a89ac3` 副本复跑三项新用例，重复扫描与常规动效下的首帧断言失败，减少动画用例通过。旧版首个可见帧内层课程淡入透明度约为 `0.089`，改后为 `1.0`，周／日外层转场继续负责淡入。基线日志 `build/schedule-hidden-day/baseline-final-fixture.log`。
 - 具名运行 `schedule_motion`、`week_grid`、`week_stack`、`weekday_tabs`、`course_interaction`、`recording_badge`、`atmosphere` 七个 Flutter 测试文件，83 项通过。`python scripts/check.py --changed --base 6a89ac3 --flutter <本机 Flutter>` 的静态分析、42 套默认测试（444 通过、9 条件跳过）及两套直取测试（23 通过）通过，报告 `report-97f241136e93435f97925d7c6e12f221.json`。文档检查验证 403 个本地链接目标，`git diff --check` 通过。
-- 主审复核了基线失败日志、影响集合报告与转场调用，并在当前工作树独立复跑 `schedule_motion_test.dart`，19 项通过。本次验证使用宿主合成数据。真机切周帧耗时、周／日切换实看及 TalkBack 待验。
+- 主审复核了基线失败日志、影响集合报告与转场调用，并在当前工作树独立复跑 `schedule_motion_test.dart`，19 项通过。用户审核通过后，在干净的 `fa008e8` 上执行 `scripts/check.py --all`：静态分析无问题，Flutter 默认 596 项通过、9 项条件跳过，直取专项 23 项通过。报告 `report-42625c229c10414080eb12ccb175198c.json`。本次验证使用宿主合成数据。真机切周帧耗时、周／日切换实看及 TalkBack 待验。
 
 ## 2026-12-03 代码结构优化阶段 4B
 
