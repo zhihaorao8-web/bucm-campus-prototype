@@ -150,10 +150,10 @@ class _AppShellState extends ConsumerState<AppShell>
   bool _scrubbing = false;
   bool _animatingToTarget = false;
   bool _openingSettings = false;
-  int week = 0, day = schoolNow().weekday;
   bool daily = false, demo = false, busy = false;
   double tabDrag = 0, _dockBottomInset = 0;
   final _backdropScrubbing = ValueNotifier<bool>(false);
+  final _scheduleDate = ValueNotifier((week: 0, day: schoolNow().weekday));
   final navigation = PageController();
   final dayController = ScrollController();
   final _libraryTabController = LibrarySeatTabController();
@@ -227,6 +227,7 @@ class _AppShellState extends ConsumerState<AppShell>
   @override
   void dispose() {
     _backdropScrubbing.dispose();
+    _scheduleDate.dispose();
     navigation.dispose();
     dayController.dispose();
     _libraryTabController.dispose();
@@ -336,18 +337,26 @@ class _AppShellState extends ConsumerState<AppShell>
   );
   void selectTerm(String? value) => setState(() {
     selectedSemester = value;
-    week = 0;
+    _selectScheduleWeek(0);
   });
   void _exitDemo() => setState(() {
     demo = false;
-    week = 0;
+    _selectScheduleWeek(0);
     selectedSemester = null;
   });
   void startDemo() => setState(() {
     demo = true;
     selectedSemester = null;
-    week = 0;
+    _selectScheduleWeek(0);
   });
+  void _selectScheduleWeek(int week) {
+    _scheduleDate.value = (week: week, day: _scheduleDate.value.day);
+  }
+
+  void _selectScheduleDay(int day) {
+    _scheduleDate.value = (week: _scheduleDate.value.week, day: day);
+  }
+
   Future<void> openImport() async {
     if (demo) {
       message('请先退出合成示例，再导入本人课表');
@@ -973,29 +982,34 @@ class _AppShellState extends ConsumerState<AppShell>
             demo: demo,
             onSelectTerm: selectTerm,
           )
-        : ScheduleTabPage(
-            data: data,
-            courses: courses,
-            semester: semester!,
-            insets: insets,
-            weeklyController: _pageControllers[AppDestination.schedule]!,
-            dayController: dayController,
-            demo: demo,
-            week: week,
-            day: day,
-            daily: daily,
-            onSelectTerm: selectTerm,
-            onSetDaily: (value) => setState(() => daily = value),
-            onSelectWeek: (value) => setState(() => week = value),
-            onSelectCurrentWeek: (currentWeek) => setState(() {
-              week = currentWeek;
-              day = ref.read(schoolClockProvider).weekday;
-            }),
-            onSelectDay: (value) => setState(() => day = value),
-            onOpenDay: (value) => setState(() {
-              day = value;
-              daily = true;
-            }),
+        : ValueListenableBuilder(
+            valueListenable: _scheduleDate,
+            builder: (context, date, child) => ScheduleTabPage(
+              data: data,
+              courses: courses,
+              semester: semester!,
+              insets: insets,
+              weeklyController: _pageControllers[AppDestination.schedule]!,
+              dayController: dayController,
+              demo: demo,
+              week: date.week,
+              day: date.day,
+              daily: daily,
+              onSelectTerm: selectTerm,
+              onSetDaily: (value) => setState(() => daily = value),
+              onSelectWeek: _selectScheduleWeek,
+              onSelectCurrentWeek: (week) {
+                _scheduleDate.value = (
+                  week: week,
+                  day: ref.read(schoolClockProvider).weekday,
+                );
+              },
+              onSelectDay: _selectScheduleDay,
+              onOpenDay: (day) {
+                _selectScheduleDay(day);
+                setState(() => daily = true);
+              },
+            ),
           );
   }
 

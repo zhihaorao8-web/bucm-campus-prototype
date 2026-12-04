@@ -48,6 +48,7 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 |---|---|---|
 | 北京时间/日历天 | `domain/schedule.dart`：`schoolNow`、`dateOnly`、`calendarAdd`、`calendarDays`、`isoDate`、`schoolTimestamp` | `schedule_test.dart`、`schedule_freshness_test.dart` |
 | 课表前台时钟 | `ui/shell/school_clock.dart` 的 `schoolClockProvider` 由今日和日课表读 30 秒刻度，周课表和合成课表按北京时间日历天订阅。无活跃订阅或应用不可见时停表，回前台即时读时钟 | `recording_badge_test.dart`、`navigation_motion_test.dart` |
+| 课表日期选择 | `AppShell` 保存周次与星期，只有 `ScheduleTabPage` 订阅日期变动。选学期、导入完成或进入及退出合成示例时重置周次，点击「本周」同时恢复学校时钟的星期。周/日模式仍由主壳协调顶栏与对应滚动控制器 | `schedule_motion_test.dart`、`atmosphere_test.dart` |
 | 周次/课程展开 | 同文件：`parseWeeks`、`Course.weekAt/occursOn`、`occurrencesOn`、`nextOccurrences` | `schedule_test.dart` |
 | 学期内找课 | `domain/schedule.dart` 的 `searchCourseOccurrences` 按学期及部分课名查找。`ui/schedule/schedule_search_page.dart` 与日视图共用 `scheduleDayCourseRows`，按同日完整课表计算卡片颜色与冲突标记 | `schedule_test.dart`、`schedule_search_test.dart` |
 | 导入差异/替换 | 同文件：`scheduleDifference`、`ScheduleData.mergeImport`；`application/schedule_controller.dart`保存后更新状态 | `schedule_difference_test.dart`、`schedule_recovery_test.dart` |

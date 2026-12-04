@@ -163,6 +163,13 @@
 - 120 Hz 诊断短跑使用 `8b525e9` 与 `d552bbe` 重新构建隔离探针。`d552bbe` 相对 `e067d7d` 仅有文档变更，两份探针都显式向 Flutter 原生 Surface 请求 120 Hz。两版共 65 次面板模式采样都为 120 Hz。应用侧首页开始时为 120 Hz，结束时为 60 Hz，其余五个场景两端均为 60 Hz，加载动效实际报告帧率也约为每秒 60 帧。该条件未形成应用端 120 Hz 对照。两份原测试包随后恢复并核对安装摘要，普通 Release 产物恢复并验签。短跑证据保存在本地 `build/release-ui-120/`。[Android 应用与面板刷新率口径](https://android.googlesource.com/platform/frameworks/base/+/android-17.0.0_r1/services/core/java/com/android/server/display/DisplayManagerService.java)
 - 90 Hz 首页另用原隔离包按基线、当前、当前、基线采集四轮 Perfetto `power/gpu_frequency`。每轮从同一 11 秒首页稳态场景中截取 6 秒窗口，按频率变化之间的时长累计驻留。应用和面板采样均保持 90 Hz。窗口内共 185 条频率变化事件，起止内核丢样计数无增加，电池报告温度为 31.0–32.2 °C。时间加权平均频率为 **786.6 → 633.0 MHz**，降低约 19.5%。基线两轮分别为 785.0、788.1 MHz，主要驻留 826 MHz。当前两轮分别为 636.3、629.8 MHz，主要驻留 646 MHz。这是四个首页短窗口内的整机 GPU 频率证据，单独 GPU 功耗与其他场景驻留仍待测。设备的原显示偏好已再次回读确认恢复。[Perfetto GPU 采样说明](https://perfetto.dev/docs/data-sources/gpu#gpu-frequency)
 
+#### 切周首帧补修
+
+- 复算既有真机样本，相邻 Flutter 帧起点间隔 p99 在 60 Hz 为 166.5 → 233.1 ms，在 90 Hz 为 111.0 → 210.8 ms。模拟器 Profile 里，`8b525e9` 与 `3735a46` 的最慢 24 帧均对应每次切周后的首帧，隐藏「今日」页的 `nextOccurrences` 分别出现在 63/301 和 64/297 个首帧 CPU 样本中。两版真机差距未在模拟器复现，真机额外尾部开销的来源待确认。
+- 把周次与星期放入主壳持有且仅课表页订阅的日期状态。周次切换、星期选择和回到「本周」各自更新日期状态，学期与示例流程仍重置周次，周/日模式仍协调顶栏与滚动控制器。新增回归在 `3735a46` 的旧实现会重建隐藏「今日」页，修复后通过。精确旧提交也复现了浅深色顶栏用例点不到屏幕外「周二」的问题，测试现只滚动星期栏后命中周二，继续验证日视图顶栏变化。
+- `python scripts/check.py --changed --base 3735a46 --flutter <本机 Flutter>` 的静态分析和 20 套合成测试通过，共 278 项。报告 `report-e1439bde64d4451fb9809c396a459768.json`。
+- Android 16 Pixel 8 模拟器以 60 Hz、Impeller OpenGLES 运行隔离 Release 对照。旧包为 `e067d7d`，相对 `3735a46` 仅差文档。修复包从 `3735a46` 的隔离工作树构建，唯一应用源码差异为与本分支逐字节匹配的 `app_shell.dart`。两包复用同一探针，核对 R8、Dart AOT、签名和安装摘要。基线、修复、修复、基线各轮验证 24 次切周，共 2,763 个场景帧样本。UI p99 为 **40.0 → 28.9 ms**，最大 UI 耗时为 61.0 → 42.3 ms。相邻 Flutter 帧起点间隔 p99 均为 50.0 ms，最大值为 83.3 → 50.0 ms。原始帧数据保存在本地 `build/week-fix-release/`，补修后的真机 60/90 Hz 结果待复测。
+
 ## 2026-12-03 代码结构优化阶段 4B
 
 - 用户已审核通过阶段 4A（`3b987cf`）与阶段 4B（`a631736`），整轮阶段 1–4B 已于 2026-12-03 经 [PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24) 合入 `main@7114dc1`（`quality` CI [Run 46934394793](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46934394793) 通过）。基于 `3b987cf`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 4B 由 Codex（`gpt-6.2-astra`，`high`）实施并经主 Agent 审核通过。

@@ -430,11 +430,13 @@ void main() {
             await tester.tap(find.text('日'));
             await tester.pumpAndSettle();
             final tuesday = find.text('周二');
-            await Scrollable.ensureVisible(
+            final days = Scrollable.of(
               tester.element(tuesday),
-              alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+              axis: Axis.horizontal,
             );
-            await tester.tap(tuesday);
+            await days.position.ensureVisible(tester.renderObject(tuesday));
+            await tester.pumpAndSettle();
+            await tester.tap(tuesday.hitTestable());
             await tester.pumpAndSettle();
           }
           final header = find.byKey(ValueKey('topbar-$index'));

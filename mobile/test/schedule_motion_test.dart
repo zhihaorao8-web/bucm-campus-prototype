@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/ui/schedule/week_navigation.dart';
 import 'package:campus_schedule/ui/schedule/week_grid.dart';
+import 'package:campus_schedule/ui/shell/today_tab_page.dart';
 import 'ui_test.dart' show app;
 import 'schedule_test.dart' show MemoryRepository;
 import 'week_grid_test.dart' show weeklyPreviewData;
@@ -31,6 +32,26 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('tab-1')));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('week navigation leaves the retained Today page untouched', (
+    tester,
+  ) async {
+    await mount(tester, reduced: true);
+    final today = find.byType(TodayTabPage, skipOffstage: false);
+    final retainedToday = tester.widget<TodayTabPage>(today);
+    final navigation = find.byType(WeekNavigation);
+    final currentWeek = tester.widget<WeekNavigation>(navigation).week;
+
+    await tester.tap(find.byTooltip('下一周'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<WeekNavigation>(navigation).week, currentWeek + 1);
+    expect(tester.widget<TodayTabPage>(today), same(retainedToday));
+
+    await tester.tap(find.text('本周'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<WeekNavigation>(navigation).week, currentWeek);
+    expect(tester.widget<TodayTabPage>(today), same(retainedToday));
+  });
 
   testWidgets(
     'mode changes retain independent weekly and daily scroll positions under rapid reversal',

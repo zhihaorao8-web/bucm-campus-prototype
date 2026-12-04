@@ -19,6 +19,7 @@
 - Android 17 真机完成 `e0f0fe8` 与 `b01f1ce` 的 Release WebView 长时驻留对照。当前版空闲和后台销毁及重新打开均成功，关联 renderer 仍驻留，前台 5 分钟和后台 3 分钟的合计 PSS 未见优势。[Release WebView 对照](STATUS.md#android-真机-release-webview-长时驻留对照) · [设备对照口径](STATUS.md#性能优化全分支收尾)
 - Phase 3B 隔离 R8 XLS 运行时测试已在当前分支 `9c42098` 的裁剪包上补跑通过（Android 16 模拟器 1/1），本地普通 Release 产物已恢复并核验。[构建与运行验证](STATUS.md#phase-3b-android-release)
 - 已用同一台 Android 17 真机对照 `8b525e9` 与 `e067d7d` 的 Release 界面和大档案性能。60 Hz、90 Hz 均观察到首页 Raster 和座位图缩放 UI p95 改善、切周 UI p99 升高，以及两种大档案的最长帧间隔缩短。90 Hz 首页 GPU 时间加权平均频率为 786.6 → 633.0 MHz。120 Hz 试跑时面板保持 120 Hz，两版应用均回落到 60 Hz。其他场景 GPU 驻留和单独功耗仍待测。[60 Hz 对照](STATUS.md#android-真机-release-界面与大档案对照) · [高刷新率补测](STATUS.md#android-真机-release-高刷新率补测)
+- 切周首帧补修已移除日期更新引发的隐藏「今日」页重建，切周和回到「本周」的回归检查通过。60 Hz 模拟器 Release 对照的切周 UI p99 为 40.0 → 28.9 ms，帧间隔 p99 两版均为 50.0 ms。补修后的 60/90 Hz 真机尾部耗时待复测。[切周首帧补修](STATUS.md#切周首帧补修)
 
 ## 底栏实看调整（已审核，获准合入）
 
