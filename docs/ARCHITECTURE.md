@@ -87,7 +87,7 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 |---|---|
 | 课表 | `schedule-v1.json`，读取schema 1/2、写schema 2；有效备份、损坏副本及清空规则在`FileScheduleRepository` |
 | 外观 | `appearance-v1.json`，schema 1；独立于课表和学校会话 |
-| 录播目录 | `classroom-library-v1.json`，读取schema 1/2、写schema 2；账号会话退出清除 |
+| 录播目录 | `classroom-library-v1.json`，读取 schema 1/2、写 schema 2。保存时完整校验旧档，匹配的入口复用同一份已校验归档的序列化结果。账号会话退出清除 |
 | 本机进度 | `classroom-progress-v1.json`，schema 1；仅身份、位置、时长、更新时间；退出会话清除 |
 | 旧单课程关联 | 已停用读写；`ClassroomLibrary.clear`在清除学校会话/目录时删除固定旧文件及pending，不读取或迁移旧关联 |
 | 已保存校园账密 | `campus-login-v1.enc` 于 `noBackupFilesDir`，`AndroidKeyStore`（`AES/GCM/NoPadding`）；仅主动勾选并完整验证后保存，`clear()` 与 `clearSession()` 均同步删密钥与密文，密钥失效重建 |

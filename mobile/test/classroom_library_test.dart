@@ -11,6 +11,20 @@ import 'schedule_test.dart' show sample;
 import 'support/memory_classroom_library.dart';
 import 'support/memory_appearance.dart';
 
+class _ClearOnSerializeArchive extends ClassroomArchive {
+  _ClearOnSerializeArchive(ClassroomArchive archive, this._clear)
+    : super(archive.pages, archive.importedAt);
+
+  final Future<void> Function() _clear;
+  Future<void>? clearFuture;
+
+  @override
+  Map<String, Object?> toJson() {
+    clearFuture ??= _clear();
+    return super.toJson();
+  }
+}
+
 void main() {
   late Directory directory;
   late ClassroomLibrary library;
@@ -208,10 +222,19 @@ void main() {
           ),
       ], DateTime.utc(2031));
       final file = File('${directory.path}/${StoragePolicy.libraryFile}');
+      final other = Course.fromJson(
+        local.toJson()..['id'] = 'other-source-slot',
+      );
+      final otherArchive = ClassroomArchive([
+        page(1, total: 1, course: 'other-school', ids: [1]),
+      ], DateTime.utc(2031));
       await file.writeAsString(
         jsonEncode({
           'schema': 1,
-          'courses': {ClassroomLibrary.key(local): large.toJson()},
+          'courses': {
+            ClassroomLibrary.key(local): large.toJson(),
+            ClassroomLibrary.key(other): otherArchive.toJson(),
+          },
         }),
       );
       expect(
@@ -221,8 +244,17 @@ void main() {
       expect((await library.lookup(local))?.toJson(), large.toJson());
 
       final revision = library.revision;
-      await library.save(local, large, revision: revision);
-      expect(jsonDecode(await file.readAsString())['schema'], 2);
+      final destination = Course.fromJson(local.toJson()..['id'] = 'new-slot');
+      final refreshed = ClassroomArchive(large.pages, DateTime.utc(2032));
+      await library.save(destination, refreshed, revision: revision);
+      final saved = jsonDecode(await file.readAsString()) as Map;
+      expect(saved['schema'], 2);
+      final expected = refreshed.toJson();
+      expect(saved['courses'], {
+        ClassroomLibrary.key(local): expected,
+        ClassroomLibrary.key(other): otherArchive.toJson(),
+        ClassroomLibrary.key(destination): expected,
+      });
       final reader = ClassroomLibrary(directory: directory);
       expect(
         (await reader.lookup(
@@ -310,6 +342,36 @@ void main() {
     await expectLater(library.lookup(local), throwsFormatException);
     expect(await file.exists(), isTrue);
   });
+  test('非匹配条目的录播损坏时拒绝整次写入且不通知', () async {
+    final unrelated = Course.fromJson(
+      local.toJson()..['id'] = 'unrelated-slot',
+    );
+    final invalid = ClassroomArchive([
+      page(1, total: 1, course: 'other-school', ids: [1]),
+    ], DateTime.utc(2031)).toJson();
+    final invalidPage = (invalid['pages'] as List).single as Map;
+    final invalidRecord = (invalidPage['records'] as List).single as Map;
+    invalidRecord['published'] = 'invalid';
+    final file = File('${directory.path}/${StoragePolicy.libraryFile}');
+    final before = jsonEncode({
+      'schema': 2,
+      'courses': {
+        ClassroomLibrary.key(local): archive().toJson(),
+        ClassroomLibrary.key(unrelated): invalid,
+      },
+    });
+    await file.writeAsString(before);
+    final changes = library.changes.value;
+    final refreshed = ClassroomArchive([
+      page(1, total: 1, ids: [9]),
+    ], DateTime.utc(2032));
+    await expectLater(
+      library.save(local, refreshed, revision: library.revision),
+      throwsFormatException,
+    );
+    expect(await file.readAsString(), before);
+    expect(library.changes.value, changes);
+  });
   test('同一学校课程的多个课表项在单课刷新后共享新目录', () async {
     final other = Course.fromJson(local.toJson()..['id'] = 'second-slot');
     await library.save(local, archive(), revision: library.revision);
@@ -329,6 +391,33 @@ void main() {
     final clear = library.clear();
     await Future.wait([write, clear]);
     expect(await library.lookup(local), isNull);
+  });
+  test('导入读取旧目录后、原子提交前清除登录时放弃写入', () async {
+    final revision = library.revision;
+    final existing = archive();
+    await library.save(local, existing, revision: revision);
+    final file = File('${directory.path}/${StoragePolicy.libraryFile}');
+    final pending = File('${file.path}.pending');
+    expect(await file.exists(), isTrue);
+
+    final beforeClear = library.changes.value;
+    final notifications = <int>[];
+    library.changes.addListener(() => notifications.add(library.changes.value));
+    final interrupted = _ClearOnSerializeArchive(existing, library.clear);
+    expect(interrupted.clearFuture, isNull);
+    await library.save(local, interrupted, revision: revision);
+    expect(interrupted.clearFuture, isNotNull);
+    expect(library.revision, revision + 1);
+    await interrupted.clearFuture!;
+
+    expect(await file.exists(), isFalse);
+    expect(await pending.exists(), isFalse);
+    expect(notifications, [beforeClear + 1]);
+
+    await library.save(local, existing, revision: revision);
+    expect(await file.exists(), isFalse);
+    expect(await pending.exists(), isFalse);
+    expect(notifications, [beforeClear + 1]);
   });
   testWidgets('已导入课程直接显示列表和本地分页，不执行学校访问检测', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
