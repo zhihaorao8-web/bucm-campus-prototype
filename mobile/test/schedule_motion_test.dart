@@ -1,8 +1,12 @@
 import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/design/app_tokens.dart';
+import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/common/liquid_glass_surface.dart';
+import 'package:campus_schedule/ui/schedule/course_widgets.dart';
+import 'package:campus_schedule/ui/shell/schedule_tab_page.dart';
+import 'package:campus_schedule/ui/shell/school_clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_miuix/miuix.dart';
@@ -15,7 +19,285 @@ import 'ui_test.dart' show app;
 import 'schedule_test.dart' show MemoryRepository;
 import 'week_grid_test.dart' show weeklyPreviewData;
 
+class _CountedCourse extends Course {
+  _CountedCourse(String name, DateTime monday, {super.day = 1})
+    : super(
+        id: name,
+        name: name,
+        teacher: '合成教师',
+        place: '合成教室',
+        weeks: '1-5',
+        periods: const [1, 2],
+        segments: const [TeachingSegment('08:30', '10:00')],
+        semester: '2026-2027-1',
+        termStart: monday,
+      );
+
+  final datesChecked = <DateTime, int>{};
+
+  @override
+  bool occursOn(DateTime date) {
+    datesChecked.update(date, (calls) => calls + 1, ifAbsent: () => 1);
+    return super.occursOn(date);
+  }
+}
+
+Widget _scheduleSurface({
+  required ScheduleData data,
+  required ScrollController weeklyController,
+  required ScrollController dayController,
+  required DateTime Function() timeSource,
+  bool reduced = false,
+}) => ProviderScope(
+  overrides: [
+    currentAppearanceProvider.overrideWithValue(
+      const AppearanceSettings(showWeekend: true),
+    ),
+    schoolTimeSourceProvider.overrideWithValue(timeSource),
+  ],
+  child: MaterialApp(
+    theme: appTheme(Brightness.light),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+      child: MiuixThemeBridge(child: child!),
+    ),
+    home: _ScheduleTestPage(
+      data: data,
+      weeklyController: weeklyController,
+      dayController: dayController,
+    ),
+  ),
+);
+
+class _ScheduleTestPage extends StatefulWidget {
+  const _ScheduleTestPage({
+    required this.data,
+    required this.weeklyController,
+    required this.dayController,
+  });
+
+  final ScheduleData data;
+  final ScrollController weeklyController, dayController;
+
+  @override
+  State<_ScheduleTestPage> createState() => _ScheduleTestPageState();
+}
+
+class _ScheduleTestPageState extends State<_ScheduleTestPage> {
+  var week = 1, day = DateTime.monday;
+  var daily = false;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: ScheduleTabPage(
+      data: widget.data,
+      courses: widget.data.courses,
+      semester: widget.data.courses.first.semester,
+      insets: EdgeInsets.zero,
+      weeklyController: widget.weeklyController,
+      dayController: widget.dayController,
+      demo: true,
+      week: week,
+      day: day,
+      daily: daily,
+      onSelectTerm: (_) {},
+      onSetDaily: (value) => setState(() => daily = value),
+      onSelectWeek: (value) => setState(() => week = value),
+      onSelectCurrentWeek: (value) => setState(() => week = value),
+      onSelectDay: (value) => setState(() => day = value),
+      onOpenDay: (value) => setState(() {
+        day = value;
+        daily = true;
+      }),
+    ),
+  );
+}
+
 void main() {
+  testWidgets('week navigation only scans courses for the week grid', (
+    tester,
+  ) async {
+    final monday = DateTime(2026, 11, 9);
+    final course = _CountedCourse('合成周视图课程', monday);
+    final weeklyController = ScrollController();
+    final dayController = ScrollController();
+    addTearDown(weeklyController.dispose);
+    addTearDown(dayController.dispose);
+    await tester.pumpWidget(
+      _scheduleSurface(
+        data: ScheduleData(courses: [course]),
+        weeklyController: weeklyController,
+        dayController: dayController,
+        timeSource: () => monday,
+        reduced: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    void expectOneWeeklyScan(int week) {
+      expect(
+        tester.widget<WeekNavigation>(find.byType(WeekNavigation)).week,
+        week,
+      );
+      expect(course.datesChecked, {
+        for (var day = 0; day < 7; day++)
+          calendarAdd(monday, (week - 1) * 7 + day): 1,
+      });
+      course.datesChecked.clear();
+    }
+
+    expectOneWeeklyScan(1);
+    for (final week in [2, 3, 4]) {
+      await tester.tap(find.byTooltip('下一周'));
+      await tester.pumpAndSettle();
+      expectOneWeeklyScan(week);
+    }
+    await tester.tap(find.text('本周'));
+    await tester.pumpAndSettle();
+    expectOneWeeklyScan(1);
+
+    await tester.tap(find.text('日'));
+    await tester.pumpAndSettle();
+    expect(course.datesChecked, {monday: 1});
+    course.datesChecked.clear();
+    await tester.tap(find.text('周'));
+    await tester.pumpAndSettle();
+    expect(course.datesChecked, isEmpty);
+    for (final week in [2, 3]) {
+      await tester.tap(find.byTooltip('下一周'));
+      await tester.pumpAndSettle();
+      expectOneWeeklyScan(week);
+    }
+    await tester.tap(find.text('本周'));
+    await tester.pumpAndSettle();
+    expectOneWeeklyScan(1);
+  });
+
+  for (final reduced in [false, true]) {
+    testWidgets(
+      'day mode shows the latest snapshot on entry reduced=$reduced',
+      (tester) async {
+        final monday = DateTime(2026, 11, 9);
+        final tuesday = calendarAdd(monday, 1);
+        var now = DateTime(2026, 11, 10, 8);
+        final weeklyController = ScrollController();
+        final dayController = ScrollController();
+        addTearDown(weeklyController.dispose);
+        addTearDown(dayController.dispose);
+        final old = _CountedCourse('旧课程', monday);
+        final first = _CountedCourse('新课程甲', monday, day: DateTime.tuesday);
+        final second = _CountedCourse('新课程乙', monday, day: DateTime.tuesday);
+        final initial = ScheduleData(courses: [old]);
+        final replacement = ScheduleData(courses: [first, second]);
+        DateTime timeSource() => now;
+        Widget surface(ScheduleData data) => _scheduleSurface(
+          data: data,
+          weeklyController: weeklyController,
+          dayController: dayController,
+          timeSource: timeSource,
+          reduced: reduced,
+        );
+        final dayPage = find.byKey(const PageStorageKey('timetable-day-page'));
+        final dayRows = find.descendant(
+          of: dayPage,
+          matching: find.byType(CourseRow),
+        );
+        final oldRow = find.descendant(
+          of: dayPage,
+          matching: find.text(old.name),
+        );
+
+        await tester.pumpWidget(surface(initial));
+        await tester.pumpAndSettle();
+        final changeMode = tester
+            .widget<ScheduleTabPage>(find.byType(ScheduleTabPage))
+            .onSetDaily;
+        if (!reduced) {
+          changeMode(true);
+          await tester.pump();
+          changeMode(false);
+          await tester.pumpAndSettle();
+          expect(dayPage, findsNothing);
+        }
+        await tester.tap(find.text('日'));
+        await tester.pumpAndSettle();
+        expect(oldRow.hitTestable(), findsOneWidget);
+        await tester.tap(find.text('周'));
+        await tester.pump();
+        if (!reduced) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(oldRow, findsOneWidget);
+          expect(oldRow.hitTestable(), findsNothing);
+          expect(
+            tester.semantics.simulatedAccessibilityTraversal().where(
+              (node) => node.label.contains(old.name),
+            ),
+            hasLength(1),
+            reason: 'Only the incoming week grid exposes the old course.',
+          );
+        }
+        await tester.pumpAndSettle();
+
+        now = DateTime(2026, 11, 10, 9);
+        await tester.pumpWidget(surface(replacement));
+        await tester.pump(const Duration(seconds: 30));
+        await tester.pumpAndSettle();
+        tester.widget<WeekGrid>(find.byType(WeekGrid)).onSelectDay!(
+          DateTime.tuesday,
+        );
+        await tester.pump();
+        if (!reduced) await tester.pump(const Duration(milliseconds: 16));
+
+        void expectDay(DateTime date, {required bool active}) {
+          final rows = tester.widgetList<CourseRow>(dayRows).toList();
+          expect(
+            rows.map((row) => row.event.course),
+            unorderedEquals([first, second]),
+          );
+          for (final row in rows) {
+            expect(row.event.date, date);
+            expect(row.now, now);
+            expect(row.conflict, isTrue);
+          }
+          expect(oldRow, findsNothing);
+          expect(
+            find.descendant(
+              of: dayPage,
+              matching: find.text(active ? '正在上课，时段重叠' : '时段重叠'),
+            ),
+            findsNWidgets(2),
+          );
+          final dayFade = find.descendant(
+            of: dayPage,
+            matching: find.ancestor(
+              of: dayRows.first,
+              matching: find.byType(FadeTransition),
+            ),
+          );
+          expect(tester.widget<FadeTransition>(dayFade).opacity.value, 1);
+        }
+
+        expectDay(tuesday, active: true);
+        if (!reduced) {
+          changeMode(false);
+          await tester.pump();
+          tester
+              .widget<ScheduleTabPage>(find.byType(ScheduleTabPage))
+              .onSelectWeek(2);
+          await tester.pump(const Duration(milliseconds: 16));
+          expectDay(tuesday, active: true);
+          expect(dayRows.first.hitTestable(), findsNothing);
+          changeMode(true);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 16));
+          expectDay(calendarAdd(tuesday, 7), active: false);
+        }
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   Future<void> mount(WidgetTester tester, {bool reduced = false}) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
@@ -73,6 +355,7 @@ void main() {
       await tester.drag(daily, const Offset(0, -120));
       await tester.pumpAndSettle();
       final dailyOffset = tester.widget<ScrollView>(daily).controller!.offset;
+      expect(dailyOffset, greaterThan(0));
       changeMode(false);
       await tester.pump(const Duration(milliseconds: 60));
       // Reversing before the outgoing mode finishes must not duplicate controllers.
@@ -85,6 +368,9 @@ void main() {
         tester.widget<ScrollView>(weekly).controller!.offset,
         weeklyOffset,
       );
+      changeMode(true);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ScrollView>(daily).controller!.offset, dailyOffset);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

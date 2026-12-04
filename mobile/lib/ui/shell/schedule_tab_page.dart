@@ -61,8 +61,6 @@ class ScheduleTabPage extends ConsumerWidget {
     final selectedWeek = (week == 0 || week > maximum ? currentWeek : week)
         .clamp(1, maximum);
     final monday = calendarAdd(first.termStart, (selectedWeek - 1) * 7);
-    final selectedDate = calendarAdd(monday, day - 1);
-    final events = occurrencesOn(courses, selectedDate);
     final header = <Widget>[
       if (demo) const ShellDemoNotice(),
       Row(
@@ -97,37 +95,42 @@ class ScheduleTabPage extends ConsumerWidget {
           child: Text('当前日期不在已导入的教学周范围内'),
         ),
     ];
-    final dailyView = ListView(
-      key: const PageStorageKey('timetable-day-page'),
-      controller: dayController,
-      padding: shellPagePadding(insets),
-      children: [
-        ...header,
-        const SizedBox(height: 16),
-        WeekdayTabs(day: day, onSelected: onSelectDay),
-        const SizedBox(height: 24),
-        ScheduleContentTransition(
-          order:
-              selectedDate.millisecondsSinceEpoch ~/
-              Duration.millisecondsPerDay,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (events.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 40),
-                  child: Center(child: Text('这一天没有排课')),
+    Widget buildDailyView(Key contentKey) {
+      final selectedDate = calendarAdd(monday, day - 1);
+      final events = occurrencesOn(courses, selectedDate);
+      return ListView(
+        key: const PageStorageKey('timetable-day-page'),
+        controller: dayController,
+        padding: shellPagePadding(insets),
+        children: [
+          ...header,
+          const SizedBox(height: 16),
+          WeekdayTabs(day: day, onSelected: onSelectDay),
+          const SizedBox(height: 24),
+          ScheduleContentTransition(
+            key: contentKey,
+            order:
+                selectedDate.millisecondsSinceEpoch ~/
+                Duration.millisecondsPerDay,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (events.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 40),
+                    child: Center(child: Text('这一天没有排课')),
+                  ),
+                ...scheduleDayCourseRows(
+                  events,
+                  now: now,
+                  showRecordingBadges: !demo,
                 ),
-              ...scheduleDayCourseRows(
-                events,
-                now: now,
-                showRecordingBadges: !demo,
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ],
-    );
+        ],
+      );
+    }
 
     final padding = shellPagePadding(insets, horizontal: 8);
     final weeklyView = CustomScrollView(
@@ -186,7 +189,7 @@ class ScheduleTabPage extends ConsumerWidget {
     return ScheduleModeTransition(
       daily: daily,
       weekly: weeklyView,
-      dailyView: dailyView,
+      buildDailyView: buildDailyView,
     );
   }
 }

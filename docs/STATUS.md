@@ -170,6 +170,15 @@
 - `python scripts/check.py --changed --base 3735a46 --flutter <本机 Flutter>` 的静态分析和 20 套合成测试通过，共 278 项。报告 `report-e1439bde64d4451fb9809c396a459768.json`。
 - Android 16 Pixel 8 模拟器以 60 Hz、Impeller OpenGLES 运行隔离 Release 对照。旧包为 `e067d7d`，相对 `3735a46` 仅差文档。修复包从 `3735a46` 的隔离工作树构建，唯一应用源码差异为与本分支逐字节匹配的 `app_shell.dart`。两包复用同一探针，核对 R8、Dart AOT、签名和安装摘要。基线、修复、修复、基线各轮验证 24 次切周，共 2,763 个场景帧样本。UI p99 为 **40.0 → 28.9 ms**，最大 UI 耗时为 61.0 → 42.3 ms。相邻 Flutter 帧起点间隔 p99 均为 50.0 ms，最大值为 83.3 → 50.0 ms。原始帧数据保存在本地 `build/week-fix-release/`，补修后的真机 60/90 Hz 结果待复测。
 
+#### 周模式隐藏日表补修
+
+- `6a89ac3` 的 `ScheduleTabPage` 在构造周、日子树前已经筛选当前日课程，构造日子树时展开冲突行。`ScheduleModeTransition` 随后使用 `Offstage` 隐藏日表。基线合成夹具实际记录到选中日调用 `Course.occursOn` 两次、其余六天各一次。日志保存在本地 `build/schedule-hidden-day/baseline-scan.log`。
+- 日模式才构造并更新日表。切回周模式时保留上次日表用于出场及滚动状态保持。再进入日模式时，首个可见帧使用选中日、课程和学校时钟的最新快照。周／日转场仍沿用公共时长、曲线和材质降级。
+- 合成计数覆盖初始周模式、连续切周、回到本周及打开过日表后再次切周，每次均只记录周网格每个日期一次筛选。首帧断言覆盖最新日期、替换后的课程、当前时钟及冲突，另核对出场画面、点击与无障碍隔离、快速反向、减少动画和滚动位置。
+- 用最终夹具在隔离的 `6a89ac3` 副本复跑三项新用例，重复扫描与常规动效下的首帧断言失败，减少动画用例通过。旧版首个可见帧内层课程淡入透明度约为 `0.089`，改后为 `1.0`，周／日外层转场继续负责淡入。基线日志 `build/schedule-hidden-day/baseline-final-fixture.log`。
+- 具名运行 `schedule_motion`、`week_grid`、`week_stack`、`weekday_tabs`、`course_interaction`、`recording_badge`、`atmosphere` 七个 Flutter 测试文件，83 项通过。`python scripts/check.py --changed --base 6a89ac3 --flutter <本机 Flutter>` 的静态分析、42 套默认测试（444 通过、9 条件跳过）及两套直取测试（23 通过）通过，报告 `report-97f241136e93435f97925d7c6e12f221.json`。文档检查验证 403 个本地链接目标，`git diff --check` 通过。
+- 主审复核了基线失败日志、影响集合报告与转场调用，并在当前工作树独立复跑 `schedule_motion_test.dart`，19 项通过。本次验证使用宿主合成数据。真机切周帧耗时、周／日切换实看及 TalkBack 待验。
+
 ## 2026-12-03 代码结构优化阶段 4B
 
 - 用户已审核通过阶段 4A（`3b987cf`）与阶段 4B（`a631736`），整轮阶段 1–4B 已于 2026-12-03 经 [PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24) 合入 `main@7114dc1`（`quality` CI [Run 46934394793](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46934394793) 通过）。基于 `3b987cf`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 4B 由 Codex（`gpt-6.2-astra`，`high`）实施并经主 Agent 审核通过。
