@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show SemanticsAction;
 
 import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/application/schedule_controller.dart';
@@ -771,6 +772,167 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  for (final embedded in [false, true]) {
+    final count = embedded ? 400 : 200;
+    final entry = embedded ? 'embedded' : 'standalone';
+    testWidgets('$entry builds grade cards lazily in school order', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 960);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+
+      String courseName(int i) =>
+          i.isEven ? '合成课程 $i' : '合成课程 $i：社区健康跨学科实践与研究方法长标题合成记录';
+      final records = List.generate(
+        count,
+        (i) => TeachingGrade(
+          term: '2026-2027-1',
+          course: courseName(i),
+          score: '91',
+          originalScore: '89',
+          credit: '3.5',
+          gradePoint: '4.0',
+          examNature: '正常考试',
+          mark: '',
+          retakeTerm: '',
+        ),
+      );
+      late _FakeTeachingGradeSession session;
+      final page = TeachingGradePage(
+        embedded: embedded,
+        scrollController: controller,
+        contentInsets: const EdgeInsets.fromLTRB(8, 52, 10, 24),
+        sessionFactory: () {
+          session = _FakeTeachingGradeSession()
+            ..onConnect = (target) async {
+              session.emit(
+                status: TeachingQueryStatus.ready,
+                target: target,
+                terms: const ['', '2026-2027-1'],
+                selectedTerm: '',
+              );
+            }
+            ..onQuery = (term) async {
+              session.emit(
+                status: TeachingQueryStatus.results,
+                selectedTerm: term,
+                records: records,
+              );
+            };
+          return session;
+        },
+      );
+      await tester.pumpWidget(
+        _wrapPage(embedded ? Scaffold(body: page) : page, reduceMotion: true),
+      );
+      await tester.pumpAndSettle();
+      if (embedded) {
+        await tester.tap(
+          find.byKey(const ValueKey('teaching-grade-connect-button')),
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(session.connectCalls, [CampusLoginTarget.teaching]);
+      expect(session.queryCalls, isEmpty);
+
+      Finder card(int i) => find.byKey(ValueKey('teaching-grade-card-$i'));
+      Finder indexedAncestors(Finder child) =>
+          find.ancestor(of: child, matching: find.byType(IndexedSemantics));
+      void expectCard(int index) {
+        final item = card(index);
+        expect(
+          find.descendant(of: item, matching: find.text(courseName(index))),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<IndexedSemantics>(indexedAncestors(item)).index,
+          index,
+        );
+      }
+
+      expect(card(0), findsNothing);
+      final queryButton = find.byKey(
+        const ValueKey('teaching-grade-query-button'),
+      );
+      final querySemantics = tester
+          .getSemantics(queryButton)
+          .getSemanticsData();
+      expect(querySemantics.label, contains('查询课程成绩'));
+      expect(querySemantics.hasAction(SemanticsAction.tap), isTrue);
+      await tester.tap(queryButton);
+      await tester.pumpAndSettle();
+      expect(session.queryCalls, ['']);
+
+      final scrollView = find.byKey(
+        ValueKey(
+          embedded ? 'embedded-teaching-grade-page' : 'settings-route-课程成绩查询',
+        ),
+      );
+      final scrollable = find.descendant(
+        of: scrollView,
+        matching: find.byType(Scrollable),
+      );
+      expect(scrollable, findsOneWidget);
+      expect(
+        tester.widget<CustomScrollView>(scrollView).controller,
+        controller,
+      );
+      expect(
+        tester.widget<CustomScrollView>(scrollView).semanticChildCount,
+        count,
+      );
+      expect(find.text('共 $count 条记录'), findsOneWidget);
+      expect(find.text('本次筛选：全部学期'), findsOneWidget);
+      final mountedCards = find.byWidgetPredicate((widget) {
+        final key = widget.key;
+        return key is ValueKey<String> &&
+            key.value.startsWith('teaching-grade-card-');
+      });
+      expect(mountedCards.evaluate().length, inInclusiveRange(2, 12));
+      expect(card(0).hitTestable(), findsOneWidget);
+      expectCard(0);
+      expectCard(1);
+      expect(
+        tester.getTopLeft(card(0)).dy,
+        lessThan(tester.getTopLeft(card(1)).dy),
+      );
+      expect(card(count - 1), findsNothing);
+      final resultTitle = find.text('全部学期课程成绩');
+      final official = find.byKey(
+        const ValueKey('teaching-grade-open-official'),
+      );
+      expect(resultTitle, findsOneWidget);
+      expect(official, findsOneWidget);
+      for (final child in [queryButton, resultTitle, official]) {
+        expect(indexedAncestors(child), findsNothing);
+      }
+
+      final lastCard = card(count - 1);
+      await tester.scrollUntilVisible(
+        lastCard,
+        640,
+        scrollable: scrollable,
+        maxScrolls: count,
+      );
+      await tester.pumpAndSettle();
+      expect(lastCard.hitTestable(), findsOneWidget);
+      expectCard(count - 1);
+      expect(card(0), findsNothing);
+
+      final footer = find.textContaining('以上成绩读取自学校教务页面');
+      await tester.scrollUntilVisible(footer, 160, scrollable: scrollable);
+      await tester.pumpAndSettle();
+      expect(footer.hitTestable(), findsOneWidget);
+      expect(indexedAncestors(footer), findsNothing);
+      expect(session.queryCalls, ['']);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   testWidgets(
     'empty state, route switch clearing old results, unavailable retry and unsupported pagination refusal',

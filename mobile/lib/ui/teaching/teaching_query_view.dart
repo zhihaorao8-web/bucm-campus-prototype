@@ -54,6 +54,22 @@ typedef TeachingQueryResultsBuilder<T, S extends TeachingQuerySession<T>> =
       required VoidCallback? onOpenLogin,
     });
 
+typedef TeachingQuerySliverResults = ({
+  int semanticChildCount,
+  List<Widget> slivers,
+});
+
+typedef TeachingQuerySliverResultsBuilder<
+  T,
+  S extends TeachingQuerySession<T>
+> =
+    TeachingQuerySliverResults Function(
+      BuildContext context, {
+      required S session,
+      required String selectedTerm,
+      required AppVisualPolicy policy,
+    });
+
 /// Custom status notice returned by [TeachingQueryStatusNoticeBuilder].
 class TeachingQueryCustomNotice {
   const TeachingQueryCustomNotice({
@@ -884,13 +900,14 @@ class TeachingQueryView<T, S extends TeachingQuerySession<T>>
     this.officialPageBuilder,
     this.statusNoticeBuilder,
     this.resultsShowOfficialAction,
-    required this.resultsBuilder,
+    this.resultsBuilder,
+    this.sliverResultsBuilder,
     this.embedded = false,
     this.active = true,
     this.scrollController,
     this.contentInsets,
     this.tabController,
-  });
+  }) : assert((resultsBuilder == null) != (sliverResultsBuilder == null));
 
   final bool demo;
   final VoidCallback? onExitDemo;
@@ -905,7 +922,8 @@ class TeachingQueryView<T, S extends TeachingQuerySession<T>>
   final TeachingQueryOfficialPageBuilder<S>? officialPageBuilder;
   final TeachingQueryStatusNoticeBuilder<S>? statusNoticeBuilder;
   final bool Function(S session)? resultsShowOfficialAction;
-  final TeachingQueryResultsBuilder<T, S> resultsBuilder;
+  final TeachingQueryResultsBuilder<T, S>? resultsBuilder;
+  final TeachingQuerySliverResultsBuilder<T, S>? sliverResultsBuilder;
   final bool embedded;
   final bool active;
   final ScrollController? scrollController;
@@ -1611,15 +1629,20 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     await _connect(target);
   }
 
+  static const double _maxContentWidth = 560;
+
   Widget _buildEmbeddedScrollBody({
     Widget? fillChild,
     List<Widget> children = const [],
+    Widget? contentSliver,
+    int? semanticChildCount,
   }) {
     final insets = widget.contentInsets ?? EdgeInsets.zero;
     return FocusTraversalGroup(
       child: CustomScrollView(
         key: ValueKey('embedded-${widget.keys.prefix}-page'),
         controller: _effectiveScrollController,
+        semanticChildCount: semanticChildCount,
         slivers: [
           PinnedHeaderSliver(child: SizedBox(height: insets.top)),
           if (fillChild != null)
@@ -1657,7 +1680,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
                 AppSpace.lg + insets.right,
                 insets.bottom + AppSpace.xxl,
               ),
-              sliver: SliverList.list(children: children),
+              sliver: contentSliver ?? SliverList.list(children: children),
             ),
         ],
       ),
@@ -1733,40 +1756,78 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     final canSwitchTarget = _canSwitchTargetNow;
     final compact = _hasSubmittedQuery;
 
-    final alignedContent = ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 560),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildControlsCard(
-            context,
-            policy: policy,
-            compact: compact,
-            canPickTerm: canPickTerm,
-            canQuery: canQuery,
-          ),
-          ..._buildStatusAndOfficialWidgets(
-            context,
-            session: session,
-            status: status,
-            policy: policy,
-          ),
-        ],
-      ),
+    final controlsAndStatus = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildControlsCard(
+          context,
+          policy: policy,
+          compact: compact,
+          canPickTerm: canPickTerm,
+          canQuery: canQuery,
+        ),
+        ..._buildStatusAndOfficialWidgets(
+          context,
+          session: session,
+          status: status,
+          policy: policy,
+        ),
+      ],
     );
-    final alignment = compact ? Alignment.topCenter : Alignment.center;
-    final fillChild = policy.reducedMotion
-        ? Align(alignment: alignment, child: alignedContent)
-        : AnimatedAlign(
-            alignment: alignment,
-            duration: AppMotion.navigation,
-            curve: AppMotion.navigationCurve,
-            child: alignedContent,
-          );
+
+    Widget? fillChild;
+    Widget? contentSliver;
+    final sliverResultsBuilder = widget.sliverResultsBuilder;
+    final sliverResults =
+        status == TeachingQueryStatus.results && sliverResultsBuilder != null
+        ? sliverResultsBuilder(
+            context,
+            session: session!,
+            selectedTerm: _displayedResultTerm ?? _selectedTerm ?? '',
+            policy: policy,
+          )
+        : null;
+    if (sliverResults != null) {
+      final content = SliverMainAxisGroup(
+        slivers: [
+          SliverToBoxAdapter(child: controlsAndStatus),
+          ...sliverResults.slivers,
+        ],
+      );
+      contentSliver = SliverLayoutBuilder(
+        builder: (context, constraints) => SliverPadding(
+          padding: EdgeInsets.symmetric(
+            horizontal: math.max(
+              0.0,
+              (constraints.crossAxisExtent - _maxContentWidth) / 2,
+            ),
+          ),
+          sliver: content,
+        ),
+      );
+    } else {
+      final alignedContent = ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _maxContentWidth),
+        child: controlsAndStatus,
+      );
+      final alignment = compact ? Alignment.topCenter : Alignment.center;
+      fillChild = policy.reducedMotion
+          ? Align(alignment: alignment, child: alignedContent)
+          : AnimatedAlign(
+              alignment: alignment,
+              duration: AppMotion.navigation,
+              curve: AppMotion.navigationCurve,
+              child: alignedContent,
+            );
+    }
 
     if (widget.embedded) {
-      return _buildEmbeddedScrollBody(fillChild: fillChild);
+      return _buildEmbeddedScrollBody(
+        fillChild: fillChild,
+        contentSliver: contentSliver,
+        semanticChildCount: sliverResults?.semanticChildCount,
+      );
     }
 
     return SettingsScaffold(
@@ -1784,6 +1845,8 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         DockPinButton(widget.dockFeature),
       ],
       fillChild: fillChild,
+      contentSliver: contentSliver,
+      semanticChildCount: sliverResults?.semanticChildCount,
     );
   }
 
@@ -2165,6 +2228,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         final activeSession = session!;
         final includesOfficial =
             widget.resultsShowOfficialAction?.call(activeSession) ?? false;
+        final resultsBuilder = widget.resultsBuilder;
         return [
           if (!includesOfficial) ...[
             const SizedBox(height: AppSpace.xs),
@@ -2175,16 +2239,17 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
             const SizedBox(height: AppSpace.xs),
           ] else
             const SizedBox(height: AppSpace.md),
-          widget.resultsBuilder(
-            context,
-            session: activeSession,
-            selectedTerm: _displayedResultTerm ?? _selectedTerm ?? '',
-            policy: policy,
-            onOpenOfficial: officialCallback,
-            onOpenLogin: (_openingLogin || _openingOfficial)
-                ? null
-                : _openLogin,
-          ),
+          if (resultsBuilder != null)
+            resultsBuilder(
+              context,
+              session: activeSession,
+              selectedTerm: _displayedResultTerm ?? _selectedTerm ?? '',
+              policy: policy,
+              onOpenOfficial: officialCallback,
+              onOpenLogin: (_openingLogin || _openingOfficial)
+                  ? null
+                  : _openLogin,
+            ),
         ];
     }
   }
