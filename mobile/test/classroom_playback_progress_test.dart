@@ -39,7 +39,7 @@ ClassroomPlaybackProgress progress(int position, {int duration = 600000}) =>
 
 class MemoryProgress extends ClassroomPlaybackProgressStore {
   final values = <String, ClassroomPlaybackProgress>{};
-  int epoch = 0, writes = 0, reads = 0;
+  int epoch = 0, writes = 0, reads = 0, saveCalls = 0;
   bool failRead = false, failSave = false;
   Completer<ClassroomPlaybackProgress?>? readGate;
   Completer<void>? writeGate;
@@ -60,6 +60,7 @@ class MemoryProgress extends ClassroomPlaybackProgressStore {
     ClassroomPlaybackProgress progress, {
     required int revision,
   }) async {
+    saveCalls++;
     if (failSave) throw FileSystemException('synthetic storage failure');
     if (writeGate != null) await writeGate!.future;
     if (revision != epoch) return;
@@ -213,7 +214,7 @@ void main() {
     },
   );
 
-  testWidgets('continue, periodic updates and final snapshot are local only', (
+  testWidgets('paused timers skip writes and save seek and exit changes', (
     tester,
   ) async {
     final h = ProgressHarness();
@@ -221,19 +222,56 @@ void main() {
     await h.start(tester);
     expect(h.session!.choicePosition, 120000);
     expect(h.session!.blocked, isTrue);
-    expect(h.store.writes, 0);
+    expect(h.store.saveCalls, 0);
     await h.session!.choose(resume: true);
     expect(h.data['position'], 120000);
     expect(h.data['playing'], isTrue);
+    expect(h.store.saveCalls, 1);
     h.data['position'] = 125000;
     await h.refresh(tester);
     await tester.pump(const Duration(seconds: 5));
     expect(h.store.values[h.id.key]!.position, 125000);
-    h.data['position'] = 128000;
-    await h.refresh(tester);
-    await h.close(tester);
+    expect(h.store.saveCalls, 2);
+
+    await h.player.command('pause');
+    await tester.pump(const Duration(minutes: 1));
+    expect(h.store.saveCalls, 2);
+    await h.player.command('seek', {'position': 128000});
+    await tester.pump(const Duration(seconds: 5));
     expect(h.store.values[h.id.key]!.position, 128000);
+    expect(h.store.saveCalls, 3);
+
+    await h.player.command('seek', {'position': 130000});
+    await h.close(tester);
+    expect(h.store.values[h.id.key]!.position, 130000);
+    expect(h.store.saveCalls, 4);
     expect(h.commands, isNot(contains('report')));
+  });
+
+  testWidgets('deduplication uses the clamped position and the duration', (
+    tester,
+  ) async {
+    final h = ProgressHarness();
+    h.data.addAll({'position': 601000, 'duration': 600000});
+    await h.start(tester);
+    await h.player.command('play');
+    await h.session!.save();
+    expect(h.store.values[h.id.key]!.position, 600000);
+    expect(h.store.saveCalls, 1);
+
+    h.data['position'] = 600000;
+    await h.refresh(tester);
+    await h.session!.save();
+    expect(h.store.saveCalls, 1);
+
+    h.data['duration'] = 601000;
+    await h.refresh(tester);
+    await h.session!.save();
+    expect(h.store.values[h.id.key]!.position, 600000);
+    expect(h.store.values[h.id.key]!.duration, 601000);
+    expect(h.store.saveCalls, 2);
+    await h.close(tester);
+    expect(h.store.saveCalls, 2);
   });
 
   testWidgets(
@@ -267,16 +305,27 @@ void main() {
       expect(h.session!.warning, contains('未能读取'));
       await h.player.command('play');
       await tester.pump(const Duration(seconds: 10));
-      expect(h.store.writes, 0);
+      expect(h.store.saveCalls, 0);
       await h.close(tester);
+      expect(h.store.saveCalls, 0);
       final write = ProgressHarness();
-      write.store.failSave = true;
+      write.data['position'] = 30000;
       await write.start(tester);
       await write.player.command('play');
       await write.session!.save();
+      expect(write.store.values[write.id.key]!.position, 30000);
+
+      write.store.failSave = true;
+      await write.player.command('seek', {'position': 40000});
+      await write.session!.save();
       expect(write.session!.warning, contains('未能保存'));
       expect(write.player.state.playing, isTrue);
+      expect(write.store.saveCalls, 2);
+      write.store.failSave = false;
+      await tester.pump(const Duration(seconds: 10));
       await write.close(tester);
+      expect(write.store.saveCalls, 2);
+      expect(write.store.values[write.id.key]!.position, 30000);
     },
   );
 
@@ -331,19 +380,50 @@ void main() {
     tester,
   ) async {
     final h = ProgressHarness();
+    h.data['position'] = 40000;
     await h.start(tester);
     await h.player.command('play');
+    await h.session!.save();
+    expect(h.store.values[h.id.key]!.position, 40000);
+
     h.store.writeGate = Completer();
-    h.data['position'] = 30000;
-    await h.refresh(tester);
+    await h.player.command('seek', {'position': 30000});
     final writing = h.session!.save();
-    h.data['position'] = 40000;
-    await h.refresh(tester);
+    await h.player.command('seek', {'position': 40000});
+    await h.session!.save();
     await h.close(tester);
+    expect(h.store.saveCalls, 2);
     h.store.writeGate!.complete();
     await writing;
     await tester.pump();
+    expect(h.store.saveCalls, 3);
+    expect(h.store.writes, 3);
     expect(h.store.values[h.id.key]!.position, 40000);
+  });
+
+  testWidgets('clear blocks an in-flight save and its queued change', (
+    tester,
+  ) async {
+    final h = ProgressHarness();
+    await h.start(tester);
+    await h.player.command('play');
+    await h.player.command('seek', {'position': 30000});
+    await h.session!.save();
+    expect(h.store.writes, 1);
+
+    h.store.writeGate = Completer();
+    await h.player.command('seek', {'position': 40000});
+    final writing = h.session!.save();
+    await h.player.command('seek', {'position': 50000});
+    await h.session!.save();
+    await h.store.clear();
+    expect(h.session!.invalidated, isTrue);
+    h.store.writeGate!.complete();
+    await writing;
+    await h.close(tester);
+    expect(h.store.saveCalls, 2);
+    expect(h.store.writes, 1);
+    expect(h.store.values, isEmpty);
   });
 
   for (final choice in ['继续观看', '从头播放', '返回列表', '清除会话']) {
