@@ -29,6 +29,17 @@ Future<bool> writeAtomicText(
   canCommit,
 );
 
+/// Stage and flush the supplied bytes before checking the commit guard.
+Future<bool> writeAtomicBytes(
+  File file,
+  List<int> bytes, {
+  bool Function()? canCommit,
+}) => _writeAtomic(
+  file,
+  (pending) => pending.writeAsBytes(bytes, flush: true),
+  canCommit,
+);
+
 /// Encode JSON as UTF-8 once, then use the same atomic staging and commit guard.
 /// The callers pass a snapshot of JSON primitives, lists and maps.
 Future<bool> writeAtomicJson(
@@ -47,11 +58,7 @@ Future<bool> writeAtomicJson(
   ) when bytes.length > maxBytes) {
     throw FormatException(message);
   }
-  return _writeAtomic(
-    file,
-    (pending) => pending.writeAsBytes(bytes, flush: true),
-    canCommit,
-  );
+  return writeAtomicBytes(file, bytes, canCommit: canCommit);
 }
 
 Future<List<int>> _encodeLargeJson(Map<String, dynamic> value) =>
@@ -118,6 +125,34 @@ Future<Object?> _readLargeJson(String path, int maxBytes, String message) =>
       final bytes = await _readJsonBytes(path, maxBytes, message);
       return jsonDecode(utf8.decode(bytes!));
     });
+
+/// Read and decode one bounded snapshot, retaining its original UTF-8 bytes.
+Future<({List<int> bytes, Object? decoded})> readBoundedJsonWithBytes(
+  File file, {
+  required int maxBytes,
+  required String tooLargeMessage,
+}) async {
+  final path = file.path;
+  final bytes = await _readJsonBytes(
+    path,
+    maxBytes,
+    tooLargeMessage,
+    deferAt: StoragePolicy.jsonIsolateThresholdBytes,
+  );
+  return bytes == null
+      ? _readLargeJsonWithBytes(path, maxBytes, tooLargeMessage)
+      : (bytes: bytes, decoded: jsonDecode(utf8.decode(bytes)));
+}
+
+Future<({List<int> bytes, Object? decoded})> _readLargeJsonWithBytes(
+  String path,
+  int maxBytes,
+  String message,
+) => Isolate.run(() async {
+  // Read inside the worker so only the result crosses the isolate boundary.
+  final bytes = (await _readJsonBytes(path, maxBytes, message))!;
+  return (bytes: bytes, decoded: jsonDecode(utf8.decode(bytes)));
+});
 
 Future<List<int>?> _readJsonBytes(
   String path,

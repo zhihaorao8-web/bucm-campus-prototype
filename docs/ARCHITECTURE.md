@@ -101,9 +101,9 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 
 ## 公共文件操作
 
-[data/local_files.dart](../mobile/lib/data/local_files.dart) 负责应用私有文件定位、同目录暂存、刷盘、替换及暂存清理。`readBoundedJson` 读取前检查字节上限，文件达到 128 KiB 时在后台 Isolate 读取并解码。课表和录播目录通过 `writeAtomicJson` 编码 UTF-8，按同一预算估算工作量并选择 Isolate。录播保存以实际字节数校验上限。
+[data/local_files.dart](../mobile/lib/data/local_files.dart) 负责应用私有文件定位、同目录暂存、刷盘、替换及暂存清理。`readBoundedJson` 读取前检查字节上限，文件达到 128 KiB 时在后台 Isolate 读取并解码。课表和录播目录通过 `writeAtomicJson` 编码 UTF-8，按同一预算估算工作量并选择 Isolate。录播保存以实际字节数校验上限。课表覆盖保存通过 `readBoundedJsonWithBytes` 读取同一份有界字节与解码结果，校验课表结构后通过 `writeAtomicBytes` 写入备份。
 
-`writeAtomicText` 和 `writeAtomicJson` 返回 `false` 表示提交前 `canCommit` 拒绝替换。仓库负责同一目标的写入互斥，`SerialTaskQueue` 保证录播写入按调用顺序执行，单项失败后队列继续。课表备份和损坏副本、目录完整性、账号 `revision` 和状态通知仍由使用方管理。对应检查为 `atomic_file_test.dart` 及仓库存储测试。
+`writeAtomicText`、`writeAtomicBytes` 和 `writeAtomicJson` 返回 `false` 表示提交前 `canCommit` 拒绝替换。仓库负责同一目标的写入互斥，`SerialTaskQueue` 保证录播写入按调用顺序执行，单项失败后队列继续。课表备份和损坏副本、目录完整性、账号 `revision` 和状态通知仍由使用方管理。对应检查为 `atomic_file_test.dart` 及仓库存储测试。
 
 ## 业务配置维护入口
 

@@ -81,7 +81,7 @@ void main() {
   });
 
   test(
-    'large legacy schedule round-trips through backup and damaged recovery',
+    'large legacy schedule preserves exact backup bytes through recovery',
     () async {
       final dir = await Directory.systemTemp.createTemp(
         'synthetic-large-recovery-',
@@ -95,7 +95,9 @@ void main() {
       );
       final primary = File('${dir.path}/${StoragePolicy.scheduleFile}');
       final legacy = jsonEncode(data.toJson()..['schema'] = 1);
-      await primary.writeAsString(legacy);
+      final legacyBytes = utf8.encode('\uFEFF \r\n$legacy\r\n\t');
+      final backup = File('${primary.path}.backup');
+      await primary.writeAsBytes(legacyBytes);
       expect(
         await primary.length(),
         greaterThan(StoragePolicy.jsonIsolateThresholdBytes),
@@ -103,12 +105,13 @@ void main() {
       expect((await repo.load()).summary, data.summary);
       await repo.save(data);
       expect((await repo.load()).toJson(), data.toJson());
-      expect(await File('${primary.path}.backup').readAsString(), legacy);
+      expect(await backup.readAsBytes(), legacyBytes);
 
       final invalid = '${legacy.substring(0, legacy.length - 1)}?';
       await primary.writeAsString(invalid);
       await expectLater(repo.load(), throwsFormatException);
       expect((await repo.restoreBackup()).toJson(), data.toJson());
+      expect(await backup.readAsBytes(), legacyBytes);
       final damaged = (await dir.list().toList()).whereType<File>().singleWhere(
         (file) => file.uri.pathSegments.last.startsWith(
           '${StoragePolicy.scheduleFile}.damaged-',
