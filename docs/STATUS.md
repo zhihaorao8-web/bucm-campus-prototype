@@ -6,13 +6,16 @@
 
 | 维度 | 当前状态 |
 |---|---|
-| 最新公开发布 | Android 预发布 **小杏er `0.61 / code21`**（`16dd6a5` 基于 `main@70a459d`，[0.61 发布说明](releases/0.61.md)） |
+| 最新公开发布 | Android 预发布 **小杏er `0.62 / code22`**（`03aed4f` 基于 `main@494bca3`，[0.62 发布说明](releases/0.62.md)） |
 | 本版主线基线 | [PR #23](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/23)（`main@2d17f72`，3/4 席自选底栏与独立应用设置）；[PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24)（`main@7114dc1`，代码结构优化阶段 1–4B）；[PR #26](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/26)（`main@70a459d`，底栏及教务顶栏调整） |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
 ## 0.62 发布验证
 
-- 本轮候选基于通过全量检查和双包预览的 `main@494bca3`，Android `0.62 / code22`，Flutter `0.62.0+22`。精确候选 CI、签名双包、覆盖升级和远端附件核验在完成后记录。[0.62 发布说明](releases/0.62.md)
+- `v0.62` 指向干净候选 `03aed4f7ce96d40a430d88b197af33c4b8e45c8b`，基于 `main@494bca3`。Android `0.62 / code22`，Flutter `0.62.0+22`。精确提交 `quality` 和 `dual-preview` 均通过。[精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47354871086)
+- 本机顺序重建两个正常包名 APK，Release 经过 R8。版本、源码、调试标志、三种 ABI、签名、引擎、许可资产、测试数据排除及 ZIP 完整性均通过发布级核验。
+- 隔离 Pixel 8 API 36 验证 `0.61 release → 0.62 release → 0.62 debug → 0.62 release`。四次核对应用版本、安装摘要、首次安装时间和冷启动后的首页底栏。Debug 的 Android 启动等待约 12 秒后超时，随后继续等待 9.8 秒完成首页确认。
+- 2026-12-04 以 Pre-release 发布。四个附件在草稿阶段及发布后均核对了上传状态、字节数与 SHA-256。[GitHub 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.62) · [附件摘要](releases/0.62.md#发布与校验)
 
 ## 0.61 发布验证
 

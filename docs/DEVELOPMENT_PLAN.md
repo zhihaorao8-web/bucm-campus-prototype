@@ -1,12 +1,12 @@
 # 当前开发进度与下一步
 
-更新：2026-12-04。本页只维护当前基线、进行中阶段与独立待验事项；历史分项证据见[STATUS](STATUS.md)、各版本[发布记录](releases/0.61.md)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+更新：2026-12-04。本页只维护当前基线、进行中阶段与独立待验事项；历史分项证据见[STATUS](STATUS.md)、各版本[发布记录](releases/0.62.md)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
 ## 当前基线
 
-- **0.62 发布候选**：从已合入性能优化的 `main@494bca3` 准备 Android `0.62 / code22`。候选 CI、正常包名双包验签、覆盖升级和附件校验按发布流程记录。[0.62 发布说明](releases/0.62.md)
-- **最新公开发布**：Android 预发布 **小杏er `0.61 / code21`**（发布提交 `16dd6a5` 基于 `main@70a459d`），已完成精确提交 CI、开发签名双包核验、模拟器覆盖升级及远端附件摘要核验。[0.61 发布说明](releases/0.61.md)
+- **最新公开发布**：Android 预发布 **小杏er `0.62 / code22`**（发布提交 `03aed4f` 基于 `main@494bca3`），已完成精确提交 CI、兼容签名双包核验、模拟器覆盖升级及远端附件摘要核验。[0.62 发布说明](releases/0.62.md)
 - **本版包含的主线改动**：
+  - [PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28)（`main@494bca3`）：背景、课表、录播、图书馆、存储与成绩列表的性能优化。
   - [PR #23](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/23)（`main@2d17f72`）：默认 3 席底栏（「今日／课表／更多」）、可选 1 项固定常用入口（图书馆 / 考试 / 成绩 / 体测）与顶栏独立「应用设置」。
   - [PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24)（`main@7114dc1`）：代码结构优化阶段 1–4B（消除循环导入、统一受限 WebView 与会话代次守卫、瘦身 `AppShell`、拆解图书馆 UI 与 `ClassroomCoursePage`、`mobile/lib/ui/` 79 个文件按域归档为 8 个子目录）。
   - [PR #26](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/26)（`main@70a459d`）：校园登录集中在「更多」，功能页顶栏图钉、图书馆透明顶栏及教务线路控件等实看调整。
