@@ -6,12 +6,14 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:campus_schedule/config/playback_policy.dart';
 import 'package:campus_schedule/data/classroom_playback_progress.dart';
 import 'package:campus_schedule/application/classroom_playback_progress_session.dart';
 import 'package:campus_schedule/platform/classroom_player.dart';
 import 'package:campus_schedule/platform/school_adapter.dart';
 import 'package:campus_schedule/ui/classroom/classroom_player_page.dart';
 import 'package:campus_schedule/ui/classroom/classroom_player_route.dart';
+import 'package:campus_schedule/ui/classroom/classroom_seek_surface.dart';
 import 'package:campus_schedule/ui/classroom/classroom_course_page.dart';
 import 'package:campus_schedule/platform/classroom_access.dart';
 import 'package:campus_schedule/platform/classroom_session_cache.dart';
@@ -540,6 +542,124 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets(
+    'position polls isolate playback widgets and keep both seek inputs current',
+    (tester) async {
+      final h = ProgressHarness();
+      h.data.addAll({'position': 30000, 'small': null});
+      h.setup();
+      addTearDown(h.store.dispose);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (_) async => null,
+      );
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      tester.view.physicalSize = const Size(640, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ClassroomPlayerPage(
+            title: '合成课堂',
+            controller: h.player,
+            identity: h.id,
+            progressStore: h.store,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(h.store.reads, 1);
+
+      Future<void> poll() async {
+        await tester.pump(PlaybackPolicy.statePoll);
+        await tester.pump();
+      }
+
+      final page = find.byType(Scaffold);
+      final slider = find.byType(Slider);
+      final texture = find.byWidgetPredicate(
+        (widget) => widget is Texture && widget.textureId == 1,
+      );
+      final surface = find.byWidgetPredicate(
+        (widget) => widget is ClassroomSeekSurface,
+      );
+      final forward = find.byWidgetPredicate(
+        (widget) => widget is IconButton && widget.tooltip == '前进10秒',
+      );
+      final initialPage = tester.widget(page);
+      final initialTexture = tester.widget(texture);
+      final initialSurface = tester.widget(surface);
+      final initialForward = tester.widget(forward);
+      final initialLabel = find.text('00:30 / 10:00');
+      final initialTime = tester.widget(initialLabel);
+
+      h.data['position'] = 30400;
+      await poll();
+      expect(tester.widget<Slider>(slider).value, 30400);
+      expect(tester.widget(initialLabel), same(initialTime));
+      h.data['position'] = 31500;
+      await poll();
+      expect(tester.widget<Slider>(slider).value, 31500);
+      expect(find.text('00:31 / 10:00'), findsOneWidget);
+      expect(tester.widget(page), same(initialPage));
+      expect(tester.widget(texture), same(initialTexture));
+      expect(tester.widget(surface), same(initialSurface));
+      expect(tester.widget(forward), same(initialForward));
+      await tester.tap(forward);
+      await tester.pump();
+      expect(h.data['position'], 41500);
+
+      Future<int> swipeTarget() async {
+        final seeks = h.commands.where((command) => command == 'seek');
+        final count = seeks.length;
+        await tester.drag(surface, const Offset(72, 0));
+        await tester.pump();
+        expect(seeks, hasLength(count + 1));
+        return h.data['position']! as int;
+      }
+
+      final firstTarget = await swipeTarget();
+      expect(firstTarget, greaterThan(41500));
+      final beforePoll = tester.widget(surface);
+      h.data['position'] = 91500;
+      await poll();
+      expect(tester.widget(surface), same(beforePoll));
+      final secondTarget = await swipeTarget();
+      expect(secondTarget - firstTarget, 50000);
+
+      await tester.tap(find.text('横屏'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('切换画面'));
+      await tester.pumpAndSettle();
+      final teacherChip = find.byKey(const ValueKey('main-view-teacher'));
+      final fullscreenPage = tester.widget(page);
+      final fullscreenTexture = tester.widget(texture);
+      final drawerChip = tester.widget<ChoiceChip>(teacherChip);
+      expect(drawerChip.selected, isFalse);
+      h.data['position'] = 125400;
+      await poll();
+      expect(tester.widget<Slider>(slider).value, 125400);
+      expect(find.text('02:05 / 10:00'), findsOneWidget);
+      expect(tester.widget(page), same(fullscreenPage));
+      expect(tester.widget(texture), same(fullscreenTexture));
+      expect(tester.widget(teacherChip), same(drawerChip));
+
+      h.data['main'] = 'teacher';
+      await poll();
+      expect(tester.widget<ChoiceChip>(teacherChip).selected, isTrue);
+      await tester.tap(find.text('完成'));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'small landscape keeps progress warning and media error controls reachable',

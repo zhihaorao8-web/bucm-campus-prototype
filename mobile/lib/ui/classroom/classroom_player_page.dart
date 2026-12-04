@@ -2,6 +2,7 @@ import '../../design/app_tokens.dart';
 import '../common/app_icons.dart';
 import 'dart:async';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../platform/classroom_player.dart';
@@ -9,6 +10,32 @@ import '../../data/classroom_playback_progress.dart';
 import '../../application/classroom_playback_progress_session.dart';
 import 'classroom_small_window.dart';
 import 'classroom_seek_surface.dart';
+
+typedef _ClassroomViews = ({
+  String main,
+  String? small,
+  List<String> available,
+});
+typedef _ClassroomTexture = ({int id, double ratio});
+typedef _ClassroomPlayerView = ({
+  _ClassroomViews views,
+  _ClassroomTexture? mainTexture,
+  _ClassroomTexture? smallTexture,
+  bool playing,
+  bool wanted,
+  bool buffering,
+  int duration,
+  double speed,
+  String watermark,
+  String? error,
+  String? failure,
+});
+typedef _ClassroomProgressView = ({
+  bool blocked,
+  bool invalidated,
+  int? choicePosition,
+  String? warning,
+});
 
 /// Original MIUIX-aligned controls. Interaction reference: fluttercommunity/chewie
 /// (MIT), https://github.com/fluttercommunity/chewie. No upstream code copied.
@@ -41,6 +68,11 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
   String? lastSmall;
   final smallPlacement = ClassroomSmallWindowPlacement();
   ClassroomPlaybackProgressSession? progress;
+  late _ClassroomPlayerView playerView;
+  late final ValueNotifier<_ClassroomViews> drawerViews;
+  late final ValueNotifier<_ClassroomProgressView> progressView;
+  late final ValueNotifier<int> playbackPosition;
+  late final ValueNotifier<int> elapsedSeconds;
   bool resumeDialogOpen = false;
   Animation<double>? entryAnimation;
   ClassroomPlayerController get player => widget.controller;
@@ -58,6 +90,46 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
     }
   }
 
+  _ClassroomTexture? textureView(Map<String, Object?>? texture) {
+    if (texture == null) return null;
+    return (
+      id: texture['texture'] as int,
+      ratio: (texture['ratio'] as num).toDouble(),
+    );
+  }
+
+  _ClassroomPlayerView readPlayerView([_ClassroomViews? previous]) {
+    final state = player.state;
+    final available = previous?.available;
+    final small = state.small;
+    return (
+      views: (
+        main: state.main,
+        small: small,
+        available: available != null && listEquals(available, state.available)
+            ? available
+            : state.available,
+      ),
+      mainTexture: textureView(state.texture(state.main)),
+      smallTexture: small == null ? null : textureView(state.texture(small)),
+      playing: state.playing,
+      wanted: state.wanted,
+      buffering: state.buffering,
+      duration: state.duration,
+      speed: state.speed,
+      watermark: state.watermark,
+      error: state.error,
+      failure: player.failure,
+    );
+  }
+
+  _ClassroomProgressView readProgressView() => (
+    blocked: progress?.blocked ?? false,
+    invalidated: progress?.invalidated ?? false,
+    choicePosition: progress?.choicePosition,
+    warning: progress?.warning,
+  );
+
   @override
   void initState() {
     super.initState();
@@ -65,35 +137,44 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
     foreground =
         WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    playerView = readPlayerView();
+    drawerViews = ValueNotifier(playerView.views);
+    playbackPosition = ValueNotifier(player.state.position);
+    elapsedSeconds = ValueNotifier(player.state.position ~/ 1000);
+    if (widget.identity != null) {
+      progress = ClassroomPlaybackProgressSession(
+        player: player,
+        identity: widget.identity!,
+        store: widget.progressStore ?? ClassroomPlaybackProgressStore.shared,
+        canPlay: () => foreground,
+      );
+    }
+    progressView = ValueNotifier(readProgressView());
     player.addListener(changed);
     player.start();
-    if (widget.identity != null) {
-      progress =
-          ClassroomPlaybackProgressSession(
-              player: player,
-              identity: widget.identity!,
-              store:
-                  widget.progressStore ?? ClassroomPlaybackProgressStore.shared,
-              canPlay: () => foreground,
-            )
-            ..addListener(progressChanged)
-            ..start();
-    }
+    progress?.addListener(progressChanged);
+    progress?.start();
   }
 
   void progressChanged() {
     if (!mounted) return;
-    setState(invalidateSliderDrag);
-    updateControls();
-    if (progress?.choicePosition == null ||
+    final next = readProgressView();
+    if (next != progressView.value) {
+      progressView.value = next;
+      invalidateSliderDrag();
+      updateControls(rebuild: true);
+    }
+    if (!foreground ||
+        next.choicePosition == null ||
         resumeDialogOpen ||
-        progress!.invalidated) {
+        next.invalidated) {
       return;
     }
     resumeDialogOpen = true;
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => unawaited(offerResume()),
     );
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Future<void> offerResume() async {
@@ -117,14 +198,14 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
     final choice = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => ListenableBuilder(
-        listenable: current,
-        builder: (context, _) => AlertDialog(
+      builder: (context) => ValueListenableBuilder<_ClassroomProgressView>(
+        valueListenable: progressView,
+        builder: (context, view, _) => AlertDialog(
           title: const Text('继续观看？'),
           content: Text(
-            current.invalidated
+            view.invalidated
                 ? '学校会话已清除，请返回录播列表重新连接。'
-                : '本机上次播放到 ${time(current.choicePosition ?? 0)}。\n本机进度不代表学校观看记录。',
+                : '本机上次播放到 ${time(view.choicePosition ?? 0)}。\n本机进度不代表学校观看记录。',
           ),
           actions: [
             TextButton(
@@ -132,13 +213,13 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
               child: const Text('返回列表'),
             ),
             TextButton(
-              onPressed: current.invalidated
+              onPressed: view.invalidated
                   ? null
                   : () => Navigator.pop(context, false),
               child: const Text('从头播放'),
             ),
             FilledButton(
-              onPressed: current.invalidated
+              onPressed: view.invalidated
                   ? null
                   : () => Navigator.pop(context, true),
               child: const Text('继续观看'),
@@ -187,12 +268,15 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
       !menuOpen &&
       pointersDown == 0;
 
-  void updateControls({bool interacted = false}) {
+  void updateControls({bool interacted = false, bool rebuild = false}) {
     if (!mounted) return;
     if (interacted || !canHideControls) {
       controlsTimer?.cancel();
       controlsTimer = null;
-      if (!controlsVisible) setState(() => controlsVisible = true);
+      if (!controlsVisible) {
+        controlsVisible = true;
+        rebuild = true;
+      }
     }
     // Periodic native position updates must not restart the idle deadline.
     if (canHideControls && controlsVisible && controlsTimer == null) {
@@ -203,6 +287,7 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
         }
       });
     }
+    if (rebuild) setState(() {});
   }
 
   void setMenuOpen(bool value) {
@@ -216,20 +301,29 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
   }
 
   void changed() {
-    if (mounted) {
-      setState(invalidateSliderDrag);
-      updateControls();
+    if (!mounted) return;
+    final next = readPlayerView(playerView.views);
+    if (next != playerView) {
+      playerView = next;
+      drawerViews.value = next.views;
+      invalidateSliderDrag();
+      updateControls(rebuild: true);
     }
+    final position = player.state.position;
+    playbackPosition.value = position;
+    elapsedSeconds.value = position ~/ 1000;
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final wasForeground = foreground;
     foreground = state == AppLifecycleState.resumed;
-    if (foreground) progressChanged();
-    if (!foreground) setState(invalidateSliderDrag);
-    updateControls();
-    if (state != AppLifecycleState.resumed) unawaited(player.command('pause'));
-    if (state != AppLifecycleState.resumed) {
+    invalidateSliderDrag();
+    updateControls(rebuild: wasForeground != foreground);
+    if (foreground) {
+      progressChanged();
+    } else {
+      unawaited(player.command('pause'));
       unawaited(progress?.save() ?? Future<void>.value());
     }
   }
@@ -243,6 +337,10 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
     progress?.removeListener(progressChanged);
     progress?.dispose();
     player.dispose();
+    drawerViews.dispose();
+    progressView.dispose();
+    playbackPosition.dispose();
+    elapsedSeconds.dispose();
     unawaited(restoreSystemUi().catchError((Object _) {}));
     super.dispose();
   }
@@ -295,12 +393,13 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
       }
     } finally {
       changingFullscreen = false;
-      updateControls();
+      updateControls(rebuild: true);
     }
   }
 
-  String time(int ms) {
-    final seconds = ms ~/ 1000;
+  String time(int ms) => formatSeconds(ms ~/ 1000);
+
+  String formatSeconds(int seconds) {
     final hour = seconds ~/ 3600;
     return '${hour > 0 ? '$hour:' : ''}${(seconds ~/ 60 % 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
   }
@@ -365,10 +464,9 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
                       Expanded(
                         child: SingleChildScrollView(
                           padding: const EdgeInsets.all(AppSpace.xl),
-                          child: ListenableBuilder(
-                            listenable: player,
-                            builder: (context, _) {
-                              final current = player.state;
+                          child: ValueListenableBuilder<_ClassroomViews>(
+                            valueListenable: drawerViews,
+                            builder: (context, current, _) {
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisSize: MainAxisSize.min,
@@ -481,23 +579,21 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
     }
   }
 
-  Widget picture(String kind) {
-    final texture = player.state.texture(kind);
-    return ColoredBox(
-      color: Colors.black,
-      child: Center(
-        child: AspectRatio(
-          aspectRatio: (texture?['ratio'] as num?)?.toDouble() ?? 16 / 9,
-          child: texture == null
-              ? const SizedBox.shrink()
-              : Texture(textureId: texture['texture'] as int),
-        ),
+  Widget picture(_ClassroomTexture? texture) => ColoredBox(
+    color: Colors.black,
+    child: Center(
+      child: AspectRatio(
+        aspectRatio: texture?.ratio ?? 16 / 9,
+        child: texture == null
+            ? const SizedBox.shrink()
+            : Texture(textureId: texture.id),
       ),
-    );
-  }
+    ),
+  );
 
   Widget viewport({double reservedBottom = 0}) {
     final state = player.state;
+    final view = playerView;
     return LayoutBuilder(
       builder: (context, constraints) {
         final watermarkLeft = fullscreen ? 72.0 : 16.0;
@@ -535,23 +631,23 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
               label: '${classroomViewName(state.main)}主画面',
               hint: '左右滑动调整进度，松手跳转',
               child: ClassroomSeekSurface(
-                position: state.position,
+                readPosition: () => player.state.position,
                 duration: state.duration,
-                enabled:
-                    foreground &&
-                    state.error == null &&
-                    player.failure == null &&
-                    !(progress?.blocked ?? false),
+                enabled: canScrub,
                 formatTime: time,
-                onSeek: (position) =>
-                    unawaited(player.command('seek', {'position': position})),
+                onSeek: (position) {
+                  if (!canScrub || state.duration != player.state.duration) {
+                    return;
+                  }
+                  unawaited(player.command('seek', {'position': position}));
+                },
                 onInteraction: () => updateControls(interacted: true),
                 previewBottomInset: reservedBottom,
                 previewTopInset: reservedTop,
                 previewExclusion: state.small == null
                     ? null
                     : smallPlacement.resolve(smallViewport, reservedTop),
-                child: picture(state.main),
+                child: picture(view.mainTexture),
               ),
             ),
             if (state.small != null)
@@ -560,7 +656,7 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
                 viewport: smallViewport,
                 reservedTop: reservedTop,
                 label: classroomViewName(state.small!),
-                picture: picture(state.small!),
+                picture: picture(view.smallTexture),
                 onSwap: () => layout(state.small!, state.main),
                 onClose: closeSmall,
                 onInteraction: () => updateControls(interacted: true),
@@ -650,8 +746,74 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
     );
   }
 
+  void seekBy(int offset) {
+    final state = player.state;
+    if (state.duration <= 0 ||
+        state.error != null ||
+        player.failure != null ||
+        (progress?.blocked ?? false)) {
+      return;
+    }
+    unawaited(
+      player.command('seek', {
+        'position': (state.position + offset).clamp(0, state.duration),
+      }),
+    );
+  }
+
+  Widget seekSlider(int position) {
+    final duration = player.state.duration;
+    final max = duration > 0 ? duration.toDouble() : 1.0;
+    return Slider(
+      semanticFormatterCallback: (value) => time(value.toInt()),
+      value: (dragging ?? position.toDouble()).clamp(0.0, max),
+      max: max,
+      onChanged: canScrub
+          ? (value) {
+              if (!canScrub || draggingDuration != player.state.duration) {
+                return;
+              }
+              setState(() => dragging = value);
+              updateControls(interacted: true);
+            }
+          : null,
+      onChangeStart: canScrub
+          ? (value) {
+              if (!canScrub) return;
+              setState(() {
+                draggingDuration = player.state.duration;
+                dragging = value;
+              });
+              updateControls(interacted: true);
+            }
+          : null,
+      onChangeEnd: (value) {
+        final valid =
+            dragging != null &&
+            draggingDuration == player.state.duration &&
+            canScrub;
+        setState(() {
+          dragging = null;
+          draggingDuration = null;
+        });
+        updateControls(interacted: true);
+        if (valid) {
+          unawaited(
+            player.command('seek', {
+              'position': value.toInt().clamp(0, player.state.duration),
+            }),
+          );
+        }
+      },
+    );
+  }
+
   Widget controls({bool overlay = false}) {
     final state = player.state;
+    final totalTime = time(state.duration);
+    final timeStyle = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: overlay ? Colors.white : null);
     final error =
         player.failure ??
         (state.error == null
@@ -688,47 +850,9 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
       mainAxisSize: MainAxisSize.min,
       children: [
         if (!overlay) ...notices,
-        Slider(
-          semanticFormatterCallback: (value) => time(value.toInt()),
-          value: (dragging ?? state.position.toDouble()).clamp(
-            0.0,
-            state.duration > 0 ? state.duration.toDouble() : 1.0,
-          ),
-          max: state.duration > 0 ? state.duration.toDouble() : 1,
-          onChanged: canScrub
-              ? (value) {
-                  if (draggingDuration != player.state.duration) return;
-                  setState(() => dragging = value);
-                  updateControls(interacted: true);
-                }
-              : null,
-          onChangeStart: canScrub
-              ? (value) {
-                  setState(() {
-                    draggingDuration = player.state.duration;
-                    dragging = value;
-                  });
-                  updateControls(interacted: true);
-                }
-              : null,
-          onChangeEnd: (value) {
-            final valid =
-                dragging != null &&
-                draggingDuration == player.state.duration &&
-                canScrub;
-            setState(() {
-              dragging = null;
-              draggingDuration = null;
-            });
-            updateControls(interacted: true);
-            if (valid) {
-              unawaited(
-                player.command('seek', {
-                  'position': value.toInt().clamp(0, player.state.duration),
-                }),
-              );
-            }
-          },
+        ValueListenableBuilder<int>(
+          valueListenable: playbackPosition,
+          builder: (context, position, _) => seekSlider(position),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
@@ -742,10 +866,11 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
                 icon: AppIcon(state.wanted ? AppIcons.pause : AppIcons.play),
               ),
               Expanded(
-                child: Text(
-                  '${time(state.position)} / ${time(state.duration)}',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: overlay ? Colors.white : null,
+                child: ValueListenableBuilder<int>(
+                  valueListenable: elapsedSeconds,
+                  builder: (context, seconds, _) => Text(
+                    '${formatSeconds(seconds)} / $totalTime',
+                    style: timeStyle,
                   ),
                 ),
               ),
@@ -786,24 +911,14 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
               IconButton(
                 tooltip: '后退10秒',
                 onPressed: canControl && state.duration > 0
-                    ? () => player.command('seek', {
-                        'position': (state.position - 10000).clamp(
-                          0,
-                          state.duration,
-                        ),
-                      })
+                    ? () => seekBy(-10000)
                     : null,
                 icon: const AppIcon(AppIcons.back10),
               ),
               IconButton(
                 tooltip: '前进10秒',
                 onPressed: canControl && state.duration > 0
-                    ? () => player.command('seek', {
-                        'position': (state.position + 10000).clamp(
-                          0,
-                          state.duration,
-                        ),
-                      })
+                    ? () => seekBy(10000)
                     : null,
                 icon: const AppIcon(AppIcons.forward10),
               ),
