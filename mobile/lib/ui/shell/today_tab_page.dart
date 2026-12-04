@@ -32,7 +32,7 @@ class TodayTabPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final now = ref.watch(schoolClockProvider);
     final today = occurrencesOn(courses, now);
-    final next = nextOccurrences(courses, now).firstOrNull;
+    final next = nextOccurrence(courses, now);
     final current = today.where((e) => e.activeAt(now)).length;
     final teachingWeek = courses.first.weekAt(now);
     final maxWeek = courses
