@@ -10,7 +10,7 @@ import '../schedule/week_grid.dart';
 import '../schedule/week_navigation.dart';
 import '../schedule/weekday_tabs.dart';
 
-class ScheduleTabPage extends ConsumerWidget {
+class ScheduleTabPage extends ConsumerStatefulWidget {
   const ScheduleTabPage({
     super.key,
     required this.data,
@@ -49,7 +49,61 @@ class ScheduleTabPage extends ConsumerWidget {
   final ValueChanged<int> onOpenDay;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ScheduleTabPage> createState() => _ScheduleTabPageState();
+}
+
+class _ScheduleTabPageState extends ConsumerState<ScheduleTabPage> {
+  static const _layoutCapacity = 3;
+  final _weekLayouts = <(DateTime, int), WeekGridLayout>{};
+  late DateTime _selectedMonday;
+
+  @override
+  void didUpdateWidget(ScheduleTabPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.courses, widget.courses)) {
+      _weekLayouts.clear();
+    }
+  }
+
+  WeekGridLayout? _cachedWeekLayout(
+    List<Course> courses,
+    DateTime monday,
+    int days,
+  ) {
+    // Outgoing grids can rebuild after the selected week or snapshot changes.
+    if (!identical(courses, widget.courses) || monday != _selectedMonday) {
+      return null;
+    }
+    final key = (monday, days);
+    final layout =
+        _weekLayouts.remove(key) ?? buildWeekGridLayout(courses, monday, days);
+    if (_weekLayouts.length == _layoutCapacity) {
+      _weekLayouts.remove(_weekLayouts.keys.first);
+    }
+    _weekLayouts[key] = layout;
+    return layout;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ScheduleTabPage(
+      :data,
+      :courses,
+      :semester,
+      :insets,
+      :weeklyController,
+      :dayController,
+      :demo,
+      :week,
+      :day,
+      :daily,
+      :onSelectTerm,
+      :onSetDaily,
+      :onSelectWeek,
+      :onSelectCurrentWeek,
+      :onSelectDay,
+      :onOpenDay,
+    ) = widget;
     final now = daily
         ? ref.watch(schoolClockProvider)
         : ref.watch(schoolClockProvider.select(dateOnly));
@@ -61,6 +115,7 @@ class ScheduleTabPage extends ConsumerWidget {
     final selectedWeek = (week == 0 || week > maximum ? currentWeek : week)
         .clamp(1, maximum);
     final monday = calendarAdd(first.termStart, (selectedWeek - 1) * 7);
+    _selectedMonday = monday;
     final header = <Widget>[
       if (demo) const ShellDemoNotice(),
       Row(
@@ -177,6 +232,7 @@ class ScheduleTabPage extends ConsumerWidget {
                       monday: monday,
                       today: now,
                       onSelectDay: onOpenDay,
+                      layoutFor: _cachedWeekLayout,
                     ),
                   ),
                 ),

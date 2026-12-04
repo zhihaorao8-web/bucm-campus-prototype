@@ -42,16 +42,24 @@ class _CountedCourse extends Course {
   }
 }
 
+void _expectWeeklyScan(_CountedCourse course, DateTime monday, int days) {
+  expect(course.datesChecked, {
+    for (var day = 0; day < days; day++) calendarAdd(monday, day): 1,
+  });
+  course.datesChecked.clear();
+}
+
 Widget _scheduleSurface({
   required ScheduleData data,
   required ScrollController weeklyController,
   required ScrollController dayController,
   required DateTime Function() timeSource,
   bool reduced = false,
+  bool showWeekend = true,
 }) => ProviderScope(
   overrides: [
     currentAppearanceProvider.overrideWithValue(
-      const AppearanceSettings(showWeekend: true),
+      AppearanceSettings(showWeekend: showWeekend),
     ),
     schoolTimeSourceProvider.overrideWithValue(timeSource),
   ],
@@ -114,7 +122,7 @@ class _ScheduleTestPageState extends State<_ScheduleTestPage> {
 }
 
 void main() {
-  testWidgets('week navigation only scans courses for the week grid', (
+  testWidgets('week navigation reuses the three most recent layouts', (
     tester,
   ) async {
     final monday = DateTime(2026, 11, 9);
@@ -134,27 +142,43 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    void expectOneWeeklyScan(int week) {
+    void expectWeek(int week, {required bool scanned}) {
       expect(
         tester.widget<WeekNavigation>(find.byType(WeekNavigation)).week,
         week,
       );
-      expect(course.datesChecked, {
-        for (var day = 0; day < 7; day++)
-          calendarAdd(monday, (week - 1) * 7 + day): 1,
-      });
-      course.datesChecked.clear();
+      if (scanned) {
+        _expectWeeklyScan(course, calendarAdd(monday, (week - 1) * 7), 7);
+      } else {
+        expect(course.datesChecked, isEmpty);
+      }
     }
 
-    expectOneWeeklyScan(1);
-    for (final week in [2, 3, 4]) {
-      await tester.tap(find.byTooltip('下一周'));
-      await tester.pumpAndSettle();
-      expectOneWeeklyScan(week);
-    }
+    expectWeek(1, scanned: true);
+    await tester.tap(find.byTooltip('下一周'));
+    await tester.pumpAndSettle();
+    expectWeek(2, scanned: true);
+    await tester.tap(find.byTooltip('上一周'));
+    await tester.pumpAndSettle();
+    expectWeek(1, scanned: false);
+    await tester.tap(find.byTooltip('下一周'));
+    await tester.pumpAndSettle();
+    expectWeek(2, scanned: false);
+    await tester.tap(find.byTooltip('下一周'));
+    await tester.pumpAndSettle();
+    expectWeek(3, scanned: true);
     await tester.tap(find.text('本周'));
     await tester.pumpAndSettle();
-    expectOneWeeklyScan(1);
+    expectWeek(1, scanned: false);
+
+    tester
+        .widget<ScheduleTabPage>(find.byType(ScheduleTabPage))
+        .onSelectWeek(4);
+    await tester.pumpAndSettle();
+    expectWeek(4, scanned: true);
+    await tester.tap(find.text('本周'));
+    await tester.pumpAndSettle();
+    expectWeek(1, scanned: false);
 
     await tester.tap(find.text('日'));
     await tester.pumpAndSettle();
@@ -162,15 +186,90 @@ void main() {
     course.datesChecked.clear();
     await tester.tap(find.text('周'));
     await tester.pumpAndSettle();
-    expect(course.datesChecked, isEmpty);
-    for (final week in [2, 3]) {
+    expectWeek(1, scanned: false);
+    await tester.tap(find.byTooltip('下一周'));
+    await tester.pumpAndSettle();
+    expectWeek(2, scanned: true);
+  });
+
+  testWidgets(
+    'course replacement clears cached weeks and ignores stale grids',
+    (tester) async {
+      final monday = DateTime(2026, 11, 9);
+      final old = _CountedCourse('旧周课表课程', monday);
+      final replacement = _CountedCourse('新周课表课程', monday);
+      final weeklyController = ScrollController();
+      final dayController = ScrollController();
+      addTearDown(weeklyController.dispose);
+      addTearDown(dayController.dispose);
+      Widget surface(ScheduleData data) => _scheduleSurface(
+        data: data,
+        weeklyController: weeklyController,
+        dayController: dayController,
+        timeSource: () => monday,
+        reduced: true,
+      );
+
+      await tester.pumpWidget(surface(ScheduleData(courses: [old])));
+      await tester.pumpAndSettle();
+      final oldGrid = tester.widget<WeekGrid>(find.byType(WeekGrid));
       await tester.tap(find.byTooltip('下一周'));
       await tester.pumpAndSettle();
-      expectOneWeeklyScan(week);
+      await tester.tap(find.text('本周'));
+      await tester.pumpAndSettle();
+      old.datesChecked.clear();
+
+      await tester.pumpWidget(surface(ScheduleData(courses: [replacement])));
+      await tester.pumpAndSettle();
+      _expectWeeklyScan(replacement, monday, 7);
+      expect(find.text(old.name), findsNothing);
+      expect(find.text(replacement.name), findsOneWidget);
+
+      // Simulate an outgoing grid requesting layout for the same Monday.
+      expect(oldGrid.layoutFor!(oldGrid.courses, oldGrid.monday, 7), isNull);
+      await tester.tap(find.byTooltip('下一周'));
+      await tester.pumpAndSettle();
+      _expectWeeklyScan(replacement, calendarAdd(monday, 7), 7);
+      await tester.tap(find.text('本周'));
+      await tester.pumpAndSettle();
+      expect(replacement.datesChecked, isEmpty);
+      expect(old.datesChecked, isEmpty);
+    },
+  );
+
+  testWidgets('five-day and seven-day layouts are cached separately', (
+    tester,
+  ) async {
+    final monday = DateTime(2026, 11, 9);
+    final course = _CountedCourse('周末课程', monday, day: DateTime.saturday);
+    final data = ScheduleData(courses: [course]);
+    final weeklyController = ScrollController();
+    final dayController = ScrollController();
+    addTearDown(weeklyController.dispose);
+    addTearDown(dayController.dispose);
+    Future<void> showWeek({required bool weekend}) async {
+      await tester.pumpWidget(
+        _scheduleSurface(
+          data: data,
+          weeklyController: weeklyController,
+          dayController: dayController,
+          timeSource: () => monday,
+          reduced: true,
+          showWeekend: weekend,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(course.name), weekend ? findsOneWidget : findsNothing);
     }
-    await tester.tap(find.text('本周'));
-    await tester.pumpAndSettle();
-    expectOneWeeklyScan(1);
+
+    await showWeek(weekend: true);
+    _expectWeeklyScan(course, monday, 7);
+    await showWeek(weekend: false);
+    _expectWeeklyScan(course, monday, 5);
+    await showWeek(weekend: true);
+    expect(course.datesChecked, isEmpty);
+    await showWeek(weekend: false);
+    expect(course.datesChecked, isEmpty);
   });
 
   for (final reduced in [false, true]) {

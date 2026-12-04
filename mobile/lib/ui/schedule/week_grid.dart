@@ -81,6 +81,45 @@ List<EventStack> stackEvents(List<Occurrence> events) {
   return result;
 }
 
+typedef WeekGridLayout = ({
+  List<Course> courses,
+  DateTime monday,
+  int days,
+  List<List<EventStack>> stacks,
+  Map<EventStack, int> colorIndex,
+});
+
+WeekGridLayout buildWeekGridLayout(
+  List<Course> courses,
+  DateTime monday,
+  int days,
+) {
+  final stacks = [
+    for (var day = 0; day < days; day++)
+      stackEvents(occurrencesOn(courses, calendarAdd(monday, day))),
+  ];
+  final all = stacks.expand((day) => day).toList();
+  final colorIndices = adjacentCourseColors([
+    for (final stack in all)
+      Rect.fromLTRB(
+        stack.start.weekday - 1,
+        (stack.start.hour * 60 + stack.start.minute).toDouble(),
+        stack.start.weekday.toDouble(),
+        (stack.end.hour * 60 + stack.end.minute).toDouble(),
+      ),
+  ]);
+  final colorIndex = {
+    for (var i = 0; i < all.length; i++) all[i]: colorIndices[i],
+  };
+  return (
+    courses: courses,
+    monday: monday,
+    days: days,
+    stacks: stacks,
+    colorIndex: colorIndex,
+  );
+}
+
 class WeekGrid extends ConsumerStatefulWidget {
   const WeekGrid({
     super.key,
@@ -90,10 +129,14 @@ class WeekGrid extends ConsumerStatefulWidget {
     this.onSelectDay,
     this.hasRecordings,
     this.showRecordingBadges = false,
+    this.layoutFor,
   });
 
   /// The ordered course snapshot for the selected semester. Replace on edits.
   final List<Course> courses;
+
+  /// Supplies the page's cached layout, or null to use the grid's own layout.
+  final WeekGridLayout? Function(List<Course>, DateTime, int)? layoutFor;
   final bool Function(Course)? hasRecordings;
   final bool showRecordingBadges;
   final DateTime monday, today;
@@ -115,14 +158,7 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
   final preferred = <String, String>{};
   bool opening = false;
 
-  ({
-    List<Course> courses,
-    DateTime monday,
-    int days,
-    List<List<EventStack>> stacks,
-    Map<EventStack, int> colorIndex,
-  })?
-  _layout;
+  WeekGridLayout? _layout;
   @override
   void didUpdateWidget(WeekGrid old) {
     super.didUpdateWidget(old);
@@ -158,40 +194,20 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
     }
   }
 
-  void _updateLayout(int count) {
+  WeekGridLayout _layoutFor(int count) {
+    final courses = widget.courses;
+    final monday = widget.monday;
+    final shared = widget.layoutFor?.call(courses, monday, count);
+    if (shared != null) return _layout = shared;
+
     final cached = _layout;
     if (cached != null &&
-        identical(cached.courses, widget.courses) &&
-        cached.monday == widget.monday &&
+        identical(cached.courses, courses) &&
+        cached.monday == monday &&
         cached.days == count) {
-      return;
+      return cached;
     }
-    final stacks = [
-      for (var day = 0; day < count; day++)
-        stackEvents(
-          occurrencesOn(widget.courses, calendarAdd(widget.monday, day)),
-        ),
-    ];
-    final all = stacks.expand((day) => day).toList();
-    final colorIndices = adjacentCourseColors([
-      for (final stack in all)
-        Rect.fromLTRB(
-          stack.start.weekday - 1,
-          (stack.start.hour * 60 + stack.start.minute).toDouble(),
-          stack.start.weekday.toDouble(),
-          (stack.end.hour * 60 + stack.end.minute).toDouble(),
-        ),
-    ]);
-    final colorIndex = {
-      for (var i = 0; i < all.length; i++) all[i]: colorIndices[i],
-    };
-    _layout = (
-      courses: widget.courses,
-      monday: widget.monday,
-      days: count,
-      stacks: stacks,
-      colorIndex: colorIndex,
-    );
+    return _layout = buildWeekGridLayout(courses, monday, count);
   }
 
   @override
@@ -200,8 +216,7 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
     final settings = ref.watch(currentAppearanceProvider);
     final count = settings.showWeekend ? 7 : 5;
     final scale = MediaQuery.textScalerOf(context);
-    _updateLayout(count);
-    final layout = _layout!;
+    final layout = _layoutFor(count);
     final cardPadding = EdgeInsets.fromLTRB(
       settings.softCards ? AppSpace.xs : 7,
       AppSpace.xs,
