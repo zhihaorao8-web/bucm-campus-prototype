@@ -197,7 +197,10 @@ void main() {
           timeSource: timeSource,
           reduced: reduced,
         );
-        final dayPage = find.byKey(const PageStorageKey('timetable-day-page'));
+        final dayPage = find.byKey(
+          const PageStorageKey('timetable-day-page'),
+          skipOffstage: false,
+        );
         final dayRows = find.descendant(
           of: dayPage,
           matching: find.byType(CourseRow),
@@ -222,6 +225,7 @@ void main() {
         await tester.tap(find.text('日'));
         await tester.pumpAndSettle();
         expect(oldRow.hitTestable(), findsOneWidget);
+        final oldDayElement = tester.element(dayPage);
         await tester.tap(find.text('周'));
         await tester.pump();
         if (!reduced) {
@@ -235,13 +239,19 @@ void main() {
             hasLength(1),
             reason: 'Only the incoming week grid exposes the old course.',
           );
+          expect(oldDayElement.mounted, isTrue);
+          await tester.pump(AppMotion.segment);
         }
+        expect(dayPage, findsNothing);
+        expect(oldDayElement.mounted, isFalse);
         await tester.pumpAndSettle();
 
         now = DateTime(2026, 11, 10, 9);
         await tester.pumpWidget(surface(replacement));
         await tester.pump(const Duration(seconds: 30));
         await tester.pumpAndSettle();
+        expect(dayPage, findsNothing);
+        expect(find.text(old.name, skipOffstage: false), findsNothing);
         tester.widget<WeekGrid>(find.byType(WeekGrid)).onSelectDay!(
           DateTime.tuesday,
         );

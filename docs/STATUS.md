@@ -179,6 +179,8 @@
 - 具名运行 `schedule_motion`、`week_grid`、`week_stack`、`weekday_tabs`、`course_interaction`、`recording_badge`、`atmosphere` 七个 Flutter 测试文件，83 项通过。`python scripts/check.py --changed --base 6a89ac3 --flutter <本机 Flutter>` 的静态分析、42 套默认测试（444 通过、9 条件跳过）及两套直取测试（23 通过）通过，报告 `report-97f241136e93435f97925d7c6e12f221.json`。文档检查验证 403 个本地链接目标，`git diff --check` 通过。
 - 主审复核了基线失败日志、影响集合报告与转场调用，并在当前工作树独立复跑 `schedule_motion_test.dart`，19 项通过。用户审核通过后，在干净的 `fa008e8` 上执行 `scripts/check.py --all`：静态分析无问题，Flutter 默认 596 项通过、9 项条件跳过，直取专项 23 项通过。报告 `report-42625c229c10414080eb12ccb175198c.json`。本次验证使用宿主合成数据。真机切周帧耗时、周／日切换实看及 TalkBack 待验。
 
+- 后续生命周期返工：日表仅保留至出场动画结束，减少动态时同步释放。宿主回归同时检查旧元素卸载、周模式替换课表、再次进入及滚动恢复。在 ac27ecc 基线上复现失败，集成后课表动效 19 项通过。
+
 ## 2026-12-03 代码结构优化阶段 4B
 
 - 用户已审核通过阶段 4A（`3b987cf`）与阶段 4B（`a631736`），整轮阶段 1–4B 已于 2026-12-03 经 [PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24) 合入 `main@7114dc1`（`quality` CI [Run 46934394793](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/46934394793) 通过）。基于 `3b987cf`（工作分支 `zhihaorao8-web/review-antigravity-chat-changes`），阶段 4B 由 Codex（`gpt-6.2-astra`，`high`）实施并经主 Agent 审核通过。

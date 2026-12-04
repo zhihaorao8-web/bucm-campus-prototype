@@ -85,7 +85,14 @@ class _ScheduleModeTransitionState extends State<ScheduleModeTransition>
   late final AnimationController progress = AnimationController(
     vsync: this,
     value: widget.daily ? 1 : 0,
-  );
+  )..addListener(_releaseExitedDailyView);
+
+  void _releaseExitedDailyView() {
+    if (!widget.daily && !progress.isAnimating && progress.value == 0) {
+      _dailyView = null;
+    }
+  }
+
   void synchronize() {
     final target = widget.daily ? 1.0 : 0.0;
     if (MediaQuery.disableAnimationsOf(context) || progress.value == target) {
@@ -124,8 +131,8 @@ class _ScheduleModeTransitionState extends State<ScheduleModeTransition>
 
   @override
   Widget build(BuildContext context) {
-    // Keep the last day view for its exit and retain its scroll state while
-    // offstage. Animation ticks and week changes do not resolve its rows.
+    // Keep the last day view through its exit. The scroll view restores its
+    // offset from PageStorage when it mounts again.
     if (widget.daily) _dailyView = widget.buildDailyView(_dayContentKey);
     return AnimatedBuilder(
       animation: progress,
