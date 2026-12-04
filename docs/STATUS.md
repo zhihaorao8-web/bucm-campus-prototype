@@ -10,6 +10,10 @@
 | 本版主线基线 | [PR #23](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/23)（`main@2d17f72`，3/4 席自选底栏与独立应用设置）；[PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24)（`main@7114dc1`，代码结构优化阶段 1–4B）；[PR #26](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/26)（`main@70a459d`，底栏及教务顶栏调整） |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## 0.62 发布验证
+
+- 本轮候选基于通过全量检查和双包预览的 `main@494bca3`，Android `0.62 / code22`，Flutter `0.62.0+22`。精确候选 CI、签名双包、覆盖升级和远端附件核验在完成后记录。[0.62 发布说明](releases/0.62.md)
+
 ## 0.61 发布验证
 
 - `v0.61` 指向干净候选 `16dd6a599f15d42efda247d58c2d91bb7551b7e1`，基于 `main@70a459d`。Android `0.61 / code21`，Flutter `0.61.0+21`。`quality` 和 `dual-preview` 均通过，Flutter 默认 579 通过 / 9 条件跳过，直取专项 23 通过。[精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47037107182)
