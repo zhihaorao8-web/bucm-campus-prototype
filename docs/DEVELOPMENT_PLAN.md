@@ -18,7 +18,7 @@
 - 用户已审核通过 Phase 4。隔离 AndroidX 运行器已对齐，Android 模拟器验证通过双路播放、实际高清升档及原生 WebView 回收。Android 17 真机完成 `e0f0fe8` 与 `6bccb78` 的六段 Release 双路对照，当前版小窗确认降档，整机放电功耗均值低约 2.0%，中位数在配对间有波动。[Release 播放功耗对照](STATUS.md#android-真机-release-双路功耗对照)
 - Android 17 真机完成 `e0f0fe8` 与 `b01f1ce` 的 Release WebView 长时驻留对照。当前版空闲和后台销毁及重新打开均成功，关联 renderer 仍驻留，前台 5 分钟和后台 3 分钟的合计 PSS 未见优势。[Release WebView 对照](STATUS.md#android-真机-release-webview-长时驻留对照) · [设备对照口径](STATUS.md#性能优化全分支收尾)
 - Phase 3B 隔离 R8 XLS 运行时测试已在当前分支 `9c42098` 的裁剪包上补跑通过（Android 16 模拟器 1/1），本地普通 Release 产物已恢复并核验。[构建与运行验证](STATUS.md#phase-3b-android-release)
-- 已用同一台 Android 17 真机对照 `8b525e9` 与 `e067d7d` 的 Release 界面和大档案性能。60 Hz 下首页 Raster 和座位图缩放 UI p95 改善，切周 UI p99 升高。两种大档案的最长帧间隔缩短，课表覆盖写入中位耗时增加。90/120 Hz 的稳定对照和 GPU 驻留仍待验证。[Release 界面与大档案对照](STATUS.md#android-真机-release-界面与大档案对照)
+- 已用同一台 Android 17 真机对照 `8b525e9` 与 `e067d7d` 的 Release 界面和大档案性能。60 Hz、90 Hz 均观察到首页 Raster 和座位图缩放 UI p95 改善、切周 UI p99 升高，以及两种大档案的最长帧间隔缩短。90 Hz 首页 GPU 时间加权平均频率为 786.6 → 633.0 MHz。120 Hz 试跑时面板保持 120 Hz，两版应用均回落到 60 Hz。其他场景 GPU 驻留和单独功耗仍待测。[60 Hz 对照](STATUS.md#android-真机-release-界面与大档案对照) · [高刷新率补测](STATUS.md#android-真机-release-高刷新率补测)
 
 ## 底栏实看调整（已审核，获准合入）
 
