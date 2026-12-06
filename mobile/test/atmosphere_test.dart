@@ -2112,4 +2112,224 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets(
+    'Phase 1B raster surface: 1/4 dynamic themes, 1/2 emeraldNight, direct moons, thumbnail floor',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      Future<({int width, int height, double scale})?> probe({
+        required BackdropTheme theme,
+        required bool dark,
+        required Size physicalSize,
+        required double dpr,
+      }) async {
+        tester.view.devicePixelRatio = dpr;
+        tester.view.physicalSize = physicalSize;
+        final container = ProviderContainer(
+          overrides: [
+            ambientMotionEnabledProvider.overrideWithValue(false),
+            currentAppearanceProvider.overrideWithValue(
+              const AppearanceSettings(aurora: true, paperTexture: false),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: appTheme(dark ? Brightness.dark : Brightness.light),
+              home: QuietBackdrop(
+                tab: 0,
+                theme: theme,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        );
+        if (theme != BackdropTheme.diffusion) {
+          await tester.runAsync(
+            () => container.read(backdropProgramProvider(theme).future),
+          );
+        }
+        await tester.pump();
+        final raster = QuietBackdrop.debugRasterSurface(
+          tester.element(find.byType(QuietBackdrop)),
+        );
+        await tester.pumpWidget(const SizedBox());
+        return raster;
+      }
+
+      // 390x844 logical @ dpr 3 = 1170x2532 physical.
+      const phone = Size(1170, 2532);
+      final diffusion = (await probe(
+        theme: BackdropTheme.diffusion,
+        dark: false,
+        physicalSize: phone,
+        dpr: 3.0,
+      ))!;
+      expect(diffusion.scale, closeTo(0.25, .0001));
+      expect(diffusion.width, 293);
+      expect(diffusion.height, 633);
+      expect(diffusion.width / 1170, closeTo(0.25, .002));
+      expect(diffusion.height / 2532, closeTo(0.25, .002));
+
+      final grain = (await probe(
+        theme: BackdropTheme.grainGradient,
+        dark: false,
+        physicalSize: phone,
+        dpr: 3.0,
+      ))!;
+      expect(grain.scale, closeTo(0.25, .0001));
+      expect(grain.width, 293);
+      expect(grain.height, 633);
+
+      final emerald = (await probe(
+        theme: BackdropTheme.emeraldNight,
+        dark: true,
+        physicalSize: phone,
+        dpr: 3.0,
+      ))!;
+      expect(emerald.scale, closeTo(0.5, .0001));
+      expect(emerald.width, 585);
+      expect(emerald.height, 1266);
+
+      // Static moons draws directly at full resolution (null = direct draw).
+      expect(
+        await probe(
+          theme: BackdropTheme.moons,
+          dark: true,
+          physicalSize: phone,
+          dpr: 3.0,
+        ),
+        isNull,
+      );
+
+      // Tiny ThemePhonePreview-like surfaces keep at least a 64px target so
+      // they never rasterize below legibility.
+      final thumbnail = (await probe(
+        theme: BackdropTheme.diffusion,
+        dark: false,
+        physicalSize: const Size(136, 246),
+        dpr: 1.0,
+      ))!;
+      expect(thumbnail.width, 64);
+      expect(thumbnail.height, 64);
+
+      final subpixel = (await probe(
+        theme: BackdropTheme.diffusion,
+        dark: false,
+        physicalSize: const Size(0.25, 0.25),
+        dpr: 1.0,
+      ))!;
+      expect(subpixel.width, 1);
+      expect(subpixel.height, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'low-resolution offscreen keeps crisp paper grain and releases textures on switch and dispose',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final container = ProviderContainer(
+        overrides: [
+          ambientMotionEnabledProvider.overrideWithValue(false),
+          currentAppearanceProvider.overrideWithValue(
+            const AppearanceSettings(aurora: true, paperTexture: true),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            themeAnimationDuration: Duration.zero,
+            theme: appTheme(Brightness.light),
+            home: const QuietBackdrop(
+              tab: 0,
+              theme: BackdropTheme.grainGradient,
+              child: SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(
+        () => container.read(
+          backdropProgramProvider(BackdropTheme.grainGradient).future,
+        ),
+      );
+      await tester.pump();
+      final element = tester.element(find.byType(QuietBackdrop));
+
+      // Shader runs offscreen at 1/4 with its own grain disabled; the crisp
+      // 1:1 paper painter stays mounted on top instead.
+      expect(
+        QuietBackdrop.debugRasterSurface(element)?.scale,
+        closeTo(0.25, .0001),
+      );
+      expect(find.byKey(const ValueKey('aurora-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('paper-grain')), findsOneWidget);
+
+      final texture = QuietBackdrop.debugRasterImage(element);
+      expect(texture, isNotNull);
+      expect(texture!.debugDisposed, isFalse);
+
+      // Switching to the direct-draw static moons releases the offscreen
+      // texture in the same rebuild.
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            themeAnimationDuration: Duration.zero,
+            theme: appTheme(Brightness.dark),
+            home: const QuietBackdrop(
+              tab: 0,
+              theme: BackdropTheme.moons,
+              child: SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(
+        () =>
+            container.read(backdropProgramProvider(BackdropTheme.moons).future),
+      );
+      await tester.pump();
+      expect(texture.debugDisposed, isTrue);
+      expect(QuietBackdrop.debugRasterImage(element), isNull);
+      expect(QuietBackdrop.debugRasterSurface(element), isNull);
+
+      // A fresh offscreen mount disposes its texture on unmount.
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            themeAnimationDuration: Duration.zero,
+            theme: appTheme(Brightness.light),
+            home: const QuietBackdrop(
+              tab: 0,
+              theme: BackdropTheme.diffusion,
+              child: SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final diffusionElement = tester.element(find.byType(QuietBackdrop));
+      final diffusionTexture = QuietBackdrop.debugRasterImage(diffusionElement);
+      expect(diffusionTexture, isNotNull);
+      await tester.pumpWidget(const SizedBox());
+      expect(diffusionTexture!.debugDisposed, isTrue);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
