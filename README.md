@@ -9,7 +9,7 @@
 官方页面本人认证 · 离线课表 · 本科教务查询 · 轻新课堂录播 · 图书馆选座
 
 <p>
-  <a href="https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.61"><img src="https://img.shields.io/badge/Release-v0.61%20Pre--release-4A7C9B?style=flat-square" alt="Release v0.61" /></a>
+  <a href="https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.63"><img src="https://img.shields.io/badge/Release-v0.63%20Pre--release-4A7C9B?style=flat-square" alt="Release v0.63" /></a>
   <img src="https://img.shields.io/badge/Platform-Android%208.0%2B-3D7A5A?style=flat-square" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/Flutter-3.47.9-3B6FA8?style=flat-square" alt="Flutter 3.47.9" />
   <img src="https://img.shields.io/badge/Privacy-零凭据记录%20·%20仅合成样本-6E665E?style=flat-square" alt="Privacy" />
@@ -163,6 +163,7 @@ flowchart LR
 | **录播直取与多画面播放** | 自动按服务可达性选择校园直连或官方 WebVPN（保留手动切换，不读取 Wi-Fi 名称）；在已认证官方会话内直取完整分页并原子归档。点播时按原学校课程 ID + 录播 ID 核验当次权限与媒体边界，移交 Android 原生 Media3 `ClassroomPlayerGroup` 多路同步解码与单音频焦点管理。 |
 | **图书馆三级空间选座** | L1/L2 仅同源只读拉取 `/ic-web/seatMenu` 构建楼层与区域模型，进入 L3 后按需加载座位并依据归一化坐标与 `1.72:1` 校方画布比例等比布局（缺坐标自动回落可搜网格）；预约/取消由学校平台校验资格与余位，仅在用户确认后单次提交。 |
 | **液态玻璃与无障碍降级** | 基于 Impeller `FragmentProgram` 实现局部液态玻璃微折射，统一由 `AppVisualPolicy` 管理高对比度、减少动画与关闭模糊降级，并通过 `BackdropSuspensionScope` 在路由转场、Hero 飞行与局部渐变期间暂停 `BackdropFilter` 与着色器采样。 |
+| **界面与大档案性能** | 首轮优化已缩小录播状态更新范围、限制双路播放小窗画质并按需回收图书馆 WebView。第二轮将多数动态背景的离屏贴图宽高降为原画面的 1/4，稳态共用 33 ms 脉冲。大课表及录播目录交由 Worker Isolate 处理，录播角标复用内存索引。固定底栏复用滤镜，成绩、考试和体测结果使用 Sliver 按需构建。WebView 首用前由主线程守卫禁用调试，课表切周、选座布局、找课与录播时间线减少重复计算。 |
 
 详细分层、公共复用入口与协议边界见 [架构与复用索引](docs/ARCHITECTURE.md)、[课堂协议与恢复](docs/CLASSROOM.md)、[播放器与来源](docs/PLAYER.md) 与 [界面与交互规范](DESIGN.md)。
 
@@ -170,14 +171,14 @@ flowchart LR
 
 ## 下载安装
 
-**小杏er `0.61` 已预发布，适用于 Android 8.0 及以上。** 已安装同签名的 Flutter 旧版可覆盖升级。
+**小杏er 0.63** 适用于 Android 8.0 及以上。已安装同签名的 Flutter 旧版可覆盖升级。下方链接用于 `v0.63` 预发布，附件随获批发布开放。当前公开版本为 [0.62](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.62)。
 
 | 安装包 | 适用场景 | 下载链接 |
 |---|---|---|
-| **正常版（release）** | 日常使用，关闭测试诊断与测试入口 | [下载 0.61 正常版 APK](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.61/campus-schedule-0.61-android-release.apk) |
-| **测试版（debug）** | 问题排查，内置可复制、可清空的白名单内存诊断 | [下载 0.61 测试版 APK](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.61/campus-schedule-0.61-android-debug.apk) |
+| **正常版（release）** | 日常使用，关闭测试诊断与测试入口 | [下载 0.63 正常版 APK](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.63/campus-schedule-0.63-android-release.apk) |
+| **测试版（debug）** | 问题排查，内置可复制、可清空的白名单内存诊断 | [下载 0.63 测试版 APK](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.63/campus-schedule-0.63-android-debug.apk) |
 
-[GitHub 发布页与 SHA-256 校验文件](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.61) · [0.61 详细版本说明](docs/releases/0.61.md) · [完整变更记录](CHANGELOG.md)
+[GitHub 发布页与 SHA-256 校验文件](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.63) · [0.63 详细版本说明](docs/releases/0.63.md) · [完整变更记录](CHANGELOG.md)
 
 > [!TIP]
 > 两个包来自同一源码，均启用已确认的录播目录直取路径；包名、版本与本机开发签名一致，可互相覆盖切换并保留本地数据。沿用既有 Flutter 预览版升级无需清数据（与早期 Java 原型包名不同）。当前仍使用开发签名，正式生产签名方案尚未建立。
@@ -202,9 +203,11 @@ flowchart LR
 | **本科教务查询** | 模拟器和真机验证校园网直连与学校 WebVPN，全部学期课程成绩 47 条与校方逐字段核对 | 非空期末考试、真实课程成绩分页、有值体测单项及补测和免测样本 |
 | **轻新课堂与播放** | 校园直连目录取数、WebVPN 教学平台 CAS 回跳与原课时恢复、原生双流短时播放与本机续播；用户已确认真机听音与完整课时播放通过 | 水印全部组合、门户直连回跳、真实会话失效恢复、7 天自然跨天会话 |
 | **图书馆座位预约** | 模拟器真实校园会话下通过原生提交、非空查单、原生取消、三级空间示意图、双视图及退出会话清理 | 物理真机提交、查单与取消 |
-| **界面与材质** | 柔光亚克力、液态玻璃阶段 1–3、`0.41.1` 转场黑块修复、B1 艺术标题、`0.42` 新启动图标及精确 CI 双包核验通过 | 物理真机 Vulkan 渲染/性能/功耗、完整 TalkBack、系统预测返回 |
+| **首轮性能优化** | 已合入主线。Android 17 真机 Release 合成样本覆盖分档小窗播放、图书馆 WebView 驻留与固定底栏成绩列表 | 各网络及设备组合的性能、实播功耗及长时驻留 |
+| **第二轮性能优化** | 已合入主线。Android 17 真机 120 Hz 隔离 Release 合成对照中，三个稳态背景 GPU 均频由约 827–1,004 MHz 降至 192–196 MHz，冷启动总 PSS 由 223.54 降至 171.39 MiB，固定底栏 400 条成绩滚动的 Raster p95 由 8.80 降至 7.32 ms。切周 UI p99 下降，Raster p95 与超预算帧占比上升 | 60/90 Hz 同档切周与滚动、动态背景视觉连续性目检和长时温升、首次打开真实学校页面 |
+| **界面与无障碍** | 柔光亚克力、液态玻璃阶段 1–3、`0.41.1` 转场黑块修复、B1 艺术标题及 `0.42` 新启动图标已有验证记录 | 更多真机 Vulkan 渲染样本、完整 TalkBack、系统预测返回预览与取消 |
 
-精确源码 SHA、CI 记录、双包摘要与各阶段实测证据见 [STATUS](docs/STATUS.md)、[0.61 发布说明](docs/releases/0.61.md) 与 [当前开发进度](docs/DEVELOPMENT_PLAN.md)。
+精确源码 SHA、CI 记录、双包核验与各阶段实测证据见 [STATUS](docs/STATUS.md)、[第二轮真机对照](docs/STATUS.md#性能优化第二轮真机合并验收)、[0.63 发布说明](docs/releases/0.63.md) 与 [当前开发进度](docs/DEVELOPMENT_PLAN.md)。
 
 ---
 
