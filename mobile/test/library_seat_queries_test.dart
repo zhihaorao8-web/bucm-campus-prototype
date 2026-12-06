@@ -3612,6 +3612,57 @@ void main() {
   }
 
   test(
+    '200-seat maps stay disjoint with sparse and coincident coordinates',
+    () {
+      for (final (points, width) in [
+        (
+          [
+            for (var i = 0; i < 199; i++) (2.0 + i * .18, 45.0 + i % 2 * .01),
+            (99.0, 47.0),
+          ],
+          340.0,
+        ),
+        (
+          [
+            for (var i = 0; i < 193; i++)
+              (3.0 + i % 20 * 4.5, 3.0 + i ~/ 20 * 9),
+            for (var i = 0; i < 6; i++) (3.0, 3.0),
+            (3.01, 3.0),
+          ],
+          480.0,
+        ),
+        (List.filled(200, (50.0, 50.0)), 1.0),
+      ]) {
+        final layout = computeLibraryFloorMapLayout([
+          for (final (i, (x, y)) in points.indexed)
+            seat(id: 'seat-$i', label: 'Seat $i', x: x, y: y),
+        ], width);
+        expect(layout.positions.toSet(), hasLength(200));
+        expect(layout.sizes, hasLength(200));
+        expect(
+          layout.sizes.every((size) => size.isFinite && !size.isEmpty),
+          isTrue,
+        );
+        final rects = [
+          for (final (i, size) in layout.sizes.indexed)
+            Rect.fromCenter(
+              center: layout.positions[i],
+              width: size.width,
+              height: size.height,
+            ),
+        ];
+        for (var i = 0; i < rects.length; i++) {
+          expect(
+            rects.skip(i + 1).any(rects[i].overlaps),
+            isFalse,
+            reason: 'seat $i',
+          );
+        }
+      }
+    },
+  );
+
+  test(
     'Stage 8C isotropic layout keeps 西A区 compact and 南区 cloverleaf/edge rows square without overlap',
     () {
       final westASeats = <LibrarySeat>[

@@ -112,7 +112,9 @@ class LibrarySeatReader with WidgetsBindingObserver {
   @override
   void didHaveMemoryPressure() => _requestReclaim();
 
-  Future<InAppWebViewController?> _open() async {
+  Future<InAppWebViewController?> _open(int generation) async {
+    await ensureWebViewDebuggingDisabled();
+    if (generation != _generation) return null;
     final ready = Completer<InAppWebViewController?>();
     final view = HeadlessInAppWebView(
       initialUrlRequest: URLRequest(url: WebUri(_document)),
@@ -154,7 +156,10 @@ class LibrarySeatReader with WidgetsBindingObserver {
   }
 
   Future<bool> tryReuseCampusSession() async {
-    await reset();
+    final resetDone = reset();
+    final generation = _generation;
+    await resetDone;
+    if (generation != _generation) return false;
     final revision = schoolSessionEpoch.capture();
     final done = Completer<bool>();
     Timer? poll;
@@ -230,6 +235,12 @@ class LibrarySeatReader with WidgetsBindingObserver {
     final stopListening = schoolSessionEpoch.listen(sessionChanged);
     _reuseDone = done;
     try {
+      await ensureWebViewDebuggingDisabled();
+      if (!identical(_reuseDone, done) ||
+          done.isCompleted ||
+          !schoolSessionEpoch.isCurrent(revision)) {
+        return false;
+      }
       view = HeadlessInAppWebView(
         initialUrlRequest: URLRequest(
           url: WebUri(SchoolEndpoints.librarySeatHome),
@@ -325,7 +336,7 @@ class LibrarySeatReader with WidgetsBindingObserver {
       _useReader(() => _readCommand(job));
 
   Future<Map<String, dynamic>> _readCommand(Map<String, Object> job) async {
-    final opening = _opening ??= _open();
+    final opening = _opening ??= _open(_generation);
     final web = await opening.catchError((Object _) => null);
     if (web == null || !identical(_opening, opening)) {
       if (identical(_opening, opening)) await reset();
@@ -412,7 +423,7 @@ class LibrarySeatReader with WidgetsBindingObserver {
       _useReader(() => _writeCommand(command));
 
   Future<LibraryWriteResult> _writeCommand(Map<String, Object> command) async {
-    final opening = _opening ??= _open();
+    final opening = _opening ??= _open(_generation);
     final web = await opening.catchError((Object _) => null);
     if (web == null || !identical(_opening, opening)) {
       if (identical(_opening, opening)) await reset();

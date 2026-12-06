@@ -198,6 +198,8 @@ class TeachingQuerySession<T> extends ChangeNotifier {
         );
         if (!_active(generation)) return;
       }
+      await ensureWebViewDebuggingDisabled();
+      if (!_active(generation)) return;
       final created = Completer<InAppWebViewController>();
       final failure = Completer<TeachingQueryStatus>();
       var httpsUpgrades = 0;

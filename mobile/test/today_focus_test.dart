@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/design/app_tokens.dart';
@@ -319,9 +321,6 @@ void main() {
         );
         if (reduced || !visible || !ambientEnabled) {
           await tester.pumpAndSettle();
-        } else {
-          await tester.pump();
-          await tester.pump(const Duration(seconds: 1));
         }
       }
 
@@ -348,15 +347,80 @@ void main() {
       );
       expect(semantics.label, '当前授课分段进度');
       expect(semantics.value, '50%');
-      expect(tester.binding.transientCallbackCount, greaterThan(0));
+
+      final wavePaint = find.descendant(
+        of: find.byType(WavyProgressIndicator),
+        matching: find.byType(CustomPaint),
+      );
+      final paintBoundary = tester.renderObject<RenderRepaintBoundary>(
+        find
+            .ancestor(of: wavePaint, matching: find.byType(RepaintBoundary))
+            .first,
+      );
+      PictureLayer picture() =>
+          paintBoundary.debugLayer!.firstChild! as PictureLayer;
+      Future<List<int>> pixels() async => (await tester.runAsync(() async {
+        final image = await paintBoundary.toImage();
+        try {
+          return (await image.toByteData())!.buffer.asUint8List();
+        } finally {
+          image.dispose();
+        }
+      }))!;
+
+      // A pump only renders a scheduled frame. In this fixture only the
+      // wave's timer can ask for paint between these simulated vsyncs.
+      await tester.pump();
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      final beforePixels = await pixels();
+      var lastPicture = picture();
+      var paints = 0;
+      for (var frame = 0; frame < 120; frame++) {
+        await tester.pump(const Duration(microseconds: 8333));
+        final nextPicture = picture();
+        if (!identical(lastPicture, nextPicture)) paints++;
+        lastPicture = nextPicture;
+        expect(tester.binding.transientCallbackCount, 0);
+      }
+      expect(paints, inInclusiveRange(29, 31));
+      expect(listEquals(beforePixels, await pixels()), isFalse);
+
+      double phase() => WavyProgressIndicator.debugPhase(
+        tester.element(find.byKey(const ValueKey('test-wavy-progress'))),
+      )!;
+      expect(tester.binding.transientCallbackCount, 0);
+      final phaseAfterOneSecond = phase();
+      expect(phaseAfterOneSecond, closeTo(1000 / 2400, .005));
+      await tester.pump(const Duration(milliseconds: 240));
+      expect(
+        ((phase() - phaseAfterOneSecond) % 1.0 + 1.0) % 1.0,
+        closeTo(240 / 2400, .01),
+      );
+      expect(tester.binding.transientCallbackCount, 0);
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump();
       expect(tester.binding.transientCallbackCount, 0);
+      final pausedPhase = phase();
+      lastPicture = picture();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(phase(), pausedPhase);
+      expect(picture(), same(lastPicture));
+      expect(tester.binding.transientCallbackCount, 0);
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
-      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      expect(
+        tester.binding.transientCallbackCount,
+        0,
+        reason: 'the resumed wave uses the steady timer, not a vsync ticker',
+      );
+      await tester.pump(const Duration(milliseconds: 240));
+      expect(
+        ((phase() - pausedPhase) % 1.0 + 1.0) % 1.0,
+        closeTo(240 / 2400, .01),
+      );
+      expect(tester.binding.transientCallbackCount, 0);
 
       await mountWave(value: 0.5, visible: false);
       expect(tester.binding.transientCallbackCount, 0);

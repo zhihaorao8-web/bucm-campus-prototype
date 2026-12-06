@@ -1,11 +1,15 @@
-import '../../design/app_tokens.dart';
-import 'package:flutter/material.dart';
+import 'dart:ui' as ui;
+
 import 'package:flutter/gestures.dart';
-import 'package:flutter_miuix/miuix.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../design/app_tokens.dart';
 import 'visual_policy.dart';
 
-/// One accessible press primitive, including keyboard and cancellation. The
-/// library's spring retargets from its current value; never stack two scales.
+/// One accessible press primitive, including keyboard and cancellation. Idle
+/// instances allocate their animation controller only on the first pointer
+/// press with motion enabled.
 class CoursePressable extends StatefulWidget {
   const CoursePressable({
     super.key,
@@ -22,51 +26,135 @@ class CoursePressable extends StatefulWidget {
   State<CoursePressable> createState() => _CoursePressableState();
 }
 
-class _CoursePressableState extends State<CoursePressable> {
-  int? pointer;
-  Offset origin = Offset.zero;
-  bool held = false;
-  void release() {
-    pointer = null;
-    if (held) setState(() => held = false);
+class _CoursePressableState extends State<CoursePressable>
+    with SingleTickerProviderStateMixin {
+  int? _pointer;
+  Offset _origin = Offset.zero;
+  bool _hovered = false;
+  bool _focused = false;
+  AnimationController? _controller;
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  void _press(PointerDownEvent event) {
+    if (_pointer != null || event.buttons != kPrimaryButton) return;
+    _pointer = event.pointer;
+    _origin = event.position;
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    if (_controller == null) {
+      setState(() {
+        _controller = AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 90),
+          reverseDuration: const Duration(milliseconds: 140),
+        );
+      });
+    }
+    _controller!.forward();
+  }
+
+  void _release() {
+    _pointer = null;
+    _controller?.reverse();
+  }
+
+  void _endPointer(PointerEvent event) {
+    if (event.pointer == _pointer) _release();
   }
 
   @override
-  Widget build(BuildContext context) => Listener(
-    // Start visual feedback on contact, without claiming the gesture arena.
-    // Scroll/swipe recognizers can still cancel activation normally.
-    onPointerDown: (event) {
-      if (pointer != null) return;
-      pointer = event.pointer;
-      origin = event.position;
-      setState(() => held = true);
-    },
-    onPointerMove: (event) {
-      if (event.pointer == pointer &&
-          (event.position - origin).distance > kTouchSlop) {
-        release();
-      }
-    },
-    onPointerUp: (event) {
-      if (event.pointer == pointer) release();
-    },
-    onPointerCancel: (event) {
-      if (event.pointer == pointer) release();
-    },
-    child: MiuixPressable(
-      onPressed: widget.onPressed,
-      heldDown: held,
-      borderRadius: BorderRadius.circular(widget.radius),
-      feedbackType: MediaQuery.disableAnimationsOf(context)
-          ? MiuixPressFeedbackType.none
-          : MiuixPressFeedbackType.sink,
-      sinkAmount: widget.dense ? .99 : .98,
-      overlayColor: Theme.of(context).brightness == Brightness.dark
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    final highlight = (_hovered ? .06 : 0.0) + (_focused ? .08 : 0.0);
+
+    Widget feedback(Widget child, double scale, double alpha) {
+      final theme = Theme.of(context);
+      final overlayColor = theme.brightness == Brightness.dark
           ? Colors.white
-          : Theme.of(context).colorScheme.primary,
-      child: widget.child,
-    ),
-  );
+          : theme.colorScheme.primary;
+      return Transform.scale(
+        scale: scale,
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            child,
+            if (alpha > 0)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(widget.radius),
+                      color: overlayColor.withValues(alpha: alpha),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    Widget content = widget.child;
+    if (controller != null && !MediaQuery.disableAnimationsOf(context)) {
+      content = AnimatedBuilder(
+        animation: controller,
+        child: widget.child,
+        builder: (context, child) {
+          final t = Curves.easeOutCubic.transform(controller.value);
+          final scale = ui.lerpDouble(1.0, widget.dense ? .99 : .98, t)!;
+          return feedback(child!, scale, highlight + .10 * controller.value);
+        },
+      );
+    } else if (highlight > 0) {
+      content = feedback(widget.child, 1, highlight);
+    }
+    return Semantics(
+      button: true,
+      enabled: true,
+      onTap: widget.onPressed,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowHoverHighlight: (value) => setState(() => _hovered = value),
+        onShowFocusHighlight: (value) => setState(() => _focused = value),
+        shortcuts: const <ShortcutActivator, Intent>{
+          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+          SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+        },
+        actions: <Type, Action<Intent>>{
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onPressed();
+              return null;
+            },
+          ),
+        },
+        child: Listener(
+          // Provide feedback on contact while scroll/swipe can win the arena.
+          onPointerDown: _press,
+          onPointerMove: (event) {
+            if (event.pointer == _pointer &&
+                (event.position - _origin).distance > kTouchSlop) {
+              _release();
+            }
+          },
+          onPointerUp: _endPointer,
+          onPointerCancel: _endPointer,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTapCancel: _release,
+            onTap: widget.onPressed,
+            child: content,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class CourseCardLink extends StatefulWidget {

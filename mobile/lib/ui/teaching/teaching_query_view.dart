@@ -2014,7 +2014,8 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
 
     if (session != null &&
         status != TeachingQueryStatus.loading &&
-        status != TeachingQueryStatus.results &&
+        (status != TeachingQueryStatus.results ||
+            widget.sliverResultsBuilder != null) &&
         widget.statusNoticeBuilder != null) {
       final custom = widget.statusNoticeBuilder!(
         context,
@@ -2954,76 +2955,82 @@ class _TeachingQueryOfficialPageState extends State<TeachingQueryOfficialPage> {
     );
   }
 
-  Widget _buildWebView(String initialUrl) => InAppWebView(
-    initialUrlRequest: URLRequest(url: WebUri(initialUrl)),
-    initialSettings: restrictedWebViewSettings(
-      preferredContentMode: UserPreferredContentMode.DESKTOP,
-      supportMultipleWindows: true,
-      cacheEnabled: false,
+  Widget _buildWebView(String initialUrl) => RestrictedWebViewGate(
+    builder: (_) => InAppWebView(
+      initialUrlRequest: URLRequest(url: WebUri(initialUrl)),
+      initialSettings: restrictedWebViewSettings(
+        preferredContentMode: UserPreferredContentMode.DESKTOP,
+        supportMultipleWindows: true,
+        cacheEnabled: false,
+      ),
+      onWebViewCreated: (web) => _web = web,
+      shouldOverrideUrlLoading: (web, action) async {
+        if (!mounted || !sameWebViewController(web, _web)) {
+          return NavigationActionPolicy.CANCEL;
+        }
+        final address = action.request.url?.toString();
+        final upgraded = widget.target.upgradeSameHostHttps(address);
+        if (upgraded != null &&
+            action.isForMainFrame &&
+            widget.session.allowsNavigation(upgraded.toString())) {
+          if (++_httpsUpgrades <= CampusLoginPolicy.maxHttpsUpgrades) {
+            if (address != null) _upgradedHttpUrls.add(address);
+            await web.loadUrl(
+              urlRequest: URLRequest(url: WebUri.uri(upgraded)),
+            );
+          } else {
+            _showError(web, '学校页面重定向次数过多，已停止加载。');
+          }
+          return NavigationActionPolicy.CANCEL;
+        }
+        if (widget.session.allowsNavigation(address)) {
+          return NavigationActionPolicy.ALLOW;
+        }
+        if (action.isForMainFrame || action.hasGesture == true) {
+          if (mounted) {
+            setState(
+              () => _blockedNotice = '已拦截非学校官方 HTTPS 页面，仅允许访问当前线路的学校入口。',
+            );
+            showAppNotice(context, '已拦截非学校官方 HTTPS 页面');
+          }
+        }
+        return NavigationActionPolicy.CANCEL;
+      },
+      onCreateWindow: (_, _) async => false,
+      onLoadStart: (web, url) {
+        if (!_checkDocument(web, url)) return;
+        setState(() {
+          _historyRevision++;
+          _loading = true;
+          _canGoBack = false;
+        });
+      },
+      onLoadStop: (web, url) {
+        if (!_checkDocument(web, url)) return;
+        setState(() => _loading = false);
+        unawaited(_updateHistory(web));
+      },
+      onUpdateVisitedHistory: (web, url, _) {
+        if (_checkDocument(web, url)) unawaited(_updateHistory(web));
+      },
+      onReceivedError: (web, request, _) {
+        final address = request.url.toString();
+        if (request.isForMainFrame == true &&
+            !_upgradedHttpUrls.contains(address) &&
+            widget.target.upgradeSameHostHttps(address) == null) {
+          _showError(web, '学校页面加载失败，请检查网络连接或返回查询页切换线路。');
+        }
+      },
+      onReceivedHttpError: (web, request, _) {
+        if (request.isForMainFrame == true) {
+          _showError(web, '学校页面暂时无法访问，请稍后重试或返回查询页切换线路。');
+        }
+      },
+      onReceivedServerTrustAuthRequest: (web, challenge) async {
+        _showError(web, '学校页面安全证书校验未通过，已取消加载。');
+        return cancelWebViewServerTrust(web, challenge);
+      },
+      onPermissionRequest: denyWebViewPermission,
     ),
-    onWebViewCreated: (web) => _web = web,
-    shouldOverrideUrlLoading: (web, action) async {
-      if (!mounted || !sameWebViewController(web, _web)) {
-        return NavigationActionPolicy.CANCEL;
-      }
-      final address = action.request.url?.toString();
-      final upgraded = widget.target.upgradeSameHostHttps(address);
-      if (upgraded != null &&
-          action.isForMainFrame &&
-          widget.session.allowsNavigation(upgraded.toString())) {
-        if (++_httpsUpgrades <= CampusLoginPolicy.maxHttpsUpgrades) {
-          if (address != null) _upgradedHttpUrls.add(address);
-          await web.loadUrl(urlRequest: URLRequest(url: WebUri.uri(upgraded)));
-        } else {
-          _showError(web, '学校页面重定向次数过多，已停止加载。');
-        }
-        return NavigationActionPolicy.CANCEL;
-      }
-      if (widget.session.allowsNavigation(address)) {
-        return NavigationActionPolicy.ALLOW;
-      }
-      if (action.isForMainFrame || action.hasGesture == true) {
-        if (mounted) {
-          setState(() => _blockedNotice = '已拦截非学校官方 HTTPS 页面，仅允许访问当前线路的学校入口。');
-          showAppNotice(context, '已拦截非学校官方 HTTPS 页面');
-        }
-      }
-      return NavigationActionPolicy.CANCEL;
-    },
-    onCreateWindow: (_, _) async => false,
-    onLoadStart: (web, url) {
-      if (!_checkDocument(web, url)) return;
-      setState(() {
-        _historyRevision++;
-        _loading = true;
-        _canGoBack = false;
-      });
-    },
-    onLoadStop: (web, url) {
-      if (!_checkDocument(web, url)) return;
-      setState(() => _loading = false);
-      unawaited(_updateHistory(web));
-    },
-    onUpdateVisitedHistory: (web, url, _) {
-      if (_checkDocument(web, url)) unawaited(_updateHistory(web));
-    },
-    onReceivedError: (web, request, _) {
-      final address = request.url.toString();
-      if (request.isForMainFrame == true &&
-          !_upgradedHttpUrls.contains(address) &&
-          widget.target.upgradeSameHostHttps(address) == null) {
-        _showError(web, '学校页面加载失败，请检查网络连接或返回查询页切换线路。');
-      }
-    },
-    onReceivedHttpError: (web, request, _) {
-      if (request.isForMainFrame == true) {
-        _showError(web, '学校页面暂时无法访问，请稍后重试或返回查询页切换线路。');
-      }
-    },
-    onReceivedServerTrustAuthRequest: (web, challenge) async {
-      _showError(web, '学校页面安全证书校验未通过，已取消加载。');
-      return cancelWebViewServerTrust(web, challenge);
-    },
-    onPermissionRequest: denyWebViewPermission,
   );
 }

@@ -1,13 +1,18 @@
 import 'dart:collection';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
+import 'package:campus_schedule/application/recording_badge_provider.dart';
+import 'package:campus_schedule/data/classroom_library.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
+import 'package:campus_schedule/ui/common/course_surface.dart';
 import 'package:campus_schedule/ui/schedule/week_grid.dart';
 import 'package:campus_schedule/ui/schedule/course_widgets.dart';
+
 import 'schedule_test.dart' show MemoryRepository;
 import 'ui_test.dart' show app;
 import 'support/memory_appearance.dart';
@@ -52,6 +57,49 @@ ScheduleData weeklyPreviewData(DateTime now) {
       ]),
     ],
   );
+}
+
+// Six courses per day for seven days, with the second Monday slot overlapping
+// the first to exercise the conflict stack at a 42-cell scale.
+ScheduleData fortyTwoCourses(DateTime now) {
+  final monday = calendarAdd(dateOnly(now), 1 - now.weekday - 9 * 7);
+  Course course(String id, int day, String name, String start, String end) =>
+      Course(
+        id: id,
+        name: name,
+        teacher: '合成教师',
+        place: '示例楼201',
+        day: day,
+        weeks: '1-16',
+        periods: [1, 2],
+        segments: [TeachingSegment(start, end)],
+        semester: '2026-2027-1',
+        termStart: monday,
+        dataSource: 'synthetic',
+      );
+  const times = <(String, String)>[
+    ('08:30', '10:00'),
+    ('10:30', '12:00'),
+    ('13:30', '15:00'),
+    ('15:30', '16:15'),
+    ('18:00', '20:25'),
+    ('20:30', '21:30'),
+  ];
+  final courses = <Course>[];
+  for (var d = 1; d <= 7; d++) {
+    for (var i = 0; i < 6; i++) {
+      final (start, end) = (d == 1 && i == 1) ? times.first : times[i];
+      courses.add(course('c$d-$i', d, '合成课$d-$i', start, end));
+    }
+  }
+  return ScheduleData(courses: courses);
+}
+
+class _TestRecordingBadges extends RecordingBadgeController {
+  @override
+  Set<String> build() => const {};
+
+  void update(Set<String> keys) => state = keys;
 }
 
 class _TrackedCourses extends ListBase<Course> {
@@ -395,6 +443,155 @@ void main() {
         tester.getRect(last).bottom,
         lessThan(tester.getRect(find.byKey(const ValueKey('dock-blur'))).top),
       );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    '42-course grid drops per-cell CourseSurface and clip Material and keeps navigation',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        app(
+          MemoryRepository(fortyTwoCourses(schoolNow())),
+          appearanceRepository: MemoryAppearanceRepository(
+            const AppearanceSettings(showWeekend: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-1')));
+      await tester.pumpAndSettle();
+
+      // No per-cell ConsumerWidget surface or clip Material inside the grid.
+      expect(
+        find.descendant(
+          of: find.byType(WeekGrid),
+          matching: find.byType(CourseSurface),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(WeekGrid),
+          matching: find.byType(MiuixPressable),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(WeekGrid),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Material &&
+                (widget.key?.toString().contains('week-primary-') ?? false),
+          ),
+        ),
+        findsNothing,
+      );
+
+      // The primary card key survives as a plain DecoratedBox.
+      final primary = find.byKey(const ValueKey('week-primary-c1-0'));
+      expect(primary, findsOneWidget);
+      expect(tester.widget(primary), isA<DecoratedBox>());
+
+      // Color rails and the conflict stack still render.
+      expect(
+        find.descendant(
+          of: find.byType(WeekGrid),
+          matching: find.byKey(const ValueKey('week-color-rail')),
+        ),
+        findsNWidgets(41),
+      );
+      final stack = find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.key.toString().contains('week-stack-'),
+      );
+      expect(stack, findsOneWidget);
+      expect(find.text('+1 冲突'), findsOneWidget);
+
+      // Conflict stack opens the sheet with both courses.
+      await tester.tap(stack);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('conflict-details-c1-0')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('conflict-details-c1-1')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('关闭重叠课程'));
+      await tester.pumpAndSettle();
+
+      // Tapping a single event still opens the course details route.
+      await tester.tap(find.byKey(const ValueKey('week-event-c2-0-08:30')));
+      await tester.pumpAndSettle();
+      expect(find.text('合成课2-0'), findsWidgets);
+      await tester.tap(find.text('完成'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WeekGrid), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'week grid updates semantics from the shared recording badge index',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final monday = DateTime(2026, 11, 9);
+      final data = fortyTwoCourses(monday);
+      final badges = _TestRecordingBadges();
+      final container = ProviderContainer.test(
+        overrides: [
+          recordingBadgeKeysProvider.overrideWith(() => badges),
+          appearanceRepositoryProvider.overrideWithValue(
+            MemoryAppearanceRepository(),
+          ),
+        ],
+      );
+      await container.read(appearanceProvider.future);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            builder: (context, child) => MiuixThemeBridge(child: child!),
+            home: Scaffold(
+              body: SizedBox(
+                height: 600,
+                child: WeekGrid(
+                  courses: data.courses,
+                  monday: monday,
+                  today: monday,
+                  showRecordingBadges: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      String? label(String key) =>
+          tester.widget<Semantics>(find.byKey(ValueKey(key))).properties.label;
+      const target = 'week-event-c2-0-08:30';
+      final badgeLabel = contains('本地目录中有可播放录播');
+      expect(label(target), isNot(badgeLabel));
+      final course = data.courses.singleWhere((course) => course.id == 'c2-0');
+      badges.update({ClassroomLibrary.key(course)});
+      await tester.pumpAndSettle();
+      expect(label(target), badgeLabel);
+      expect(label('week-event-c2-1-10:30'), isNot(badgeLabel));
+      badges.update({});
+      await tester.pumpAndSettle();
+      expect(label(target), isNot(badgeLabel));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

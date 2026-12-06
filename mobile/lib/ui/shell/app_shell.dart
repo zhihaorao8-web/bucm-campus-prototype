@@ -1,22 +1,24 @@
-import '../../design/app_tokens.dart';
-import '../common/visual_policy.dart';
-import '../common/navigation_motion.dart';
-import '../common/app_controls.dart';
-import '../common/app_icons.dart';
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_miuix/miuix.dart';
+
 import '../../application/schedule_controller.dart';
 import '../../application/recording_badge_provider.dart';
 import '../../application/appearance_controller.dart';
 import '../../data/demo_schedule.dart';
+import '../../design/app_tokens.dart';
 import '../../domain/schedule.dart';
 import '../../platform/library_seat_reader.dart';
 import '../../platform/campus_login_navigation.dart';
 import '../auth/campus_login_page.dart';
+import '../common/app_controls.dart';
+import '../common/app_icons.dart';
+import '../common/navigation_motion.dart';
+import '../common/visual_policy.dart';
 import '../schedule/course_widgets.dart';
 import '../schedule/import_page.dart';
 import 'more_tab_page.dart';
@@ -40,6 +42,14 @@ import '../teaching/teaching_query_view.dart';
 final _demoScheduleProvider = Provider.autoDispose<ScheduleData>(
   (ref) => demoSchedule(ref.watch(schoolClockProvider.select(dateOnly))),
 );
+
+typedef _HeaderActionsKey = ({
+  bool hasValue,
+  bool demo,
+  bool highContrast,
+  bool canRunTeaching,
+  bool isActive,
+});
 
 enum AppDestination {
   today(id: 'today', title: '今日', backdropTab: 0, artisticTitle: true),
@@ -172,6 +182,8 @@ class _AppShellState extends ConsumerState<AppShell>
     for (final destination in AppDestination.values)
       destination: ScrollController(),
   };
+  final Map<AppDestination, _HeaderActionsKey> _headerActionsKey = {};
+  final Map<AppDestination, List<Widget>> _headerActions = {};
   ScrollController scrollFor(AppDestination destination) =>
       destination == AppDestination.schedule && daily
       ? dayController
@@ -516,6 +528,9 @@ class _AppShellState extends ConsumerState<AppShell>
     final appearance = ref.watch(currentAppearanceProvider);
     _syncDestinations(appearance.pinnedDockFeature, inBuild: true);
     final currentIndex = _currentIndex;
+    final navItems = [
+      for (final destination in _destinations) destination.navItem,
+    ];
     return Scaffold(
       body: QuietBackdrop(
         tab: (_targetDestination ?? _currentDestination).backdropTab,
@@ -688,9 +703,7 @@ class _AppShellState extends ConsumerState<AppShell>
           bottomBar: AnimatedBuilder(
             animation: navigation,
             builder: (context, _) => GlassNavigation(
-              items: [
-                for (final destination in _destinations) destination.navItem,
-              ],
+              items: navItems,
               selected: currentIndex,
               position: _resolvedNavigationPosition(currentIndex),
               onSelect: (index) => selectDestination(_destinations[index]),
@@ -701,135 +714,160 @@ class _AppShellState extends ConsumerState<AppShell>
     );
   }
 
+  List<Widget> _headerActionsFor(
+    AppDestination destination,
+    AsyncValue<ScheduleData> stored,
+    AppearanceSettings appearance,
+  ) {
+    final hasValue = stored.hasValue;
+    final highContrast = AppVisualPolicy.of(context, appearance).highContrast;
+    final canRunTeaching = _canRunTeachingDestination(destination);
+    final isActive = _isDestinationActive(destination);
+    final key = (
+      hasValue: hasValue,
+      demo: demo,
+      highContrast: highContrast,
+      canRunTeaching: canRunTeaching,
+      isActive: isActive,
+    );
+    final cachedKey = _headerActionsKey[destination];
+    if (cachedKey == key) {
+      return _headerActions[destination]!;
+    }
+    final actions = <Widget>[
+      if (hasValue && destination == AppDestination.schedule)
+        Tooltip(
+          message: '学期内找课',
+          child: MiuixIconButton(
+            key: const ValueKey('course-search-button'),
+            minWidth: AppLayout.minTap,
+            minHeight: AppLayout.minTap,
+            onPressed: openScheduleSearch,
+            child: const AppIcon(AppIcons.search),
+          ),
+        ),
+      if (demo) TextButton(onPressed: _exitDemo, child: const Text('退出示例')),
+      if (!demo &&
+          hasValue &&
+          (destination == AppDestination.today ||
+              destination == AppDestination.schedule))
+        Tooltip(
+          message: '导入或刷新课表',
+          child: MiuixIconButton(
+            minWidth: AppLayout.minTap,
+            minHeight: AppLayout.minTap,
+            onPressed: openImport,
+            child: const AppIcon(AppIcons.sync),
+          ),
+        ),
+      if (!demo && destination == AppDestination.library) ...[
+        Tooltip(
+          message: '刷新座位或预约',
+          child: MiuixIconButton(
+            key: const ValueKey('library-refresh-button'),
+            minWidth: AppLayout.minTap,
+            minHeight: AppLayout.minTap,
+            onPressed: _libraryTabController.refresh,
+            child: const AppIcon(AppIcons.refresh),
+          ),
+        ),
+        Tooltip(
+          message: '打开学校预约网页',
+          child: MiuixIconButton(
+            key: const ValueKey('library-official-button'),
+            minWidth: AppLayout.minTap,
+            minHeight: AppLayout.minTap,
+            onPressed: _libraryTabController.openOfficial,
+            child: const AppIcon(AppIcons.globe),
+          ),
+        ),
+      ],
+      if (!demo && destination.isTeachingQuery)
+        TeachingQueryRouteMenuAction(
+          controller: _teachingTabControllers[destination]!,
+          buttonKey: ValueKey('teaching-${destination.id}-route-menu'),
+          highContrast: highContrast,
+          visible: canRunTeaching,
+          enabled: isActive,
+        ),
+      if (destination == AppDestination.today ||
+          destination == AppDestination.more)
+        Tooltip(
+          message: '应用设置',
+          child: MiuixIconButton(
+            key: ValueKey('${destination.id}-settings-button'),
+            minWidth: AppLayout.minTap,
+            minHeight: AppLayout.minTap,
+            onPressed: openAppSettings,
+            child: const AppIcon(AppIcons.sliders),
+          ),
+        ),
+      if (destination.pin case final feature?) DockPinButton(feature),
+      const SizedBox(width: 8),
+    ];
+    _headerActionsKey[destination] = key;
+    _headerActions[destination] = actions;
+    return actions;
+  }
+
   Widget navigationHeader(
     AppDestination destination,
     AsyncValue<ScheduleData> stored,
     AppearanceSettings appearance,
-  ) => HeaderTintBuilder(
-    scroll: scrollFor(destination),
-    builder: (context, tint) => BackdropTransitionBuilder(
-      builder: (context, suspended) {
-        final opaque = AppVisualPolicy.of(context, appearance).opaque;
-        final surface = Theme.of(context).colorScheme.surface;
-        final behavior = _scrollBehaviors[destination]!;
-        final topBar = MiuixTopAppBar(
-          key: ValueKey('topbar-${destination.backdropTab}'),
-          title: destination.title,
-          largeTitleColor: destination.artisticTitle
-              ? Colors.transparent
-              : null,
-          color: !opaque && suspended
-              ? surface.withValues(alpha: tint)
-              : surface,
-          scrollBehavior: behavior,
-          blurred: !opaque && !suspended,
-          blurRadius: AppHeader.blur,
-          blurTintAlpha: tint,
-          actions: [
-            if (stored.hasValue && destination == AppDestination.schedule)
-              Tooltip(
-                message: '学期内找课',
-                child: MiuixIconButton(
-                  key: const ValueKey('course-search-button'),
-                  minWidth: AppLayout.minTap,
-                  minHeight: AppLayout.minTap,
-                  onPressed: openScheduleSearch,
-                  child: const AppIcon(AppIcons.search),
+  ) {
+    final actions = _headerActionsFor(destination, stored, appearance);
+    return HeaderTintBuilder(
+      scroll: scrollFor(destination),
+      builder: (context, tint) => BackdropTransitionBuilder(
+        builder: (context, suspended) {
+          final opaque = AppVisualPolicy.of(context, appearance).opaque;
+          final surface = Theme.of(context).colorScheme.surface;
+          final behavior = _scrollBehaviors[destination]!;
+          final topBar = MiuixTopAppBar(
+            key: ValueKey('topbar-${destination.backdropTab}'),
+            title: destination.title,
+            largeTitleColor: destination.artisticTitle
+                ? Colors.transparent
+                : null,
+            color: !opaque && suspended
+                ? surface.withValues(alpha: tint)
+                : surface,
+            scrollBehavior: behavior,
+            blurred: !opaque && !suspended,
+            blurRadius: AppHeader.blur,
+            blurTintAlpha: tint,
+            actions: actions,
+          );
+          if (!destination.artisticTitle) return topBar;
+          final miuixTheme = MiuixTheme.of(context);
+          return Stack(
+            fit: StackFit.passthrough,
+            children: [
+              MiuixTheme(
+                data: miuixTheme.copyWith(
+                  textStyles: miuixTheme.textStyles.copy(
+                    title1: miuixTheme.textStyles.title1.copyWith(
+                      fontSize: AppType.artisticHeader,
+                      height: 1.16,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
                 ),
+                child: topBar,
               ),
-            if (demo)
-              TextButton(onPressed: _exitDemo, child: const Text('退出示例')),
-            if (!demo &&
-                stored.hasValue &&
-                (destination == AppDestination.today ||
-                    destination == AppDestination.schedule))
-              Tooltip(
-                message: '导入或刷新课表',
-                child: MiuixIconButton(
-                  minWidth: AppLayout.minTap,
-                  minHeight: AppLayout.minTap,
-                  onPressed: openImport,
-                  child: const AppIcon(AppIcons.sync),
-                ),
-              ),
-            if (!demo && destination == AppDestination.library) ...[
-              Tooltip(
-                message: '刷新座位或预约',
-                child: MiuixIconButton(
-                  key: const ValueKey('library-refresh-button'),
-                  minWidth: AppLayout.minTap,
-                  minHeight: AppLayout.minTap,
-                  onPressed: _libraryTabController.refresh,
-                  child: const AppIcon(AppIcons.refresh),
-                ),
-              ),
-              Tooltip(
-                message: '打开学校预约网页',
-                child: MiuixIconButton(
-                  key: const ValueKey('library-official-button'),
-                  minWidth: AppLayout.minTap,
-                  minHeight: AppLayout.minTap,
-                  onPressed: _libraryTabController.openOfficial,
-                  child: const AppIcon(AppIcons.globe),
+              Positioned.fill(
+                child: MacintoshHelloHeaderOverlay(
+                  text: destination.title,
+                  scrollBehavior: behavior,
+                  active: _currentDestination == destination,
                 ),
               ),
             ],
-            if (!demo && destination.isTeachingQuery)
-              TeachingQueryRouteMenuAction(
-                controller: _teachingTabControllers[destination]!,
-                buttonKey: ValueKey('teaching-${destination.id}-route-menu'),
-                highContrast: AppVisualPolicy.of(
-                  context,
-                  appearance,
-                ).highContrast,
-                visible: _canRunTeachingDestination(destination),
-                enabled: _isDestinationActive(destination),
-              ),
-            if (destination == AppDestination.today ||
-                destination == AppDestination.more)
-              Tooltip(
-                message: '应用设置',
-                child: MiuixIconButton(
-                  key: ValueKey('${destination.id}-settings-button'),
-                  minWidth: AppLayout.minTap,
-                  minHeight: AppLayout.minTap,
-                  onPressed: openAppSettings,
-                  child: const AppIcon(AppIcons.sliders),
-                ),
-              ),
-            if (destination.pin case final feature?) DockPinButton(feature),
-            const SizedBox(width: 8),
-          ],
-        );
-        if (!destination.artisticTitle) return topBar;
-        final miuixTheme = MiuixTheme.of(context);
-        return Stack(
-          fit: StackFit.passthrough,
-          children: [
-            MiuixTheme(
-              data: miuixTheme.copyWith(
-                textStyles: miuixTheme.textStyles.copy(
-                  title1: miuixTheme.textStyles.title1.copyWith(
-                    fontSize: AppType.artisticHeader,
-                    height: 1.16,
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
-              ),
-              child: topBar,
-            ),
-            Positioned.fill(
-              child: MacintoshHelloHeaderOverlay(
-                text: destination.title,
-                scrollBehavior: behavior,
-                active: _currentDestination == destination,
-              ),
-            ),
-          ],
-        );
-      },
-    ),
-  );
+          );
+        },
+      ),
+    );
+  }
 
   Widget libraryTab(EdgeInsets insets) => LibrarySeatQueryPage(
     embedded: true,

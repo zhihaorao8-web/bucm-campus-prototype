@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../design/app_tokens.dart';
@@ -168,54 +167,37 @@ class _SchoolOrbitalLoader extends StatefulWidget {
 }
 
 class _SchoolOrbitalLoaderState extends State<_SchoolOrbitalLoader>
-    with SingleTickerProviderStateMixin {
-  final _progress = ValueNotifier<double>(0);
-  final _cadence = AmbientRepaintCadence();
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1800),
-  )..addListener(_sampleProgress);
+    with WidgetsBindingObserver {
+  static const _period = Duration(milliseconds: 1800);
+  final _tick = ValueNotifier<int>(0);
+  final _orbitalClock = SteadyRepaintClock();
+  bool _foreground = true;
 
-  void _sampleProgress() {
-    final elapsed = _controller.lastElapsedDuration;
-    if (elapsed != null && _cadence.shouldRepaint(elapsed)) {
-      _progress.value = _controller.value;
-    }
+  double _resolveProgress() =>
+      (_orbitalClock.elapsedMicros % _period.inMicroseconds) /
+      _period.inMicroseconds;
+
+  @override
+  void initState() {
+    super.initState();
+    _foreground =
+        WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _syncAnimation();
-  }
-
-  @override
-  void didUpdateWidget(_SchoolOrbitalLoader oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.animate != widget.animate) {
-      _syncAnimation();
-    }
-  }
-
-  void _syncAnimation() {
-    final shouldAnimate =
-        widget.animate &&
-        !MediaQuery.disableAnimationsOf(context) &&
-        TickerMode.valuesOf(context).enabled;
-    if (shouldAnimate) {
-      if (!_controller.isAnimating) {
-        _cadence.reset();
-        _controller.repeat();
-      }
-    } else if (_controller.isAnimating) {
-      _controller.stop();
-    }
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground) _orbitalClock.stop();
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
-    _controller.dispose();
-    _progress.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _orbitalClock.dispose();
+    _tick.dispose();
     super.dispose();
   }
 
@@ -225,6 +207,12 @@ class _SchoolOrbitalLoaderState extends State<_SchoolOrbitalLoader>
     final highContrast = MediaQuery.highContrastOf(context);
     final staticMode =
         !widget.animate || MediaQuery.disableAnimationsOf(context);
+    final tickerEnabled = TickerMode.valuesOf(context).enabled;
+    if (!staticMode && _foreground && tickerEnabled) {
+      _orbitalClock.start(onTick: () => _tick.value++);
+    } else {
+      _orbitalClock.stop();
+    }
 
     return SizedBox(
       width: widget.size,
@@ -236,7 +224,8 @@ class _SchoolOrbitalLoaderState extends State<_SchoolOrbitalLoader>
             child: CustomPaint(
               size: Size.square(widget.size),
               painter: _OrbitalRingPainter(
-                progress: staticMode ? null : _progress,
+                repaint: staticMode ? null : _tick,
+                progressResolver: staticMode ? null : _resolveProgress,
                 center: colors.primaryContainer.withValues(
                   alpha: highContrast ? 0.88 : 0.42,
                 ),
@@ -260,7 +249,8 @@ class _SchoolOrbitalLoaderState extends State<_SchoolOrbitalLoader>
 
 class _OrbitalRingPainter extends CustomPainter {
   _OrbitalRingPainter({
-    required this.progress,
+    required super.repaint,
+    required this.progressResolver,
     required Color center,
     required this.primary,
     required this.track,
@@ -280,19 +270,20 @@ class _OrbitalRingPainter extends CustomPainter {
          ..style = PaintingStyle.stroke
          ..strokeWidth = strokeWidth * 0.75
          ..strokeCap = StrokeCap.round
-         ..color = secondary),
-       super(repaint: progress);
+         ..color = secondary);
 
-  final ValueListenable<double>? progress;
+  final double Function()? progressResolver;
   final Color primary, track, secondary;
   final double strokeWidth;
   final Paint _centerPaint, _trackPaint, _outerPaint, _innerPaint;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final phase = progress?.value ?? 0.18;
+    final phase = progressResolver?.call() ?? 0.18;
     final angle = phase * math.pi * 2;
-    final pulse = progress == null ? 1.0 : 0.92 + 0.08 * math.sin(angle);
+    final pulse = progressResolver == null
+        ? 1.0
+        : 0.92 + 0.08 * math.sin(angle);
     final center = Offset(size.width / 2, size.height / 2);
     final outerRadius = (math.min(size.width, size.height) - strokeWidth) / 2;
     final innerRadius = outerRadius * 0.78;
@@ -317,7 +308,7 @@ class _OrbitalRingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_OrbitalRingPainter oldDelegate) =>
-      oldDelegate.progress != progress ||
+      oldDelegate.progressResolver != progressResolver ||
       oldDelegate._centerPaint.color != _centerPaint.color ||
       oldDelegate.primary != primary ||
       oldDelegate.track != track ||

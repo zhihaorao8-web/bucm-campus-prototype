@@ -183,40 +183,43 @@ class ClassroomWebViewShell extends StatelessWidget {
                     key: ObjectKey(tab),
                     child: Offstage(
                       offstage: tabs[active] != tab,
-                      child: InAppWebView(
-                        keepAlive: tab.retained,
-                        windowId: tab.windowId,
-                        initialUrlRequest: tab.windowId == null
-                            ? URLRequest(url: WebUri(entry!))
-                            : null,
-                        initialSettings: restrictedWebViewSettings(
-                          preferredContentMode:
-                              UserPreferredContentMode.DESKTOP,
-                          supportMultipleWindows: true,
-                          useOnDownloadStart: true,
+                      child: RestrictedWebViewGate(
+                        builder: (_) => InAppWebView(
+                          keepAlive: tab.retained,
+                          windowId: tab.windowId,
+                          initialUrlRequest: tab.windowId == null
+                              ? URLRequest(url: WebUri(entry!))
+                              : null,
+                          initialSettings: restrictedWebViewSettings(
+                            preferredContentMode:
+                                UserPreferredContentMode.DESKTOP,
+                            supportMultipleWindows: true,
+                            useOnDownloadStart: true,
+                          ),
+                          onWebViewCreated: (web) => onWebViewCreated(tab, web),
+                          shouldOverrideUrlLoading: (_, action) =>
+                              shouldOverrideUrlLoading(tab, action),
+                          onLoadStart: (_, url) => onLoadStart(tab, url),
+                          onPageCommitVisible: (_, _) =>
+                              onPageCommitVisible(tab),
+                          onLoadStop: (_, _) => onLoadStop(tab),
+                          onUpdateVisitedHistory: (_, _, _) =>
+                              onUpdateVisitedHistory(tab),
+                          onTitleChanged: (_, _) => onTitleChanged(tab),
+                          onCreateWindow: (_, action) =>
+                              onCreateWindow(tab, action),
+                          onCloseWindow: (_) => onCloseWindow(tab),
+                          onReceivedServerTrustAuthRequest:
+                              (web, challenge) async {
+                                onTrustFailure(tab);
+                                return cancelWebViewServerTrust(web, challenge);
+                              },
+                          onPermissionRequest: denyWebViewPermission,
+                          onDownloadStartRequest: (_, _) =>
+                              onDownloadBlocked('这里只支持在线观看，不下载课程资料。'),
+                          onReceivedError: (_, request, error) =>
+                              onReceivedError(tab, request, error),
                         ),
-                        onWebViewCreated: (web) => onWebViewCreated(tab, web),
-                        shouldOverrideUrlLoading: (_, action) =>
-                            shouldOverrideUrlLoading(tab, action),
-                        onLoadStart: (_, url) => onLoadStart(tab, url),
-                        onPageCommitVisible: (_, _) => onPageCommitVisible(tab),
-                        onLoadStop: (_, _) => onLoadStop(tab),
-                        onUpdateVisitedHistory: (_, _, _) =>
-                            onUpdateVisitedHistory(tab),
-                        onTitleChanged: (_, _) => onTitleChanged(tab),
-                        onCreateWindow: (_, action) =>
-                            onCreateWindow(tab, action),
-                        onCloseWindow: (_) => onCloseWindow(tab),
-                        onReceivedServerTrustAuthRequest:
-                            (web, challenge) async {
-                              onTrustFailure(tab);
-                              return cancelWebViewServerTrust(web, challenge);
-                            },
-                        onPermissionRequest: denyWebViewPermission,
-                        onDownloadStartRequest: (_, _) =>
-                            onDownloadBlocked('这里只支持在线观看，不下载课程资料。'),
-                        onReceivedError: (_, request, error) =>
-                            onReceivedError(tab, request, error),
                       ),
                     ),
                   ),

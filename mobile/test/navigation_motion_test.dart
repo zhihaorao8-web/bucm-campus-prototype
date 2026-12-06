@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
@@ -124,6 +125,31 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'vertical scroll changes header tint and reuses the actions list',
+    (tester) async {
+      await mount(tester);
+      final today = find.byKey(const PageStorageKey('today-page'));
+      final topBar = find.byKey(const ValueKey('topbar-0'));
+      final scroll = tester.widget<ListView>(today).controller!;
+      expect(
+        scroll.position.maxScrollExtent,
+        greaterThan(AppHeader.fadeDistance),
+      );
+      final initial = tester.widget<MiuixTopAppBar>(topBar);
+      var tint = initial.blurTintAlpha;
+
+      for (final fraction in [.25, .5, .75]) {
+        scroll.jumpTo(AppHeader.fadeDistance * fraction);
+        await tester.pump();
+        final updated = tester.widget<MiuixTopAppBar>(topBar);
+        expect(updated.blurTintAlpha, greaterThan(tint));
+        expect(identical(updated.actions, initial.actions), isTrue);
+        tint = updated.blurTintAlpha;
+      }
+    },
+  );
 
   testWidgets(
     'navigation moves content and dock together and retargets rapid taps',
@@ -863,7 +889,7 @@ void main() {
             supportedLocales: const [Locale('zh', 'CN')],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
             builder: (context, child) => MiuixThemeBridge(child: child!),
-            home: const AppShell(),
+            home: AppShell(libraryReader: _MotionLibraryReader(() {})),
           ),
         ),
       );
@@ -898,17 +924,31 @@ void main() {
           motion().speedMultiplier,
           closeTo(AppMotion.ambientBoostMultiplier, .02),
         );
+        expect(
+          tester.binding.transientCallbackCount,
+          greaterThan(0),
+          reason: 'the boost hands off to the full-frame vsync ticker',
+        );
         await tester.pump(const Duration(milliseconds: 600));
+        await tester.pumpAndSettle();
         final restored = motion();
         expect(dock().selected, target);
         expect(restored.boostActive, isFalse);
         expect(restored.speedMultiplier, closeTo(1.0, .01));
         expect(restored.elapsedSeconds, greaterThan(beforeSwitch));
+        expect(
+          tester.binding.transientCallbackCount,
+          0,
+          reason:
+              'after the boost and transition finish, motion returns to the '
+              'steady timer and the vsync ticker stops',
+        );
         await tester.pump(const Duration(milliseconds: 150));
         expect(
           motion().elapsedSeconds - restored.elapsedSeconds,
           closeTo(.150, .01),
         );
+        expect(tester.binding.transientCallbackCount, 0);
       }
 
       // 2. Horizontal swipe triggers at most once per drag, never stacks, and settles cleanly on cancel.
@@ -936,6 +976,8 @@ void main() {
       }
       expect(dock().selected, 0);
       expect(dock().position, closeTo(0, .001));
+      await tester.pumpAndSettle();
+      expect(tester.binding.transientCallbackCount, 0);
       expect(motion().boostActive, isFalse);
       expect(motion().speedMultiplier, closeTo(1.0, .01));
 
@@ -1016,6 +1058,8 @@ void main() {
         prevElapsed = snap.elapsedSeconds;
       }
       await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      expect(tester.binding.transientCallbackCount, 0);
       expect(dock().selected, 3);
       expect(motion().boostActive, isFalse);
       expect(motion().speedMultiplier, closeTo(1.0, .01));

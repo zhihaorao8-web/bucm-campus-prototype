@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,7 @@ import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/data/classroom_library.dart';
 import 'package:campus_schedule/data/schedule_repository.dart';
 import 'support/memory_appearance.dart';
+import 'package:campus_schedule/domain/classroom.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/ui/schedule/course_widgets.dart';
 import 'package:campus_schedule/ui/schedule/week_grid.dart';
@@ -18,6 +20,8 @@ import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'package:campus_schedule/ui/shell/school_clock.dart';
 import 'package:campus_schedule/main.dart';
 import 'schedule_test.dart' show sample;
+
+enum _BadgeMode { playable, unpublished, empty }
 
 void main() {
   const debounce = Duration(milliseconds: 150);
@@ -306,6 +310,160 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  Course badgeCourse(int index, {String? name}) => Course.fromJson(
+    sample(
+      id: 'badge-$index',
+      name: name ?? '角标课程${index.toString().padLeft(2, '0')}',
+      teacher: '示例教师${index % 5}',
+      place: '示例楼${index % 7}',
+    ).toJson()..['dataSource'] = 'school',
+  );
+
+  _BadgeMode badgeMode(int index) {
+    if (index == 0) return _BadgeMode.empty;
+    if (index % 6 == 0) return _BadgeMode.unpublished;
+    return _BadgeMode.playable;
+  }
+
+  Map<String, Object?> badgePageJson(
+    Course course, {
+    required int page,
+    required int total,
+    required List<Map<String, Object?>> records,
+  }) => {
+    'course': {
+      'id': 'school-${course.id}',
+      'name': course.name,
+      'teacher': course.teacher,
+      'code': 'B${course.id}',
+      'group': '角标班',
+      'semester': course.semester,
+    },
+    'page': page,
+    'pageSize': 10,
+    'total': total,
+    'records': records,
+  };
+
+  Map<String, Object?> badgeRecord(
+    String id, {
+    required bool published,
+    required int ordinal,
+  }) => {
+    'id': id,
+    'label': '录播 $id',
+    'date': isoDate(DateTime(2026, 9, 1).add(Duration(days: ordinal))),
+    'place': '示例教室',
+    'published': published,
+  };
+
+  ClassroomArchive badgeArchive(Course course, _BadgeMode mode) {
+    if (mode == _BadgeMode.empty) {
+      return ClassroomArchive([
+        RecordingPage.fromJson(
+          badgePageJson(course, page: 1, total: 0, records: const []),
+        ),
+      ], DateTime.utc(2031, 1, 1));
+    }
+    final published = mode == _BadgeMode.playable;
+    return ClassroomArchive([
+      for (var page = 1; page <= 10; page++)
+        RecordingPage.fromJson(
+          badgePageJson(
+            course,
+            page: page,
+            total: 100,
+            records: [
+              for (var record = 1; record <= 10; record++)
+                badgeRecord(
+                  '${course.id}-$page-$record',
+                  published: published,
+                  ordinal: (page - 1) * 10 + record,
+                ),
+            ],
+          ),
+        ),
+    ], DateTime.utc(2031, 1, 1));
+  }
+
+  test('真实 ClassroomLibrary 驱动批量保存角标准确且零重复读盘', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'synthetic-badge-bulk-',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final library = ClassroomLibrary(directory: directory);
+    final courses = [for (var i = 0; i < 12; i++) badgeCourse(i)];
+    final container = ProviderContainer(
+      overrides: [
+        classroomLibraryProvider.overrideWithValue(library),
+        repositoryProvider.overrideWithValue(
+          _TestScheduleRepository.withData(ScheduleData(courses: courses)),
+        ),
+      ],
+    );
+    addTearDown(library.changes.dispose);
+    addTearDown(container.dispose);
+    final subscription = container.listen(
+      recordingBadgeKeysProvider,
+      (_, _) {},
+    );
+    addTearDown(subscription.close);
+
+    Future<void> waitForBadges(Set<String> expected) async {
+      final matched = Completer<void>();
+      final updates = container.listen(recordingBadgeKeysProvider, (_, keys) {
+        if (!matched.isCompleted &&
+            keys.length == expected.length &&
+            keys.containsAll(expected)) {
+          matched.complete();
+        }
+      }, fireImmediately: true);
+      try {
+        await matched.future.timeout(const Duration(seconds: 10));
+      } finally {
+        updates.close();
+      }
+    }
+
+    await container.read(scheduleProvider.future);
+    expect(container.read(recordingBadgeKeysProvider), isEmpty);
+    final reads = library.debugDiskReadCount;
+    final playableKeys = <String>{};
+
+    // Wait for each batch's distinct badge set before saving the next batch.
+    for (var batch = 0; batch < 3; batch++) {
+      for (var i = batch * 4; i < (batch + 1) * 4; i++) {
+        final mode = badgeMode(i);
+        if (mode == _BadgeMode.playable) {
+          playableKeys.add(ClassroomLibrary.key(courses[i]));
+        }
+        await library.save(
+          courses[i],
+          badgeArchive(courses[i], mode),
+          revision: library.revision,
+        );
+      }
+      await waitForBadges(playableKeys);
+      expect(container.read(recordingBadgeKeysProvider), playableKeys);
+      expect(library.debugDiskReadCount, reads);
+    }
+
+    for (final i in [0, 6]) {
+      playableKeys.add(ClassroomLibrary.key(courses[i]));
+      await library.save(
+        courses[i],
+        badgeArchive(courses[i], _BadgeMode.playable),
+        revision: library.revision,
+      );
+      await waitForBadges(playableKeys);
+      expect(container.read(recordingBadgeKeysProvider), playableKeys);
+      expect(library.debugDiskReadCount, reads);
+    }
+
+    await library.clear();
+    expect(container.read(recordingBadgeKeysProvider), isEmpty);
+  });
 }
 
 class _TestLibrary extends ClassroomLibrary {
@@ -347,6 +505,8 @@ class _LibraryChanges extends ValueNotifier<int> {
 class _TestScheduleRepository implements ScheduleRepository {
   _TestScheduleRepository(Course course)
     : data = ScheduleData(courses: [course]);
+
+  _TestScheduleRepository.withData(this.data);
 
   ScheduleData data;
 

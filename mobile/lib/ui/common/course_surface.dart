@@ -1,11 +1,12 @@
-import '../../design/app_tokens.dart';
-import 'visual_policy.dart';
 import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
-import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../application/appearance_controller.dart';
+import '../../design/app_tokens.dart';
 import 'navigation_motion.dart';
+import 'visual_policy.dart';
 
 Future<T?> showQuietSheet<T>(
   BuildContext context, {
@@ -90,16 +91,55 @@ class QuietCard extends StatelessWidget {
   final EdgeInsetsGeometry insideMargin;
 
   @override
-  Widget build(BuildContext context) => CourseSurface(
-    radius: cornerRadius,
-    child: MiuixCard(
-      cornerRadius: cornerRadius,
-      insideMargin: insideMargin,
-      colors: MiuixCardColors(
-        color: Colors.transparent,
-        contentColor: Theme.of(context).colorScheme.onSurface,
+  Widget build(BuildContext context) {
+    final contentColor = Theme.of(context).colorScheme.onSurface;
+    final body = insideMargin != EdgeInsets.zero
+        ? Padding(padding: insideMargin, child: child)
+        : child;
+    return CourseSurface(
+      radius: cornerRadius,
+      child: DefaultTextStyle.merge(
+        style: TextStyle(color: contentColor),
+        child: IconTheme.merge(
+          data: IconThemeData(color: contentColor),
+          child: body,
+        ),
       ),
-      child: child,
+    );
+  }
+}
+
+/// Single source for the acrylic course-card surface. Pages that replace
+/// [CourseSurface] with a raw [DecoratedBox] (e.g. the dense week grid) must
+/// call this instead of copying the theme/alpha/edge-variation algorithm.
+BoxDecoration courseSurfaceDecoration({
+  required ColorScheme colors,
+  required bool dark,
+  required bool glass,
+  Color? color,
+  double radius = AppRadius.card,
+  bool dense = false,
+}) {
+  final base = color ?? colors.surfaceContainer;
+  final alpha = AppSurface.listAlpha(dark, dense: dense);
+  return BoxDecoration(
+    borderRadius: BorderRadius.circular(radius),
+    color: glass ? null : base,
+    gradient: glass
+        ? LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              base.withValues(alpha: alpha + AppSurface.edgeVariation),
+              base.withValues(alpha: alpha - AppSurface.edgeVariation),
+            ],
+          )
+        : null,
+    border: Border.all(
+      width: dense ? .5 : .7,
+      color: glass
+          ? Colors.white.withValues(alpha: dark ? .12 : .75)
+          : colors.outlineVariant,
     ),
   );
 }
@@ -114,11 +154,12 @@ class CourseSurface extends ConsumerWidget {
     this.radius = AppRadius.card,
     this.dense = false,
     this.translucent = true,
+    this.clip = false,
   });
   final Widget child;
   final Color? color;
   final double radius;
-  final bool dense, translucent;
+  final bool dense, translucent, clip;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(currentAppearanceProvider);
@@ -126,34 +167,19 @@ class CourseSurface extends ConsumerWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final glass =
         translucent && AppVisualPolicy.of(context, settings).translucent;
-    final base = color ?? colors.surfaceContainer;
-    final alpha = AppSurface.listAlpha(dark, dense: dense);
     final shape = BorderRadius.circular(radius);
-    return ClipRRect(
-      borderRadius: shape,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: shape,
-          color: glass ? null : base,
-          gradient: glass
-              ? LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    base.withValues(alpha: alpha + AppSurface.edgeVariation),
-                    base.withValues(alpha: alpha - AppSurface.edgeVariation),
-                  ],
-                )
-              : null,
-          border: Border.all(
-            width: dense ? .5 : .7,
-            color: glass
-                ? Colors.white.withValues(alpha: dark ? .12 : .75)
-                : colors.outlineVariant,
-          ),
-        ),
-        child: child,
+    final decorated = DecoratedBox(
+      decoration: courseSurfaceDecoration(
+        colors: colors,
+        dark: dark,
+        glass: glass,
+        color: color,
+        radius: radius,
+        dense: dense,
       ),
+      child: child,
     );
+    if (!clip) return decorated;
+    return ClipRRect(borderRadius: shape, child: decorated);
   }
 }

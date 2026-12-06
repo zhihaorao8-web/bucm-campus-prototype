@@ -55,31 +55,182 @@ class _AtmosphereLibraryReader extends LibrarySeatReader {
 }
 
 void main() {
-  test(
-    'ambient repaint cadence samples high-refresh clocks and yields to interaction',
-    () {
-      for (final hz in [60, 90, 120]) {
-        final cadence = AmbientRepaintCadence();
-        final paints = [
-          for (var frame = 0; frame < hz; frame++)
-            if (cadence.shouldRepaint(
-              Duration(microseconds: (frame * 1000000 / hz).round()),
-            ))
-              frame,
-        ];
-        expect(paints, hasLength(30), reason: '$hz Hz');
-      }
+  testWidgets('steady repaint clock follows frame time and excludes pauses', (
+    tester,
+  ) async {
+    final clock = SteadyRepaintClock();
+    clock.start(onTick: tester.binding.scheduleFrame);
+    await tester.pumpWidget(const SizedBox());
+    expect(clock.elapsedMicros, 0);
+    await tester.pump(const Duration(milliseconds: 37));
+    expect(clock.elapsedMicros, 37000);
+    await tester.pump(const Duration(milliseconds: 71));
+    expect(clock.elapsedMicros, 108000);
+    expect(tester.binding.transientCallbackCount, 0);
 
-      final cadence = AmbientRepaintCadence();
-      expect(cadence.shouldRepaint(Duration.zero), isTrue);
-      const interactiveFrame = Duration(milliseconds: 8);
-      expect(
-        cadence.shouldRepaint(interactiveFrame, interactive: true),
-        isTrue,
+    clock.stop();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(clock.elapsedMicros, 108000);
+    tester.binding.scheduleFrame();
+    await tester.pump();
+    clock.start(onTick: tester.binding.scheduleFrame);
+    await tester.pump(const Duration(milliseconds: 53));
+    expect(clock.elapsedMicros, 161000);
+    clock.dispose();
+  });
+
+  testWidgets('multiple steady clocks merge onto a single 33 ms pulse', (
+    tester,
+  ) async {
+    final clockA = SteadyRepaintClock();
+    final clockB = SteadyRepaintClock();
+    final aTicks = <int>[];
+    final bTicks = <int>[];
+    final allTicks = <int>[];
+
+    int nowUs() => tester.binding.clock.now().microsecondsSinceEpoch;
+
+    clockA.start(
+      onTick: () {
+        final t = nowUs();
+        aTicks.add(t);
+        allTicks.add(t);
+      },
+    );
+    // Mount clockB 16 ms after clockA, like QuietBackdrop and
+    // WavyProgressIndicator landing out of phase on the home page.
+    await tester.pump(const Duration(milliseconds: 16));
+    clockB.start(
+      onTick: () {
+        final t = nowUs();
+        bTicks.add(t);
+        allTicks.add(t);
+      },
+    );
+
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(aTicks.length, inInclusiveRange(29, 31));
+    expect(bTicks.length, inInclusiveRange(29, 31));
+    // Both clocks fire in the same phase: the deduped set of every trigger
+    // timestamp equals one clock's trigger count (~30), not ~60.
+    expect(allTicks.toSet().length, aTicks.length);
+    expect(bTicks, aTicks);
+
+    clockA.dispose();
+    clockB.dispose();
+  });
+
+  testWidgets('clocks can share a callback and stop independently', (
+    tester,
+  ) async {
+    final clockA = SteadyRepaintClock();
+    final clockB = SteadyRepaintClock();
+    var ticks = 0;
+    void countTick() {
+      ticks++;
+    }
+
+    final VoidCallback onTick = countTick;
+    clockA.start(onTick: onTick);
+    clockB.start(onTick: onTick);
+    await tester.pump(const Duration(milliseconds: 33));
+    expect(ticks, 2);
+
+    clockA.stop();
+    await tester.pump(const Duration(milliseconds: 33));
+    expect(ticks, 3);
+
+    clockB.stop();
+    await tester.pump(const Duration(milliseconds: 99));
+    expect(ticks, 3);
+    // The widget test binding checks that no timer is pending at test end.
+  });
+
+  testWidgets(
+    're-entrant peer stop during a pulse is safe and cancels the shared timer',
+    (tester) async {
+      final clockA = SteadyRepaintClock();
+      final clockB = SteadyRepaintClock();
+      var aTicks = 0;
+      var bTicks = 0;
+
+      clockA.start(
+        onTick: () {
+          aTicks++;
+          if (aTicks == 2) {
+            // Re-entrantly stop B from inside A's callback, mid-dispatch.
+            clockB.stop();
+          }
+        },
       );
-      expect(cadence.shouldRepaint(const Duration(milliseconds: 16)), isFalse);
-      cadence.reset();
-      expect(cadence.shouldRepaint(Duration.zero), isTrue);
+      clockB.start(onTick: () => bTicks++);
+
+      // Pulse at 33 ms (A=1, B=1) and 66 ms (A=2 stops B; B is skipped).
+      await tester.pump(const Duration(milliseconds: 66));
+      expect(aTicks, 2);
+      expect(bTicks, 1);
+      expect(tester.takeException(), isNull);
+
+      // B stays stopped while A keeps ticking on the shared pulse.
+      await tester.pump(const Duration(milliseconds: 33));
+      expect(aTicks, 3);
+      expect(bTicks, 1);
+
+      // Stopping A empties the hub, which cancels the shared timer.
+      clockA.stop();
+      await tester.pump(const Duration(seconds: 1));
+      expect(aTicks, 3);
+      expect(bTicks, 1);
+
+      clockB.dispose();
+      clockA.dispose();
+    },
+  );
+
+  testWidgets(
+    'low-resolution offscreen blit upscales with FilterQuality.low, no mipmap',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final container = ProviderContainer(
+        overrides: [
+          ambientMotionEnabledProvider.overrideWithValue(false),
+          currentAppearanceProvider.overrideWithValue(
+            const AppearanceSettings(aurora: true, paperTexture: false),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            themeAnimationDuration: Duration.zero,
+            theme: appTheme(Brightness.light),
+            home: const QuietBackdrop(
+              tab: 0,
+              theme: BackdropTheme.diffusion,
+              child: SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final surface = QuietBackdrop.debugRasterSurface(
+        tester.element(find.byType(QuietBackdrop)),
+      );
+      expect(surface, isNotNull);
+      expect(surface!.scale, closeTo(0.25, .0001));
+      expect(QuietBackdrop.debugBlitFilterQuality, FilterQuality.low);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox());
     },
   );
 
@@ -104,6 +255,7 @@ void main() {
                 ],
                 child: MaterialApp(
                   theme: appTheme(brightness),
+                  themeAnimationDuration: Duration.zero,
                   home: RepaintBoundary(
                     key: boundary,
                     child: QuietBackdrop(tab: tab, child: const SizedBox()),
@@ -115,9 +267,11 @@ void main() {
             if (lights) {
               expect(
                 tester.binding.transientCallbackCount,
-                greaterThan(0),
+                0,
                 reason:
-                    'Reading pages share continuous 1.0x backdrop motion when aurora is enabled',
+                    'Reading pages keep continuous 1.0x backdrop motion on the '
+                    'steady 30 fps timer with zero vsync tickers when aurora '
+                    'is enabled',
               );
               expect(
                 QuietBackdrop.debugMotionSnapshot(
@@ -326,13 +480,13 @@ void main() {
 
       await mount();
       await tester.pump(const Duration(seconds: 6));
-      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      expect(tester.binding.transientCallbackCount, 0);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump();
       expect(tester.binding.transientCallbackCount, 0);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
-      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      expect(tester.binding.transientCallbackCount, 0);
       await mount(visible: false);
       expect(tester.binding.transientCallbackCount, 0);
       await mount(reduced: true);
@@ -351,12 +505,13 @@ void main() {
       expect(tester.binding.transientCallbackCount, 0);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
-      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      expect(tester.binding.transientCallbackCount, 0);
       await mount(tab: 1, visible: false);
       expect(tester.binding.transientCallbackCount, 0);
       await mount(tab: 1, reduced: true);
       expect(tester.binding.transientCallbackCount, 0);
       await tester.pumpWidget(const SizedBox());
+      expect(tester.binding.transientCallbackCount, 0);
     },
   );
 
@@ -1337,7 +1492,11 @@ void main() {
       )!;
       expect(settledSnap.boostActive, isFalse);
       expect(settledSnap.speedMultiplier, closeTo(1.0, .01));
-      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      expect(
+        tester.binding.transientCallbackCount,
+        0,
+        reason: 'settled backdrop falls back to the steady 30 fps timer',
+      );
       await tester.pump(const Duration(milliseconds: 2500));
       expect(diff(settledTab1, await readSamples()), greaterThan(12));
       await tester.pumpWidget(const SizedBox());
@@ -1609,6 +1768,11 @@ void main() {
           steadyEnd.elapsedSeconds - steadyStart.elapsedSeconds,
           closeTo(.200, .005),
         );
+        expect(
+          tester.binding.transientCallbackCount,
+          0,
+          reason: 'steady ambient motion runs on the 30 fps timer, no tickers',
+        );
 
         // Switching across all four tabs (0 -> 1 -> 2 -> 3 -> 0):
         // frame-0 phase continuity -> 400ms / 1.9x boost -> smooth restore to 1.0x continuous motion.
@@ -1632,15 +1796,35 @@ void main() {
             peak.speedMultiplier,
             closeTo(AppMotion.ambientBoostMultiplier, .02),
           );
+          expect(
+            tester.binding.transientCallbackCount,
+            greaterThan(0),
+            reason: 'tab-switch boost runs on the full-frame vsync ticker',
+          );
 
           await tester.pump(const Duration(milliseconds: 140));
           expect(motion().elapsedSeconds - beforeElapsed, greaterThan(.30));
           expect(diff(frameZero, await samplePixels()), greaterThan(0));
 
-          await tester.pump(const Duration(milliseconds: 450));
+          await tester.pump(const Duration(milliseconds: 201));
+          expect(motion().boostActive, isFalse);
+          expect(
+            tester.binding.transientCallbackCount,
+            greaterThan(0),
+            reason: 'the 560 ms palette transition outlives the 400 ms boost',
+          );
+
+          await tester.pump(const Duration(milliseconds: 200));
           final restored = motion();
           expect(restored.boostActive, isFalse);
           expect(restored.speedMultiplier, closeTo(1.0, .01));
+          expect(
+            tester.binding.transientCallbackCount,
+            0,
+            reason:
+                'the ticker hands back to the steady timer the same frame the '
+                'boost and transition finish',
+          );
 
           final steadyPixels0 = await samplePixels();
           await tester.pump(const Duration(milliseconds: 200));
@@ -1771,7 +1955,11 @@ void main() {
         );
         await tester.pump();
         expect(motion().boostActive, isFalse);
-        expect(tester.binding.transientCallbackCount, greaterThan(0));
+        expect(
+          tester.binding.transientCallbackCount,
+          0,
+          reason: 'resume returns to the steady 30 fps timer without tickers',
+        );
         await tester.pump(const Duration(milliseconds: 100));
         expect(motion().speedMultiplier, closeTo(1.0, .01));
         expect(motion().elapsedSeconds - pausedElapsed, closeTo(.100, .005));
@@ -2077,6 +2265,226 @@ void main() {
 
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'Phase 1B raster surface: 1/4 dynamic themes, 1/2 emeraldNight, direct moons, thumbnail floor',
+    (tester) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      Future<({int width, int height, double scale})?> probe({
+        required BackdropTheme theme,
+        required bool dark,
+        required Size physicalSize,
+        required double dpr,
+      }) async {
+        tester.view.devicePixelRatio = dpr;
+        tester.view.physicalSize = physicalSize;
+        final container = ProviderContainer(
+          overrides: [
+            ambientMotionEnabledProvider.overrideWithValue(false),
+            currentAppearanceProvider.overrideWithValue(
+              const AppearanceSettings(aurora: true, paperTexture: false),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: appTheme(dark ? Brightness.dark : Brightness.light),
+              home: QuietBackdrop(
+                tab: 0,
+                theme: theme,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        );
+        if (theme != BackdropTheme.diffusion) {
+          await tester.runAsync(
+            () => container.read(backdropProgramProvider(theme).future),
+          );
+        }
+        await tester.pump();
+        final raster = QuietBackdrop.debugRasterSurface(
+          tester.element(find.byType(QuietBackdrop)),
+        );
+        await tester.pumpWidget(const SizedBox());
+        return raster;
+      }
+
+      // 390x844 logical @ dpr 3 = 1170x2532 physical.
+      const phone = Size(1170, 2532);
+      final diffusion = (await probe(
+        theme: BackdropTheme.diffusion,
+        dark: false,
+        physicalSize: phone,
+        dpr: 3.0,
+      ))!;
+      expect(diffusion.scale, closeTo(0.25, .0001));
+      expect(diffusion.width, 293);
+      expect(diffusion.height, 633);
+      expect(diffusion.width / 1170, closeTo(0.25, .002));
+      expect(diffusion.height / 2532, closeTo(0.25, .002));
+
+      final grain = (await probe(
+        theme: BackdropTheme.grainGradient,
+        dark: false,
+        physicalSize: phone,
+        dpr: 3.0,
+      ))!;
+      expect(grain.scale, closeTo(0.25, .0001));
+      expect(grain.width, 293);
+      expect(grain.height, 633);
+
+      final emerald = (await probe(
+        theme: BackdropTheme.emeraldNight,
+        dark: true,
+        physicalSize: phone,
+        dpr: 3.0,
+      ))!;
+      expect(emerald.scale, closeTo(0.5, .0001));
+      expect(emerald.width, 585);
+      expect(emerald.height, 1266);
+
+      // Static moons draws directly at full resolution (null = direct draw).
+      expect(
+        await probe(
+          theme: BackdropTheme.moons,
+          dark: true,
+          physicalSize: phone,
+          dpr: 3.0,
+        ),
+        isNull,
+      );
+
+      // Tiny ThemePhonePreview-like surfaces keep at least a 64px target so
+      // they never rasterize below legibility.
+      final thumbnail = (await probe(
+        theme: BackdropTheme.diffusion,
+        dark: false,
+        physicalSize: const Size(136, 246),
+        dpr: 1.0,
+      ))!;
+      expect(thumbnail.width, 64);
+      expect(thumbnail.height, 64);
+
+      final subpixel = (await probe(
+        theme: BackdropTheme.diffusion,
+        dark: false,
+        physicalSize: const Size(0.25, 0.25),
+        dpr: 1.0,
+      ))!;
+      expect(subpixel.width, 1);
+      expect(subpixel.height, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'low-resolution offscreen keeps crisp paper grain and releases textures on switch and dispose',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final container = ProviderContainer(
+        overrides: [
+          ambientMotionEnabledProvider.overrideWithValue(false),
+          currentAppearanceProvider.overrideWithValue(
+            const AppearanceSettings(aurora: true, paperTexture: true),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            themeAnimationDuration: Duration.zero,
+            theme: appTheme(Brightness.light),
+            home: const QuietBackdrop(
+              tab: 0,
+              theme: BackdropTheme.grainGradient,
+              child: SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(
+        () => container.read(
+          backdropProgramProvider(BackdropTheme.grainGradient).future,
+        ),
+      );
+      await tester.pump();
+      final element = tester.element(find.byType(QuietBackdrop));
+
+      // Shader runs offscreen at 1/4 with its own grain disabled; the crisp
+      // 1:1 paper painter stays mounted on top instead.
+      expect(
+        QuietBackdrop.debugRasterSurface(element)?.scale,
+        closeTo(0.25, .0001),
+      );
+      expect(find.byKey(const ValueKey('aurora-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('paper-grain')), findsOneWidget);
+
+      final texture = QuietBackdrop.debugRasterImage(element);
+      expect(texture, isNotNull);
+      expect(texture!.debugDisposed, isFalse);
+
+      // Switching to the direct-draw static moons releases the offscreen
+      // texture in the same rebuild.
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            themeAnimationDuration: Duration.zero,
+            theme: appTheme(Brightness.dark),
+            home: const QuietBackdrop(
+              tab: 0,
+              theme: BackdropTheme.moons,
+              child: SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(
+        () =>
+            container.read(backdropProgramProvider(BackdropTheme.moons).future),
+      );
+      await tester.pump();
+      expect(texture.debugDisposed, isTrue);
+      expect(QuietBackdrop.debugRasterImage(element), isNull);
+      expect(QuietBackdrop.debugRasterSurface(element), isNull);
+
+      // A fresh offscreen mount disposes its texture on unmount.
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            themeAnimationDuration: Duration.zero,
+            theme: appTheme(Brightness.light),
+            home: const QuietBackdrop(
+              tab: 0,
+              theme: BackdropTheme.diffusion,
+              child: SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final diffusionElement = tester.element(find.byType(QuietBackdrop));
+      final diffusionTexture = QuietBackdrop.debugRasterImage(diffusionElement);
+      expect(diffusionTexture, isNotNull);
+      await tester.pumpWidget(const SizedBox());
+      expect(diffusionTexture!.debugDisposed, isTrue);
+      expect(tester.takeException(), isNull);
     },
   );
 }

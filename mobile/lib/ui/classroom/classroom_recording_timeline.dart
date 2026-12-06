@@ -1,7 +1,8 @@
-import '../../design/app_tokens.dart';
 import 'package:flutter/material.dart';
+
 import '../../data/classroom_library.dart';
 import '../../data/classroom_timeline.dart';
+import '../../design/app_tokens.dart';
 import '../../domain/classroom.dart';
 import '../../domain/schedule.dart';
 import '../common/app_icon_controls.dart';
@@ -288,7 +289,7 @@ class ClassroomPaginationBar extends StatelessWidget {
   }
 }
 
-class ClassroomRecordingTimeline extends StatelessWidget {
+class ClassroomRecordingTimeline extends StatefulWidget {
   const ClassroomRecordingTimeline({
     super.key,
     required this.archive,
@@ -307,6 +308,44 @@ class ClassroomRecordingTimeline extends StatelessWidget {
   final ValueChanged<int> onPage, onLessonPage;
   final void Function(ClassroomRecording, String, GlobalKey) onPlay;
   final bool busy;
+
+  @override
+  State<ClassroomRecordingTimeline> createState() =>
+      _ClassroomRecordingTimelineState();
+}
+
+class _ClassroomRecordingTimelineState
+    extends State<ClassroomRecordingTimeline> {
+  ClassroomArchive? _cachedArchive;
+  String? _cachedDateKey;
+  List<ClassroomTimelineEntry> _entries = const [];
+  List<ClassroomTimelineEntry> _lesson = const [];
+  List<ClassroomTimelineEntry> _others = const [];
+
+  void _refreshCache() {
+    final archive = widget.archive;
+    final date = widget.date;
+    final dateKey = date == null ? null : isoDate(date);
+    final archiveChanged = !identical(archive, _cachedArchive);
+    if (!archiveChanged && dateKey == _cachedDateKey) {
+      return;
+    }
+    if (archiveChanged) _entries = classroomTimeline(archive);
+    _cachedArchive = archive;
+    _cachedDateKey = dateKey;
+    if (date == null) {
+      _lesson = const [];
+      _others = _entries;
+    } else {
+      final lesson = <ClassroomTimelineEntry>[];
+      final others = <ClassroomTimelineEntry>[];
+      for (final entry in _entries) {
+        (isoDate(entry.record.date) == dateKey ? lesson : others).add(entry);
+      }
+      _lesson = lesson;
+      _others = others;
+    }
+  }
 
   Widget _emptyNotice(BuildContext context, String text) {
     final colors = Theme.of(context).colorScheme;
@@ -341,6 +380,7 @@ class ClassroomRecordingTimeline extends StatelessWidget {
 
   Widget _sourcesCard(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final archive = widget.archive;
     final sources = archive.sources ?? [archive];
     return QuietCard(
       cornerRadius: 20,
@@ -445,7 +485,7 @@ class ClassroomRecordingTimeline extends StatelessWidget {
     ValueChanged<int> change, {
     required bool lesson,
   }) {
-    final size = archive.pages.first.pageSize;
+    final size = widget.archive.pages.first.pageSize;
     final count = ((entries.length + size - 1) ~/ size).clamp(1, 10000);
     final current = requestedPage.clamp(1, count);
     final visible = entries.skip((current - 1) * size).take(size).toList();
@@ -491,10 +531,13 @@ class ClassroomRecordingTimeline extends StatelessWidget {
             published: visible[i].record.published,
             subtitle:
                 '来源：${visible[i].course.teacher.isEmpty ? '学校未提供教师' : visible[i].course.teacher}${visible[i].course.group.isEmpty ? '' : ' · ${visible[i].course.group}'}\n${visible[i].record.place.isEmpty ? '学校未提供地点' : visible[i].record.place} · ${visible[i].record.published ? '已发布' : '未发布或暂不可观看'}',
-            onPlay: busy || !visible[i].record.published
+            onPlay: widget.busy || !visible[i].record.published
                 ? null
-                : (button) =>
-                      onPlay(visible[i].record, visible[i].course.id, button),
+                : (button) => widget.onPlay(
+                    visible[i].record,
+                    visible[i].course.id,
+                    button,
+                  ),
           ),
         ],
         if (entries.isNotEmpty)
@@ -503,8 +546,12 @@ class ClassroomRecordingTimeline extends StatelessWidget {
             totalItems: entries.length,
             previousLabel: lesson ? '本次上页' : '上一页',
             nextLabel: lesson ? '本次下页' : '下一页',
-            onPrevious: busy || current == 1 ? null : () => change(current - 1),
-            onNext: busy || current == count ? null : () => change(current + 1),
+            onPrevious: widget.busy || current == 1
+                ? null
+                : () => change(current - 1),
+            onNext: widget.busy || current == count
+                ? null
+                : () => change(current + 1),
           ),
       ],
     );
@@ -512,15 +559,10 @@ class ClassroomRecordingTimeline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final entries = classroomTimeline(archive);
-    final lesson = date == null
-        ? <ClassroomTimelineEntry>[]
-        : recordingsOnDate(entries, date!);
-    final others = date == null
-        ? entries
-        : entries
-              .where((entry) => isoDate(entry.record.date) != isoDate(date!))
-              .toList();
+    _refreshCache();
+    final lesson = _lesson;
+    final others = _others;
+    final date = widget.date;
     final colors = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -544,7 +586,7 @@ class ClassroomRecordingTimeline extends StatelessWidget {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  isoDate(date!),
+                  isoDate(date),
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     color: colors.onPrimaryContainer,
                     fontWeight: FontWeight.w600,
@@ -555,7 +597,13 @@ class ClassroomRecordingTimeline extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          group(context, lesson, lessonPage, onLessonPage, lesson: true),
+          group(
+            context,
+            lesson,
+            widget.lessonPage,
+            widget.onLessonPage,
+            lesson: true,
+          ),
         ],
         const SizedBox(height: 20),
         Text(
@@ -563,7 +611,7 @@ class ClassroomRecordingTimeline extends StatelessWidget {
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: 10),
-        group(context, others, page, onPage, lesson: false),
+        group(context, others, widget.page, widget.onPage, lesson: false),
       ],
     );
   }

@@ -5,7 +5,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart' show SchedulerPhase, Ticker;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, Ticker;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/appearance_controller.dart';
 
@@ -115,6 +115,40 @@ class QuietBackdrop extends ConsumerStatefulWidget {
     return null;
   }
 
+  /// Offscreen rasterization probe: returns the latest low-resolution render
+  /// target (`width`/`height` in physical pixels) and the linear [scale]
+  /// rasterized for the current theme. Returns null when the theme paints
+  /// directly at full resolution (e.g. the static `BackdropTheme.moons`).
+  @visibleForTesting
+  static ({int width, int height, double scale})? debugRasterSurface(
+    Element element,
+  ) {
+    if (element is StatefulElement && element.state is _QuietBackdropState) {
+      final state = element.state as _QuietBackdropState;
+      final raster = state._activeRaster;
+      final target = raster?.lastTarget;
+      if (raster == null || target == null) return null;
+      return (width: target.width, height: target.height, scale: raster.scale);
+    }
+    return null;
+  }
+
+  /// Returns the resident offscreen [ui.Image] texture owned by this backdrop,
+  /// or null while painting directly at full resolution. Tests inspect
+  /// [ui.Image.debugDisposed] on the returned image to verify lifecycle.
+  @visibleForTesting
+  static ui.Image? debugRasterImage(Element element) {
+    if (element is StatefulElement && element.state is _QuietBackdropState) {
+      final state = element.state as _QuietBackdropState;
+      return state._backdropCache.image;
+    }
+    return null;
+  }
+
+  @visibleForTesting
+  static FilterQuality get debugBlitFilterQuality =>
+      _LowResRaster._blitPaint.filterQuality;
+
   @override
   ConsumerState<QuietBackdrop> createState() => _QuietBackdropState();
 }
@@ -126,7 +160,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
 
   late final Ticker _motionTicker;
   final ValueNotifier<int> _clockTick = ValueNotifier<int>(0);
-  final _repaintCadence = AmbientRepaintCadence();
+  final _steadyClock = SteadyRepaintClock();
   final _lightPaperPainter = _PaperPainter(false);
   final _darkPaperPainter = _PaperPainter(true);
   late final AnimationController _tabTransition;
@@ -145,18 +179,36 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
   int _scrubOriginTab = 0;
   double _scrubStartPos = 0.0;
   bool _scrubBoostFired = false;
-  Duration? _lastTickElapsed;
-  double _elapsedSeconds = 0;
-  double _paintElapsedSeconds = 0;
+  Duration _motionStamp = Duration.zero;
+  double _elapsedBase = 0;
   ui.FragmentProgram? _program;
   ui.FragmentShader? _shader;
   bool _shaderFailed = false;
   bool foreground = true;
+  final _backdropCache = _BackdropImageCache();
+  _LowResRaster? _activeRaster;
 
   bool get _isScrubbing =>
       widget.positionResolver != null &&
       (widget.scrubActiveListenable == null ||
           widget.scrubActiveListenable!.value);
+
+  /// Full-frame interaction sources that keep the vsync [Ticker] running.
+  bool get _isInteractive =>
+      _boostActive ||
+      _isScrubbing ||
+      _tabTransition.isAnimating ||
+      _scrubHandoff.isAnimating;
+
+  /// Any motion driver (steady [Timer] or interactive [Ticker]) is active.
+  bool get _isMotionRunning => _motionTicker.isActive || _steadyClock.isRunning;
+
+  /// Monotonic ambient phase in seconds. Steady mode settles exactly from the
+  /// scheduler frame clock (fake-clock compatible in tests, vsync timestamps
+  /// in production); interactive mode is advanced per ticker tick.
+  double get _elapsedSeconds =>
+      _elapsedBase +
+      (_steadyClock.isRunning ? _steadyClock.elapsedMicros / 1e6 : 0.0);
 
   @override
   void initState() {
@@ -166,12 +218,12 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
       vsync: this,
       duration: AppMotion.ambientChange,
       value: 1.0,
-    );
+    )..addStatusListener(_onTransitionStatus);
     _scrubHandoff = AnimationController(
       vsync: this,
       duration: AppMotion.ambientHandoff,
       value: 1.0,
-    );
+    )..addStatusListener(_onTransitionStatus);
     _wasScrubbing = _isScrubbing;
     _scrubOriginTab = widget.tab;
     _scrubStartPos = _resolvedPosition();
@@ -265,7 +317,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
   }
 
   double get _currentSpeedMultiplier {
-    if (!_clockAllowed || !_motionTicker.isActive) return 0.0;
+    if (!_clockAllowed || !_isMotionRunning) return 0.0;
     return ui.lerpDouble(
       1.0,
       AppMotion.ambientBoostMultiplier,
@@ -273,16 +325,9 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
     )!;
   }
 
-  bool get _shouldRunMotionTicker => _clockAllowed;
-
   void _startMotionTicker() {
     if (_motionTicker.isActive) return;
-    final phase = WidgetsBinding.instance.schedulerPhase;
-    final inFrame =
-        phase.index > SchedulerPhase.idle.index &&
-        phase.index < SchedulerPhase.postFrameCallbacks.index;
-    _lastTickElapsed = inFrame ? Duration.zero : null;
-    _repaintCadence.reset();
+    _motionStamp = SchedulerBinding.instance.currentSystemFrameTimeStamp;
     _motionTicker.start();
   }
 
@@ -295,19 +340,51 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
     if (_motionTicker.isActive) {
       _motionTicker.stop();
     }
-    _lastTickElapsed = null;
   }
 
-  void _syncMotionTicker({bool clearBoostWhenDisallowed = false}) {
+  /// Starts the ~30 fps steady [Timer] driver; phase keeps advancing at 1.0x
+  /// while `transientCallbackCount` stays 0.
+  void _startSteadyClock() {
+    if (_steadyClock.isRunning) return;
+    _steadyClock.start(onTick: _onSteadyTick, reset: true);
+  }
+
+  /// Stops the steady [Timer] and folds its exact elapsed time into
+  /// [_elapsedBase] so switching to the ticker never regresses or stalls the
+  /// phase.
+  void _stopSteadyClock() {
+    if (!_steadyClock.isRunning) return;
+    _elapsedBase += _steadyClock.elapsedMicros / 1e6;
+    _steadyClock.stop();
+  }
+
+  /// Runs the correct driver for the current mode: full-frame vsync [Ticker]
+  /// while a boost, scrub, or transition is active; the steady [Timer]
+  /// otherwise; neither when the clock is disallowed (reduced motion,
+  /// disabled [TickerMode], backgrounded, high contrast, hidden aurora).
+  void _syncMotionDriver({bool clearBoostWhenDisallowed = false}) {
     if (!_clockAllowed) {
       _stopMotionTicker(clearBoost: clearBoostWhenDisallowed);
+      _stopSteadyClock();
       return;
     }
-    if (_shouldRunMotionTicker) {
+    if (_isInteractive) {
+      _stopSteadyClock();
       _startMotionTicker();
     } else {
       _stopMotionTicker(clearBoost: false);
+      _startSteadyClock();
     }
+  }
+
+  void _onSteadyTick() {
+    if (!_clockAllowed || _isInteractive) {
+      _syncMotionDriver();
+      return;
+    }
+    // The repaint listenable bump schedules the paint frame; the lazy
+    // _elapsedSeconds settles the exact frame time when the frame paints.
+    _clockTick.value++;
   }
 
   void _triggerBoost() {
@@ -316,32 +393,39 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
     _boostFloor = current;
     _boostProgress = 0.0;
     _boostActive = true;
-    _syncMotionTicker();
+    _syncMotionDriver();
   }
 
-  void _onMotionTick(Duration elapsed) {
+  void _onMotionTick(Duration _) {
     if (!_clockAllowed) {
-      _stopMotionTicker(clearBoost: true);
+      _syncMotionDriver(clearBoostWhenDisallowed: true);
       return;
     }
-    final previous = _lastTickElapsed;
-    _lastTickElapsed = elapsed;
-    if (previous == null) return;
-    final dt = (elapsed - previous).inMicroseconds / 1e6;
-    if (dt <= 0) return;
-
-    final interactive =
-        _boostActive ||
-        _isScrubbing ||
-        _tabTransition.isAnimating ||
-        _scrubHandoff.isAnimating;
-    final boostArea = _consumeBoostIntegral(dt);
-    _elapsedSeconds +=
-        dt + (AppMotion.ambientBoostMultiplier - 1.0) * boostArea;
-    if (_repaintCadence.shouldRepaint(elapsed, interactive: interactive)) {
-      _paintElapsedSeconds = _elapsedSeconds;
-      _clockTick.value++;
+    final stamp = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    if (stamp > _motionStamp) {
+      if (_motionStamp != Duration.zero) {
+        final dt = (stamp - _motionStamp).inMicroseconds / 1e6;
+        final boostArea = _consumeBoostIntegral(dt);
+        _elapsedBase +=
+            dt + (AppMotion.ambientBoostMultiplier - 1.0) * boostArea;
+        _clockTick.value++;
+      }
+      _motionStamp = stamp;
     }
+    // Boost/transition finished this tick: hand back to the steady timer in
+    // the same frame, with phase strictly continuous.
+    if (!_isInteractive) {
+      _syncMotionDriver();
+    }
+  }
+
+  void _onTransitionStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || !_motionTicker.isActive) return;
+    // When a transition was retargeted, its ticker may finish after the
+    // motion ticker already ran for this frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_isInteractive) _syncMotionDriver();
+    });
   }
 
   void _onPositionChanged() {
@@ -423,6 +507,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
         _tabTransition.value = 1.0;
         _scrubHandoff.value = 1.0;
       }
+      _syncMotionDriver();
       return;
     }
 
@@ -453,6 +538,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
       _triggerBoost();
     }
     _scrubBoostFired = false;
+    _syncMotionDriver();
   }
 
   @override
@@ -489,6 +575,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
         _fromSpec = targetSpec;
         _tabTransition.value = 1.0;
         _stopMotionTicker(clearBoost: true);
+        _stopSteadyClock();
       } else {
         _tabTransition.forward(from: 0.0);
         _triggerBoost();
@@ -508,12 +595,14 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
       }
       _clockAllowed = false;
       _stopMotionTicker(clearBoost: true);
+      _stopSteadyClock();
     }
     if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _backdropCache.dispose();
     _shader?.dispose();
     widget.positionListenable?.removeListener(_onPositionChanged);
     widget.scrubActiveListenable?.removeListener(_onScrubChanged);
@@ -521,9 +610,20 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
     _scrubHandoff.dispose();
     _tabTransition.dispose();
     _motionTicker.dispose();
+    _steadyClock.dispose();
     _clockTick.dispose();
     super.dispose();
   }
+
+  /// Linear offscreen raster scale per theme: the static [BackdropTheme.moons]
+  /// stays at a sharp 1.0x direct draw (single paint, crisp crescent edges),
+  /// [BackdropTheme.emeraldNight] uses 0.5x so its sparse star field stays
+  /// readable, and every other dynamic theme rasterizes at 0.25x (1/16 fill).
+  static double _scaleForTheme(BackdropTheme theme) => switch (theme) {
+    BackdropTheme.moons => 1.0,
+    BackdropTheme.emeraldNight => 0.5,
+    _ => 0.25,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -568,9 +668,37 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
       _tabTransition.value = 1.0;
       _scrubHandoff.value = 1.0;
     }
-    _syncMotionTicker(clearBoostWhenDisallowed: true);
+    _syncMotionDriver(clearBoostWhenDisallowed: true);
 
     final useShader = _shader != null && !_shaderFailed;
+
+    // Phase 1B: true low-resolution offscreen rasterization. Dynamic shader
+    // and diffusion themes record into a scaled physical ui.Image
+    // (PictureRecorder -> toImageSync) and blit it back with bilinear
+    // filtering, so shaders and radial gradients fill 1/16th of the physical
+    // pixels instead of every one. The texture is owned by this state, never
+    // by the per-build painters.
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
+    final scale = _scaleForTheme(activeTheme);
+    final useLowResOffscreen = scale < 1.0;
+    final raster = useLowResOffscreen
+        ? _LowResRaster(
+            cache: _backdropCache,
+            scale: scale,
+            dpr: dpr,
+            theme: activeTheme,
+            dark: dark,
+            grainEnabled: settings.paperTexture,
+            useShader: useShader,
+          )
+        : null;
+    _activeRaster = raster;
+    if (raster == null || contrast || !settings.aurora) {
+      // Nothing renders offscreen this frame: release the resident texture
+      // instead of holding it across direct-draw or disabled states.
+      _backdropCache.invalidate();
+    }
+
     final repaint = Listenable.merge([
       _clockTick,
       _tabTransition,
@@ -608,7 +736,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
                             dark: dark,
                             grainEnabled: settings.paperTexture,
                             specResolver: () => _resolveSpec(activeTheme, dark),
-                            timeResolver: () => _paintElapsedSeconds,
+                            timeResolver: () => _elapsedSeconds,
                             onShaderError: () {
                               if (!_shaderFailed && mounted) {
                                 WidgetsBinding.instance.addPostFrameCallback((
@@ -621,14 +749,16 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
                               }
                             },
                             repaint: repaint,
+                            raster: raster,
                           )
                         : _DiffusionBackdropPainter(
                             theme: activeTheme,
                             tab: widget.tab,
                             dark: dark,
-                            timeResolver: () => _paintElapsedSeconds,
+                            timeResolver: () => _elapsedSeconds,
                             specResolver: () => _resolveSpec(activeTheme, dark),
                             repaint: repaint,
+                            raster: raster,
                           ),
                     child: const SizedBox.expand(),
                   ),
@@ -636,7 +766,9 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
               ),
             ),
           ),
-        if (!contrast && settings.paperTexture && !useShader)
+        if (!contrast &&
+            settings.paperTexture &&
+            (!useShader || useLowResOffscreen))
           Positioned.fill(
             child: IgnorePointer(
               child: RepaintBoundary(
@@ -653,6 +785,203 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
   }
 }
 
+/// Immutable cache key for one low-resolution offscreen backdrop frame.
+class _BackdropImageKey {
+  const _BackdropImageKey({
+    required this.width,
+    required this.height,
+    required this.theme,
+    required this.dark,
+    required this.time,
+    required this.specSnapshot,
+    required this.grainEnabled,
+    required this.useShader,
+  });
+
+  final int width;
+  final int height;
+  final BackdropTheme theme;
+  final bool dark;
+  final double time;
+  final List<Object> specSnapshot;
+  final bool grainEnabled;
+  final bool useShader;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _BackdropImageKey &&
+      other.width == width &&
+      other.height == height &&
+      other.theme == theme &&
+      other.dark == dark &&
+      other.time == time &&
+      other.grainEnabled == grainEnabled &&
+      other.useShader == useShader &&
+      listEquals(other.specSnapshot, specSnapshot);
+
+  @override
+  int get hashCode => Object.hash(
+    width,
+    height,
+    theme,
+    dark,
+    time,
+    grainEnabled,
+    useShader,
+    Object.hashAll(specSnapshot),
+  );
+}
+
+/// Owns at most one resident offscreen [ui.Image]. The texture lives in the
+/// [State] rather than in the per-build [CustomPainter], so it survives
+/// rebuilds but is released on dispose or whenever the backdrop returns to
+/// full-resolution rendering.
+class _BackdropImageCache {
+  _BackdropImageKey? _key;
+  ui.Image? _image;
+
+  ui.Image? get image => _image;
+
+  bool hits(_BackdropImageKey key) =>
+      _image != null && _key != null && _key == key;
+
+  /// Stores [image], immediately disposing the previous resident texture so
+  /// at most one offscreen texture is ever alive.
+  void store(_BackdropImageKey key, ui.Image image) {
+    _image?.dispose();
+    _key = key;
+    _image = image;
+  }
+
+  void invalidate() {
+    _image?.dispose();
+    _image = null;
+    _key = null;
+  }
+
+  void dispose() => invalidate();
+}
+
+/// Drives true low-resolution offscreen rasterization: records the scene into
+/// a [ui.PictureRecorder], snapshots it with [ui.Picture.toImageSync] at the
+/// scaled physical size, then blits it onto the full-resolution canvas with
+/// bilinear [FilterQuality.low]. A bare `canvas.scale` would still shade
+/// every physical pixel; only a real reduced-size texture cuts fill rate.
+class _LowResRaster {
+  _LowResRaster({
+    required this.cache,
+    required this.scale,
+    required this.dpr,
+    required this.theme,
+    required this.dark,
+    required this.grainEnabled,
+    required this.useShader,
+  });
+
+  // Upscaling only needs bilinear sampling. Low avoids Impeller generating
+  // mipmaps for the offscreen image.
+  static final Paint _blitPaint = Paint()..filterQuality = FilterQuality.low;
+
+  final _BackdropImageCache cache;
+  final double scale;
+  final double dpr;
+  final BackdropTheme theme;
+  final bool dark;
+  final bool grainEnabled;
+  final bool useShader;
+
+  /// Latest rasterized target in physical pixels, exposed to tests through
+  /// [QuietBackdrop.debugRasterSurface].
+  ({int width, int height})? lastTarget;
+
+  /// Physical offscreen size for a logical [size] at [scale], protected
+  /// against degenerate rounding and tiny thumbnails (`ThemePhonePreview`).
+  ({int width, int height}) targetFor(Size size) {
+    final fullW = math.max(1, (size.width * dpr).round());
+    final fullH = math.max(1, (size.height * dpr).round());
+    var width = (fullW * scale).round().clamp(1, fullW);
+    var height = (fullH * scale).round().clamp(1, fullH);
+    if (fullW > 64) width = math.max(width, math.min(fullW, 64));
+    if (fullH > 64) height = math.max(height, math.min(fullH, 64));
+    return (width: width, height: height);
+  }
+
+  /// Renders [paintScene] offscreen and blits it onto [canvas]; returns true.
+  /// Returns false when offscreen rasterization is unsupported so the caller
+  /// falls back to the full-resolution direct draw with its original grain.
+  bool paint(
+    Canvas canvas,
+    Size size,
+    double time,
+    BackdropStyleSpec spec,
+    void Function(Canvas canvas, Size sceneSize) paintScene,
+  ) {
+    final target = targetFor(size);
+    lastTarget = target;
+    final key = _BackdropImageKey(
+      width: target.width,
+      height: target.height,
+      theme: theme,
+      dark: dark,
+      time: time,
+      specSnapshot: _specSnapshot(spec),
+      grainEnabled: grainEnabled,
+      useShader: useShader,
+    );
+    if (cache.hits(key)) {
+      _blit(canvas, cache.image!, size);
+      return true;
+    }
+    ui.Picture? picture;
+    try {
+      final recorder = ui.PictureRecorder();
+      final sceneCanvas = Canvas(
+        recorder,
+        Rect.fromLTWH(0, 0, target.width.toDouble(), target.height.toDouble()),
+      );
+      paintScene(
+        sceneCanvas,
+        Size(target.width.toDouble(), target.height.toDouble()),
+      );
+      picture = recorder.endRecording();
+      final image = picture.toImageSync(target.width, target.height);
+      picture.dispose();
+      picture = null;
+      cache.store(key, image);
+      _blit(canvas, image, size);
+      return true;
+    } on UnsupportedError {
+      picture?.dispose();
+      cache.invalidate();
+      return false;
+    } on StateError {
+      picture?.dispose();
+      cache.invalidate();
+      return false;
+    }
+  }
+
+  static List<Object> _specSnapshot(BackdropStyleSpec spec) => [
+    spec.base.toARGB32(),
+    for (final color in spec.colors) color.toARGB32(),
+    spec.p0,
+    spec.p1,
+    spec.p2,
+    spec.p3,
+    spec.p4,
+  ];
+
+  static void _blit(Canvas canvas, ui.Image image, Size size) {
+    final source = Rect.fromLTWH(
+      0,
+      0,
+      image.width.toDouble(),
+      image.height.toDouble(),
+    );
+    canvas.drawImageRect(image, source, Offset.zero & size, _blitPaint);
+  }
+}
+
 class _ShaderBackdropPainter extends CustomPainter {
   _ShaderBackdropPainter({
     required this.theme,
@@ -664,6 +993,7 @@ class _ShaderBackdropPainter extends CustomPainter {
     required this.timeResolver,
     required this.onShaderError,
     required Listenable repaint,
+    this.raster,
   }) : super(repaint: repaint);
 
   final BackdropTheme theme;
@@ -674,6 +1004,9 @@ class _ShaderBackdropPainter extends CustomPainter {
   final BackdropStyleSpec Function() specResolver;
   final double Function() timeResolver;
   final VoidCallback onShaderError;
+
+  /// Non-null when this frame renders into a low-resolution offscreen texture.
+  final _LowResRaster? raster;
 
   static void _setColor(ui.FragmentShader s, int start, Color c) {
     final lab = BackdropStyleSpec.colorToOklab(c);
@@ -695,6 +1028,28 @@ class _ShaderBackdropPainter extends CustomPainter {
     if (size.isEmpty) return;
     final spec = specResolver();
     final time = timeResolver();
+    final raster = this.raster;
+    if (raster != null &&
+        raster.paint(
+          canvas,
+          size,
+          time,
+          spec,
+          (sceneCanvas, sceneSize) =>
+              _paintScene(sceneCanvas, sceneSize, spec, time, grainOn: false),
+        )) {
+      return;
+    }
+    _paintScene(canvas, size, spec, time, grainOn: grainEnabled);
+  }
+
+  void _paintScene(
+    Canvas canvas,
+    Size size,
+    BackdropStyleSpec spec,
+    double time, {
+    required bool grainOn,
+  }) {
     try {
       switch (theme) {
         case BackdropTheme.grainGradient:
@@ -708,7 +1063,7 @@ class _ShaderBackdropPainter extends CustomPainter {
             ..setFloat(6, spec.p3)
             ..setFloat(7, spec.p4)
             ..setFloat(8, dark ? 0.30 : 0.12)
-            ..setFloat(9, grainEnabled ? 0.024 : 0.0);
+            ..setFloat(9, grainOn ? 0.024 : 0.0);
           for (var i = 0; i < 5; i++) {
             _setColor(shader, 10 + i * 3, spec.colors[i]);
           }
@@ -723,7 +1078,7 @@ class _ShaderBackdropPainter extends CustomPainter {
             ..setFloat(6, spec.p2)
             ..setFloat(7, spec.p3)
             ..setFloat(8, spec.p4)
-            ..setFloat(9, grainEnabled ? 0.018 : 0.0);
+            ..setFloat(9, grainOn ? 0.018 : 0.0);
           _setColor(shader, 10, spec.base);
           for (var i = 0; i < 4; i++) {
             _setColor(shader, 13 + i * 3, spec.colors[i]);
@@ -736,7 +1091,7 @@ class _ShaderBackdropPainter extends CustomPainter {
             ..setFloat(3, spec.p0)
             ..setFloat(4, spec.p1)
             ..setFloat(5, spec.p2)
-            ..setFloat(6, grainEnabled ? 0.019 : 0.0);
+            ..setFloat(6, grainOn ? 0.019 : 0.0);
           for (var i = 0; i < 5; i++) {
             _setColor(shader, 7 + i * 3, spec.colors[i]);
           }
@@ -756,7 +1111,7 @@ class _ShaderBackdropPainter extends CustomPainter {
             ..setFloat(2, spec.p0)
             ..setFloat(3, spec.p1)
             ..setFloat(4, spec.p2)
-            ..setFloat(5, grainEnabled ? grain : 0);
+            ..setFloat(5, grainOn ? grain : 0);
           for (var i = 0; i < spec.colors.length; i++) {
             _setSrgbColor(shader, 6 + i * 3, spec.colors[i]);
           }
@@ -779,7 +1134,7 @@ class _ShaderBackdropPainter extends CustomPainter {
             ..setFloat(2, spec.p0)
             ..setFloat(3, spec.p1)
             ..setFloat(4, spec.p2)
-            ..setFloat(5, grainEnabled ? .019 : 0);
+            ..setFloat(5, grainOn ? .019 : 0);
           for (var i = 0; i < 6; i++) {
             final color = i < spec.colors.length ? spec.colors[i] : spec.base;
             _setSrgbColor(shader, 6 + i * 3, color);
@@ -833,7 +1188,9 @@ class _ShaderBackdropPainter extends CustomPainter {
       old.tab != tab ||
       old.shader != shader ||
       old.dark != dark ||
-      old.grainEnabled != grainEnabled;
+      old.grainEnabled != grainEnabled ||
+      old.raster?.scale != raster?.scale ||
+      old.raster?.dpr != raster?.dpr;
 }
 
 class _DiffusionBackdropPainter extends CustomPainter {
@@ -844,6 +1201,7 @@ class _DiffusionBackdropPainter extends CustomPainter {
     required this.timeResolver,
     required this.specResolver,
     required Listenable repaint,
+    this.raster,
   }) : super(repaint: repaint);
 
   final BackdropTheme theme;
@@ -852,9 +1210,35 @@ class _DiffusionBackdropPainter extends CustomPainter {
   final double Function() timeResolver;
   final BackdropStyleSpec Function() specResolver;
 
+  /// Non-null when this frame renders into a low-resolution offscreen texture.
+  final _LowResRaster? raster;
+
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
     final spec = specResolver();
+    final time = timeResolver();
+    final raster = this.raster;
+    if (raster != null &&
+        raster.paint(
+          canvas,
+          size,
+          time,
+          spec,
+          (sceneCanvas, sceneSize) =>
+              _paintScene(sceneCanvas, sceneSize, spec, time),
+        )) {
+      return;
+    }
+    _paintScene(canvas, size, spec, time);
+  }
+
+  void _paintScene(
+    Canvas canvas,
+    Size size,
+    BackdropStyleSpec spec,
+    double time,
+  ) {
     if (theme != BackdropTheme.diffusion) {
       _ShaderBackdropPainter._paintGradientFallback(
         canvas,
@@ -865,12 +1249,17 @@ class _DiffusionBackdropPainter extends CustomPainter {
       );
       return;
     }
-    _paintDiffusion(canvas, size, spec);
+    _paintDiffusion(canvas, size, spec, time);
   }
 
   // Broad elliptical fields overlap beyond the viewport: no visible orb edges.
   // Analytic falloff avoids adding a full-screen blur pass on every frame.
-  void _paintDiffusion(Canvas canvas, Size size, BackdropStyleSpec spec) {
+  void _paintDiffusion(
+    Canvas canvas,
+    Size size,
+    BackdropStyleSpec spec,
+    double time,
+  ) {
     final bounds = Offset.zero & size;
     canvas.drawRect(
       bounds,
@@ -885,9 +1274,7 @@ class _DiffusionBackdropPainter extends CustomPainter {
     );
     final hues = spec.colors;
     final angle =
-        (timeResolver() / (AppMotion.ambient.inMilliseconds / 1000.0)) *
-        math.pi *
-        2;
+        (time / (AppMotion.ambient.inMilliseconds / 1000.0)) * math.pi * 2;
     for (var i = 0; i < hues.length; i++) {
       final orbit = angle + i * math.pi / 2;
       final nimble = !dark && i.isOdd;
@@ -958,7 +1345,11 @@ class _DiffusionBackdropPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DiffusionBackdropPainter old) =>
-      old.theme != theme || old.tab != tab || old.dark != dark;
+      old.theme != theme ||
+      old.tab != tab ||
+      old.dark != dark ||
+      old.raster?.scale != raster?.scale ||
+      old.raster?.dpr != raster?.dpr;
 }
 
 class _PaperPainter extends CustomPainter {

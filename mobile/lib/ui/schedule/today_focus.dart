@@ -302,47 +302,54 @@ class WavyProgressIndicator extends ConsumerStatefulWidget {
   final String? semanticsLabel;
   final String? semanticsValue;
 
+  /// The wave phase sampled at the latest frame.
+  @visibleForTesting
+  static double? debugPhase(Element element) {
+    if (element case StatefulElement(
+      state: _WavyProgressIndicatorState state,
+    )) {
+      return state._resolvePhase();
+    }
+    return null;
+  }
+
   @override
   ConsumerState<WavyProgressIndicator> createState() =>
       _WavyProgressIndicatorState();
 }
 
 class _WavyProgressIndicatorState extends ConsumerState<WavyProgressIndicator>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  late final AnimationController _phase;
-  final _paintPhase = ValueNotifier(0.0);
-  final _repaintCadence = AmbientRepaintCadence();
+    with WidgetsBindingObserver {
+  final _phaseClock = SteadyRepaintClock();
+  final _tick = ValueNotifier<int>(0);
   bool _foreground = true;
+
+  double _resolvePhase() {
+    final period = AppMotion.wave.inMicroseconds;
+    return (_phaseClock.elapsedMicros % period) / period;
+  }
 
   @override
   void initState() {
     super.initState();
-    _phase = AnimationController(vsync: this, duration: AppMotion.wave)
-      ..addListener(_samplePhase);
     _foreground =
         WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
   }
 
-  void _samplePhase() {
-    final elapsed = _phase.lastElapsedDuration;
-    if (elapsed != null && _repaintCadence.shouldRepaint(elapsed)) {
-      _paintPhase.value = _phase.value;
-    }
-  }
-
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground) _phaseClock.stop();
     if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _phase.dispose();
-    _paintPhase.dispose();
+    _phaseClock.dispose();
+    _tick.dispose();
     super.dispose();
   }
 
@@ -355,13 +362,10 @@ class _WavyProgressIndicatorState extends ConsumerState<WavyProgressIndicator>
         _foreground &&
         TickerMode.valuesOf(context).enabled &&
         ref.watch(ambientMotionEnabledProvider);
-    if (animate && !_phase.isAnimating) {
-      _repaintCadence.reset();
-      _phase.repeat();
-    } else if (!animate && _phase.isAnimating) {
-      _phase.stop();
-      // Resume from the last painted phase.
-      _phase.value = _paintPhase.value;
+    if (animate) {
+      _phaseClock.start(onTick: () => _tick.value++);
+    } else {
+      _phaseClock.stop();
     }
 
     final theme = Theme.of(context);
@@ -385,7 +389,8 @@ class _WavyProgressIndicatorState extends ConsumerState<WavyProgressIndicator>
           child: CustomPaint(
             painter: _WavyProgressPainter(
               value: progress,
-              phase: _paintPhase,
+              repaint: _tick,
+              phaseResolver: _resolvePhase,
               activeColor: active,
               trackColor: track,
               strokeWidth: widget.strokeWidth,
@@ -404,7 +409,8 @@ class _WavyProgressIndicatorState extends ConsumerState<WavyProgressIndicator>
 class _WavyProgressPainter extends CustomPainter {
   _WavyProgressPainter({
     required this.value,
-    required this.phase,
+    required super.repaint,
+    required this.phaseResolver,
     required this.activeColor,
     required this.trackColor,
     required this.strokeWidth,
@@ -418,11 +424,10 @@ class _WavyProgressPainter extends CustomPainter {
          ..strokeWidth = strokeWidth
          ..strokeCap = StrokeCap.round
          ..strokeJoin = StrokeJoin.round),
-       _trackPaint = (Paint()..color = trackColor),
-       super(repaint: phase);
+       _trackPaint = (Paint()..color = trackColor);
 
   final double value;
-  final ValueNotifier<double> phase;
+  final double Function() phaseResolver;
   final Color activeColor;
   final Color trackColor;
   final double strokeWidth;
@@ -448,7 +453,7 @@ class _WavyProgressPainter extends CustomPainter {
     if (value > 0) {
       _path.reset();
       final endX = halfStroke + activeWidth;
-      final phaseShift = phase.value * math.pi * 2;
+      final phaseShift = phaseResolver() * math.pi * 2;
       double yAt(double x) =>
           centerY -
           effectiveAmp *
