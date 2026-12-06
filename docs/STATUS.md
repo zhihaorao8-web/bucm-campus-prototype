@@ -48,14 +48,14 @@
 - 合入 `mobile/shaders/backdrop_horizon_gradient.frag`，将四个顶点的 3D simplex 噪声计算改为三个顶点的 2D simplex 噪声计算。振幅为 `0.048`，采样沿 x、y 方向分别以 `t * 0.24` 和 `t * 0.09` 移动。着色器源码与审阅文件逐字节一致，22 个浮点 uniform 槽位逐项对应 `quiet_backdrop.dart` 的 Horizon 绑定。
 - 在 Windows 宿主用项目 Flutter SDK 的 `impellerc` 生成 Android 运行时 SkSL、GLES、GLES3 和 Vulkan 着色器包。单独编译的 Vulkan SPIR-V 1.3 产物通过 `spirv-val --target-env vulkan1.1`，反射结果与 Dart 槽位顺序一致。本地编译产物位于 `build/checks/round2-phase1a1-shader/`。
 - `--changed --base origin/main --dry-run` 因共享着色器选择全部宿主检查。实际运行 27 个步骤全部通过。`flutter analyze --no-pub` 零问题，默认 Flutter 合成测试 610 项通过、9 项条件跳过，包含 `atmosphere_test.dart`。课堂直取专项 23 项通过，文档链接检查与 `git diff --check` 通过。宿主报告 `build/checks/report-81c047c813e044eea6f34e4817a4ff69.json`。
-- Android 真机两次 Horizon 基线试跑均出现应用刷新率回落，静态外观、动态连续性与 GPU 开销的同档对照待验。[Phase 1 真机记录](#性能优化第二轮-phase-1-真机取样)
+- Android 真机 Horizon 已取得一组应用端 120 Hz 的同档 GPU 与帧时对照。末轮基线应用回落至 60 Hz，重复同档结果和视觉连续性仍待验。[Phase 1 真机记录](#性能优化第二轮-phase-1-真机取样)
 
 ## 性能优化第二轮 Phase 1A-2 持续动效调度
 
 - 基于 `7d8db41` 接入共享 `SteadyRepaintClock`。背景、上课波浪与加载环在稳态由 33 ms Timer 发出重绘信号，Painter 随新帧读取原始 vsync 时间戳。波浪在停用时冻结相位，加载环在减少动画或显式停用时使用静态相位 `0.18`。
 - 五套定向 Flutter 测试 59 项通过，日志为 `build/checks/round2-phase1a2-targeted.log`。模拟 120 Hz 下，波浪和加载环各自仅靠 Timer 请求帧，一秒内各重绘 29–31 次。测试同时核对 `PictureLayer` 与像素变化、稳态 `transientCallbackCount` 为 0，以及加载环后台停表和前台续播。背景测试覆盖 400 ms 加速先于 560 ms 色场过渡结束、快速切页打断、横滑取消、前后台、减少动画和停用 `TickerMode`，相关 `pumpAndSettle` 均收敛。
 - `--changed --base origin/main --dry-run` 因分支已有 Horizon 着色器选择全部宿主检查。实际通过 27 个步骤。静态分析零问题，默认 Flutter 合成测试 610 项通过、9 项条件跳过，课堂直取专项 23 项通过。宿主报告 `build/checks/report-aecab95177d6467d806d597de0054605.json`。
-- Android 真机的帧时、GPU 开销及视觉连续性同档配对仍待完成。[Phase 1 真机记录](#性能优化第二轮-phase-1-真机取样)
+- Android 真机已取得合并候选版的帧时与 GPU 对照，候选两轮的稳态实际帧率约为 61 FPS，五次底栏切页每轮均检测到背景加速。重复同档对照与视觉连续性仍待验。[Phase 1 真机记录](#性能优化第二轮-phase-1-真机取样)
 
 ## 性能优化第二轮 Phase 1B 离屏背景
 
@@ -72,8 +72,23 @@
 | `diffusion` | 12 | 119.99 | 0.152 / 0.501 / 0.567 | 4.839 / 6.848 / 7.985 | 827.52 | 616.21 / 43.97 |
 | `grainGradient` | 10 | 120.09 | 0.153 / 0.439 / 0.517 | 4.862 / 6.711 / 7.527 | 1002.85 | 493.69 / 39.81 |
 
-- `horizonGradient` 两次基线试跑的面板为 120 Hz，应用起止均为 60 Hz，实际约 60 帧/秒。这两轮已排除。随后复用此前确认可在该设备保持 120 Hz 的隔离包名重新构建。两份 APK 的 SHA-256 分别为 `8a64e37d6a247838ee82e9ab18656ef46c66f21915386d446c3c7201df03ff47` 和 `61e83e834d562dbc1e8cddfe8b61fbeb5477658962a576b4a2f6baa6b2c35ef5`。ADB 安装仍被系统拒绝，手机安装器等待基线确认超时。三种背景的 A/B/B/A 配对以及五次底栏切页的真机帧时和外观待验。
+- `horizonGradient` 两次早期基线试跑的面板为 120 Hz，应用起止均为 60 Hz，实际约 60 帧/秒。这两轮未纳入上表。随后复用此前取得过应用端 120 Hz 的隔离包名重新构建，两份 APK 的 SHA-256 分别为 `8a64e37d6a247838ee82e9ab18656ef46c66f21915386d446c3c7201df03ff47` 和 `61e83e834d562dbc1e8cddfe8b61fbeb5477658962a576b4a2f6baa6b2c35ef5`。当时 ADB 安装被系统拒绝，系统安装器等待基线确认超时。
 - `build/perf-round2-phase1/` 保留原始帧时、Perfetto 轨迹、隔离构建身份、安装和恢复记录。`device-restored.json` 回读确认原刷新率设置、120 Hz 面板模式、自动亮度模式和系统主题已恢复，临时探针包和手机暂存 APK 已移除。设备正常安装包及本机普通 Release 产物的摘要均与测试前一致。
+
+### A/B/B/A 真机复测
+
+- 2026-12-06，用户在系统安装器确认后，读取两份已安装 APK 的摘要，与上方已验签的 APK 一致。按照 A1 → B1 → B2 → A2 采齐 16 个场景和 20 次底栏切页。每个场景冷启动前只重置对应探针包，每轮冷却 20 秒，电池报告 33.1–35.6 °C。
+- 16 个场景的面板和 Flutter 均读到 120 Hz。A1、B1、B2 的 Android 应用起止均为 120 Hz。A2 的四个场景（含 `horizonGradient`）均为 Android 60 Hz，实际稳态约 60 FPS，五次底栏切页窗口约 57.28 FPS。各场景均取得一组 A1/B1 的 120 Hz 同档对照，A2/B2 为混合刷新率。下表采用 A1 → B1，四轮逐场数据及混合刷新率汇总见本地报告。
+
+| 场景 | 实际 FPS | Raster p95（ms） | GPU 均频（MHz） | Android 主线程 CPU（ms） | Raster 线程 CPU（ms） |
+|---|---:|---:|---:|---:|---:|
+| `diffusion` | 120.14 → 60.66 | 6.96 → 10.50 | 826.84 → 350.87 | 633.89 → 596.19 | 47.38 → 26.79 |
+| `grainGradient` | 120.09 → 60.70 | 6.25 → 10.45 | 1002.20 → 354.18 | 533.40 → 520.16 | 42.72 → 25.27 |
+| `horizonGradient` | 120.19 → 60.60 | 6.90 → 11.21 | 906.79 → 357.05 | 539.09 → 508.67 | 39.85 → 24.91 |
+| 五次底栏切页 | 107.94 → 77.28 | 13.08 → 15.84 | 787.56 → 514.27 | 777.12 → 774.66 | 15.31 → 12.10 |
+
+- 同档取样中，三个稳态背景的 GPU 均频降低 57.6%–64.7%，切页降低 34.7%。三个稳态背景的候选 Raster p95 均超过 120 Hz 的 8.33 ms 帧预算。切页两版均超过预算，Raster 超预算帧占比从 14.53% 升至 30.19%，松手后 250 ms 实际帧率从 74.40 降至 65.60 FPS。两版在松手约 140 ms 均检测到 Boost，同档各 5/5 次，四轮合计 20/20 次。120 Hz 下的帧时目标和重复同档配对仍受限，视觉连续性待验。
+- `build/perf-round2-phase1/paired-report.md` 记录全部逐轮帧时、GPU 驻留、线程 CPU、切页间隔和中止尝试的 60 Hz 应用数据。`device-restored-paired.json` 回读确认原刷新率设置、面板模式、亮度与主题已恢复，两个隔离包及手机暂存 APK、Perfetto 文件已移除。手机正常包路径和摘要、本机两个普通 Release 文件的摘要均与实测前一致。
 
 ## 0.61 发布验证
 
