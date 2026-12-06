@@ -154,6 +154,15 @@ Windows 采用固定 Flutter 测试运行器，基线和 Phase 2A 各两轮，�
 
 本轮完成 Windows 宿主验证。Android 真机 120/90 Hz 固定底栏 400 条成绩列表滚动 Raster p95 复测待用户审核确认，可在 Phase 3 补采或随 Phase 4 统一验收。
 
+## 性能优化第二轮 Phase 4A 课表切周减负
+
+- 周网格在父级读取材质策略、字号和录播角标索引，卡片用共用装饰函数直接绘制，保留原卡片键。42 门合成课程覆盖七列和冲突抽屉，共渲染 41 张主卡。测试核对格内无 `CourseSurface`、带主卡键的 `Material` 与 `MiuixPressable`，以及角标索引更新和清除后的课程语义。
+- 课程卡首次按下时才建立动画控制器，高光与内容共同缩放。宿主测试覆盖首按、拖拽和手势取消、Tab 聚焦后的 Enter 和 Space 激活、减少动画及详情路由。
+- 6 个定向 Flutter 文件共 63 项通过，日志为 `build/checks/round2-phase4a-targeted.log`。
+- 按 `--changed --base 2f4cf60 --dry-run` 选择的 4 个宿主步骤通过。静态分析零问题，默认 Flutter 42 个文件共 476 项通过、9 项条件跳过，直取专项 2 个文件共 23 项通过。见 `build/checks/round2-phase4a-changed.log` 和 `build/checks/report-9cb98533322147448e5b2f94d390e835.json`。
+- `--module docs` 核对 424 个本地链接目标，`git diff --check` 通过。文档日志为 `build/checks/round2-phase4a-docs.log`。
+- Android 真机 120 Hz 冷、热切周的 UI p99 留待总验收。60 / 90 Hz 同档冷切配对仍需补采。
+
 ## 性能优化第二轮 Phase 4B WebView 延迟初始化
 
 - 移除 `MainActivity.configureFlutterEngine()` 中同步触发 WebKit 初始化的调用。首次使用时由 Android 主线程在进程内完成禁用调试，`prepareWebView` 返回明确确认。在原生清理会话与课表下载触碰 CookieManager 或 WebStorage 之前也执行守卫。

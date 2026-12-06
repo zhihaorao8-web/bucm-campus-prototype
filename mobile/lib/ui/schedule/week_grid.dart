@@ -1,17 +1,21 @@
-import '../../design/app_tokens.dart';
-import '../common/course_interaction.dart';
-import '../common/course_surface.dart';
 import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../application/appearance_controller.dart';
 import '../../application/recording_badge_provider.dart';
-import 'conflict_sheet.dart';
-import 'package:flutter/material.dart';
-import '../common/app_icons.dart';
+import '../../data/classroom_library.dart';
+import '../../design/app_tokens.dart';
 import '../../domain/schedule.dart';
+import '../common/app_icons.dart';
 import '../common/app_theme.dart';
-import 'course_widgets.dart';
+import '../common/course_interaction.dart';
+import '../common/course_surface.dart';
+import '../common/visual_policy.dart';
+import 'conflict_sheet.dart';
 import 'course_colors.dart';
+import 'course_widgets.dart';
 
 class EventPlacement {
   const EventPlacement(this.event, this.lane, this.lanes);
@@ -216,6 +220,13 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
     final settings = ref.watch(currentAppearanceProvider);
     final count = settings.showWeekend ? 7 : 5;
     final scale = MediaQuery.textScalerOf(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final glass = AppVisualPolicy.of(context, settings).translucent;
+    final lineHeight = scale.scale(12) * 1.25;
+    // One subscription for every recording badge instead of one per cell.
+    final badgeKeys = widget.showRecordingBadges && widget.hasRecordings == null
+        ? ref.watch(recordingBadgeKeysProvider)
+        : null;
     final layout = _layoutFor(count);
     final cardPadding = EdgeInsets.fromLTRB(
       settings.softCards ? AppSpace.xs : 7,
@@ -442,8 +453,8 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
                         ),
                       for (var day = 0; day < count; day++)
                         for (final stack in layout.stacks[day])
-                          Consumer(
-                            builder: (context, ref, _) {
+                          Builder(
+                            builder: (context) {
                               final primary =
                                   stack.events
                                       .where(
@@ -455,8 +466,10 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
                                   stack.events.first;
                               final hasRecordings =
                                   widget.hasRecordings?.call(primary.course) ??
-                                  (widget.showRecordingBadges &&
-                                      watchRecordingBadge(ref, primary.course));
+                                  (badgeKeys?.contains(
+                                        ClassroomLibrary.key(primary.course),
+                                      ) ??
+                                      false);
                               final conflicting = stack.events.length > 1;
                               final width = math.max(1.0, col - 3);
                               final start = position(stack.start);
@@ -521,6 +534,9 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
                                           additional: stack.events.length - 1,
                                           colorIndex: layout.colorIndex[stack]!,
                                           soft: settings.softCards,
+                                          dark: dark,
+                                          glass: glass,
+                                          lineHeight: lineHeight,
                                           padding: cardPadding,
                                           contentSize: contentSize,
                                           onTap: target,
@@ -552,6 +568,9 @@ class _WeekCourseCard extends StatelessWidget {
     required this.additional,
     required this.colorIndex,
     required this.soft,
+    required this.dark,
+    required this.glass,
+    required this.lineHeight,
     required this.padding,
     required this.contentSize,
     required this.onTap,
@@ -559,7 +578,8 @@ class _WeekCourseCard extends StatelessWidget {
   });
   final Occurrence event;
   final int additional, colorIndex;
-  final bool soft, hasRecordings;
+  final bool soft, dark, glass, hasRecordings;
+  final double lineHeight;
   final EdgeInsets padding;
   final Size contentSize;
   final VoidCallback onTap;
@@ -567,7 +587,7 @@ class _WeekCourseCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final ink = AppColors.courseInk(context, colorIndex);
-    final line = MediaQuery.textScalerOf(context).scale(12) * 1.25;
+    final line = lineHeight;
     final badge = additional > 0 && contentSize.height >= 28;
     final available = contentSize.height - (badge ? 14 : 0);
     final showPlace = available >= line * 3 + 3 && contentSize.width >= 22;
@@ -583,121 +603,121 @@ class _WeekCourseCard extends StatelessWidget {
       radius: 8,
       dense: true,
       onPressed: onTap,
-      child: CourseSurface(
-        radius: 8,
-        dense: true,
-        color: soft
-            ? AppColors.courseAt(context, colorIndex)
-            : colors.surfaceContainer,
-        child: Material(
-          key: ValueKey('week-primary-${event.course.id}'),
-          color: Colors.transparent,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          clipBehavior: Clip.antiAlias,
-          child: Stack(
-            children: [
-              if (!soft)
-                Positioned(
-                  top: 5,
-                  bottom: 5,
-                  left: 0,
-                  width: 3,
-                  child: DecoratedBox(
-                    key: const ValueKey('week-color-rail'),
-                    decoration: BoxDecoration(
-                      color: ink,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-              Positioned.fill(
-                child: Padding(
-                  padding: padding,
-                  child: ClipRect(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (badge)
-                          SizedBox(
-                            height: 14,
-                            child: Align(
-                              alignment: Alignment.centerRight,
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  '+$additional 冲突',
-                                  style: TextStyle(
-                                    fontSize: AppType.dense,
-                                    fontWeight: FontWeight.w700,
-                                    color: colors.error,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        Flexible(
-                          child: Text(
-                            event.course.name,
-                            maxLines: lines,
-                            overflow: TextOverflow.clip,
-                            style: TextStyle(
-                              fontSize: AppType.smallLabel,
-                              height: 1.25,
-                              fontWeight: FontWeight.w600,
-                              color: soft ? ink : colors.onSurface,
-                            ),
-                          ),
-                        ),
-                        if (showPlace) ...[
-                          const SizedBox(height: 3),
-                          Text(
-                            additional > 0
-                                ? '${event.segment.start}–${event.segment.end}'
-                                : '@${courseLocation(event.course)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: AppType.micro,
-                              height: 1.25,
-                              color: soft ? ink : colors.onSurfaceVariant,
-                              fontFeatures: tabularTime,
-                            ),
-                          ),
-                        ],
-                        if (showTeacher && event.course.teacher.isNotEmpty) ...[
-                          const SizedBox(height: 3),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  event.course.teacher,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: AppType.micro,
-                                    height: 1.25,
-                                    color: soft ? ink : colors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                              if (hasRecordings &&
-                                  contentSize.width >= 44 &&
-                                  available >= line * 7 + 24)
-                                AppIcon(
-                                  AppIcons.mediaLibrary,
-                                  size: 12,
-                                  color: ink,
-                                ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
+      child: DecoratedBox(
+        key: ValueKey('week-primary-${event.course.id}'),
+        decoration: courseSurfaceDecoration(
+          colors: colors,
+          dark: dark,
+          glass: glass,
+          radius: 8,
+          dense: true,
+          color: soft
+              ? AppColors.courseAt(context, colorIndex)
+              : colors.surfaceContainer,
+        ),
+        child: Stack(
+          children: [
+            if (!soft)
+              Positioned(
+                top: 5,
+                bottom: 5,
+                left: 0,
+                width: 3,
+                child: DecoratedBox(
+                  key: const ValueKey('week-color-rail'),
+                  decoration: BoxDecoration(
+                    color: ink,
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
               ),
-            ],
-          ),
+            Positioned.fill(
+              child: Padding(
+                padding: padding,
+                child: ClipRect(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (badge)
+                        SizedBox(
+                          height: 14,
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '+$additional 冲突',
+                                style: TextStyle(
+                                  fontSize: AppType.dense,
+                                  fontWeight: FontWeight.w700,
+                                  color: colors.error,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      Flexible(
+                        child: Text(
+                          event.course.name,
+                          maxLines: lines,
+                          overflow: TextOverflow.clip,
+                          style: TextStyle(
+                            fontSize: AppType.smallLabel,
+                            height: 1.25,
+                            fontWeight: FontWeight.w600,
+                            color: soft ? ink : colors.onSurface,
+                          ),
+                        ),
+                      ),
+                      if (showPlace) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          additional > 0
+                              ? '${event.segment.start}–${event.segment.end}'
+                              : '@${courseLocation(event.course)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: AppType.micro,
+                            height: 1.25,
+                            color: soft ? ink : colors.onSurfaceVariant,
+                            fontFeatures: tabularTime,
+                          ),
+                        ),
+                      ],
+                      if (showTeacher && event.course.teacher.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                event.course.teacher,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: AppType.micro,
+                                  height: 1.25,
+                                  color: soft ? ink : colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                            if (hasRecordings &&
+                                contentSize.width >= 44 &&
+                                available >= line * 7 + 24)
+                              AppIcon(
+                                AppIcons.mediaLibrary,
+                                size: 12,
+                                color: ink,
+                              ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

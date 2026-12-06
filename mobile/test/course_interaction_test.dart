@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -18,6 +19,7 @@ import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'package:campus_schedule/ui/schedule/today_focus.dart';
 import 'package:campus_schedule/ui/classroom/classroom_course_page.dart';
 import 'package:campus_schedule/ui/schedule/week_navigation.dart';
+
 import 'support/memory_appearance.dart';
 import 'schedule_test.dart' show MemoryRepository, sample;
 import 'week_grid_test.dart' show weeklyPreviewData;
@@ -127,12 +129,25 @@ void main() {
         await tester.pump(const Duration(milliseconds: 80));
         if (reduced) {
           expect(tester.getRect(content).width, closeTo(original.width, .01));
+          expect(
+            find.descendant(
+              of: find.byType(CoursePressable),
+              matching: find.byType(AnimatedBuilder),
+            ),
+            findsNothing,
+          );
+          expect(tester.binding.transientCallbackCount, 0);
         } else {
           expect(tester.getRect(content).width, lessThan(original.width));
           expect(
             tester.getRect(content).width,
             greaterThan(original.width * .97),
           );
+          final overlay = find.descendant(
+            of: find.byType(CoursePressable),
+            matching: find.byType(DecoratedBox),
+          );
+          expect(tester.getRect(overlay), tester.getRect(content));
         }
         await gesture.cancel();
         await tester.pumpAndSettle();
@@ -150,6 +165,9 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
         await tester.pumpAndSettle();
         expect(activated, 1);
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pumpAndSettle();
+        expect(activated, 2);
         await tester.pumpWidget(const SizedBox());
       },
     );
@@ -224,6 +242,35 @@ void main() {
       },
     );
   }
+  testWidgets(
+    'idle CoursePressable mounts no MiuixPressable, controller or ticker',
+    (tester) async {
+      await tester.pumpWidget(
+        frame(
+          Wrap(
+            children: [
+              for (var i = 0; i < 42; i++)
+                CoursePressable(
+                  onPressed: () {},
+                  child: const SizedBox(width: 40, height: 40),
+                ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final cards = find.byType(CoursePressable);
+      expect(cards, findsNWidgets(42));
+      for (final type in [MiuixPressable, AnimatedBuilder, ScaleTransition]) {
+        expect(
+          find.descendant(of: cards, matching: find.byType(type)),
+          findsNothing,
+        );
+      }
+      expect(tester.binding.transientCallbackCount, 0);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
   testWidgets('repeated taps cannot open a second pending course route', (
     tester,
   ) async {

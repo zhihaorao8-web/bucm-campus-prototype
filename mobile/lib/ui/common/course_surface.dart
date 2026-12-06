@@ -109,6 +109,41 @@ class QuietCard extends StatelessWidget {
   }
 }
 
+/// Single source for the acrylic course-card surface. Pages that replace
+/// [CourseSurface] with a raw [DecoratedBox] (e.g. the dense week grid) must
+/// call this instead of copying the theme/alpha/edge-variation algorithm.
+BoxDecoration courseSurfaceDecoration({
+  required ColorScheme colors,
+  required bool dark,
+  required bool glass,
+  Color? color,
+  double radius = AppRadius.card,
+  bool dense = false,
+}) {
+  final base = color ?? colors.surfaceContainer;
+  final alpha = AppSurface.listAlpha(dark, dense: dense);
+  return BoxDecoration(
+    borderRadius: BorderRadius.circular(radius),
+    color: glass ? null : base,
+    gradient: glass
+        ? LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              base.withValues(alpha: alpha + AppSurface.edgeVariation),
+              base.withValues(alpha: alpha - AppSurface.edgeVariation),
+            ],
+          )
+        : null,
+    border: Border.all(
+      width: dense ? .5 : .7,
+      color: glass
+          ? Colors.white.withValues(alpha: dark ? .12 : .75)
+          : colors.outlineVariant,
+    ),
+  );
+}
+
 /// Lightweight acrylic for course lists and dense grids. The background is
 /// already diffused, so these surfaces need no individual backdrop filters.
 class CourseSurface extends ConsumerWidget {
@@ -132,29 +167,15 @@ class CourseSurface extends ConsumerWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final glass =
         translucent && AppVisualPolicy.of(context, settings).translucent;
-    final base = color ?? colors.surfaceContainer;
-    final alpha = AppSurface.listAlpha(dark, dense: dense);
     final shape = BorderRadius.circular(radius);
     final decorated = DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: shape,
-        color: glass ? null : base,
-        gradient: glass
-            ? LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  base.withValues(alpha: alpha + AppSurface.edgeVariation),
-                  base.withValues(alpha: alpha - AppSurface.edgeVariation),
-                ],
-              )
-            : null,
-        border: Border.all(
-          width: dense ? .5 : .7,
-          color: glass
-              ? Colors.white.withValues(alpha: dark ? .12 : .75)
-              : colors.outlineVariant,
-        ),
+      decoration: courseSurfaceDecoration(
+        colors: colors,
+        dark: dark,
+        glass: glass,
+        color: color,
+        radius: radius,
+        dense: dense,
       ),
       child: child,
     );
