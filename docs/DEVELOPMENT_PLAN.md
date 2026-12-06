@@ -4,18 +4,18 @@
 
 ## 当前基线
 
-- **最新公开发布**为 Android 预发布 **小杏er `0.62 / code22`**。标签 `v0.62` 指向发布提交 `03aed4f`，其父提交为 `494bca3`。发布提交的 Flutter Android CI 已通过。[0.62 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.62) · [候选提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47354871086)
-- **当前主线基线**为 `origin/main@6f0451b`，已合入首轮及第二轮性能优化，主线版本为 `0.61 / code21`。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29)
+- **最新公开发布**为 Android 预发布 **小杏er `0.63 / code23`**（`v0.63@520c36f` 基于 `6f0451b`）。发布提交的 `quality` 与 `dual-preview` 均已通过。[0.63 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.63) · [精确提交 CI 47663037723](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47663037723)
+- **0.63 的主线起点**为 `main@6f0451b`，已合入首轮及第二轮性能优化。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29)
 - **主线包含的既有改动**
   - [PR #23](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/23)（`main@2d17f72`）：默认 3 席底栏（「今日／课表／更多」）、可选 1 项固定常用入口（图书馆 / 考试 / 成绩 / 体测）与顶栏独立「应用设置」。
   - [PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24)（`main@7114dc1`）：代码结构优化阶段 1–4B（消除循环导入、统一受限 WebView 与会话代次守卫、瘦身 `AppShell`、拆解图书馆 UI 与 `ClassroomCoursePage`、`mobile/lib/ui/` 79 个文件按域归档为 8 个子目录）。
   - [PR #26](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/26)（`main@70a459d`）：校园登录集中在「更多」，功能页顶栏图钉、图书馆透明顶栏及教务线路控件等实看调整。
 - **分支保护**要求 GitHub `main` 的 `quality` 检查通过。正式生产签名与后续版本发布均待用户对应授权。
 
-## 0.63 发布候选
+## 0.63 发布与主线同步
 
-- `codex/release/0.63` 基于 `main@6f0451b`，同步根版本、pubspec、README 与发布文档。Android 为 `0.63 / code23`，Flutter 为 `0.63.0+23`。[发布说明](releases/0.63.md)
-- 候选验收包括本地全量宿主检查、精确候选提交的 `quality` 与 `dual-preview` 成功，以及同一干净源码顺序构建的开发签名双包与校验文件。核验记录见[候选状态](STATUS.md#063-发布候选)。公开发布与合入主线分别待授权。
+- `v0.63` 已公开预发布。开发签名双包与校验文件已逐项比对 GitHub 回读结果。[发布说明](releases/0.63.md) · [发布验证](STATUS.md#063-发布验证)
+- 主线同步涵盖 Android `0.63 / code23` 与 Flutter `0.63.0+23` 的版本源、变更记录、README 和发布文档。`codex/release/0.63` 至 `main` 的 PR 须通过精确 HEAD 的 `quality` 检查。
 
 ## 性能优化第二轮（已合入 `main@6f0451b`）
 

@@ -171,7 +171,7 @@ flowchart LR
 
 ## 下载安装
 
-**小杏er 0.63** 适用于 Android 8.0 及以上。已安装同签名的 Flutter 旧版可覆盖升级。下方链接用于 `v0.63` 预发布，附件随获批发布开放。当前公开版本为 [0.62](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.62)。
+**小杏er `0.63` 已预发布，适用于 Android 8.0 及以上。** 已安装同签名的 Flutter 旧版可覆盖升级。
 
 | 安装包 | 适用场景 | 下载链接 |
 |---|---|---|
