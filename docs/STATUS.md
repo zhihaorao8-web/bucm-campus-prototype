@@ -1,14 +1,47 @@
 # 当前验证概览
 
-更新：2026-12-04。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2026-12-06。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
 ## 当前总览
 
 | 维度 | 当前状态 |
 |---|---|
-| 最新公开发布 | Android 预发布 **小杏er `0.61 / code21`**（`16dd6a5` 基于 `main@70a459d`，[0.61 发布说明](releases/0.61.md)） |
-| 本版主线基线 | [PR #23](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/23)（`main@2d17f72`，3/4 席自选底栏与独立应用设置）；[PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24)（`main@7114dc1`，代码结构优化阶段 1–4B）；[PR #26](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/26)（`main@70a459d`，底栏及教务顶栏调整） |
+| 最新公开发布 | Android 预发布 **小杏er `0.62 / code22`**（`v0.62@03aed4f` 基于 `494bca3`）。[0.62 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.62) |
+| 当前主线基线 | `origin/main@494bca3` 已合入首轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
+
+## 性能优化第二轮 Phase 0 基线补采
+
+- 在同一台 Android 17 真机用隔离 Release 探针采样，系统 WebView 为 `158.0.8127.92`。探针源码 `74f67bf` 与 `origin/main@494bca3` 的 Git 树一致。两包均启用 R8 `8.11.18` 和 Dart AOT，使用独立包名与探针签名，两次设备安装摘要均与目标 APK 相符。
+- 切周与冷启动 APK SHA-256 为 `ec20ec3863487c23b7ca008538264e2d4f653dcb4bf1b68a874f674093db0922`，四组 WebView 对照 APK SHA-256 为 `1d3effa1c14ca041cc4794aef9c5be9a088a3ecd5cd5034f4296098dd463f64e`。
+
+### 实验 0-1 课表切周
+
+生产仓储读取 42 门合成课程，浅色主题，亮度参数为 0.18。冷切逐周从第 4 周前进至第 28 周，热切预热第 4、5 周后往返，每次均断言生产 LRU 的首次查询结果。两组面板及应用采样均为 120 Hz。UI 与 Raster 列为 p50 / p95 / p99 / 最大值，帧起点间隔为 p95 / p99 / 最大值，含动画停歇时的空闲间隔。UI 或 Raster 任一阶段超过 8.33 ms 计为超预算。
+
+| 缓存 | 轮数 / 切周 / 帧 | UI（ms） | Raster（ms） | 帧起点间隔（ms） | 超预算 |
+|---|---:|---:|---:|---:|---:|
+| 冷 | 2 / 48 / 2302 | 0.18 / 2.47 / 63.94 / 126.46 | 6.59 / 11.44 / 22.64 / 30.29 | 16.66 / 74.95 / 149.84 | 473 / 2302（20.5%） |
+| 热 | 2 / 48 / 2335 | 0.16 / 2.36 / 59.84 / 118.68 | 6.25 / 10.91 / 21.72 / 30.00 | 16.66 / 74.91 / 141.56 | 408 / 2335（17.5%） |
+
+- 分别选 60 Hz、90 Hz 后，面板和应用实际均锁在 120 Hz。两档各四轮诊断及各三次切换固定档与窗口请求的补诊断均未形成对应档位的冷、热配对。`e067d7d` 的 205.08 / 191.43 ms 来自旧往返场景，Phase 4A 在 60 / 90 Hz 的 16 / 11 ms 门槛仍需同档冷切补测。120 Hz 冷、热切的 UI 尾部耗时支持 Phase 4A 立项。
+
+### 实验 0-2 冷启动与空 WebView 驻留
+
+- 10 轮均经 `am force-stop` 后用 `am start -W` 确认冷启。`TotalTime` / `WaitTime` 中位数为 489.50 / 494.50 ms。`configureFlutterEngine` 中位数为 54.49 ms，其中 `super.configureFlutterEngine` 为 2.13 ms、`setWebContentsDebuggingEnabled(false)` 为 51.61 ms（范围 45.03–55.11 ms）、同步读取 `classroom-player.js` 为 0.23 ms。
+- 自 Dart `main()` 起，首帧 Raster 完成（TTID）、生产 `scheduleProvider` 发布合成课表（TTFD）、下一次课表绘制回调的中位数分别为 98.87、73.49、139.85 ms。从发起启动至少 7 秒后开始采样，App / 关联 Renderer PSS 中位数为 198.72 / 8.93 MiB。
+- 以下 A–D 各三轮。每格为 App / 关联 Renderer PSS 中位数（MiB），销毁后两列采用目标时刻的精准 PSS。D 组空页显式禁止网络加载。
+
+| 组别 | 创建前 | 打开 | 销毁约 10 s | 销毁约 60 s | 重开 |
+|---|---:|---:|---:|---:|---:|
+| A 从未调用 WebKit API | 182.78 / 0.00 | — | — | — | — |
+| B 仅关闭 Web 调试 | 199.38 / 8.97 | — | — | — | — |
+| C 原生空页 | 179.37 / 0.00 | 233.21 / 36.94 | 238.63 / 40.87 | 241.94 / 40.80 | 244.75 / 41.35 |
+| D `flutter_inappwebview` 无头空页 | 182.48 / 0.00 | 227.48 / 42.56 | 231.39 / 47.62 | 230.25 / 49.53 | 232.39 / 50.21 |
+
+- B 组活 View 和系统 WebView 计数均为零，已有一个关联 Renderer。B−A 的配对 PSS 中位差为 App `+16.12 MiB`、Renderer `+8.97 MiB`、合计 `+25.09 MiB`。冷启动的同步调用耗时超过 30 ms，App 和合计 PSS 配对差均超过 15 MiB，触发 Phase 4B 立项门槛。宿主 PID 过滤未取得 WebViewFactory/Chromium 初始化日志，归因依据为 WebView 计数、关联沙箱服务及 PSS。
+- C、D 两组销毁后业务侧活 View 和系统 WebView 计数均归零，三轮均在打开、销毁后约 10 秒与 60 秒、重开的离散采样点观察到同一个关联 Renderer PID。原生空页已复现该行为，P7 归因于系统 WebView 平台驻留并封档。观察窗口覆盖销毁后约一分钟。
+- `final-device-check.json` 回读确认已恢复原刷新率设置和面板模式，探针包与设备暂存 APK 已移除，设备正常安装包和本机普通 APK 摘要均与测试前一致。原始证据仅保存在本地 `build/perf-round2-phase0/`，包括 `report.md`、`summary.json` 和设备恢复回读。
 
 ## 0.61 发布验证
 

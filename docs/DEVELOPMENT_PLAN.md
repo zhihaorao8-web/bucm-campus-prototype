@@ -1,28 +1,44 @@
 # 当前开发进度与下一步
 
-更新：2026-12-04。本页只维护当前基线、进行中阶段与独立待验事项；历史分项证据见[STATUS](STATUS.md)、各版本[发布记录](releases/0.61.md)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+更新：2026-12-06。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
 ## 当前基线
 
-- **最新公开发布**：Android 预发布 **小杏er `0.61 / code21`**（发布提交 `16dd6a5` 基于 `main@70a459d`），已完成精确提交 CI、开发签名双包核验、模拟器覆盖升级及远端附件摘要核验。[0.61 发布说明](releases/0.61.md)
-- **本版包含的主线改动**：
+- **最新公开发布**为 Android 预发布 **小杏er `0.62 / code22`**。标签 `v0.62` 指向发布提交 `03aed4f`，其父提交为 `494bca3`。发布提交的 Flutter Android CI 已通过。[0.62 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.62) · [候选提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47354871086)
+- **当前主线基线**为 `origin/main@494bca3`，已合入首轮性能优化。该 Git 树与 PR 分支头 `74f67bf` 相同，版本为 `0.61 / code21`，第二轮工作分支从此提交起步。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28)
+- **主线包含的既有改动**
   - [PR #23](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/23)（`main@2d17f72`）：默认 3 席底栏（「今日／课表／更多」）、可选 1 项固定常用入口（图书馆 / 考试 / 成绩 / 体测）与顶栏独立「应用设置」。
   - [PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24)（`main@7114dc1`）：代码结构优化阶段 1–4B（消除循环导入、统一受限 WebView 与会话代次守卫、瘦身 `AppShell`、拆解图书馆 UI 与 `ClassroomCoursePage`、`mobile/lib/ui/` 79 个文件按域归档为 8 个子目录）。
   - [PR #26](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/26)（`main@70a459d`）：校园登录集中在「更多」，功能页顶栏图钉、图书馆透明顶栏及教务线路控件等实看调整。
-- **分支与 CI 状态**：GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）。正式生产签名与后续版本发布均待用户对应授权。
+- **分支保护**要求 GitHub `main` 的 `quality` 检查通过。正式生产签名与后续版本发布均待用户对应授权。
 
-## 性能优化分支 Phase 4（已审核，首轮真机补验完成）
+## 性能优化第二轮
+
+工作分支为 `codex/perf-round2-optimization`。Phase 0 已完成，停在本阶段审核。其余阶段按已批准的路线登记，每阶段完成对应检查、证据更新、提交和推送后停审，下一阶段待用户确认后开工。[Phase 0 真机证据](STATUS.md#性能优化第二轮-phase-0-基线补采)
+
+| 阶段 | 范围与验证依据 | 状态 |
+|---|---|---|
+| Phase 0 | 隔离 Release 真机基线，覆盖切周、冷启动分段与空 WebView 驻留，回读确认设备已恢复。 | 已完成，停审 |
+| Phase 1 | 持续背景改为 Timer 调度，采用 1/4 离屏渲染与 Horizon 2D 噪声。按相同场景对照调度、绘制与真机开销。 | 待开工 |
+| Phase 2A | 大存储处理下沉至 Isolate，建立录播角标内存索引。核对大档案耗时、峰值内存及角标随数据更新的正确性。 | 待开工 |
+| Phase 3 | 治理固定底栏 Raster 开销，复用同档真机测量口径对照帧耗时。 | 待开工 |
+| Phase 4A | 课表切周减负。以 120 Hz 冷、热切周对照复测尾部耗时，补采有效的 60 / 90 Hz 同档冷切配对后再核对 16 / 11 ms 门槛。 | Phase 0 已确认立项，待开工 |
+| Phase 4B | 将冷启动同步禁用 WebView 调试延至首次使用前，维持创建或使用 WebView 前的禁用约束。复测冷启分段和关联 Renderer PSS。 | Phase 0 已确认立项，待开工 |
+
+P7 已封档。原生与插件空页销毁后均可复现系统 WebView 平台保活，Phase 4B 聚焦启动时提前触发的初始化。
+
+## 性能优化首轮（已合入 `main@494bca3`）
 
 - 用户已审核通过 Phase 3，基线 `e0f0fe8`。[各分项检查与真机待验](STATUS.md#性能优化分支)
 - Phase 4A `ad5a874` 在主辅画面互换时更新轨道约束与纹理尺寸。Phase 4B `d5cb066` 在空闲、退后台和低内存时回收图书馆 WebView，保护在途请求与学校会话隔离。
 - 用户已审核通过 Phase 4。隔离 AndroidX 运行器已对齐，Android 模拟器验证通过双路播放、实际高清升档及原生 WebView 回收。Android 17 真机完成 `e0f0fe8` 与 `6bccb78` 的六段 Release 双路对照，当前版小窗确认降档，整机放电功耗均值低约 2.0%，中位数在配对间有波动。[Release 播放功耗对照](STATUS.md#android-真机-release-双路功耗对照)
 - Android 17 真机完成 `e0f0fe8` 与 `b01f1ce` 的 Release WebView 长时驻留对照。当前版空闲和后台销毁及重新打开均成功，关联 renderer 仍驻留，前台 5 分钟和后台 3 分钟的合计 PSS 未见优势。[Release WebView 对照](STATUS.md#android-真机-release-webview-长时驻留对照) · [设备对照口径](STATUS.md#性能优化全分支收尾)
-- Phase 3B 隔离 R8 XLS 运行时测试已在当前分支 `9c42098` 的裁剪包上补跑通过（Android 16 模拟器 1/1），本地普通 Release 产物已恢复并核验。[构建与运行验证](STATUS.md#phase-3b-android-release)
+- Phase 3B 隔离 R8 XLS 运行时测试已在首轮提交 `9c42098` 的裁剪包上补跑通过（Android 16 模拟器 1/1），本地普通 Release 产物已恢复并核验。[构建与运行验证](STATUS.md#phase-3b-android-release)
 - 已用同一台 Android 17 真机对照 `8b525e9` 与 `e067d7d` 的 Release 界面和大档案性能。60 Hz、90 Hz 均观察到首页 Raster 和座位图缩放 UI p95 改善、切周 UI p99 升高，以及两种大档案的最长帧间隔缩短。90 Hz 首页 GPU 时间加权平均频率为 786.6 → 633.0 MHz。120 Hz 试跑时面板保持 120 Hz，两版应用均回落到 60 Hz。其他场景 GPU 驻留和单独功耗仍待测。[60 Hz 对照](STATUS.md#android-真机-release-界面与大档案对照) · [高刷新率补测](STATUS.md#android-真机-release-高刷新率补测)
-- 切周首帧补修已移除日期更新引发的隐藏「今日」页重建，切周和回到「本周」的回归检查通过。60 Hz 模拟器 Release 对照的切周 UI p99 为 40.0 → 28.9 ms，帧间隔 p99 两版均为 50.0 ms。补修后的 60/90 Hz 真机尾部耗时待复测。[切周首帧补修](STATUS.md#切周首帧补修)
-- 后续补修把日表的课程筛选和冲突行计算推迟到进入日模式，退出动画期间沿用离开前的日表，转场结束释放子树，再进入时恢复滚动位置。宿主具名检查 83 项通过，按改动选中的 444 项默认用例及 23 项直取用例通过。用户已审核通过，两次切周补修后的全量宿主回归通过。真机切周帧耗时及周／日切换实看待验。[周模式隐藏日表补修](STATUS.md#周模式隐藏日表补修)
+- 切周首帧补修已移除日期更新引发的隐藏「今日」页重建，切周和回到「本周」的回归检查通过。60 Hz 模拟器 Release 对照的切周 UI p99 为 40.0 → 28.9 ms，帧间隔 p99 两版均为 50.0 ms。第二轮已采到当前基线的 120 Hz 真机数据，60 / 90 Hz 尾部耗时待同档复测。[切周首帧补修](STATUS.md#切周首帧补修) · [Phase 0 真机证据](STATUS.md#性能优化第二轮-phase-0-基线补采)
+- 后续补修把日表的课程筛选和冲突行计算推迟到进入日模式，退出动画期间沿用离开前的日表，转场结束释放子树，再进入时恢复滚动位置。宿主具名检查 83 项通过，按改动选中的 444 项默认用例及 23 项直取用例通过。用户已审核通过，两次切周补修后的全量宿主回归通过。真机周／日切换实看待验。[周模式隐藏日表补修](STATUS.md#周模式隐藏日表补修)
 
-- 最近访问周布局缓存已审核通过，课表页最多保留三个布局。首次、往返、淘汰及快照替换的宿主检查通过，真机帧耗时待测。[验证记录](STATUS.md#最近访问周布局缓存)
+- 最近访问周布局缓存已审核通过，课表页最多保留三个布局。首次、往返、淘汰及快照替换的宿主检查通过，第二轮已按生产缓存命中状态补采 120 Hz 冷、热切周基线。[缓存验证](STATUS.md#最近访问周布局缓存) · [Phase 0 真机证据](STATUS.md#性能优化第二轮-phase-0-基线补采)
 
 - 录播进度存盘去重已审核通过，同一会话暂停且位置和时长稳定时，一分钟新增保存调用为零。拖动后退出仍保存最终位置。[验证记录](STATUS.md#录播进度存盘去重)
 
@@ -38,10 +54,10 @@
 
 - 全部学期成绩列表已完成宿主与 60 Hz Android Release 模拟器的规模对照。首帧构建全部成绩卡片，长列表的首帧和滚动帧耗时均随记录数增加。测量和实施已审核通过。独立和嵌入成绩页按视口构建课程卡片。独立成绩页的 60、90、120 Hz Android Release 真机对照已审核通过。固定底栏成绩页的 60、90、120 Hz 真机配对测量已完成。120 Hz 初始回落随隔离包名复现，换用已验证的隔离包名完成同档补测。[测量基线](STATUS.md#全部学期成绩长列表测量) · [实现验证](STATUS.md#成绩列表按需构建) · [真机对照](STATUS.md#android-真机-release-成绩列表对照) · [固定底栏真机对照](STATUS.md#android-真机-release-固定底栏成绩列表对照)
 
-## 底栏实看调整（已审核，获准合入）
+## 底栏实看调整（已合入 `main@70a459d`）
 
 - 「更多」首卡集中校园登录，图书馆与教务页面可直接用顶栏图钉固定。独立图书馆页顶栏透明，课表顶栏保留找课与同步，录播导入入口在「更多」。
-- 项目信息使用透明卡片与官方品牌标志，教务访问线路在顶栏采用近透明紧凑胶囊。用户于 2026-12-03 授权把本轮改动合入 `main`。[验证记录](STATUS.md#2026-12-02-底栏实看调整)
+- 项目信息使用透明卡片与官方品牌标志，教务访问线路在顶栏采用近透明紧凑胶囊。[验证记录](STATUS.md#2026-12-02-底栏实看调整) · [PR #26](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/26)
 
 ## 代码结构优化与精简（已完成并合入 `main@7114dc1`）
 
@@ -81,7 +97,7 @@
 | 录播 | 人工实际听音质量与完整课时播放已获用户真机验证通过（无需重验）。剩余待验：启用水印的画面组合、不同媒体节点/网络组合及真实中断后的同步恢复。[播放器验收表](research/PLAYER_ACCEPTANCE.md) |
 | 图书馆 | 物理真机上的真实提交、查单与取消，按学校回执核对（模拟器已有真实端到端样本）。[真实验收记录](STATUS.md#2026-11-20-图书馆座位预约真实验收) |
 | Android 真机与无障碍 | 「更多」、「应用设置」及功能页固定入口真机目检、真机性能与功耗（`FrameTiming`）、完整 TalkBack、预测返回预览与取消、物理键盘反向遍历。[UI 验证记录](research/UI_VALIDATION.md) |
-| 分支保护与发布 | `main` 已启用 `quality` 必过保护；正式生产签名待建立；已合入主线的底栏自选入口（PR #23）与代码结构优化（PR #24）待后续版本发布授权。[版本与发布规范](VERSIONING.md) |
+| 分支保护与发布 | `main` 已启用 `quality` 必过保护。正式生产签名待建立，后续版本待对应发布授权。[版本与发布规范](VERSIONING.md) |
 | 结构整理 | 阶段 1–4B 已全部完成并合入 `main@7114dc1`；剩余大型页面（`teaching_query_view.dart`、`campus_login_page.dart`、`classroom_player_page.dart`、`import_page.dart` 等）的进一步拆解尚未排期。[架构记录](ARCHITECTURE.md#结构边界与遗留大文件) |
 
 实际直播、学校观看记录、图书馆其他业务、提醒、社区、下载、后台播放及 iOS/Windows 均需另行确认。上述待验事项由用户确认阶段后安排。
