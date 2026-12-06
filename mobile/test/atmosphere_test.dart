@@ -55,33 +55,29 @@ class _AtmosphereLibraryReader extends LibrarySeatReader {
 }
 
 void main() {
-  test(
-    'ambient repaint cadence samples high-refresh clocks and yields to interaction',
-    () {
-      for (final hz in [60, 90, 120]) {
-        final cadence = AmbientRepaintCadence();
-        final paints = [
-          for (var frame = 0; frame < hz; frame++)
-            if (cadence.shouldRepaint(
-              Duration(microseconds: (frame * 1000000 / hz).round()),
-            ))
-              frame,
-        ];
-        expect(paints, hasLength(30), reason: '$hz Hz');
-      }
+  testWidgets('steady repaint clock follows frame time and excludes pauses', (
+    tester,
+  ) async {
+    final clock = SteadyRepaintClock();
+    clock.start(onTick: tester.binding.scheduleFrame);
+    await tester.pumpWidget(const SizedBox());
+    expect(clock.elapsedMicros, 0);
+    await tester.pump(const Duration(milliseconds: 37));
+    expect(clock.elapsedMicros, 37000);
+    await tester.pump(const Duration(milliseconds: 71));
+    expect(clock.elapsedMicros, 108000);
+    expect(tester.binding.transientCallbackCount, 0);
 
-      final cadence = AmbientRepaintCadence();
-      expect(cadence.shouldRepaint(Duration.zero), isTrue);
-      const interactiveFrame = Duration(milliseconds: 8);
-      expect(
-        cadence.shouldRepaint(interactiveFrame, interactive: true),
-        isTrue,
-      );
-      expect(cadence.shouldRepaint(const Duration(milliseconds: 16)), isFalse);
-      cadence.reset();
-      expect(cadence.shouldRepaint(Duration.zero), isTrue);
-    },
-  );
+    clock.stop();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(clock.elapsedMicros, 108000);
+    tester.binding.scheduleFrame();
+    await tester.pump();
+    clock.start(onTick: tester.binding.scheduleFrame);
+    await tester.pump(const Duration(milliseconds: 53));
+    expect(clock.elapsedMicros, 161000);
+    clock.dispose();
+  });
 
   for (final brightness in [Brightness.dark, Brightness.light]) {
     for (final tab in [1, 2, 3]) {
@@ -104,6 +100,7 @@ void main() {
                 ],
                 child: MaterialApp(
                   theme: appTheme(brightness),
+                  themeAnimationDuration: Duration.zero,
                   home: RepaintBoundary(
                     key: boundary,
                     child: QuietBackdrop(tab: tab, child: const SizedBox()),
@@ -115,9 +112,11 @@ void main() {
             if (lights) {
               expect(
                 tester.binding.transientCallbackCount,
-                greaterThan(0),
+                0,
                 reason:
-                    'Reading pages share continuous 1.0x backdrop motion when aurora is enabled',
+                    'Reading pages keep continuous 1.0x backdrop motion on the '
+                    'steady 30 fps timer with zero vsync tickers when aurora '
+                    'is enabled',
               );
               expect(
                 QuietBackdrop.debugMotionSnapshot(
@@ -326,13 +325,13 @@ void main() {
 
       await mount();
       await tester.pump(const Duration(seconds: 6));
-      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      expect(tester.binding.transientCallbackCount, 0);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump();
       expect(tester.binding.transientCallbackCount, 0);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
-      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      expect(tester.binding.transientCallbackCount, 0);
       await mount(visible: false);
       expect(tester.binding.transientCallbackCount, 0);
       await mount(reduced: true);
@@ -351,12 +350,13 @@ void main() {
       expect(tester.binding.transientCallbackCount, 0);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
-      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      expect(tester.binding.transientCallbackCount, 0);
       await mount(tab: 1, visible: false);
       expect(tester.binding.transientCallbackCount, 0);
       await mount(tab: 1, reduced: true);
       expect(tester.binding.transientCallbackCount, 0);
       await tester.pumpWidget(const SizedBox());
+      expect(tester.binding.transientCallbackCount, 0);
     },
   );
 
@@ -1337,7 +1337,11 @@ void main() {
       )!;
       expect(settledSnap.boostActive, isFalse);
       expect(settledSnap.speedMultiplier, closeTo(1.0, .01));
-      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      expect(
+        tester.binding.transientCallbackCount,
+        0,
+        reason: 'settled backdrop falls back to the steady 30 fps timer',
+      );
       await tester.pump(const Duration(milliseconds: 2500));
       expect(diff(settledTab1, await readSamples()), greaterThan(12));
       await tester.pumpWidget(const SizedBox());
@@ -1609,6 +1613,11 @@ void main() {
           steadyEnd.elapsedSeconds - steadyStart.elapsedSeconds,
           closeTo(.200, .005),
         );
+        expect(
+          tester.binding.transientCallbackCount,
+          0,
+          reason: 'steady ambient motion runs on the 30 fps timer, no tickers',
+        );
 
         // Switching across all four tabs (0 -> 1 -> 2 -> 3 -> 0):
         // frame-0 phase continuity -> 400ms / 1.9x boost -> smooth restore to 1.0x continuous motion.
@@ -1632,15 +1641,35 @@ void main() {
             peak.speedMultiplier,
             closeTo(AppMotion.ambientBoostMultiplier, .02),
           );
+          expect(
+            tester.binding.transientCallbackCount,
+            greaterThan(0),
+            reason: 'tab-switch boost runs on the full-frame vsync ticker',
+          );
 
           await tester.pump(const Duration(milliseconds: 140));
           expect(motion().elapsedSeconds - beforeElapsed, greaterThan(.30));
           expect(diff(frameZero, await samplePixels()), greaterThan(0));
 
-          await tester.pump(const Duration(milliseconds: 450));
+          await tester.pump(const Duration(milliseconds: 201));
+          expect(motion().boostActive, isFalse);
+          expect(
+            tester.binding.transientCallbackCount,
+            greaterThan(0),
+            reason: 'the 560 ms palette transition outlives the 400 ms boost',
+          );
+
+          await tester.pump(const Duration(milliseconds: 200));
           final restored = motion();
           expect(restored.boostActive, isFalse);
           expect(restored.speedMultiplier, closeTo(1.0, .01));
+          expect(
+            tester.binding.transientCallbackCount,
+            0,
+            reason:
+                'the ticker hands back to the steady timer the same frame the '
+                'boost and transition finish',
+          );
 
           final steadyPixels0 = await samplePixels();
           await tester.pump(const Duration(milliseconds: 200));
@@ -1771,7 +1800,11 @@ void main() {
         );
         await tester.pump();
         expect(motion().boostActive, isFalse);
-        expect(tester.binding.transientCallbackCount, greaterThan(0));
+        expect(
+          tester.binding.transientCallbackCount,
+          0,
+          reason: 'resume returns to the steady 30 fps timer without tickers',
+        );
         await tester.pump(const Duration(milliseconds: 100));
         expect(motion().speedMultiplier, closeTo(1.0, .01));
         expect(motion().elapsedSeconds - pausedElapsed, closeTo(.100, .005));

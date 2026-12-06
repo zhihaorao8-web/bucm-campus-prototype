@@ -5,7 +5,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart' show SchedulerPhase, Ticker;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, Ticker;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/appearance_controller.dart';
 
@@ -126,7 +126,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
 
   late final Ticker _motionTicker;
   final ValueNotifier<int> _clockTick = ValueNotifier<int>(0);
-  final _repaintCadence = AmbientRepaintCadence();
+  final _steadyClock = SteadyRepaintClock();
   final _lightPaperPainter = _PaperPainter(false);
   final _darkPaperPainter = _PaperPainter(true);
   late final AnimationController _tabTransition;
@@ -145,9 +145,8 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
   int _scrubOriginTab = 0;
   double _scrubStartPos = 0.0;
   bool _scrubBoostFired = false;
-  Duration? _lastTickElapsed;
-  double _elapsedSeconds = 0;
-  double _paintElapsedSeconds = 0;
+  Duration _motionStamp = Duration.zero;
+  double _elapsedBase = 0;
   ui.FragmentProgram? _program;
   ui.FragmentShader? _shader;
   bool _shaderFailed = false;
@@ -158,6 +157,23 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
       (widget.scrubActiveListenable == null ||
           widget.scrubActiveListenable!.value);
 
+  /// Full-frame interaction sources that keep the vsync [Ticker] running.
+  bool get _isInteractive =>
+      _boostActive ||
+      _isScrubbing ||
+      _tabTransition.isAnimating ||
+      _scrubHandoff.isAnimating;
+
+  /// Any motion driver (steady [Timer] or interactive [Ticker]) is active.
+  bool get _isMotionRunning => _motionTicker.isActive || _steadyClock.isRunning;
+
+  /// Monotonic ambient phase in seconds. Steady mode settles exactly from the
+  /// scheduler frame clock (fake-clock compatible in tests, vsync timestamps
+  /// in production); interactive mode is advanced per ticker tick.
+  double get _elapsedSeconds =>
+      _elapsedBase +
+      (_steadyClock.isRunning ? _steadyClock.elapsedMicros / 1e6 : 0.0);
+
   @override
   void initState() {
     super.initState();
@@ -166,12 +182,12 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
       vsync: this,
       duration: AppMotion.ambientChange,
       value: 1.0,
-    );
+    )..addStatusListener(_onTransitionStatus);
     _scrubHandoff = AnimationController(
       vsync: this,
       duration: AppMotion.ambientHandoff,
       value: 1.0,
-    );
+    )..addStatusListener(_onTransitionStatus);
     _wasScrubbing = _isScrubbing;
     _scrubOriginTab = widget.tab;
     _scrubStartPos = _resolvedPosition();
@@ -265,7 +281,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
   }
 
   double get _currentSpeedMultiplier {
-    if (!_clockAllowed || !_motionTicker.isActive) return 0.0;
+    if (!_clockAllowed || !_isMotionRunning) return 0.0;
     return ui.lerpDouble(
       1.0,
       AppMotion.ambientBoostMultiplier,
@@ -273,16 +289,9 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
     )!;
   }
 
-  bool get _shouldRunMotionTicker => _clockAllowed;
-
   void _startMotionTicker() {
     if (_motionTicker.isActive) return;
-    final phase = WidgetsBinding.instance.schedulerPhase;
-    final inFrame =
-        phase.index > SchedulerPhase.idle.index &&
-        phase.index < SchedulerPhase.postFrameCallbacks.index;
-    _lastTickElapsed = inFrame ? Duration.zero : null;
-    _repaintCadence.reset();
+    _motionStamp = SchedulerBinding.instance.currentSystemFrameTimeStamp;
     _motionTicker.start();
   }
 
@@ -295,19 +304,51 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
     if (_motionTicker.isActive) {
       _motionTicker.stop();
     }
-    _lastTickElapsed = null;
   }
 
-  void _syncMotionTicker({bool clearBoostWhenDisallowed = false}) {
+  /// Starts the ~30 fps steady [Timer] driver; phase keeps advancing at 1.0x
+  /// while `transientCallbackCount` stays 0.
+  void _startSteadyClock() {
+    if (_steadyClock.isRunning) return;
+    _steadyClock.start(onTick: _onSteadyTick, reset: true);
+  }
+
+  /// Stops the steady [Timer] and folds its exact elapsed time into
+  /// [_elapsedBase] so switching to the ticker never regresses or stalls the
+  /// phase.
+  void _stopSteadyClock() {
+    if (!_steadyClock.isRunning) return;
+    _elapsedBase += _steadyClock.elapsedMicros / 1e6;
+    _steadyClock.stop();
+  }
+
+  /// Runs the correct driver for the current mode: full-frame vsync [Ticker]
+  /// while a boost, scrub, or transition is active; the steady [Timer]
+  /// otherwise; neither when the clock is disallowed (reduced motion,
+  /// disabled [TickerMode], backgrounded, high contrast, hidden aurora).
+  void _syncMotionDriver({bool clearBoostWhenDisallowed = false}) {
     if (!_clockAllowed) {
       _stopMotionTicker(clearBoost: clearBoostWhenDisallowed);
+      _stopSteadyClock();
       return;
     }
-    if (_shouldRunMotionTicker) {
+    if (_isInteractive) {
+      _stopSteadyClock();
       _startMotionTicker();
     } else {
       _stopMotionTicker(clearBoost: false);
+      _startSteadyClock();
     }
+  }
+
+  void _onSteadyTick() {
+    if (!_clockAllowed || _isInteractive) {
+      _syncMotionDriver();
+      return;
+    }
+    // The repaint listenable bump schedules the paint frame; the lazy
+    // _elapsedSeconds settles the exact frame time when the frame paints.
+    _clockTick.value++;
   }
 
   void _triggerBoost() {
@@ -316,32 +357,39 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
     _boostFloor = current;
     _boostProgress = 0.0;
     _boostActive = true;
-    _syncMotionTicker();
+    _syncMotionDriver();
   }
 
-  void _onMotionTick(Duration elapsed) {
+  void _onMotionTick(Duration _) {
     if (!_clockAllowed) {
-      _stopMotionTicker(clearBoost: true);
+      _syncMotionDriver(clearBoostWhenDisallowed: true);
       return;
     }
-    final previous = _lastTickElapsed;
-    _lastTickElapsed = elapsed;
-    if (previous == null) return;
-    final dt = (elapsed - previous).inMicroseconds / 1e6;
-    if (dt <= 0) return;
-
-    final interactive =
-        _boostActive ||
-        _isScrubbing ||
-        _tabTransition.isAnimating ||
-        _scrubHandoff.isAnimating;
-    final boostArea = _consumeBoostIntegral(dt);
-    _elapsedSeconds +=
-        dt + (AppMotion.ambientBoostMultiplier - 1.0) * boostArea;
-    if (_repaintCadence.shouldRepaint(elapsed, interactive: interactive)) {
-      _paintElapsedSeconds = _elapsedSeconds;
-      _clockTick.value++;
+    final stamp = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    if (stamp > _motionStamp) {
+      if (_motionStamp != Duration.zero) {
+        final dt = (stamp - _motionStamp).inMicroseconds / 1e6;
+        final boostArea = _consumeBoostIntegral(dt);
+        _elapsedBase +=
+            dt + (AppMotion.ambientBoostMultiplier - 1.0) * boostArea;
+        _clockTick.value++;
+      }
+      _motionStamp = stamp;
     }
+    // Boost/transition finished this tick: hand back to the steady timer in
+    // the same frame, with phase strictly continuous.
+    if (!_isInteractive) {
+      _syncMotionDriver();
+    }
+  }
+
+  void _onTransitionStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || !_motionTicker.isActive) return;
+    // When a transition was retargeted, its ticker may finish after the
+    // motion ticker already ran for this frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_isInteractive) _syncMotionDriver();
+    });
   }
 
   void _onPositionChanged() {
@@ -423,6 +471,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
         _tabTransition.value = 1.0;
         _scrubHandoff.value = 1.0;
       }
+      _syncMotionDriver();
       return;
     }
 
@@ -453,6 +502,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
       _triggerBoost();
     }
     _scrubBoostFired = false;
+    _syncMotionDriver();
   }
 
   @override
@@ -489,6 +539,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
         _fromSpec = targetSpec;
         _tabTransition.value = 1.0;
         _stopMotionTicker(clearBoost: true);
+        _stopSteadyClock();
       } else {
         _tabTransition.forward(from: 0.0);
         _triggerBoost();
@@ -508,6 +559,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
       }
       _clockAllowed = false;
       _stopMotionTicker(clearBoost: true);
+      _stopSteadyClock();
     }
     if (mounted) setState(() {});
   }
@@ -521,6 +573,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
     _scrubHandoff.dispose();
     _tabTransition.dispose();
     _motionTicker.dispose();
+    _steadyClock.dispose();
     _clockTick.dispose();
     super.dispose();
   }
@@ -568,7 +621,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
       _tabTransition.value = 1.0;
       _scrubHandoff.value = 1.0;
     }
-    _syncMotionTicker(clearBoostWhenDisallowed: true);
+    _syncMotionDriver(clearBoostWhenDisallowed: true);
 
     final useShader = _shader != null && !_shaderFailed;
     final repaint = Listenable.merge([
@@ -608,7 +661,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
                             dark: dark,
                             grainEnabled: settings.paperTexture,
                             specResolver: () => _resolveSpec(activeTheme, dark),
-                            timeResolver: () => _paintElapsedSeconds,
+                            timeResolver: () => _elapsedSeconds,
                             onShaderError: () {
                               if (!_shaderFailed && mounted) {
                                 WidgetsBinding.instance.addPostFrameCallback((
@@ -626,7 +679,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
                             theme: activeTheme,
                             tab: widget.tab,
                             dark: dark,
-                            timeResolver: () => _paintElapsedSeconds,
+                            timeResolver: () => _elapsedSeconds,
                             specResolver: () => _resolveSpec(activeTheme, dark),
                             repaint: repaint,
                           ),

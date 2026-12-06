@@ -1,24 +1,58 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import '../../application/appearance_controller.dart';
 import '../../design/app_tokens.dart';
 
-/// Samples decorative paint at about 30 fps while its source clock keeps time.
-class AmbientRepaintCadence {
-  static const _intervalMicros = 33000;
-  int? _lastPaintMicros;
+/// Signals steady decorative repaints about 30 times per second without a
+/// transient frame callback. The timer requests a repaint and the painter
+/// samples [elapsedMicros] after the new frame begins.
+class SteadyRepaintClock {
+  static const _step = Duration(milliseconds: 33);
 
-  bool shouldRepaint(Duration elapsed, {bool interactive = false}) {
-    final now = elapsed.inMicroseconds;
-    final previous = _lastPaintMicros;
-    if (!interactive && previous != null && now - previous < _intervalMicros) {
-      return false;
-    }
-    _lastPaintMicros = now;
-    return true;
+  Timer? _timer;
+  int _elapsedMicros = 0;
+  Duration _lastStamp = Duration.zero;
+
+  bool get isRunning => _timer != null;
+
+  /// Elapsed time through the latest frame, excluding stopped intervals.
+  int get elapsedMicros {
+    if (isRunning) _sampleFrame();
+    return _elapsedMicros;
   }
 
-  void reset() => _lastPaintMicros = null;
+  void _sampleFrame() {
+    // The raw stamp is available between frames and follows the widget test
+    // clock as well as production vsync. A warm-up frame can have a zero
+    // stamp, so anchor at the first real stamp in that case.
+    final stamp = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    if (stamp <= _lastStamp) return;
+    if (_lastStamp != Duration.zero) {
+      _elapsedMicros += (stamp - _lastStamp).inMicroseconds;
+    }
+    _lastStamp = stamp;
+  }
+
+  /// Starts the timer and resumes elapsed time unless [reset] is requested.
+  void start({required VoidCallback onTick, bool reset = false}) {
+    if (isRunning) return;
+    if (reset) _elapsedMicros = 0;
+    _lastStamp = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+    _timer = Timer.periodic(_step, (_) => onTick());
+  }
+
+  /// Cancels the timer and freezes elapsed time at the latest frame.
+  void stop() {
+    final timer = _timer;
+    if (timer == null) return;
+    _sampleFrame();
+    timer.cancel();
+    _timer = null;
+  }
+
+  void dispose() => stop();
 }
 
 /// Publishes only changes in the header scrim's quantized scroll tint.
