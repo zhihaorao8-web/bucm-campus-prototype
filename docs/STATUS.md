@@ -62,6 +62,13 @@
 - `0a32115` 接入动态背景的低分辨率离屏绘制。大多数动态主题按物理宽高各 1/4 绘制，翡翠主题按 1/2 绘制，静态月相直接绘制，纸纹保留在原分辨率层。离屏尺寸下限为 1 px。集成前后 Phase 1A-2 的 Timer 和交接方法逐字节一致。
 - `atmosphere_test.dart`、`appearance_test.dart`、`navigation_motion_test.dart` 共 49 项通过，覆盖离屏尺寸、亚像素布局、纸纹和纹理释放。按 `--changed --base origin/main` 选择的 27 个宿主步骤全部通过，静态分析零问题，默认 Flutter 612 项通过、9 项条件跳过，课堂直取专项 23 项通过。`git diff --check` 通过。日志为本地 `build/perf-round2-phase1/targeted.log` 和 `build/perf-round2-phase1/changed-report.json`。
 
+## 性能优化第二轮 Phase 1C 共享脉冲与离屏采样
+
+- 基于 `8f97c7c`，背景、上课波浪和加载环的稳态时钟在同一 Dart Zone 内共用一个 33 ms Timer。按时钟实例注册，同一回调可由多个时钟独立订阅，最后一个时钟停止时取消 Timer。离屏贴图放大改用 `FilterQuality.low` 双线性采样以避免 Impeller 为该贴图生成 mipmap。差异核对覆盖 Phase 1A-2 的 Timer／Ticker 交接及 Phase 1B 的缩放、纸纹和缓存释放路径。
+- 五个定向 Flutter 测试文件以 `--no-pub` 运行，共 65 项通过，覆盖共用脉冲、相同回调独立停止、分发期间停止及实际放大滤镜。日志为 `build/checks/round2-phase1c-targeted.log`。
+- `python scripts/check.py --changed --base 8f97c7c --dry-run` 选中静态分析、45 个默认测试文件和 2 个课堂直取专项文件。正式运行的 3 个宿主步骤全部通过，静态分析零问题，默认 508 项通过、9 项条件跳过，直取专项 23 项通过。报告为 `build/checks/report-f4d206886ed449ae8790b154cb602b45.json`。
+- Phase 1C 仅完成宿主验证。真机帧耗时、GPU 开销及视觉连续性复测待用户确认。
+
 ## 性能优化第二轮 Phase 1 真机取样
 
 - 同一台 Android 17 真机以浅色主题、窗口亮度 0.18 和 42 门合成课程采样。隔离 ARM64 Release 的基线为 `494bca3`，候选为 `0a32115`。两版均核对内嵌源码 SHA、R8 8.11.18、Dart AOT 和专用开发签名。首批安装成功后，`adb logcat` 未返回探针记录。改用 Phase 0 的 ADB shell 只读结果通道后，两包安装摘要核对通过，并取得下列基线样本。

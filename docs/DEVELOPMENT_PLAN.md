@@ -14,7 +14,7 @@
 
 ## 性能优化第二轮
 
-工作分支为 `codex/perf-round2-optimization`。Phase 0 已完成，Phase 1 各分项宿主验证通过。真机 A/B/B/A 已采齐 16 个场景，A1/B1 形成 120 Hz 同档对照，A2 四个场景的 Android 应用刷新率回落至 60 Hz。候选 GPU 均频降低，Raster p95 与切页帧率退化，重复 120 Hz 同档结果仍受限。Phase 1 本次证据提交推送后停审，下一阶段待用户确认后开工。[Phase 0 真机证据](STATUS.md#性能优化第二轮-phase-0-基线补采) · [Phase 1 真机记录](STATUS.md#性能优化第二轮-phase-1-真机取样)
+工作分支为 `codex/perf-round2-optimization`。Phase 0 已完成，Phase 1 各分项宿主验证通过。Phase 1B 候选的真机 A/B/B/A 已采齐 16 个场景，A1/B1 形成 120 Hz 同档对照，A2 四个场景的 Android 应用刷新率回落至 60 Hz。候选 GPU 均频降低，Raster p95 与切页帧率退化，重复 120 Hz 同档结果仍受限。Phase 1C 补修提交推送后停审，待用户确认补做真机对照或开启 Phase 2A。[Phase 0 真机证据](STATUS.md#性能优化第二轮-phase-0-基线补采) · [Phase 1 真机记录](STATUS.md#性能优化第二轮-phase-1-真机取样)
 
 | 阶段 | 范围与验证依据 | 状态 |
 |---|---|---|
@@ -22,6 +22,7 @@
 | Phase 1A-1 | Horizon 背景改用 2D simplex 噪声，核对 Dart uniform 绑定、受影响宿主检查及 Android 着色器编译，真机对照画面和 GPU 开销。[验证记录](STATUS.md#性能优化第二轮-phase-1a-1-horizon-着色器) | 宿主通过。合并候选版的 120 Hz 同档样本中，Horizon GPU 均频降低 60.6%，Raster p95 从 6.90 升至 11.21 ms，视觉连续性待验。 |
 | Phase 1A-2 | 背景、上课波浪与加载环改用稳态 Timer。核对真实重绘、相位连续、交互切换与生命周期降级。[验证记录](STATUS.md#性能优化第二轮-phase-1a-2-持续动效调度) | 宿主通过。真机四轮共 20 次底栏切页均检测到 Boost，候选同档切页帧时仍超过 8.33 ms 帧预算。 |
 | Phase 1B | 采用 1/4 离屏渲染，按相同场景对照绘制、真机帧时和开销。[验证记录](STATUS.md#性能优化第二轮-phase-1b-离屏背景) | `0a32115` 已推送，宿主通过。真机四轮采样完成，A2 应用 60 Hz。前三轮为应用端 120 Hz，稳态 GPU 均频下降，Raster p95 退化，设备恢复通过。待审核。 |
+| Phase 1C | 稳态时钟按实例共享 33 ms 脉冲，离屏贴图以 `FilterQuality.low` 放大。验证时钟生命周期、滤镜和受影响组件。[验证记录](STATUS.md#性能优化第二轮-phase-1c-共享脉冲与离屏采样) | 宿主通过。待审核，真机复测待确认。 |
 | Phase 2A | 大存储处理下沉至 Isolate，建立录播角标内存索引。核对大档案耗时、峰值内存及角标随数据更新的正确性。 | 待开工 |
 | Phase 3 | 治理固定底栏 Raster 开销，复用同档真机测量口径对照帧耗时。 | 待开工 |
 | Phase 4A | 课表切周减负。以 120 Hz 冷、热切周对照复测尾部耗时，补采有效的 60 / 90 Hz 同档冷切配对后再核对 16 / 11 ms 门槛。 | Phase 0 已确认立项，待开工 |

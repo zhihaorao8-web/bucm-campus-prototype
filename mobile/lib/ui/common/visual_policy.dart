@@ -1,21 +1,56 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import '../../application/appearance_controller.dart';
 import '../../design/app_tokens.dart';
 
-/// Signals steady decorative repaints about 30 times per second without a
-/// transient frame callback. The timer requests a repaint and the painter
-/// samples [elapsedMicros] after the new frame begins.
-class SteadyRepaintClock {
+/// Clocks in the same [Zone] share a periodic timer. Separate test zones
+/// keep their own timers.
+final _steadyPulseHubs = Expando<_SteadyPulseHub>();
+
+class _SteadyPulseHub {
   static const _step = Duration(milliseconds: 33);
 
+  final _clocks = LinkedHashSet<SteadyRepaintClock>.identity();
   Timer? _timer;
+
+  static _SteadyPulseHub forCurrentZone() =>
+      _steadyPulseHubs[Zone.current] ??= _SteadyPulseHub();
+
+  void add(SteadyRepaintClock clock) {
+    _clocks.add(clock);
+    _timer ??= Timer.periodic(_step, _dispatch);
+  }
+
+  void remove(SteadyRepaintClock clock) {
+    _clocks.remove(clock);
+    if (_clocks.isEmpty) {
+      _timer?.cancel();
+      _timer = null;
+    }
+  }
+
+  void _dispatch(Timer timer) {
+    // Callbacks can stop themselves or other clocks during the pulse.
+    final snapshot = List<SteadyRepaintClock>.of(_clocks);
+    for (final clock in snapshot) {
+      if (_clocks.contains(clock)) clock._tick?.call();
+    }
+  }
+}
+
+/// Signals steady decorative repaints about 30 times per second without a
+/// transient frame callback. A shared timer requests repaints and each
+/// painter samples [elapsedMicros] after the new frame begins.
+class SteadyRepaintClock {
+  _SteadyPulseHub? _hub;
+  VoidCallback? _tick;
   int _elapsedMicros = 0;
   Duration _lastStamp = Duration.zero;
 
-  bool get isRunning => _timer != null;
+  bool get isRunning => _hub != null;
 
   /// Elapsed time through the latest frame, excluding stopped intervals.
   int get elapsedMicros {
@@ -35,21 +70,25 @@ class SteadyRepaintClock {
     _lastStamp = stamp;
   }
 
-  /// Starts the timer and resumes elapsed time unless [reset] is requested.
+  /// Joins the shared pulse and resumes elapsed time unless [reset] is requested.
   void start({required VoidCallback onTick, bool reset = false}) {
     if (isRunning) return;
     if (reset) _elapsedMicros = 0;
     _lastStamp = SchedulerBinding.instance.currentSystemFrameTimeStamp;
-    _timer = Timer.periodic(_step, (_) => onTick());
+    final hub = _SteadyPulseHub.forCurrentZone();
+    _tick = onTick;
+    _hub = hub;
+    hub.add(this);
   }
 
-  /// Cancels the timer and freezes elapsed time at the latest frame.
+  /// Leaves the shared pulse and freezes elapsed time at the latest frame.
   void stop() {
-    final timer = _timer;
-    if (timer == null) return;
+    final hub = _hub;
+    if (hub == null) return;
     _sampleFrame();
-    timer.cancel();
-    _timer = null;
+    _tick = null;
+    _hub = null;
+    hub.remove(this);
   }
 
   void dispose() => stop();

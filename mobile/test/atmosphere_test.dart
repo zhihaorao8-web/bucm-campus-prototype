@@ -79,6 +79,161 @@ void main() {
     clock.dispose();
   });
 
+  testWidgets('multiple steady clocks merge onto a single 33 ms pulse', (
+    tester,
+  ) async {
+    final clockA = SteadyRepaintClock();
+    final clockB = SteadyRepaintClock();
+    final aTicks = <int>[];
+    final bTicks = <int>[];
+    final allTicks = <int>[];
+
+    int nowUs() => tester.binding.clock.now().microsecondsSinceEpoch;
+
+    clockA.start(
+      onTick: () {
+        final t = nowUs();
+        aTicks.add(t);
+        allTicks.add(t);
+      },
+    );
+    // Mount clockB 16 ms after clockA, like QuietBackdrop and
+    // WavyProgressIndicator landing out of phase on the home page.
+    await tester.pump(const Duration(milliseconds: 16));
+    clockB.start(
+      onTick: () {
+        final t = nowUs();
+        bTicks.add(t);
+        allTicks.add(t);
+      },
+    );
+
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(aTicks.length, inInclusiveRange(29, 31));
+    expect(bTicks.length, inInclusiveRange(29, 31));
+    // Both clocks fire in the same phase: the deduped set of every trigger
+    // timestamp equals one clock's trigger count (~30), not ~60.
+    expect(allTicks.toSet().length, aTicks.length);
+    expect(bTicks, aTicks);
+
+    clockA.dispose();
+    clockB.dispose();
+  });
+
+  testWidgets('clocks can share a callback and stop independently', (
+    tester,
+  ) async {
+    final clockA = SteadyRepaintClock();
+    final clockB = SteadyRepaintClock();
+    var ticks = 0;
+    void countTick() {
+      ticks++;
+    }
+
+    final VoidCallback onTick = countTick;
+    clockA.start(onTick: onTick);
+    clockB.start(onTick: onTick);
+    await tester.pump(const Duration(milliseconds: 33));
+    expect(ticks, 2);
+
+    clockA.stop();
+    await tester.pump(const Duration(milliseconds: 33));
+    expect(ticks, 3);
+
+    clockB.stop();
+    await tester.pump(const Duration(milliseconds: 99));
+    expect(ticks, 3);
+    // The widget test binding checks that no timer is pending at test end.
+  });
+
+  testWidgets(
+    're-entrant peer stop during a pulse is safe and cancels the shared timer',
+    (tester) async {
+      final clockA = SteadyRepaintClock();
+      final clockB = SteadyRepaintClock();
+      var aTicks = 0;
+      var bTicks = 0;
+
+      clockA.start(
+        onTick: () {
+          aTicks++;
+          if (aTicks == 2) {
+            // Re-entrantly stop B from inside A's callback, mid-dispatch.
+            clockB.stop();
+          }
+        },
+      );
+      clockB.start(onTick: () => bTicks++);
+
+      // Pulse at 33 ms (A=1, B=1) and 66 ms (A=2 stops B; B is skipped).
+      await tester.pump(const Duration(milliseconds: 66));
+      expect(aTicks, 2);
+      expect(bTicks, 1);
+      expect(tester.takeException(), isNull);
+
+      // B stays stopped while A keeps ticking on the shared pulse.
+      await tester.pump(const Duration(milliseconds: 33));
+      expect(aTicks, 3);
+      expect(bTicks, 1);
+
+      // Stopping A empties the hub, which cancels the shared timer.
+      clockA.stop();
+      await tester.pump(const Duration(seconds: 1));
+      expect(aTicks, 3);
+      expect(bTicks, 1);
+
+      clockB.dispose();
+      clockA.dispose();
+    },
+  );
+
+  testWidgets(
+    'low-resolution offscreen blit upscales with FilterQuality.low, no mipmap',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final container = ProviderContainer(
+        overrides: [
+          ambientMotionEnabledProvider.overrideWithValue(false),
+          currentAppearanceProvider.overrideWithValue(
+            const AppearanceSettings(aurora: true, paperTexture: false),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            themeAnimationDuration: Duration.zero,
+            theme: appTheme(Brightness.light),
+            home: const QuietBackdrop(
+              tab: 0,
+              theme: BackdropTheme.diffusion,
+              child: SizedBox.expand(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final surface = QuietBackdrop.debugRasterSurface(
+        tester.element(find.byType(QuietBackdrop)),
+      );
+      expect(surface, isNotNull);
+      expect(surface!.scale, closeTo(0.25, .0001));
+      expect(QuietBackdrop.debugBlitFilterQuality, FilterQuality.low);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   for (final brightness in [Brightness.dark, Brightness.light]) {
     for (final tab in [1, 2, 3]) {
       testWidgets(

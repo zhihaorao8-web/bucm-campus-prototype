@@ -145,6 +145,10 @@ class QuietBackdrop extends ConsumerStatefulWidget {
     return null;
   }
 
+  @visibleForTesting
+  static FilterQuality get debugBlitFilterQuality =>
+      _LowResRaster._blitPaint.filterQuality;
+
   @override
   ConsumerState<QuietBackdrop> createState() => _QuietBackdropState();
 }
@@ -861,7 +865,7 @@ class _BackdropImageCache {
 /// Drives true low-resolution offscreen rasterization: records the scene into
 /// a [ui.PictureRecorder], snapshots it with [ui.Picture.toImageSync] at the
 /// scaled physical size, then blits it onto the full-resolution canvas with
-/// bilinear [FilterQuality.medium]. A bare `canvas.scale` would still shade
+/// bilinear [FilterQuality.low]. A bare `canvas.scale` would still shade
 /// every physical pixel; only a real reduced-size texture cuts fill rate.
 class _LowResRaster {
   _LowResRaster({
@@ -873,6 +877,10 @@ class _LowResRaster {
     required this.grainEnabled,
     required this.useShader,
   });
+
+  // Upscaling only needs bilinear sampling. Low avoids Impeller generating
+  // mipmaps for the offscreen image.
+  static final Paint _blitPaint = Paint()..filterQuality = FilterQuality.low;
 
   final _BackdropImageCache cache;
   final double scale;
@@ -970,12 +978,7 @@ class _LowResRaster {
       image.width.toDouble(),
       image.height.toDouble(),
     );
-    canvas.drawImageRect(
-      image,
-      source,
-      Offset.zero & size,
-      Paint()..filterQuality = FilterQuality.medium,
-    );
+    canvas.drawImageRect(image, source, Offset.zero & size, _blitPaint);
   }
 }
 
