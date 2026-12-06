@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:path_provider/path_provider.dart';
 
@@ -47,22 +48,56 @@ Future<bool> writeAtomicJson(
   Map<String, dynamic> value, {
   (int, String)? sizeLimit,
   bool Function()? canCommit,
+}) async => writeAtomicEncoded(
+  file,
+  value,
+  encode: _identity,
+  offload:
+      _remainingJsonBudget(value, StoragePolicy.jsonIsolateThresholdBytes) <= 0,
+  sizeLimit: sizeLimit,
+  canCommit: canCommit,
+);
+
+T _identity<T>(T value) => value;
+
+/// Encode a domain snapshot before staging it on the caller's isolate.
+/// [encode] must be a top-level or static function when [offload] is true.
+Future<bool> writeAtomicEncoded<T>(
+  File file,
+  T value, {
+  required Map<String, dynamic> Function(T value) encode,
+  required bool offload,
+  (int, String)? sizeLimit,
+  bool Function()? canCommit,
 }) async {
-  final bytes =
-      _remainingJsonBudget(value, StoragePolicy.jsonIsolateThresholdBytes) <= 0
-      ? await _encodeLargeJson(value)
-      : JsonUtf8Encoder().convert(value);
+  final bytes = offload
+      ? (await _encodeLargeValue(
+          value,
+          encode,
+          sizeLimit,
+        )).materialize().asUint8List()
+      : _encodeJson(encode(value), sizeLimit);
+  return writeAtomicBytes(file, bytes, canCommit: canCommit);
+}
+
+Future<TransferableTypedData> _encodeLargeValue<T>(
+  T value,
+  Map<String, dynamic> Function(T) encode,
+  (int, String)? sizeLimit,
+) => Isolate.run(
+  () => TransferableTypedData.fromList([_encodeJson(encode(value), sizeLimit)]),
+);
+
+Uint8List _encodeJson(Map<String, dynamic> value, (int, String)? sizeLimit) {
+  final bytes = JsonUtf8Encoder().convert(value);
   if (sizeLimit case (
     final maxBytes,
     final message,
   ) when bytes.length > maxBytes) {
     throw FormatException(message);
   }
-  return writeAtomicBytes(file, bytes, canCommit: canCommit);
+  return bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
 }
-
-Future<List<int>> _encodeLargeJson(Map<String, dynamic> value) =>
-    Isolate.run(() => JsonUtf8Encoder().convert(value));
 
 // Estimate only enough of the prefix to decide where to encode. An approximate
 // UTF-16 weight keeps the scan cheap. Exact limits use the encoded byte count.
@@ -108,23 +143,12 @@ Future<Object?> readBoundedJson(
   File file, {
   required int maxBytes,
   required String tooLargeMessage,
-}) async {
-  final bytes = await _readJsonBytes(
-    file.path,
-    maxBytes,
-    tooLargeMessage,
-    deferAt: StoragePolicy.jsonIsolateThresholdBytes,
-  );
-  return bytes == null
-      ? _readLargeJson(file.path, maxBytes, tooLargeMessage)
-      : jsonDecode(utf8.decode(bytes));
-}
-
-Future<Object?> _readLargeJson(String path, int maxBytes, String message) =>
-    Isolate.run(() async {
-      final bytes = await _readJsonBytes(path, maxBytes, message);
-      return jsonDecode(utf8.decode(bytes!));
-    });
+}) => readBoundedDecoded(
+  file,
+  maxBytes: maxBytes,
+  tooLargeMessage: tooLargeMessage,
+  decode: _identity,
+);
 
 /// Read and decode one bounded snapshot, retaining its original UTF-8 bytes.
 Future<({List<int> bytes, Object? decoded})> readBoundedJsonWithBytes(
@@ -154,7 +178,76 @@ Future<({List<int> bytes, Object? decoded})> _readLargeJsonWithBytes(
   return (bytes: bytes, decoded: jsonDecode(utf8.decode(bytes)));
 });
 
-Future<List<int>?> _readJsonBytes(
+/// Decode and validate a bounded JSON snapshot on the isolate that reads it.
+/// [decode] must be a top-level or static function.
+Future<T> readBoundedDecoded<T>(
+  File file, {
+  required int maxBytes,
+  required String tooLargeMessage,
+  required T Function(Object? decoded) decode,
+}) async {
+  final path = file.path;
+  final bytes = await _readJsonBytes(
+    path,
+    maxBytes,
+    tooLargeMessage,
+    deferAt: StoragePolicy.jsonIsolateThresholdBytes,
+  );
+  return bytes == null
+      ? _readLargeDecoded(path, maxBytes, tooLargeMessage, decode)
+      : decode(jsonDecode(utf8.decode(bytes)));
+}
+
+Future<T> _readLargeDecoded<T>(
+  String path,
+  int maxBytes,
+  String message,
+  T Function(Object?) decode,
+) => Isolate.run(() async {
+  final bytes = (await _readJsonBytes(path, maxBytes, message))!;
+  return decode(jsonDecode(utf8.decode(bytes)));
+});
+
+/// Validate a bounded JSON snapshot and return its exact original bytes.
+/// [validate] must be a top-level or static function.
+Future<List<int>> readValidatedJsonBytes(
+  File file, {
+  required int maxBytes,
+  required String tooLargeMessage,
+  required void Function(Object? decoded) validate,
+}) async {
+  final path = file.path;
+  final bytes = await _readJsonBytes(
+    path,
+    maxBytes,
+    tooLargeMessage,
+    deferAt: StoragePolicy.jsonIsolateThresholdBytes,
+  );
+  if (bytes == null) {
+    final transferred = await _readLargeValidatedBytes(
+      path,
+      maxBytes,
+      tooLargeMessage,
+      validate,
+    );
+    return transferred.materialize().asUint8List();
+  }
+  validate(jsonDecode(utf8.decode(bytes)));
+  return bytes;
+}
+
+Future<TransferableTypedData> _readLargeValidatedBytes(
+  String path,
+  int maxBytes,
+  String message,
+  void Function(Object?) validate,
+) => Isolate.run(() async {
+  final bytes = (await _readJsonBytes(path, maxBytes, message))!;
+  validate(jsonDecode(utf8.decode(bytes)));
+  return TransferableTypedData.fromList([bytes]);
+});
+
+Future<Uint8List?> _readJsonBytes(
   String path,
   int maxBytes,
   String message, {

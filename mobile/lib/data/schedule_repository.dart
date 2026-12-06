@@ -1,7 +1,15 @@
-import 'local_files.dart';
-import '../config/storage_policy.dart';
 import 'dart:io';
+
+import '../config/storage_policy.dart';
 import '../domain/schedule.dart';
+import 'local_files.dart';
+
+ScheduleData _decodeScheduleJson(Object? decoded) =>
+    ScheduleData.fromJson(decoded as Map<String, dynamic>);
+
+void _validateScheduleJson(Object? decoded) => _decodeScheduleJson(decoded);
+
+Map<String, dynamic> _encodeScheduleData(ScheduleData data) => data.toJson();
 
 abstract interface class ScheduleRepository {
   Future<ScheduleData> load();
@@ -30,26 +38,22 @@ class FileScheduleRepository implements RecoverableScheduleRepository {
     return _read(file);
   }
 
-  Future<ScheduleData> _read(File file) async => _decodeSchedule(
-    await readBoundedJson(
-      file,
-      maxBytes: StoragePolicy.scheduleBytes,
-      tooLargeMessage: _tooLargeMessage,
-    ),
+  Future<ScheduleData> _read(File file) => readBoundedDecoded(
+    file,
+    maxBytes: StoragePolicy.scheduleBytes,
+    tooLargeMessage: _tooLargeMessage,
+    decode: _decodeScheduleJson,
   );
 
-  Future<List<int>> _readValidatedBytes(File file) async {
-    final snapshot = await readBoundedJsonWithBytes(
-      file,
-      maxBytes: StoragePolicy.scheduleBytes,
-      tooLargeMessage: _tooLargeMessage,
-    );
-    _decodeSchedule(snapshot.decoded);
-    return snapshot.bytes;
-  }
+  Future<List<int>> _readValidatedBytes(File file) => readValidatedJsonBytes(
+    file,
+    maxBytes: StoragePolicy.scheduleBytes,
+    tooLargeMessage: _tooLargeMessage,
+    validate: _validateScheduleJson,
+  );
 
-  ScheduleData _decodeSchedule(Object? decoded) =>
-      ScheduleData.fromJson(decoded as Map<String, dynamic>);
+  static bool _shouldOffloadSchedule(ScheduleData data) =>
+      data.courses.length >= 64 || data.summary.length >= 16384;
 
   @override
   Future<ScheduleData?> loadBackup() async {
@@ -99,6 +103,11 @@ class FileScheduleRepository implements RecoverableScheduleRepository {
         );
       }
     }
-    await writeAtomicJson(file, data.toJson());
+    await writeAtomicEncoded(
+      file,
+      data,
+      encode: _encodeScheduleData,
+      offload: _shouldOffloadSchedule(data),
+    );
   }
 }
