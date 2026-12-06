@@ -6,8 +6,9 @@ import '../../design/app_tokens.dart';
 import '../../domain/schedule.dart';
 import '../common/app_controls.dart';
 import '../common/app_icons.dart';
-import 'course_widgets.dart';
 import '../common/quiet_backdrop.dart';
+import '../shell/school_clock.dart';
+import 'course_widgets.dart';
 
 class ScheduleSearchPage extends ConsumerStatefulWidget {
   const ScheduleSearchPage({
@@ -30,6 +31,23 @@ class _ScheduleSearchPageState extends ConsumerState<ScheduleSearchPage> {
   final _focus = FocusNode();
   final _scroll = ScrollController();
 
+  ({
+    List<Course> source,
+    String? selectedTerm,
+    String? term,
+    List<Course> courses,
+  })?
+  _termCache;
+  ({
+    String query,
+    DateTime computedAt,
+    DateTime? validUntil,
+    List<MapEntry<DateTime, List<Occurrence>>> matches,
+  })?
+  _matchCache;
+
+  final Map<DateTime, List<Occurrence>> _dayOccurrencesCache = {};
+
   @override
   void dispose() {
     _input.dispose();
@@ -37,6 +55,74 @@ class _ScheduleSearchPageState extends ConsumerState<ScheduleSearchPage> {
     _scroll.dispose();
     super.dispose();
   }
+
+  (String?, List<Course>) _semesterCourses(ScheduleData data) {
+    final selectedTerm = widget.semester;
+    final cached = _termCache;
+    if (cached != null &&
+        identical(data.courses, cached.source) &&
+        selectedTerm == cached.selectedTerm) {
+      return (cached.term, cached.courses);
+    }
+    final term = selectedTerm ?? data.semesters.firstOrNull;
+    final courses = data.courses
+        .where((course) => course.semester == term)
+        .toList(growable: false);
+    _termCache = (
+      source: data.courses,
+      selectedTerm: selectedTerm,
+      term: term,
+      courses: courses,
+    );
+    _matchCache = null;
+    _dayOccurrencesCache.clear();
+    return (term, courses);
+  }
+
+  List<MapEntry<DateTime, List<Occurrence>>> _matches(
+    List<Course> courses,
+    String semester,
+    String query,
+    DateTime now,
+  ) {
+    final cached = _matchCache;
+    if (cached != null &&
+        query == cached.query &&
+        !now.isBefore(cached.computedAt) &&
+        (cached.validUntil == null || now.isBefore(cached.validUntil!))) {
+      return cached.matches;
+    }
+    final matches = searchCourseOccurrences(
+      courses,
+      semester: semester,
+      query: query,
+      now: now,
+    ).entries.toList();
+    // The first upcoming date moves into the completed group when its last
+    // matching class ends. Recompute on the next build at that boundary.
+    DateTime? validUntil;
+    if (matches.isNotEmpty) {
+      for (final event in matches.first.value) {
+        if (event.end.isAfter(now) &&
+            (validUntil == null || event.end.isAfter(validUntil))) {
+          validUntil = event.end;
+        }
+      }
+    }
+    _matchCache = (
+      query: query,
+      computedAt: now,
+      validUntil: validUntil,
+      matches: matches,
+    );
+    return matches;
+  }
+
+  List<Occurrence> _occurrencesOn(List<Course> courses, DateTime date) =>
+      _dayOccurrencesCache.putIfAbsent(
+        date,
+        () => occurrencesOn(courses, date),
+      );
 
   void _queryChanged() {
     if (_scroll.hasClients && _scroll.offset != 0) _scroll.jumpTo(0);
@@ -78,18 +164,12 @@ class _ScheduleSearchPageState extends ConsumerState<ScheduleSearchPage> {
   }
 
   Widget _body(ScheduleData data) {
-    final semester = widget.semester ?? data.semesters.firstOrNull;
-    final courses = data.courses.where((c) => c.semester == semester).toList();
+    final (semester, courses) = _semesterCourses(data);
     if (semester == null || courses.isEmpty) return _emptySchedule();
 
-    final now = schoolNow();
+    final now = ref.read(schoolTimeSourceProvider)();
     final query = _input.text;
-    final matches = searchCourseOccurrences(
-      courses,
-      semester: semester,
-      query: query,
-      now: now,
-    ).entries.toList();
+    final matches = _matches(courses, semester, query, now);
     final inset =
         MediaQuery.textScalerOf(context).scale(AppType.body) >
             AppType.body * 1.5
@@ -164,7 +244,7 @@ class _ScheduleSearchPageState extends ConsumerState<ScheduleSearchPage> {
                     ),
                     const SizedBox(height: AppSpace.sm),
                     ...scheduleDayCourseRows(
-                      occurrencesOn(courses, date),
+                      _occurrencesOn(courses, date),
                       now: now,
                       showRecordingBadges: !data.isDemo,
                       matchingCourses: matchingEvents

@@ -103,66 +103,95 @@ class TeachingFitnessPage extends StatelessWidget {
       dockFeature: PinnedDockFeature.fitness,
       loginOpener: loginOpener,
       officialPageBuilder: officialPageBuilder,
-      resultsBuilder: _buildFitnessResults,
+      sliverResultsBuilder: _buildFitnessResults,
     );
   }
 
-  Widget _buildFitnessResults(
+  TeachingQuerySliverResults _buildFitnessResults(
     BuildContext context, {
     required TeachingFitnessSession session,
     required String selectedTerm,
     required AppVisualPolicy policy,
-    required VoidCallback? onOpenOfficial,
-    required VoidCallback? onOpenLogin,
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final records = session.records;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
-          child: Wrap(
-            spacing: AppSpace.sm,
-            runSpacing: AppSpace.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  '$selectedTerm 体测成绩',
-                  style: theme.textTheme.titleMedium,
+    SliverList buildList({required bool stacked}) => SliverList.builder(
+      itemCount: records.length,
+      itemBuilder: (context, i) => Padding(
+        padding: EdgeInsets.only(
+          bottom: i < records.length - 1 ? AppSpace.md : 0,
+        ),
+        child: _FitnessResultCard(
+          key: ValueKey('teaching-fitness-card-$i'),
+          result: records[i],
+          highContrast: policy.highContrast,
+          stacked: stacked,
+        ),
+      ),
+    );
+    // Scrolling changes sliver constraints even on the same layout branch.
+    late final stackedList = buildList(stacked: true);
+    late final inlineList = buildList(stacked: false);
+
+    return (
+      semanticChildCount: records.length,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.xs,
+              0,
+              AppSpace.xs,
+              AppSpace.md,
+            ),
+            child: Wrap(
+              spacing: AppSpace.sm,
+              runSpacing: AppSpace.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    '$selectedTerm 体测成绩',
+                    style: theme.textTheme.titleMedium,
+                  ),
                 ),
-              ),
-              Text(
-                '共 ${records.length} 条记录',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: tabularTime,
+                Text(
+                  '共 ${records.length} 条记录',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.primary,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: tabularTime,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: AppSpace.md),
-        for (var i = 0; i < records.length; i++) ...[
-          _FitnessResultCard(
-            key: ValueKey('teaching-fitness-card-$i'),
-            result: records[i],
-            highContrast: policy.highContrast,
-          ),
-          if (i < records.length - 1) const SizedBox(height: AppSpace.md),
-        ],
-        const SizedBox(height: AppSpace.md),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
-          child: Text(
-            '以上体测成绩读取自学校教务页面，总分、等级与单项均保留学校原文及原有单位，不自动换算或补造判定；离开页面后不留存本机记录。',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
+        SliverLayoutBuilder(
+          builder: (context, constraints) {
+            final scale = MediaQuery.textScalerOf(context).scale(1.0);
+            final innerWidth =
+                constraints.crossAxisExtent - AppLayout.compactCardInset * 2;
+            final stacked = innerWidth < 260 || scale > 1.4;
+            return stacked ? stackedList : inlineList;
+          },
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.xs,
+              AppSpace.md,
+              AppSpace.xs,
+              0,
+            ),
+            child: Text(
+              '以上体测成绩读取自学校教务页面，总分、等级与单项均保留学校原文及原有单位，不自动换算或补造判定；离开页面后不留存本机记录。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
             ),
           ),
         ),
@@ -176,12 +205,14 @@ class _FitnessResultCard extends StatelessWidget {
     super.key,
     required this.result,
     required this.highContrast,
+    required this.stacked,
   });
 
   static const _emptySchoolValue = '未填写';
 
   final TeachingFitnessResult result;
   final bool highContrast;
+  final bool stacked;
 
   @override
   Widget build(BuildContext context) {
@@ -195,81 +226,74 @@ class _FitnessResultCard extends StatelessWidget {
         .where((e) => e.key.trim().isNotEmpty && e.value.trim().isNotEmpty)
         .toList(growable: false);
 
+    final scoreTile = _FitnessSummaryTile(
+      label: '总成绩',
+      value: scoreText,
+      hasValue: hasScore,
+      emphasize: true,
+      highContrast: highContrast,
+    );
+    final levelTile = _FitnessSummaryTile(
+      label: '等级',
+      value: levelText,
+      hasValue: hasLevel,
+      emphasize: false,
+      highContrast: highContrast,
+    );
+
     return QuietCard(
       cornerRadius: AppRadius.card,
       insideMargin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(AppLayout.compactCardInset),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final scale = MediaQuery.textScalerOf(context).scale(1.0);
-            final stacked = constraints.maxWidth < 260 || scale > 1.4;
-
-            final scoreTile = _FitnessSummaryTile(
-              label: '总成绩',
-              value: scoreText,
-              hasValue: hasScore,
-              emphasize: true,
-              highContrast: highContrast,
-            );
-            final levelTile = _FitnessSummaryTile(
-              label: '等级',
-              value: levelText,
-              hasValue: hasLevel,
-              emphasize: false,
-              highContrast: highContrast,
-            );
-
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(result.plan, style: theme.textTheme.titleMedium),
+            const SizedBox(height: AppSpace.xs),
+            Row(
               children: [
-                Text(result.plan, style: theme.textTheme.titleMedium),
-                const SizedBox(height: AppSpace.xs),
-                Row(
-                  children: [
-                    AppIcon(
-                      AppIcons.calendar,
-                      size: 14,
-                      color: colors.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: AppSpace.xs),
-                    Flexible(
-                      child: Text(
-                        result.term,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                          fontFeatures: tabularTime,
-                        ),
-                      ),
-                    ),
-                  ],
+                AppIcon(
+                  AppIcons.calendar,
+                  size: 14,
+                  color: colors.onSurfaceVariant,
                 ),
-                const SizedBox(height: AppSpace.md),
-                if (stacked) ...[
-                  scoreTile,
-                  const SizedBox(height: AppSpace.sm),
-                  levelTile,
-                ] else
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: scoreTile),
-                      const SizedBox(width: AppSpace.sm),
-                      Expanded(child: levelTile),
-                    ],
+                const SizedBox(width: AppSpace.xs),
+                Flexible(
+                  child: Text(
+                    result.term,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontFeatures: tabularTime,
+                    ),
                   ),
-                const SizedBox(height: AppSpace.md),
-                if (visibleItems.isEmpty)
-                  _FitnessEmptyItemsNotice(highContrast: highContrast)
-                else
-                  _FitnessItemsList(
-                    items: visibleItems,
-                    stacked: stacked,
-                    highContrast: highContrast,
-                  ),
+                ),
               ],
-            );
-          },
+            ),
+            const SizedBox(height: AppSpace.md),
+            if (stacked) ...[
+              scoreTile,
+              const SizedBox(height: AppSpace.sm),
+              levelTile,
+            ] else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: scoreTile),
+                  const SizedBox(width: AppSpace.sm),
+                  Expanded(child: levelTile),
+                ],
+              ),
+            const SizedBox(height: AppSpace.md),
+            if (visibleItems.isEmpty)
+              _FitnessEmptyItemsNotice(highContrast: highContrast)
+            else
+              _FitnessItemsList(
+                items: visibleItems,
+                stacked: stacked,
+                highContrast: highContrast,
+              ),
+          ],
         ),
       ),
     );

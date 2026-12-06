@@ -174,4 +174,43 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('timeline refreshes when the date or archive changes', (
+    tester,
+  ) async {
+    Widget surface(ClassroomArchive data, DateTime? date) => appearanceScope(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ClassroomRecordingTimeline(
+              archive: data,
+              date: date,
+              page: 1,
+              lessonPage: 1,
+              onPage: (_) {},
+              onLessonPage: (_) {},
+              onPlay: (_, _, _) {},
+              busy: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    final firstDate = DateTime(2030, 9, 9);
+    final olderDate = DateTime(2030, 9, 2);
+    await tester.pumpWidget(surface(archive, firstDate));
+    expect(
+      tester.getTopLeft(find.text('a-2')).dy,
+      lessThan(tester.getTopLeft(find.text('a-1')).dy),
+    );
+    await tester.pumpWidget(surface(archive, olderDate));
+    expect(
+      tester.getTopLeft(find.text('a-1')).dy,
+      lessThan(tester.getTopLeft(find.text('a-2')).dy),
+    );
+    await tester.pumpWidget(surface(source('c'), olderDate));
+    expect(find.text('a-1'), findsNothing);
+    expect(find.text('c-1'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

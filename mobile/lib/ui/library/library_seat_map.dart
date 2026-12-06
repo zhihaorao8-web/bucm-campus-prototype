@@ -120,6 +120,7 @@ LibraryFloorMapLayout computeLibraryFloorMapLayout(
     }
   }
 
+  _separateCoincidentSeats(positions, Size(safeWidth, canvasHeight));
   final sizes = _computeIsotropicNodeSizes(positions, usableW, usableH);
   final sortedWidths = [for (final s in sizes) s.width]..sort();
   final medianNodeWidth = sortedWidths.isEmpty
@@ -134,6 +135,159 @@ LibraryFloorMapLayout computeLibraryFloorMapLayout(
   );
 }
 
+/// Separates coincident school coordinates within a small area so every seat
+/// can retain a positive hit target. Distinct source positions stay fixed.
+void _separateCoincidentSeats(List<Offset> positions, Size canvas) {
+  final occupied = positions.toSet();
+  if (occupied.length == positions.length) return;
+
+  final seen = <Offset>{};
+  final nextSlot = <Offset, int>{};
+  final side = math.sqrt(positions.length).ceil() + 1;
+  final width = math.min(8.0, canvas.width);
+  final height = math.min(8.0, canvas.height);
+  for (var i = 0; i < positions.length; i++) {
+    final center = positions[i];
+    if (seen.add(center)) continue;
+    final left = (center.dx - width / 2).clamp(0.0, canvas.width - width);
+    final top = (center.dy - height / 2).clamp(0.0, canvas.height - height);
+    var slot = nextSlot[center] ?? 0;
+    Offset point;
+    do {
+      point = Offset(
+        left + (slot % side + .5) * width / side,
+        top + (slot ~/ side + .5) * height / side,
+      );
+      slot++;
+      // The square has more slots than seats, even if other points occupy it.
+    } while (!occupied.add(point));
+    nextSlot[center] = slot;
+    positions[i] = point;
+  }
+}
+
+class _SeatGrid {
+  _SeatGrid(this.centers, this.cell) {
+    for (var i = 0; i < centers.length; i++) {
+      _buckets.putIfAbsent(_cellAt(centers[i]), () => []).add(i);
+    }
+  }
+
+  final List<Offset> centers;
+  final double cell;
+  final _buckets = <(int, int), List<int>>{};
+
+  (int, int) _cellAt(Offset point) =>
+      ((point.dx / cell).floor(), (point.dy / cell).floor());
+
+  List<int> followingNeighbors(int i) {
+    final (x, y) = _cellAt(centers[i]);
+    final neighbors = <int>[
+      for (var row = y - 1; row <= y + 1; row++)
+        for (var col = x - 1; col <= x + 1; col++)
+          for (final j in _buckets[(col, row)] ?? const <int>[])
+            if (j > i) j,
+    ];
+    // Shrinking a pair changes later pairs. Preserve the original index order.
+    return neighbors..sort();
+  }
+
+  double nearestSpacing(int i, int maxRing) {
+    final center = centers[i];
+    final (x, y) = _cellAt(center);
+    var best = _closestSeat(center, _buckets[(x, y)]!, centers);
+    for (var ring = 1; ring <= maxRing; ring++) {
+      final left = x - ring;
+      final right = x + ring;
+      final top = y - ring;
+      final bottom = y + ring;
+      void scan(int col, int row) {
+        final bucket = _buckets[(col, row)];
+        if (bucket != null) {
+          best = _closestSeat(center, bucket, centers, best);
+        }
+      }
+
+      for (var col = left; col <= right; col++) {
+        scan(col, top);
+        scan(col, bottom);
+      }
+      for (var row = top + 1; row < bottom; row++) {
+        scan(left, row);
+        scan(right, row);
+      }
+      // An unseen cell is at least ring * cell away along one axis.
+      if (best <= ring * cell) return best;
+    }
+    // In a sparse region, a direct scan can cost less than more empty rings.
+    return _closestSeat(
+      center,
+      Iterable<int>.generate(centers.length),
+      centers,
+      best,
+    );
+  }
+}
+
+double _closestSeat(
+  Offset center,
+  Iterable<int> candidates,
+  List<Offset> centers, [
+  double best = double.infinity,
+]) {
+  for (final j in candidates) {
+    final distance = (center - centers[j]).distance;
+    if (distance > .5 && distance < best) best = distance;
+  }
+  return best;
+}
+
+/// Nearest separation along an axis within the perpendicular tolerance band.
+/// Sorting the parallel axis lets each scan stop at the first eligible seat.
+double _axisSpacing(
+  Iterable<Offset> centers, {
+  required double tolerance,
+  required bool horizontal,
+  required double fallback,
+}) {
+  double parallel(Offset p) => horizontal ? p.dx : p.dy;
+  double perpendicular(Offset p) => horizontal ? p.dy : p.dx;
+  final ordered = centers.toList()
+    ..sort((a, b) => parallel(a).compareTo(parallel(b)));
+  final distances = <double>[];
+  for (var i = 0; i < ordered.length; i++) {
+    final origin = ordered[i];
+    final axis = parallel(origin);
+    final cross = perpendicular(origin);
+    var best = double.infinity;
+    for (final step in [-1, 1]) {
+      for (var j = i + step; j >= 0 && j < ordered.length; j += step) {
+        final distance = (axis - parallel(ordered[j])).abs();
+        if (distance >= best) break;
+        if (distance > .5 &&
+            (cross - perpendicular(ordered[j])).abs() <= tolerance) {
+          best = distance;
+          break;
+        }
+      }
+    }
+    if (best.isFinite) distances.add(best);
+  }
+  distances.sort();
+  return distances.isEmpty
+      ? fallback
+      : distances[(distances.length * .35).floor()];
+}
+
+double _collisionLimit(double separation, double gap, double minimum) {
+  final limit = math.max(
+    math.min(minimum, math.max(2.0, separation - .3)),
+    separation - gap,
+  );
+  // A minimum of two pixels overlaps when distinct seats are closer than that.
+  return limit < separation ? limit : separation * .8;
+}
+
 List<Size> _computeIsotropicNodeSizes(
   List<Offset> centers,
   double usableW,
@@ -143,110 +297,91 @@ List<Size> _computeIsotropicNodeSizes(
   if (count == 0) return const [];
   if (count == 1) return const [Size(52.0, 32.0)];
 
+  final useGrid = count > 32;
+  final indices = List<int>.generate(count, (i) => i, growable: false);
+  final estimateCell = math.max(8.0, math.sqrt(usableW * usableH / count));
+  final estimateGrid = useGrid ? _SeatGrid(centers, estimateCell) : null;
+  final maxRing = math.sqrt(count).ceil() ~/ 2;
   final nearestDists = <double>[];
   for (var i = 0; i < count; i++) {
-    var best = double.infinity;
-    for (var j = 0; j < count; j++) {
-      if (i == j) continue;
-      final dist = (centers[i] - centers[j]).distance;
-      if (dist > 0.5 && dist < best) best = dist;
-    }
+    final best =
+        estimateGrid?.nearestSpacing(i, maxRing) ??
+        _closestSeat(centers[i], indices, centers);
     if (best.isFinite) nearestDists.add(best);
   }
   nearestDists.sort();
   final typicalSpacing = nearestDists.isEmpty
       ? 44.0
-      : nearestDists[(nearestDists.length * 0.25).floor()];
+      : nearestDists[(nearestDists.length * .25).floor()];
   final gap = typicalSpacing < 16.0 ? 1.1 : 1.6;
 
   if (typicalSpacing < 26.0) {
-    final base = (typicalSpacing * 0.86).clamp(5.5, 24.0);
-    final side = List<double>.filled(count, base);
+    final base = (typicalSpacing * .86).clamp(5.5, 24.0);
+    final sides = List<double>.filled(count, base);
+    // Dimensions only shrink, so possible collisions fit the 3x3 buckets.
+    final grid = useGrid ? _SeatGrid(centers, base + gap) : null;
     for (var i = 0; i < count; i++) {
-      for (var j = i + 1; j < count; j++) {
-        final dx = (centers[i].dx - centers[j].dx).abs();
-        final dy = (centers[i].dy - centers[j].dy).abs();
-        final needed = (side[i] + side[j]) / 2 + gap;
-        if (dx < needed && dy < needed) {
-          final maxEdge = math.max(dx, dy);
-          final lowerBound = math.min(4.2, math.max(2.0, maxEdge - 0.3));
-          final limit = math.max(lowerBound, maxEdge - gap);
-          side[i] = math.min(side[i], limit);
-          side[j] = math.min(side[j], limit);
+      for (final j in grid?.followingNeighbors(i) ?? indices.skip(i + 1)) {
+        final delta = centers[i] - centers[j];
+        final separation = math.max(delta.dx.abs(), delta.dy.abs());
+        if (separation < (sides[i] + sides[j]) / 2 + gap) {
+          final limit = _collisionLimit(separation, gap, 4.2);
+          sides[i] = math.min(sides[i], limit);
+          sides[j] = math.min(sides[j], limit);
         }
       }
     }
-    return [for (var i = 0; i < count; i++) Size(side[i], side[i])];
+    return [for (final side in sides) Size.square(side)];
   }
 
-  final rowTol = math.max(6.0, usableH * 0.025);
-  final colTol = math.max(6.0, usableW * 0.025);
-  final sameRowDx = <double>[];
-  final sameColDy = <double>[];
-
-  for (var i = 0; i < count; i++) {
-    var bestDx = double.infinity;
-    var bestDy = double.infinity;
-    for (var j = 0; j < count; j++) {
-      if (i == j) continue;
-      final dx = (centers[i].dx - centers[j].dx).abs();
-      final dy = (centers[i].dy - centers[j].dy).abs();
-      if (dy <= rowTol && dx > 0.5 && dx < bestDx) bestDx = dx;
-      if (dx <= colTol && dy > 0.5 && dy < bestDy) bestDy = dy;
-    }
-    if (bestDx.isFinite) sameRowDx.add(bestDx);
-    if (bestDy.isFinite) sameColDy.add(bestDy);
-  }
-
-  sameRowDx.sort();
-  sameColDy.sort();
-  final typicalDx = sameRowDx.isEmpty
-      ? 48.0
-      : sameRowDx[(sameRowDx.length * 0.35).floor()];
-  final typicalDy = sameColDy.isEmpty
-      ? 34.0
-      : sameColDy[(sameColDy.length * 0.35).floor()];
-
-  var targetW = (typicalDx * 0.84).clamp(18.0, 52.0);
-  var targetH = (typicalDy * 0.82).clamp(16.0, 32.0);
+  final typicalDx = _axisSpacing(
+    centers,
+    tolerance: math.max(6.0, usableH * .025),
+    horizontal: true,
+    fallback: 48.0,
+  );
+  final typicalDy = _axisSpacing(
+    centers,
+    tolerance: math.max(6.0, usableW * .025),
+    horizontal: false,
+    fallback: 34.0,
+  );
+  var targetW = (typicalDx * .84).clamp(18.0, 52.0);
+  var targetH = (typicalDy * .82).clamp(16.0, 32.0);
   targetW = math.min(targetW, targetH * 1.65);
   targetH = math.min(targetH, targetW * 1.20);
 
   final widths = List<double>.filled(count, targetW);
   final heights = List<double>.filled(count, targetH);
 
-  void enforceAspect(int index) {
-    widths[index] = math.min(widths[index], heights[index] * 1.65);
-    heights[index] = math.min(heights[index], widths[index] * 1.20);
+  void enforceAspect(int i) {
+    widths[i] = math.min(widths[i], heights[i] * 1.65);
+    heights[i] = math.min(heights[i], widths[i] * 1.20);
   }
 
+  final grid = useGrid
+      ? _SeatGrid(centers, math.max(targetW, targetH) + gap)
+      : null;
   for (var i = 0; i < count; i++) {
-    for (var j = i + 1; j < count; j++) {
+    for (final j in grid?.followingNeighbors(i) ?? indices.skip(i + 1)) {
       final dx = (centers[i].dx - centers[j].dx).abs();
       final dy = (centers[i].dy - centers[j].dy).abs();
       if (dx < (widths[i] + widths[j]) / 2 + gap &&
           dy < (heights[i] + heights[j]) / 2 + gap) {
         if (dx / targetW >= dy / targetH) {
-          final maxW = math.max(
-            math.min(4.5, math.max(2.0, dx - 0.3)),
-            dx - gap,
-          );
-          widths[i] = math.min(widths[i], maxW);
-          widths[j] = math.min(widths[j], maxW);
+          final limit = _collisionLimit(dx, gap, 4.5);
+          widths[i] = math.min(widths[i], limit);
+          widths[j] = math.min(widths[j], limit);
         } else {
-          final maxH = math.max(
-            math.min(4.5, math.max(2.0, dy - 0.3)),
-            dy - gap,
-          );
-          heights[i] = math.min(heights[i], maxH);
-          heights[j] = math.min(heights[j], maxH);
+          final limit = _collisionLimit(dy, gap, 4.5);
+          heights[i] = math.min(heights[i], limit);
+          heights[j] = math.min(heights[j], limit);
         }
         enforceAspect(i);
         enforceAspect(j);
       }
     }
   }
-
   return [for (var i = 0; i < count; i++) Size(widths[i], heights[i])];
 }
 

@@ -172,6 +172,15 @@ Windows 采用固定 Flutter 测试运行器，基线和 Phase 2A 各两轮，�
 - `:app:compileReleaseJavaWithJavac` 通过。为消除 `MainActivity` 原有的 `versionCode` 弃用警告，读取改用 AndroidX 兼容接口。启用 `-Xlint:deprecation` 复编后应用源码零错误、零警告，JDK 和 Gradle 工具链仍有提示。日志 `build/checks/phase4b-release-javac-final.log`。文档检查验证了 423 个本地链接目标，`git diff --check` 通过。
 - Android 真机总验收待复测仅查看本地课表的冷启动分段、关联 Renderer 数量、App 与 Renderer PSS，以及首次学校页面打开。Phase 0 的 51.61 ms 和额外 25.09 MiB 属于改动前基线。
 
+## 性能优化第二轮 Phase 4C 局部计算与结果列表
+
+- 大座位区用空间哈希筛选可能发生碰撞的座位，最近距离搜索在稀疏区保留精确回退。对重合坐标作局部分离，并按实际间距缩小紧邻座位。新增 200 座合成回归，覆盖长条与远端孤点、密集区、坐标重合和极窄画布，逐对检查座位框零重叠。
+- 录播时间线按归档复用排序结果，所选日期变化时更新分组，保留回放的来源身份。学期找课缓存学期课程、关键词匹配和按日排课，输入即时更新，数据或学期替换时失效，跨课程结束时间时重新排序。
+- 考试和体测按需构建结果卡片，各自在列表级计算布局断点，宽度按旧卡片内边距扣减。考试部分失败横幅保留标题后的展示位置，并复用教务查询壳的官方页和登录回调。新增回归覆盖官方页打开时撤下旧结果、重复触发，以及嵌入式标签停用后丢弃登录结果。
+- 8 个定向 Flutter 文件共 127 项通过、2 项条件跳过。日志为 `build/checks/round2-phase4c-targeted.log`。
+- 按 `--changed --base 9743f44 --dry-run` 选择的 4 个宿主步骤通过。静态分析零问题，默认 Flutter 40 个文件共 472 项通过、9 项条件跳过，直取专项 2 个文件共 23 项通过。见 `build/checks/round2-phase4c-changed.log` 和 `build/checks/report-ab16d36e3fca457092181a5360333aea.json`。
+- `--module docs` 核对 425 个本地链接目标，`git diff --check` 通过。文档日志为 `build/checks/round2-phase4c-docs.log`。
+
 ## 0.61 发布验证
 
 - `v0.61` 指向干净候选 `16dd6a599f15d42efda247d58c2d91bb7551b7e1`，基于 `main@70a459d`。Android `0.61 / code21`，Flutter `0.61.0+21`。`quality` 和 `dual-preview` 均通过，Flutter 默认 579 通过 / 9 条件跳过，直取专项 23 通过。[精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47037107182)

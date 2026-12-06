@@ -2014,7 +2014,8 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
 
     if (session != null &&
         status != TeachingQueryStatus.loading &&
-        status != TeachingQueryStatus.results &&
+        (status != TeachingQueryStatus.results ||
+            widget.sliverResultsBuilder != null) &&
         widget.statusNoticeBuilder != null) {
       final custom = widget.statusNoticeBuilder!(
         context,

@@ -9,8 +9,8 @@ import '../common/app_controls.dart';
 import '../common/app_icons.dart';
 import '../common/app_theme.dart';
 import '../common/course_surface.dart';
-import 'teaching_query_view.dart';
 import '../common/visual_policy.dart';
+import 'teaching_query_view.dart';
 
 export 'teaching_query_view.dart'
     show
@@ -138,9 +138,7 @@ class TeachingExamPage extends StatelessWidget {
       loginOpener: loginOpener,
       officialPageBuilder: officialPageBuilder,
       statusNoticeBuilder: _buildExamStatusNotice,
-      resultsShowOfficialAction: (session) =>
-          _failedExamSources(session).isNotEmpty,
-      resultsBuilder: _buildExamResults,
+      sliverResultsBuilder: _buildExamResults,
     );
   }
 
@@ -160,6 +158,32 @@ class TeachingExamPage extends StatelessWidget {
   }) {
     final failedSources = _failedExamSources(session);
     if (failedSources.isEmpty) return null;
+    if (status == TeachingExamStatus.results) {
+      final records = session.records;
+      return TeachingQueryCustomNotice(
+        includesOfficialAction: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildResultsHeader(
+              context,
+              term: displayedResultTerm ?? selectedTerm ?? '',
+              count: records.length,
+            ),
+            const SizedBox(height: AppSpace.md),
+            _buildPartialFailureCard(
+              failedSources: failedSources,
+              availableCategories: {
+                for (final record in records)
+                  _examCategoryLabel(record.category),
+              },
+              onOpenOfficial: onOpenOfficial,
+              onOpenLogin: isBusy ? null : onLogin,
+            ),
+          ],
+        ),
+      );
+    }
     if (status != TeachingExamStatus.unavailable &&
         status != TeachingExamStatus.unsupported &&
         status != TeachingExamStatus.login &&
@@ -289,13 +313,11 @@ class TeachingExamPage extends StatelessWidget {
     );
   }
 
-  Widget _buildExamResults(
+  TeachingQuerySliverResults _buildExamResults(
     BuildContext context, {
     required TeachingExamSession session,
     required String selectedTerm,
     required AppVisualPolicy policy,
-    required VoidCallback? onOpenOfficial,
-    required VoidCallback? onOpenLogin,
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -307,80 +329,62 @@ class TeachingExamPage extends StatelessWidget {
         if (statuses[category] == TeachingExamStatus.empty)
           _examCategoryLabel(category),
     ];
-    final availableCategories = {
-      for (final record in records) _examCategoryLabel(record.category),
-    };
+    SliverList buildList({required bool stacked}) => SliverList.builder(
+      itemCount: records.length,
+      itemBuilder: (context, i) => Padding(
+        padding: EdgeInsets.only(
+          bottom: i < records.length - 1 ? AppSpace.md : 0,
+        ),
+        child: _ExamRecordCard(
+          key: ValueKey('teaching-exam-card-$i'),
+          index: i,
+          exam: records[i],
+          highContrast: policy.highContrast,
+          stacked: stacked,
+        ),
+      ),
+    );
+    // Scrolling changes sliver constraints even on the same layout branch.
+    late final stackedList = buildList(stacked: true);
+    late final inlineList = buildList(stacked: false);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: AppSpace.sm,
-                runSpacing: AppSpace.xs,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      '$selectedTerm 考试安排',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                  Text(
-                    '共 ${records.length} 条安排',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colors.primary,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: tabularTime,
-                    ),
-                  ),
-                ],
-              ),
-              if (failedSources.isEmpty &&
-                  emptySources.isNotEmpty &&
-                  emptySources.length < TeachingExamCategory.values.length) ...[
-                const SizedBox(height: 2),
-                Text(
-                  '${emptySources.join('、')}无安排',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ],
+    return (
+      semanticChildCount: records.length,
+      slivers: [
+        if (failedSources.isEmpty)
+          SliverToBoxAdapter(
+            child: _buildResultsHeader(
+              context,
+              term: selectedTerm,
+              count: records.length,
+              emptySources: emptySources,
+            ),
+          ),
+        SliverPadding(
+          padding: const EdgeInsets.only(top: AppSpace.md),
+          sliver: SliverLayoutBuilder(
+            builder: (context, constraints) {
+              final scale = MediaQuery.textScalerOf(context).scale(1.0);
+              final innerWidth =
+                  constraints.crossAxisExtent - AppLayout.compactCardInset * 2;
+              final stacked = innerWidth < 260 || scale > 1.4;
+              return stacked ? stackedList : inlineList;
+            },
           ),
         ),
-        if (failedSources.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.md),
-          _buildPartialFailureCard(
-            failedSources: failedSources,
-            availableCategories: availableCategories.toList(growable: false),
-            onOpenOfficial: onOpenOfficial,
-            onOpenLogin: onOpenLogin,
-          ),
-        ],
-        const SizedBox(height: AppSpace.md),
-        for (var i = 0; i < records.length; i++) ...[
-          _ExamRecordCard(
-            key: ValueKey('teaching-exam-card-$i'),
-            index: i,
-            exam: records[i],
-            highContrast: policy.highContrast,
-          ),
-          if (i < records.length - 1) const SizedBox(height: AppSpace.md),
-        ],
-        const SizedBox(height: AppSpace.md),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
-          child: Text(
-            '以上安排读取自学校教务页面，时间保留学校原文；离开页面后不留存本机记录。',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.xs,
+              AppSpace.md,
+              AppSpace.xs,
+              0,
+            ),
+            child: Text(
+              '以上安排读取自学校教务页面，时间保留学校原文；离开页面后不留存本机记录。',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
             ),
           ),
         ),
@@ -388,9 +392,56 @@ class TeachingExamPage extends StatelessWidget {
     );
   }
 
+  Widget _buildResultsHeader(
+    BuildContext context, {
+    required String term,
+    required int count,
+    List<String> emptySources = const [],
+  }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Semantics(
+                header: true,
+                child: Text('$term 考试安排', style: theme.textTheme.titleMedium),
+              ),
+              Text(
+                '共 $count 条安排',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: tabularTime,
+                ),
+              ),
+            ],
+          ),
+          if (emptySources.isNotEmpty &&
+              emptySources.length < TeachingExamCategory.values.length) ...[
+            const SizedBox(height: 2),
+            Text(
+              '${emptySources.join('、')}无安排',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildPartialFailureCard({
     required List<(TeachingExamCategory, TeachingExamStatus)> failedSources,
-    required List<String> availableCategories,
+    required Set<String> availableCategories,
     required VoidCallback? onOpenOfficial,
     required VoidCallback? onOpenLogin,
   }) {
@@ -439,11 +490,13 @@ class _ExamRecordCard extends StatelessWidget {
     required this.index,
     required this.exam,
     required this.highContrast,
+    required this.stacked,
   });
 
   final int index;
   final TeachingExam exam;
   final bool highContrast;
+  final bool stacked;
 
   @override
   Widget build(BuildContext context) {
@@ -457,109 +510,100 @@ class _ExamRecordCard extends StatelessWidget {
       if (exam.note.trim().isNotEmpty) ('备注', exam.note),
     ];
 
+    final categoryBadge = _ExamCategoryBadge(
+      key: ValueKey('teaching-exam-category-$index'),
+      category: exam.category,
+      highContrast: highContrast,
+    );
+
     return QuietCard(
       cornerRadius: AppRadius.card,
       insideMargin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(AppLayout.compactCardInset),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final scale = MediaQuery.textScalerOf(context).scale(1.0);
-            final stacked = constraints.maxWidth < 260 || scale > 1.4;
-            final categoryBadge = _ExamCategoryBadge(
-              key: ValueKey('teaching-exam-category-$index'),
-              category: exam.category,
-              highContrast: highContrast,
-            );
-
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (stacked) ...[
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: categoryBadge,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (stacked) ...[
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: categoryBadge,
+              ),
+              const SizedBox(height: AppSpace.xs),
+              Text(exam.course, style: theme.textTheme.titleMedium),
+            ] else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      exam.course,
+                      style: theme.textTheme.titleMedium,
+                    ),
                   ),
-                  const SizedBox(height: AppSpace.xs),
-                  Text(exam.course, style: theme.textTheme.titleMedium),
-                ] else
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          exam.course,
-                          style: theme.textTheme.titleMedium,
+                  const SizedBox(width: AppSpace.sm),
+                  categoryBadge,
+                ],
+              ),
+            const SizedBox(height: AppSpace.sm),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: highContrast
+                    ? colors.surfaceContainerHighest
+                    : colors.primaryContainer.withValues(alpha: .58),
+                borderRadius: BorderRadius.circular(AppRadius.small),
+                border: Border.all(
+                  width: highContrast ? 1 : .7,
+                  color: highContrast
+                      ? colors.outline
+                      : colors.primary.withValues(alpha: .22),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.md,
+                  vertical: AppSpace.sm,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: AppIcon(
+                        AppIcons.clock,
+                        size: AppControl.icon,
+                        color: highContrast ? colors.onSurface : colors.primary,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Expanded(
+                      child: Text(
+                        timeText,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: highContrast
+                              ? colors.onSurface
+                              : colors.onPrimaryContainer,
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: tabularTime,
                         ),
                       ),
-                      const SizedBox(width: AppSpace.sm),
-                      categoryBadge,
-                    ],
-                  ),
-                const SizedBox(height: AppSpace.sm),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: highContrast
-                        ? colors.surfaceContainerHighest
-                        : colors.primaryContainer.withValues(alpha: .58),
-                    borderRadius: BorderRadius.circular(AppRadius.small),
-                    border: Border.all(
-                      width: highContrast ? 1 : .7,
-                      color: highContrast
-                          ? colors.outline
-                          : colors.primary.withValues(alpha: .22),
                     ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpace.md,
-                      vertical: AppSpace.sm,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: AppIcon(
-                            AppIcons.clock,
-                            size: AppControl.icon,
-                            color: highContrast
-                                ? colors.onSurface
-                                : colors.primary,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpace.sm),
-                        Expanded(
-                          child: Text(
-                            timeText,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: highContrast
-                                  ? colors.onSurface
-                                  : colors.onPrimaryContainer,
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: tabularTime,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (details.isNotEmpty) ...[
-                  const SizedBox(height: AppSpace.md),
-                  for (var i = 0; i < details.length; i++) ...[
-                    _ExamFieldRow(
-                      label: details[i].$1,
-                      value: details[i].$2,
-                      stacked: stacked,
-                    ),
-                    if (i < details.length - 1)
-                      const SizedBox(height: AppSpace.xs),
                   ],
-                ],
+                ),
+              ),
+            ),
+            if (details.isNotEmpty) ...[
+              const SizedBox(height: AppSpace.md),
+              for (var i = 0; i < details.length; i++) ...[
+                _ExamFieldRow(
+                  label: details[i].$1,
+                  value: details[i].$2,
+                  stacked: stacked,
+                ),
+                if (i < details.length - 1) const SizedBox(height: AppSpace.xs),
               ],
-            );
-          },
+            ],
+          ],
         ),
       ),
     );
