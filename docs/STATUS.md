@@ -10,6 +10,33 @@
 | 当前主线基线 | `origin/main@494bca3` 已合入首轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## 性能优化第二轮真机合并验收
+
+- 从 `494bca3126197be659ad88948833ae4129f98448`（A）和 `a28ee8d9e143cce2ded5af7c2bdd6420cbc725d4`（B）分别归档构建隔离 Release APK。两包均为 `0.61 / code21`、仅 ARM64、Dart AOT、R8 `8.11.18` 及同一专用开发证书的 v2 签名。本地验签包与手机暂存、安装后 APK 摘要一致。A 的 SHA-256 为 `a91198355f0064769ad10205850b6cbcab5e28408f5a384a427eb02700648f89`，B 为 `bac2ed2234761493ff4f17ffb4913c7da21ff4c5c4acdc041bbdabf353ad0b65`。
+- 候选源码对应的 `python scripts/check.py --all` 已通过 27 个宿主步骤，静态分析零问题，Flutter 默认 642 项通过、10 项条件跳过，直取专项 23 项通过。本地宿主报告为 `build/checks/report-3f26959af30d48d0b0ed8c3bccc7c956.json`。
+- Android 真机完成 29 轮。冷启动交替 A/B 各 6 轮，候选首次 WebView 验证 1 轮，冷切周、热切周、400 条成绩滚动及大档案各按 A/B/B/A 采样。面板、Android 应用及 Flutter 显示采样均为 120 Hz，探针均为浅色、窗口亮度 0.18，电池温度为 31.0–35.2 °C。数据均为合成夹具。
+
+| 场景 | 同口径 A → B | 验证结论 |
+|---|---|---|
+| Phase 4B 冷启动 | `TotalTime` 441.50 → 383.50 ms，`WaitTime` 447.50 → 391.00 ms，`configureFlutterEngine` 55.67 → 2.70 ms，Dart TTID / TTFD 101.79 / 73.99 → 95.71 / 73.94 ms | 逐版取中位数。启动时同步禁用 WebView 调试由 52.81 ms 变为未调用。启动约 7.5 秒后，两版业务活 WebView 均为 0，关联 Renderer 每轮为 1 → 0。 |
+| Phase 4B PSS 与首次守卫 | App / Renderer / 总 PSS 214.88 / 8.64 / 223.54 → 171.39 / 0.00 / 171.39 MiB，总 PSS 的配对差中位数为 −52.22 MiB | 候选 `prepareWebView` 在主线程完成，耗时 42.23 ms。创建回调在原生完成事件后 56.23 ms，受限视图加载本地空页并成功销毁。 |
+| Phase 4A 冷切周 | UI p99 53.75 → 44.07 ms，Raster p95 8.48 → 20.07 ms，超 8.33 ms 帧占比 8.09% → 21.80% | 每版 48 次，从第 4 周到第 28 周，生产 LRU 首查询全部未命中。UI p99 降低，Raster p95 和超预算占比升高。 |
+| Phase 4A 热切周 | UI p99 51.35 → 42.42 ms，Raster p95 8.57 → 21.41 ms，超 8.33 ms 帧占比 8.64% → 24.09% | 每版 48 次，预热第 4、5 周后往返，生产 LRU 首查询全部命中。UI p99 降低，Raster p95 和超预算占比升高。 |
+| Phase 3 固定底栏成绩 | UI p99 5.44 → 5.42 ms，Raster p95 8.80 → 7.32 ms，Raster 超 8.33 ms 帧占比 5.22% → 2.79% | 四席浮动液态玻璃底栏，「全部学期」400 条，按帧起点计算的帧率约 111.54 → 112.44 FPS。Raster 最大值 17.41 → 22.08 ms。 |
+
+Phase 2A 使用同一连续帧回调页。最长帧间隔取两轮最大值并包含跨操作边界的相邻帧对，UI 最大值取起点位于操作窗口内的帧。四轮覆盖保存均逐字节核对备份。录播冷查从新实例启动，保留系统文件页缓存。
+
+| Phase 2A 操作 | 墙钟中位数（ms） | 最长帧间隔（ms） | UI 最大值（ms） |
+|---|---:|---:|---:|
+| 4,200 门课表加载 | 72.81 → 116.71 | 33.31 → 8.33 | 3.56 → 4.70 |
+| 4,200 门课表覆盖保存 | 167.30 → 149.97 | 83.28 → 8.33 | 1.75 → 4.49 |
+| 6,000 条录播冷查 | 62.65 → 63.02 | 33.30 → 8.33 | 0.26 → 1.71 |
+| 6,000 条录播热查 10 次 | 526.10 → 16.28 | 33.31 → 8.33 | 0.37 → 0.24 |
+| 录播逐门保存并查询 5 次 | 651.68 → 163.28 | 41.64 → 8.33 | 3.49 → 2.42 |
+
+- 真机合并采样完成，待用户审核。冷启动 PSS 与大档案最长帧间隔下降，切周 Raster p95 及超预算占比上升，课表加载墙钟耗时增加 43.90 ms。该对照覆盖合并候选的整体表现。学校页面首次打开、Phase 1C 视觉连续性及其余刷新率档位的对照仍待验。
+- 恢复时发现系统自动亮度数值漂移，写回初始值后复核匹配。刷新率设置、面板模式、亮度和主题均通过回读，两包及手机暂存文件已清理。手机普通安装包路径与 SHA-256、本机普通 Release APK SHA-256 均与采样前一致。逐轮明细及原始帧、配对汇总、签名核验和恢复回读保存在本地 `build/perf-round2-final/`。
+
 ## 性能优化第二轮 Phase 0 基线补采
 
 - 在同一台 Android 17 真机用隔离 Release 探针采样，系统 WebView 为 `158.0.8127.92`。探针源码 `74f67bf` 与 `origin/main@494bca3` 的 Git 树一致。两包均启用 R8 `8.11.18` 和 Dart AOT，使用独立包名与探针签名，两次设备安装摘要均与目标 APK 相符。
@@ -137,7 +164,7 @@ Windows 采用固定 Flutter 测试运行器，基线和 Phase 2A 各两轮，�
 | 60 门录播热态查询 20 次 | 1947.61 → 14.25 | 97.45 → 3.02 | 163.41 → 145.42 | 20 → 0 |
 | 录播逐门保存并查询 10 次 | 3769.65 → 467.04 | 174.54 → 6.23 | 169.30 → 164.15 | 20 → 0 |
 
-宿主检查与合成量化已通过。课表首次保存及录播冷态查询的总耗时中位数上升，课表覆盖保存的进程峰值 RSS 增加约 4 MiB。Android 真机大档案最长帧间隔复测待验。
+宿主检查与合成量化已通过。课表首次保存及录播冷态查询的总耗时中位数上升，课表覆盖保存的进程峰值 RSS 增加约 4 MiB。Android 真机最长帧间隔见[真机合并验收](#性能优化第二轮真机合并验收)。
 
 ## 性能优化第二轮 Phase 3 固定底栏与成绩列表
 
@@ -152,7 +179,7 @@ Windows 采用固定 Flutter 测试运行器，基线和 Phase 2A 各两轮，�
 | `--changed --base ed2b27a`，先核对 `--dry-run` | 静态分析零问题。默认 52 个文件，562 项通过 / 10 项条件跳过。直取专项 2 个文件，23 项通过 | `build/checks/report-7cd486aaf934493fb2b08fe35746759c.json`、`build/checks/round2-phase3-changed.log` |
 | `--module docs` 与 `git diff --check` | 422 个文档本地链接目标与差异检查通过 | `build/checks/round2-phase3-docs.log` |
 
-本轮完成 Windows 宿主验证。Android 真机 120/90 Hz 固定底栏 400 条成绩列表滚动 Raster p95 复测待用户审核确认，可在 Phase 3 补采或随 Phase 4 统一验收。
+Windows 宿主验证与 Android 真机 120 Hz 固定底栏 400 条成绩列表滚动已采集，90 Hz 复测待验。[真机合并验收](#性能优化第二轮真机合并验收)
 
 ## 性能优化第二轮 Phase 4A 课表切周减负
 
@@ -161,7 +188,7 @@ Windows 采用固定 Flutter 测试运行器，基线和 Phase 2A 各两轮，�
 - 6 个定向 Flutter 文件共 63 项通过，日志为 `build/checks/round2-phase4a-targeted.log`。
 - 按 `--changed --base 2f4cf60 --dry-run` 选择的 4 个宿主步骤通过。静态分析零问题，默认 Flutter 42 个文件共 476 项通过、9 项条件跳过，直取专项 2 个文件共 23 项通过。见 `build/checks/round2-phase4a-changed.log` 和 `build/checks/report-9cb98533322147448e5b2f94d390e835.json`。
 - `--module docs` 核对 424 个本地链接目标，`git diff --check` 通过。文档日志为 `build/checks/round2-phase4a-docs.log`。
-- Android 真机 120 Hz 冷、热切周的 UI p99 留待总验收。60 / 90 Hz 同档冷切配对仍需补采。
+- Android 真机 120 Hz 冷、热切周结果见[真机合并验收](#性能优化第二轮真机合并验收)。60 / 90 Hz 同档冷切配对仍需补采。
 
 ## 性能优化第二轮 Phase 4B WebView 延迟初始化
 
@@ -170,7 +197,7 @@ Windows 采用固定 Flutter 测试运行器，基线和 Phase 2A 各两轮，�
 - Flutter 宿主测试使用合成平台与通道，覆盖首次调用、并发、准备完成后的首帧挂载、失败与重试，以及三个无头入口在准备期间取消的时序。
 - 定向回归 150 项通过。按 `--changed --base 83ed9bf --dry-run` 选定的宿主检查通过，静态分析零问题，66 个默认 Flutter 测试文件合计 634 项通过、10 项条件跳过，直取专项 23 项通过。日志 `build/checks/phase4b-focused-final.log`、`build/checks/phase4b-changed.log`，报告 `build/checks/report-05e553bb15dd430daacbe1873154c645.json`。
 - `:app:compileReleaseJavaWithJavac` 通过。为消除 `MainActivity` 原有的 `versionCode` 弃用警告，读取改用 AndroidX 兼容接口。启用 `-Xlint:deprecation` 复编后应用源码零错误、零警告，JDK 和 Gradle 工具链仍有提示。日志 `build/checks/phase4b-release-javac-final.log`。文档检查验证了 423 个本地链接目标，`git diff --check` 通过。
-- Android 真机总验收待复测仅查看本地课表的冷启动分段、关联 Renderer 数量、App 与 Renderer PSS，以及首次学校页面打开。Phase 0 的 51.61 ms 和额外 25.09 MiB 属于改动前基线。
+- Android 真机已完成离线冷启动分段、Renderer 与 PSS 及首次受限空页守卫采样。首次学校页面打开待验。[真机合并验收](#性能优化第二轮真机合并验收)
 
 ## 性能优化第二轮 Phase 4C 局部计算与结果列表
 
