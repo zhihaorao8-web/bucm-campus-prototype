@@ -43,6 +43,13 @@
 - C、D 两组销毁后业务侧活 View 和系统 WebView 计数均归零，三轮均在打开、销毁后约 10 秒与 60 秒、重开的离散采样点观察到同一个关联 Renderer PID。原生空页已复现该行为，P7 归因于系统 WebView 平台驻留并封档。观察窗口覆盖销毁后约一分钟。
 - `final-device-check.json` 回读确认已恢复原刷新率设置和面板模式，探针包与设备暂存 APK 已移除，设备正常安装包和本机普通 APK 摘要均与测试前一致。原始证据仅保存在本地 `build/perf-round2-phase0/`，包括 `report.md`、`summary.json` 和设备恢复回读。
 
+## 性能优化第二轮 Phase 1A-1 Horizon 着色器
+
+- 合入 `mobile/shaders/backdrop_horizon_gradient.frag`，将四个顶点的 3D simplex 噪声计算改为三个顶点的 2D simplex 噪声计算。振幅为 `0.048`，采样沿 x、y 方向分别以 `t * 0.24` 和 `t * 0.09` 移动。着色器源码与审阅文件逐字节一致，22 个浮点 uniform 槽位逐项对应 `quiet_backdrop.dart` 的 Horizon 绑定。
+- 在 Windows 宿主用项目 Flutter SDK 的 `impellerc` 生成 Android 运行时 SkSL、GLES、GLES3 和 Vulkan 着色器包。单独编译的 Vulkan SPIR-V 1.3 产物通过 `spirv-val --target-env vulkan1.1`，反射结果与 Dart 槽位顺序一致。本地编译产物位于 `build/checks/round2-phase1a1-shader/`。
+- `--changed --base origin/main --dry-run` 因共享着色器选择全部宿主检查。实际运行 27 个步骤全部通过。`flutter analyze --no-pub` 零问题，默认 Flutter 合成测试 610 项通过、9 项条件跳过，包含 `atmosphere_test.dart`。课堂直取专项 23 项通过，文档链接检查与 `git diff --check` 通过。宿主报告 `build/checks/report-81c047c813e044eea6f34e4817a4ff69.json`。
+- Android 真机的 Horizon 静态外观、动态连续性与 GPU 开销对照待验。
+
 ## 0.61 发布验证
 
 - `v0.61` 指向干净候选 `16dd6a599f15d42efda247d58c2d91bb7551b7e1`，基于 `main@70a459d`。Android `0.61 / code21`，Flutter `0.61.0+21`。`quality` 和 `dual-preview` 均通过，Flutter 默认 579 通过 / 9 条件跳过，直取专项 23 通过。[精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47037107182)
