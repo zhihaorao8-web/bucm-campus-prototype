@@ -4,30 +4,35 @@
 
 ## 当前基线
 
-- **最新公开发布**为 Android 预发布 **小杏er `0.62 / code22`**。标签 `v0.62` 指向发布提交 `03aed4f`，其父提交为 `494bca3`。发布提交的 Flutter Android CI 已通过。[0.62 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.62) · [候选提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47354871086)
-- **当前主线基线**为 `origin/main@494bca3`，已合入首轮性能优化。该 Git 树与 PR 分支头 `74f67bf` 相同，版本为 `0.61 / code21`，第二轮工作分支从此提交起步。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28)
+- **最新公开发布**为 Android 预发布 **小杏er `0.63 / code23`**（`v0.63@520c36f` 基于 `6f0451b`）。发布提交的 `quality` 与 `dual-preview` 均已通过。[0.63 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.63) · [精确提交 CI 47663037723](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47663037723)
+- **0.63 的主线起点**为 `main@6f0451b`，已合入首轮及第二轮性能优化。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29)
 - **主线包含的既有改动**
   - [PR #23](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/23)（`main@2d17f72`）：默认 3 席底栏（「今日／课表／更多」）、可选 1 项固定常用入口（图书馆 / 考试 / 成绩 / 体测）与顶栏独立「应用设置」。
   - [PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24)（`main@7114dc1`）：代码结构优化阶段 1–4B（消除循环导入、统一受限 WebView 与会话代次守卫、瘦身 `AppShell`、拆解图书馆 UI 与 `ClassroomCoursePage`、`mobile/lib/ui/` 79 个文件按域归档为 8 个子目录）。
   - [PR #26](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/26)（`main@70a459d`）：校园登录集中在「更多」，功能页顶栏图钉、图书馆透明顶栏及教务线路控件等实看调整。
 - **分支保护**要求 GitHub `main` 的 `quality` 检查通过。正式生产签名与后续版本发布均待用户对应授权。
 
-## 性能优化第二轮
+## 0.63 发布与主线同步
 
-工作分支为 `codex/perf-round2-optimization`。合并候选 `a28ee8d` 已通过 27 个全量宿主步骤，并与 `494bca3` 完成隔离 Release 真机对照。29 轮采样及设备恢复均已核对。切周在 UI p99 降低的同时出现 Raster p95 和超预算占比上升，合并结果待用户审核。Phase 1C 的视觉连续性待验。[真机合并验收](STATUS.md#性能优化第二轮真机合并验收) · [Phase 1C 真机复测](STATUS.md#phase-1c-的-120-hz-真机复测)
+- `v0.63` 已公开预发布。开发签名双包与校验文件已逐项比对 GitHub 回读结果。[发布说明](releases/0.63.md) · [发布验证](STATUS.md#063-发布验证)
+- 主线同步涵盖 Android `0.63 / code23` 与 Flutter `0.63.0+23` 的版本源、变更记录、README 和发布文档。`codex/release/0.63` 至 `main` 的 PR 须通过精确 HEAD 的 `quality` 检查。
+
+## 性能优化第二轮（已合入 `main@6f0451b`）
+
+工作分支 `codex/perf-round2-optimization` 已通过 PR #29 合入。合并前的 `a28ee8d` 已通过 27 个全量宿主步骤，并与 `494bca3` 完成隔离 Release 真机对照。29 轮采样及设备恢复均已核对。切周 UI p99 降低，Raster p95 和超预算占比上升。Phase 1C 的视觉连续性待验。[真机合并验收](STATUS.md#性能优化第二轮真机合并验收) · [Phase 1C 真机复测](STATUS.md#phase-1c-的-120-hz-真机复测)
 
 | 阶段 | 范围与验证依据 | 状态 |
 |---|---|---|
 | Phase 0 | 隔离 Release 真机基线，覆盖切周、冷启动分段与空 WebView 驻留，回读确认设备已恢复。 | 已完成 |
 | Phase 1A-1 | Horizon 背景改用 2D simplex 噪声，核对 Dart uniform 绑定、受影响宿主检查及 Android 着色器编译，真机对照画面和 GPU 开销。[验证记录](STATUS.md#性能优化第二轮-phase-1a-1-horizon-着色器) | 宿主通过。合并候选版的 120 Hz 同档样本中，Horizon GPU 均频降低 60.6%，Raster p95 从 6.90 升至 11.21 ms，视觉连续性待验。 |
 | Phase 1A-2 | 背景、上课波浪与加载环改用稳态 Timer。核对真实重绘、相位连续、交互切换与生命周期降级。[验证记录](STATUS.md#性能优化第二轮-phase-1a-2-持续动效调度) | 宿主通过。真机四轮共 20 次底栏切页均检测到 Boost，候选同档切页帧时仍超过 8.33 ms 帧预算。 |
-| Phase 1B | 采用 1/4 离屏渲染，按相同场景对照绘制、真机帧时和开销。[验证记录](STATUS.md#性能优化第二轮-phase-1b-离屏背景) | `0a32115` 已推送，宿主通过。真机四轮采样完成，A2 应用 60 Hz。前三轮为应用端 120 Hz，稳态 GPU 均频下降，Raster p95 退化，设备恢复通过。待审核。 |
-| Phase 1C | 同一 Dart Zone 的稳态时钟共享 33 ms 脉冲，离屏贴图以 `FilterQuality.low` 放大。验证时钟生命周期、滤镜和真机帧时。[验证记录](STATUS.md#性能优化第二轮-phase-1c-共享脉冲与离屏采样) | `26c0a3c` 宿主通过。真机四轮及设备恢复完成。相对 Phase 1B，稳态帧率从约 60.7 降至 30.3 FPS，稳态 Raster p95 降低，切页 Raster p95 升高。视觉连续性待验，待审核。 |
-| Phase 2A | 大课表及录播档案的编码、解析和校验下沉至 Worker Isolate，录播角标复用内存索引。[验证记录](STATUS.md#性能优化第二轮-phase-2a-大档案读写与录播索引) | 宿主定向 73 项、模块默认 176 项和直取 23 项、恢复流程 68 项、受影响消费者补跑 424 项通过。Android 真机五个大档案操作的最长帧间隔降至约 8.33 ms，4,200 门课表加载的墙钟中位数从 72.81 升至 116.71 ms。待审核。 |
-| Phase 3 | 3A 精简公共卡片，成绩列表共享布局并复用列表实例，顶栏复用操作列表。3B 缓存液态玻璃滤镜，移除底栏透镜内层模糊。[宿主报告及计数](STATUS.md#性能优化第二轮-phase-3-固定底栏与成绩列表) | 宿主定向 93 项、Windows Impeller 11 项、按变更默认 562 项及直取 23 项通过。120 Hz 真机固定底栏 400 条成绩滚动 Raster p95 从 8.80 降至 7.32 ms，最大值从 17.41 升至 22.08 ms。待审核，90 Hz 待测。 |
-| Phase 4A | 周网格共用卡片材质与录播角标订阅，课程按压动画按需初始化。[宿主验证](STATUS.md#性能优化第二轮-phase-4a-课表切周减负) | 宿主定向 63 项、按变更默认 476 项及直取 23 项通过。120 Hz 真机冷、热切周 UI p99 分别从 53.75 / 51.35 降至 44.07 / 42.42 ms，Raster p95 分别从 8.48 / 8.57 升至 20.07 / 21.41 ms。待审核，60 / 90 Hz 同档冷切及 16 / 11 ms 门槛待复核。 |
-| Phase 4B | 首次使用前在 Android 主线程禁用 WebView 调试。3 个无头入口、6 个可见入口及原生清会话、下载均受守卫约束。[验证记录](STATUS.md#性能优化第二轮-phase-4b-webview-延迟初始化) | 宿主回归及 Release Java 编译通过。真机冷启动关联 Renderer 每轮 1 → 0，总 PSS 中位数 223.54 → 171.39 MiB，空页守卫回调顺序通过。待审核，首次真实学校页面打开待验。 |
-| Phase 4C | 图书馆座位邻接空间分桶，录播时间线与学期找课缓存派生数据，考试和体测结果按需构建。[验证记录](STATUS.md#性能优化第二轮-phase-4c-局部计算与结果列表) | 宿主定向 127 项、按变更默认 472 项及直取 23 项通过，待审核。 |
+| Phase 1B | 采用 1/4 离屏渲染，按相同场景对照绘制、真机帧时和开销。[验证记录](STATUS.md#性能优化第二轮-phase-1b-离屏背景) | `0a32115` 已推送，宿主通过。真机四轮采样完成，A2 应用 60 Hz。前三轮为应用端 120 Hz，稳态 GPU 均频下降，Raster p95 退化，设备恢复通过。 |
+| Phase 1C | 同一 Dart Zone 的稳态时钟共享 33 ms 脉冲，离屏贴图以 `FilterQuality.low` 放大。验证时钟生命周期、滤镜和真机帧时。[验证记录](STATUS.md#性能优化第二轮-phase-1c-共享脉冲与离屏采样) | `26c0a3c` 宿主通过。真机四轮及设备恢复完成。相对 Phase 1B，稳态帧率从约 60.7 降至 30.3 FPS，稳态 Raster p95 降低，切页 Raster p95 升高。视觉连续性待验。 |
+| Phase 2A | 大课表及录播档案的编码、解析和校验下沉至 Worker Isolate，录播角标复用内存索引。[验证记录](STATUS.md#性能优化第二轮-phase-2a-大档案读写与录播索引) | 宿主定向 73 项、模块默认 176 项和直取 23 项、恢复流程 68 项、受影响消费者补跑 424 项通过。Android 真机五个大档案操作的最长帧间隔降至约 8.33 ms，4,200 门课表加载的墙钟中位数从 72.81 升至 116.71 ms。 |
+| Phase 3 | 3A 精简公共卡片，成绩列表共享布局并复用列表实例，顶栏复用操作列表。3B 缓存液态玻璃滤镜，移除底栏透镜内层模糊。[宿主报告及计数](STATUS.md#性能优化第二轮-phase-3-固定底栏与成绩列表) | 宿主定向 93 项、Windows Impeller 11 项、按变更默认 562 项及直取 23 项通过。120 Hz 真机固定底栏 400 条成绩滚动 Raster p95 从 8.80 降至 7.32 ms，最大值从 17.41 升至 22.08 ms。90 Hz 待测。 |
+| Phase 4A | 周网格共用卡片材质与录播角标订阅，课程按压动画按需初始化。[宿主验证](STATUS.md#性能优化第二轮-phase-4a-课表切周减负) | 宿主定向 63 项、按变更默认 476 项及直取 23 项通过。120 Hz 真机冷、热切周 UI p99 分别从 53.75 / 51.35 降至 44.07 / 42.42 ms，Raster p95 分别从 8.48 / 8.57 升至 20.07 / 21.41 ms。60 / 90 Hz 同档冷切及 16 / 11 ms 门槛待复核。 |
+| Phase 4B | 首次使用前在 Android 主线程禁用 WebView 调试。3 个无头入口、6 个可见入口及原生清会话、下载均受守卫约束。[验证记录](STATUS.md#性能优化第二轮-phase-4b-webview-延迟初始化) | 宿主回归及 Release Java 编译通过。真机冷启动关联 Renderer 每轮 1 → 0，总 PSS 中位数 223.54 → 171.39 MiB，空页守卫回调顺序通过。首次真实学校页面打开待验。 |
+| Phase 4C | 图书馆座位邻接空间分桶，录播时间线与学期找课缓存派生数据，考试和体测结果按需构建。[验证记录](STATUS.md#性能优化第二轮-phase-4c-局部计算与结果列表) | 宿主定向 127 项、按变更默认 472 项及直取 23 项通过。 |
 
 P7 已封档。原生与插件空页销毁后均可复现系统 WebView 平台保活，Phase 4B 聚焦启动时提前触发的初始化。
 

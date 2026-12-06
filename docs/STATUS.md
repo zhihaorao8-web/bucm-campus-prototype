@@ -6,9 +6,16 @@
 
 | 维度 | 当前状态 |
 |---|---|
-| 最新公开发布 | Android 预发布 **小杏er `0.62 / code22`**（`v0.62@03aed4f` 基于 `494bca3`）。[0.62 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.62) |
-| 当前主线基线 | `origin/main@494bca3` 已合入首轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) |
+| 最新公开发布 | Android 预发布 **小杏er `0.63 / code23`**（`v0.63@520c36f` 基于 `6f0451b`）。[0.63 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.63) |
+| 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
+
+## 0.63 发布验证
+
+- GitHub 预发布 `v0.63` 指向 `520c36fa7e5d6c73f6de7a308cba8c8d1e4fb5a3`，其父提交为 `6f0451b0a5bc871d5c9342104dc6b2bc816fcea9`。Android 为 `0.63 / code23`，Flutter 为 `0.63.0+23`。[0.63 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.63)
+- 版本同步后本地 `scripts/check.py --all` 通过 27 个宿主步骤，静态分析零问题，Flutter 默认 642 项通过、10 项条件跳过，直取专项 23 项通过。报告为 `build/checks/report-063f2ecd6c6d473fb58b30b535a59def.json`。
+- 精确源码的 `quality` 与 `dual-preview` 均已通过。顺序构建的两个本地 APK 通过 `verify_apks.py` 的发布核验，包名、版本、构建号和内嵌源码标识一致，已分别核对构建模式与兼容开发签名。[精确提交 CI 47663037723](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47663037723)
+- GitHub 回读确认 `v0.63` 为预发布。正常版、测试版、`SHA256SUMS.txt` 与 `build-metadata.json` 的名称、大小和 SHA-256 均与本地文件一致。[四份附件的校验记录](releases/0.63.md#发布与校验)
 
 ## 性能优化第二轮真机合并验收
 
