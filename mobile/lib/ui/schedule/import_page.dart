@@ -597,30 +597,35 @@ class _ImportPageState extends ConsumerState<ImportPage> {
             ),
           ),
           body: SafeArea(
-            child: InAppWebView(
-              windowId: id,
-              initialSettings: settings(),
-              onWebViewCreated: (web) => popupController = web,
-              onLoadStop: (web, url) {
-                final address = url?.toString();
-                if (campusLoginDocument(address) &&
-                    context.mounted &&
-                    ModalRoute.of(context)?.isCurrent == true) {
-                  Navigator.pop(context, campusLoginTargetFor(address, _entry));
-                } else {
-                  unawaited(resizeWeb(web, report: false));
-                }
-              },
-              shouldOverrideUrlLoading: (_, action) async =>
-                  authenticationUrl(action.request.url?.toString() ?? '')
-                  ? NavigationActionPolicy.ALLOW
-                  : NavigationActionPolicy.CANCEL,
-              onDownloadStartRequest: (web, request) async {
-                if (context.mounted) Navigator.pop(context);
-                await download(web, request);
-              },
-              onReceivedServerTrustAuthRequest: cancelWebViewServerTrust,
-              onPermissionRequest: denyWebViewPermission,
+            child: RestrictedWebViewGate(
+              builder: (_) => InAppWebView(
+                windowId: id,
+                initialSettings: settings(),
+                onWebViewCreated: (web) => popupController = web,
+                onLoadStop: (web, url) {
+                  final address = url?.toString();
+                  if (campusLoginDocument(address) &&
+                      context.mounted &&
+                      ModalRoute.of(context)?.isCurrent == true) {
+                    Navigator.pop(
+                      context,
+                      campusLoginTargetFor(address, _entry),
+                    );
+                  } else {
+                    unawaited(resizeWeb(web, report: false));
+                  }
+                },
+                shouldOverrideUrlLoading: (_, action) async =>
+                    authenticationUrl(action.request.url?.toString() ?? '')
+                    ? NavigationActionPolicy.ALLOW
+                    : NavigationActionPolicy.CANCEL,
+                onDownloadStartRequest: (web, request) async {
+                  if (context.mounted) Navigator.pop(context);
+                  await download(web, request);
+                },
+                onReceivedServerTrustAuthRequest: cancelWebViewServerTrust,
+                onPermissionRequest: denyWebViewPermission,
+              ),
             ),
           ),
         ),
@@ -756,58 +761,64 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                             excluding: covered,
                             child: IgnorePointer(
                               ignoring: covered,
-                              child: InAppWebView(
-                                initialUrlRequest: URLRequest(
-                                  url: WebUri(_entry.entry),
-                                ),
-                                initialSettings: settings(),
-                                onWebViewCreated: (value) => controller = value,
-                                onLoadStart: (_, _) => setState(() {
-                                  _document++;
-                                  _pageLoading = true;
-                                }),
-                                onPageCommitVisible: (web, url) =>
-                                    _pageLoaded(web, url, complete: false),
-                                onLoadStop: (web, url) =>
-                                    _pageLoaded(web, url, complete: true),
-                                shouldOverrideUrlLoading: (_, action) async {
-                                  if (authenticationUrl(
-                                    action.request.url?.toString() ?? '',
-                                  )) {
-                                    return NavigationActionPolicy.ALLOW;
-                                  }
-                                  update('已阻止学校及指定认证域名以外的跳转。');
-                                  return NavigationActionPolicy.CANCEL;
-                                },
-                                onCreateWindow: (_, action) async {
-                                  if (busy ||
-                                      _connecting ||
-                                      (!running && action.hasGesture != true)) {
-                                    return false;
-                                  }
-                                  unawaited(popup(action.windowId));
-                                  return true;
-                                },
-                                onDownloadStartRequest: download,
-                                onReceivedServerTrustAuthRequest:
-                                    (web, challenge) async {
-                                      _pageFailed('学校连接的证书未通过校验，已停止加载。');
-                                      return cancelWebViewServerTrust(
-                                        web,
-                                        challenge,
+                              child: RestrictedWebViewGate(
+                                builder: (_) => InAppWebView(
+                                  initialUrlRequest: URLRequest(
+                                    url: WebUri(_entry.entry),
+                                  ),
+                                  initialSettings: settings(),
+                                  onWebViewCreated: (value) =>
+                                      controller = value,
+                                  onLoadStart: (_, _) => setState(() {
+                                    _document++;
+                                    _pageLoading = true;
+                                  }),
+                                  onPageCommitVisible: (web, url) =>
+                                      _pageLoaded(web, url, complete: false),
+                                  onLoadStop: (web, url) =>
+                                      _pageLoaded(web, url, complete: true),
+                                  shouldOverrideUrlLoading: (_, action) async {
+                                    if (authenticationUrl(
+                                      action.request.url?.toString() ?? '',
+                                    )) {
+                                      return NavigationActionPolicy.ALLOW;
+                                    }
+                                    update('已阻止学校及指定认证域名以外的跳转。');
+                                    return NavigationActionPolicy.CANCEL;
+                                  },
+                                  onCreateWindow: (_, action) async {
+                                    if (busy ||
+                                        _connecting ||
+                                        (!running &&
+                                            action.hasGesture != true)) {
+                                      return false;
+                                    }
+                                    unawaited(popup(action.windowId));
+                                    return true;
+                                  },
+                                  onDownloadStartRequest: download,
+                                  onReceivedServerTrustAuthRequest:
+                                      (web, challenge) async {
+                                        _pageFailed('学校连接的证书未通过校验，已停止加载。');
+                                        return cancelWebViewServerTrust(
+                                          web,
+                                          challenge,
+                                        );
+                                      },
+                                  onReceivedError: (web, request, error) {
+                                    if (request.isForMainFrame == true) {
+                                      _pageFailed(
+                                        '网页未能加载，请检查网络或切换学校入口。旧课表不受影响。',
                                       );
-                                    },
-                                onReceivedError: (web, request, error) {
-                                  if (request.isForMainFrame == true) {
-                                    _pageFailed('网页未能加载，请检查网络或切换学校入口。旧课表不受影响。');
-                                  }
-                                },
-                                onReceivedHttpError: (web, request, _) {
-                                  if (request.isForMainFrame == true) {
-                                    _pageFailed('学校服务暂时无法打开，请稍后重试。离线课表保留。');
-                                  }
-                                },
-                                onPermissionRequest: denyWebViewPermission,
+                                    }
+                                  },
+                                  onReceivedHttpError: (web, request, _) {
+                                    if (request.isForMainFrame == true) {
+                                      _pageFailed('学校服务暂时无法打开，请稍后重试。离线课表保留。');
+                                    }
+                                  },
+                                  onPermissionRequest: denyWebViewPermission,
+                                ),
                               ),
                             ),
                           ),

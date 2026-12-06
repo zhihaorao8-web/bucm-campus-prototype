@@ -4,9 +4,12 @@ import android.Manifest;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Looper;
 import android.webkit.CookieManager;
 import android.webkit.WebStorage;
+import android.webkit.WebView;
 import androidx.annotation.NonNull;
+import androidx.core.content.pm.PackageInfoCompat;
 import io.flutter.embedding.android.FlutterActivity;
 import io.flutter.embedding.engine.FlutterEngine;
 import io.flutter.plugin.common.MethodChannel;
@@ -20,6 +23,7 @@ import cn.bucm.campusprobe.*;
 /** Visible Flutter WebView owns authentication. This adapter never returns cookies. */
 public class MainActivity extends FlutterActivity {
     private static final int REQUEST_CODE_SAVE_QR = 4102;
+    private static volatile boolean webViewDebuggingDisabled;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final AtomicLong credentialGeneration=new AtomicLong(0);
     private volatile long recoveryForegroundGeneration;
@@ -29,11 +33,10 @@ public class MainActivity extends FlutterActivity {
     private MethodChannel.Result pendingQrReply;
     @Override public void configureFlutterEngine(@NonNull FlutterEngine engine) {
         super.configureFlutterEngine(engine);
-        android.webkit.WebView.setWebContentsDebuggingEnabled(false);
         CampusCredentialStore credentials = new CampusCredentialStore(this);
         try { playback=new ClassroomPlayback(this,engine); }
         catch(java.io.IOException error) { throw new IllegalStateException("Missing public player adapter asset"); }
-        // Read-only app/theme metadata, separate from school authentication.
+        // App metadata and WebView preparation, separate from school authentication.
         new MethodChannel(engine.getDartExecutor().getBinaryMessenger(),"cn.bucm.campus/app")
             .setMethodCallHandler((call,reply)->{
                 if(call.method.equals("info")) {
@@ -42,13 +45,20 @@ public class MainActivity extends FlutterActivity {
                         Map<String,Object> data=new HashMap<>();
                         data.put("name",getApplicationInfo().loadLabel(getPackageManager()).toString());
                         data.put("version",info.versionName);
-                        data.put("build",android.os.Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode);
+                        data.put("build",PackageInfoCompat.getLongVersionCode(info));
                         data.put("sdk",android.os.Build.VERSION.SDK_INT);
                         data.put("source",getString(R.string.build_source_identity));
                         if(android.os.Build.VERSION.SDK_INT>=31)
                             data.put("accent",((long)getResources().getColor(android.R.color.system_accent1_500,getTheme()))&0xffffffffL);
                         reply.success(data);
                     }catch(Exception error){reply.error("APP_INFO","无法读取应用信息",null);}
+                } else if(call.method.equals("prepareWebView")) {
+                    try {
+                        ensureWebViewDebuggingDisabledOnUiThread();
+                        reply.success(true);
+                    } catch (RuntimeException | LinkageError error) {
+                        reply.error("WEBVIEW_PREPARE", "无法初始化学校网页", null);
+                    }
                 } else if(call.method.equals("openProjectLink")) {
                     String target=String.valueOf(call.arguments);
                     if(!target.equals("repository")&&!target.equals("developer")){reply.error("UNTRUSTED_LINK","未知项目链接",null);return;}
@@ -189,12 +199,21 @@ public class MainActivity extends FlutterActivity {
                             cleared = false;
                         }
                         boolean credentialsCleared = cleared;
-                        runOnUiThread(() -> CookieManager.getInstance().removeAllCookies(done -> {
-                            CookieManager.getInstance().flush();
-                            WebStorage.getInstance().deleteAllData();
-                            if (credentialsCleared) reply.success(null);
-                            else reply.error("CREDENTIAL_CLEAR", "无法清除保存的校园账号密码", null);
-                        }));
+                        runOnUiThread(() -> {
+                            try {
+                                ensureWebViewDebuggingDisabledOnUiThread();
+                            } catch (RuntimeException | LinkageError error) {
+                                reply.error("WEBVIEW_PREPARE", "无法初始化学校网页", null);
+                                return;
+                            }
+                            CookieManager cookies = CookieManager.getInstance();
+                            cookies.removeAllCookies(done -> {
+                                cookies.flush();
+                                WebStorage.getInstance().deleteAllData();
+                                if (credentialsCleared) reply.success(null);
+                                else reply.error("CREDENTIAL_CLEAR", "无法清除保存的校园账号密码", null);
+                            });
+                        });
                     });
                     return;
                 }
@@ -207,6 +226,7 @@ public class MainActivity extends FlutterActivity {
                         if(method.equals("download")) {
                             String url=string(args,"url"),agent=string(args,"userAgent");
                             if(!SchoolExport.allowed(url))throw new IllegalArgumentException("UNTRUSTED");
+                            ensureWebViewDebuggingDisabled();
                             byte[] bytes=SchoolExport.download(url,agent,value->CookieManager.getInstance().getCookie(value));
                             ExportWorkbook.Result parsed=ExportWorkbook.read(bytes);
                             String page=AcademicTerm.find(string(args,"semester")),term=parsed.semesterId;
@@ -232,6 +252,27 @@ public class MainActivity extends FlutterActivity {
                 });
             });
     }
+    // WebView debugging is process-wide. Only the main thread may set the flag.
+    private void ensureWebViewDebuggingDisabledOnUiThread() {
+        if (webViewDebuggingDisabled) return;
+        WebView.setWebContentsDebuggingEnabled(false);
+        webViewDebuggingDisabled = true;
+    }
+
+    private void ensureWebViewDebuggingDisabled() throws InterruptedException, ExecutionException {
+        if (webViewDebuggingDisabled) return;
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            ensureWebViewDebuggingDisabledOnUiThread();
+            return;
+        }
+        FutureTask<Void> preparation = new FutureTask<>(() -> {
+            ensureWebViewDebuggingDisabledOnUiThread();
+            return null;
+        });
+        runOnUiThread(preparation);
+        preparation.get();
+    }
+
     private static String string(Map<String,Object> args,String key) {
         Object value=args.get(key);String text=value instanceof String?(String)value:"";
         if(text.length()>4*1024*1024)throw new IllegalArgumentException("TOO_LONG");return text;

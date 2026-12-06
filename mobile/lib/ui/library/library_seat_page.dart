@@ -171,54 +171,58 @@ class _LibrarySeatPageState extends State<LibrarySeatPage> {
     );
   }
 
-  Widget _buildWebView() => InAppWebView(
-    initialUrlRequest: URLRequest(url: WebUri(SchoolEndpoints.librarySeatHome)),
-    initialSettings: restrictedWebViewSettings(
-      supportMultipleWindows: true,
-      cacheEnabled: false,
+  Widget _buildWebView() => RestrictedWebViewGate(
+    builder: (_) => InAppWebView(
+      initialUrlRequest: URLRequest(
+        url: WebUri(SchoolEndpoints.librarySeatHome),
+      ),
+      initialSettings: restrictedWebViewSettings(
+        supportMultipleWindows: true,
+        cacheEnabled: false,
+      ),
+      onWebViewCreated: (web) => _web = web,
+      shouldOverrideUrlLoading: (web, action) async {
+        if (librarySeatNavigation(action.request.url?.toString())) {
+          return NavigationActionPolicy.ALLOW;
+        }
+        if (mounted &&
+            sameWebViewController(web, _web) &&
+            action.hasGesture == true) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('仅在此页面打开官方预约和统一身份认证。')));
+        }
+        return NavigationActionPolicy.CANCEL;
+      },
+      onCreateWindow: (_, _) async => false,
+      onLoadStart: (web, url) {
+        if (!_checkDocument(web, url)) return;
+        setState(() {
+          _historyRevision++;
+          _loading = true;
+          _canGoBack = false;
+        });
+      },
+      onLoadStop: (web, url) {
+        if (!_checkDocument(web, url)) return;
+        setState(() => _loading = false);
+        unawaited(_updateHistory(web));
+      },
+      onUpdateVisitedHistory: (web, url, _) {
+        if (_checkDocument(web, url)) unawaited(_updateHistory(web));
+      },
+      onReceivedError: (web, request, _) {
+        if (request.isForMainFrame == true) {
+          _showError(web, '预约页面无法加载。请检查网络，重新打开后可在个人预约中核对状态。');
+        }
+      },
+      onReceivedHttpError: (web, request, _) {
+        if (request.isForMainFrame == true) {
+          _showError(web, '学校预约服务暂时无法打开，请稍后再试。');
+        }
+      },
+      onReceivedServerTrustAuthRequest: cancelWebViewServerTrust,
+      onPermissionRequest: denyWebViewPermission,
     ),
-    onWebViewCreated: (web) => _web = web,
-    shouldOverrideUrlLoading: (web, action) async {
-      if (librarySeatNavigation(action.request.url?.toString())) {
-        return NavigationActionPolicy.ALLOW;
-      }
-      if (mounted &&
-          sameWebViewController(web, _web) &&
-          action.hasGesture == true) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('仅在此页面打开官方预约和统一身份认证。')));
-      }
-      return NavigationActionPolicy.CANCEL;
-    },
-    onCreateWindow: (_, _) async => false,
-    onLoadStart: (web, url) {
-      if (!_checkDocument(web, url)) return;
-      setState(() {
-        _historyRevision++;
-        _loading = true;
-        _canGoBack = false;
-      });
-    },
-    onLoadStop: (web, url) {
-      if (!_checkDocument(web, url)) return;
-      setState(() => _loading = false);
-      unawaited(_updateHistory(web));
-    },
-    onUpdateVisitedHistory: (web, url, _) {
-      if (_checkDocument(web, url)) unawaited(_updateHistory(web));
-    },
-    onReceivedError: (web, request, _) {
-      if (request.isForMainFrame == true) {
-        _showError(web, '预约页面无法加载。请检查网络，重新打开后可在个人预约中核对状态。');
-      }
-    },
-    onReceivedHttpError: (web, request, _) {
-      if (request.isForMainFrame == true) {
-        _showError(web, '学校预约服务暂时无法打开，请稍后再试。');
-      }
-    },
-    onReceivedServerTrustAuthRequest: cancelWebViewServerTrust,
-    onPermissionRequest: denyWebViewPermission,
   );
 }

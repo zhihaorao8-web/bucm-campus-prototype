@@ -1742,100 +1742,102 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     };
   }
 
-  Widget _buildWeb() => InAppWebView(
-    initialUrlRequest: URLRequest(url: WebUri(widget.target.loginEntry)),
-    initialSettings: restrictedWebViewSettings(
-      supportMultipleWindows: true,
-      cacheEnabled: false,
-    ),
-    onWebViewCreated: (web) {
-      _web = web;
-      _waitForPage(web, '学校页面加载超时，请检查网络后重试。');
-    },
-    shouldOverrideUrlLoading: (web, action) async {
-      if (!_current(web, _document)) return NavigationActionPolicy.CANCEL;
-      final raw = action.request.url?.toString();
-      if (widget.target.allows(raw)) {
+  Widget _buildWeb() => RestrictedWebViewGate(
+    builder: (_) => InAppWebView(
+      initialUrlRequest: URLRequest(url: WebUri(widget.target.loginEntry)),
+      initialSettings: restrictedWebViewSettings(
+        supportMultipleWindows: true,
+        cacheEnabled: false,
+      ),
+      onWebViewCreated: (web) {
+        _web = web;
+        _waitForPage(web, '学校页面加载超时，请检查网络后重试。');
+      },
+      shouldOverrideUrlLoading: (web, action) async {
+        if (!_current(web, _document)) return NavigationActionPolicy.CANCEL;
+        final raw = action.request.url?.toString();
+        if (widget.target.allows(raw)) {
+          if (action.isForMainFrame && action.hasGesture != true) {
+            _observeServiceReturn(raw);
+          }
+          return NavigationActionPolicy.ALLOW;
+        }
         if (action.isForMainFrame && action.hasGesture != true) {
-          _observeServiceReturn(raw);
+          final upgraded = widget.target.upgradeSameHostHttps(raw);
+          if (upgraded != null &&
+              _httpsUpgrades < CampusLoginPolicy.maxHttpsUpgrades) {
+            _httpsUpgrades++;
+            _requestedHttpsUpgrades.add(upgraded);
+            _document++;
+            _poll?.cancel();
+            _waitForPage(web, '学校页面加载超时，请检查网络后重试。');
+            unawaited(
+              web.loadUrl(urlRequest: URLRequest(url: WebUri.uri(upgraded))),
+            );
+          } else {
+            _fail(web, '已停止打开非当前学校服务或统一身份认证的页面。');
+          }
         }
-        return NavigationActionPolicy.ALLOW;
-      }
-      if (action.isForMainFrame && action.hasGesture != true) {
-        final upgraded = widget.target.upgradeSameHostHttps(raw);
-        if (upgraded != null &&
-            _httpsUpgrades < CampusLoginPolicy.maxHttpsUpgrades) {
-          _httpsUpgrades++;
-          _requestedHttpsUpgrades.add(upgraded);
-          _document++;
-          _poll?.cancel();
-          _waitForPage(web, '学校页面加载超时，请检查网络后重试。');
-          unawaited(
-            web.loadUrl(urlRequest: URLRequest(url: WebUri.uri(upgraded))),
-          );
-        } else {
-          _fail(web, '已停止打开非当前学校服务或统一身份认证的页面。');
+        return NavigationActionPolicy.CANCEL;
+      },
+      onLoadStart: (web, url) {
+        if (!_checkDocument(web, url)) return;
+        final address = url?.toString();
+        _observeServiceReturn(address);
+        _interruptSavedRecovery(
+          disableFuture: _recoveringSaved,
+          revealPasswordForm: false,
+          notify: false,
+        );
+        _document++;
+        _probeSeq++;
+        _poll?.cancel();
+        _waitForPage(web, '学校页面加载超时，请检查网络后重试。');
+        final preserveForm =
+            _passwordAttempt != null &&
+            _nativeForm != null &&
+            !_manualWeb &&
+            !widget.target.isDestination(address);
+        setState(() {
+          _loading = true;
+          _inspectingDestination = widget.target.isDestination(address);
+          if (preserveForm) {
+            _nativeBusy = true;
+            _probingNative = false;
+          } else {
+            _nativeForm = null;
+            _nativeBusy = false;
+            _probingNative = false;
+            _clearQrState();
+            _clearMobileState();
+          }
+          _nativeError = null;
+          _method = null;
+          _switching = false;
+          _retryDefaultSelect = false;
+        });
+      },
+      // Android can paint the official form while a subresource is still loading.
+      onPageCommitVisible: (web, url) => _loaded(web, url, complete: false),
+      onLoadStop: (web, url) => _loaded(web, url, complete: true),
+      onReceivedError: (web, request, _) {
+        if (request.isForMainFrame == true &&
+            !_isReplacedHttpNavigation(request.url.toString())) {
+          _fail(web, '学校页面无法加载，请检查网络后重试。');
         }
-      }
-      return NavigationActionPolicy.CANCEL;
-    },
-    onLoadStart: (web, url) {
-      if (!_checkDocument(web, url)) return;
-      final address = url?.toString();
-      _observeServiceReturn(address);
-      _interruptSavedRecovery(
-        disableFuture: _recoveringSaved,
-        revealPasswordForm: false,
-        notify: false,
-      );
-      _document++;
-      _probeSeq++;
-      _poll?.cancel();
-      _waitForPage(web, '学校页面加载超时，请检查网络后重试。');
-      final preserveForm =
-          _passwordAttempt != null &&
-          _nativeForm != null &&
-          !_manualWeb &&
-          !widget.target.isDestination(address);
-      setState(() {
-        _loading = true;
-        _inspectingDestination = widget.target.isDestination(address);
-        if (preserveForm) {
-          _nativeBusy = true;
-          _probingNative = false;
-        } else {
-          _nativeForm = null;
-          _nativeBusy = false;
-          _probingNative = false;
-          _clearQrState();
-          _clearMobileState();
+      },
+      onReceivedHttpError: (web, request, _) {
+        if (request.isForMainFrame == true) {
+          _fail(web, '学校服务暂时无法打开，请稍后重试。');
         }
-        _nativeError = null;
-        _method = null;
-        _switching = false;
-        _retryDefaultSelect = false;
-      });
-    },
-    // Android can paint the official form while a subresource is still loading.
-    onPageCommitVisible: (web, url) => _loaded(web, url, complete: false),
-    onLoadStop: (web, url) => _loaded(web, url, complete: true),
-    onReceivedError: (web, request, _) {
-      if (request.isForMainFrame == true &&
-          !_isReplacedHttpNavigation(request.url.toString())) {
-        _fail(web, '学校页面无法加载，请检查网络后重试。');
-      }
-    },
-    onReceivedHttpError: (web, request, _) {
-      if (request.isForMainFrame == true) {
-        _fail(web, '学校服务暂时无法打开，请稍后重试。');
-      }
-    },
-    onCreateWindow: (_, _) async => false,
-    onReceivedServerTrustAuthRequest: (web, challenge) async {
-      _fail(web, '学校连接的证书未通过校验，已停止加载。');
-      return cancelWebViewServerTrust(web, challenge);
-    },
-    onPermissionRequest: denyWebViewPermission,
+      },
+      onCreateWindow: (_, _) async => false,
+      onReceivedServerTrustAuthRequest: (web, challenge) async {
+        _fail(web, '学校连接的证书未通过校验，已停止加载。');
+        return cancelWebViewServerTrust(web, challenge);
+      },
+      onPermissionRequest: denyWebViewPermission,
+    ),
   );
 
   @override

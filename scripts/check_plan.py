@@ -8,7 +8,7 @@ MODULES = ('docs', 'schedule', 'storage', 'classroom', 'player', 'ui', 'adapter'
 FLUTTER_TESTS = {
     'adapter': ('schedule', 'classroom_policy', 'library_seat_navigation', 'library_seat_queries',
                 'campus_login_contract', 'campus_login_native', 'teaching_exam_session', 'teaching_grade_session',
-                'teaching_fitness_session'),
+                'teaching_fitness_session', 'restricted_webview'),
     'schedule': ('schedule', 'schedule_difference', 'schedule_freshness', 'schedule_search',
                  'today_focus', 'week_grid', 'week_stack', 'weekday_tabs', 'course_colors'),
     'storage': ('atomic_file', 'schedule_recovery', 'classroom_library',

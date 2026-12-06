@@ -14,7 +14,7 @@
 
 ## 性能优化第二轮
 
-工作分支为 `codex/perf-round2-optimization`。Phase 3A 与 3B 已集成并通过宿主验证，当前停在 Phase 3 审核点。此前 Phase 1C 已完成真机 120 Hz A/B/B/A 复测，视觉连续性待验。Phase 2A 已通过 Windows 大档案合成量化，Android 真机大档案最长帧间隔待验。[Phase 0 真机证据](STATUS.md#性能优化第二轮-phase-0-基线补采) · [Phase 1C 真机复测](STATUS.md#phase-1c-的-120-hz-真机复测) · [Phase 2A 验证](STATUS.md#性能优化第二轮-phase-2a-大档案读写与录播索引)
+工作分支为 `codex/perf-round2-optimization`。Phase 3A 与 3B 已集成并通过宿主验证。此前 Phase 1C 已完成真机 120 Hz A/B/B/A 复测，视觉连续性待验。Phase 2A 已通过 Windows 大档案合成量化，Android 真机大档案最长帧间隔待验。[Phase 0 真机证据](STATUS.md#性能优化第二轮-phase-0-基线补采) · [Phase 1C 真机复测](STATUS.md#phase-1c-的-120-hz-真机复测) · [Phase 2A 验证](STATUS.md#性能优化第二轮-phase-2a-大档案读写与录播索引)
 
 | 阶段 | 范围与验证依据 | 状态 |
 |---|---|---|
@@ -26,7 +26,7 @@
 | Phase 2A | 大课表及录播档案的编码、解析和校验下沉至 Worker Isolate，录播角标复用内存索引。[验证记录](STATUS.md#性能优化第二轮-phase-2a-大档案读写与录播索引) | 宿主定向 73 项、模块默认 176 项和直取 23 项、恢复流程 68 项、受影响消费者补跑 424 项通过。4,200 门课表读取的最长事件循环间隔 90.19 → 4.66 ms，6,000 条录播的热查和逐门保存后查询均零新增正文读盘。Android 真机最长帧间隔待验，待审核。 |
 | Phase 3 | 3A 精简公共卡片，成绩列表共享布局并复用列表实例，顶栏复用操作列表。3B 缓存液态玻璃滤镜，移除底栏透镜内层模糊。[宿主报告及计数](STATUS.md#性能优化第二轮-phase-3-固定底栏与成绩列表) | 宿主定向 93 项、Windows Impeller 11 项、按变更默认 562 项及直取 23 项通过。待用户审核，并确认 Android 真机 120/90 Hz 固定底栏 400 条成绩滚动 Raster p95 对照在本阶段采样，或并入 Phase 4 统一验收。 |
 | Phase 4A | 课表切周减负。以 120 Hz 冷、热切周对照复测尾部耗时，补采有效的 60 / 90 Hz 同档冷切配对后再核对 16 / 11 ms 门槛。 | Phase 0 已确认立项，待开工 |
-| Phase 4B | 将冷启动同步禁用 WebView 调试延至首次使用前，维持创建或使用 WebView 前的禁用约束。复测冷启分段和关联 Renderer PSS。 | Phase 0 已确认立项，待开工 |
+| Phase 4B | 首次使用前在 Android 主线程禁用 WebView 调试。3 个无头入口、6 个可见入口及原生清会话、下载均受守卫约束。[验证记录](STATUS.md#性能优化第二轮-phase-4b-webview-延迟初始化) | 宿主回归及 Release Java 编译通过，待审核。Android 真机冷启动分段、App 与 Renderer PSS 及首次学校页面验证留待真机总验收。 |
 
 P7 已封档。原生与插件空页销毁后均可复现系统 WebView 平台保活，Phase 4B 聚焦启动时提前触发的初始化。
 

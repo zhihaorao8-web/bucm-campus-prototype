@@ -154,6 +154,15 @@ Windows 采用固定 Flutter 测试运行器，基线和 Phase 2A 各两轮，�
 
 本轮完成 Windows 宿主验证。Android 真机 120/90 Hz 固定底栏 400 条成绩列表滚动 Raster p95 复测待用户审核确认，可在 Phase 3 补采或随 Phase 4 统一验收。
 
+## 性能优化第二轮 Phase 4B WebView 延迟初始化
+
+- 移除 `MainActivity.configureFlutterEngine()` 中同步触发 WebKit 初始化的调用。首次使用时由 Android 主线程在进程内完成禁用调试，`prepareWebView` 返回明确确认。在原生清理会话与课表下载触碰 CookieManager 或 WebStorage 之前也执行守卫。
+- 静态复核发现 3 个无头入口和 6 个可见入口。无头入口等待确认后复核任务代次或取消状态，可见入口在确认后才构造 WebView。Dart 并发调用共用一次准备，通道出错或缺少肯定确认时保持关闭，重新打开可重试。录播原生取 Cookie 依附于已创建并完成官方页面校验的 WebView。
+- Flutter 宿主测试使用合成平台与通道，覆盖首次调用、并发、准备完成后的首帧挂载、失败与重试，以及三个无头入口在准备期间取消的时序。
+- 定向回归 150 项通过。按 `--changed --base 83ed9bf --dry-run` 选定的宿主检查通过，静态分析零问题，66 个默认 Flutter 测试文件合计 634 项通过、10 项条件跳过，直取专项 23 项通过。日志 `build/checks/phase4b-focused-final.log`、`build/checks/phase4b-changed.log`，报告 `build/checks/report-05e553bb15dd430daacbe1873154c645.json`。
+- `:app:compileReleaseJavaWithJavac` 通过。为消除 `MainActivity` 原有的 `versionCode` 弃用警告，读取改用 AndroidX 兼容接口。启用 `-Xlint:deprecation` 复编后应用源码零错误、零警告，JDK 和 Gradle 工具链仍有提示。日志 `build/checks/phase4b-release-javac-final.log`。文档检查验证了 423 个本地链接目标，`git diff --check` 通过。
+- Android 真机总验收待复测仅查看本地课表的冷启动分段、关联 Renderer 数量、App 与 Renderer PSS，以及首次学校页面打开。Phase 0 的 51.61 ms 和额外 25.09 MiB 属于改动前基线。
+
 ## 0.61 发布验证
 
 - `v0.61` 指向干净候选 `16dd6a599f15d42efda247d58c2d91bb7551b7e1`，基于 `main@70a459d`。Android `0.61 / code21`，Flutter `0.61.0+21`。`quality` 和 `dual-preview` 均通过，Flutter 默认 579 通过 / 9 条件跳过，直取专项 23 通过。[精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47037107182)
