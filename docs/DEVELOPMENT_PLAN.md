@@ -14,7 +14,7 @@
 
 ## 性能优化第二轮
 
-工作分支为 `codex/perf-round2-optimization`。Phase 0 已完成，Phase 1 各分项宿主验证通过。Phase 1C 已完成真机 120 Hz A/B/B/A 复测，视觉连续性仍待验。Phase 2A 已通过宿主检查和 Windows 大档案合成量化，当前等用户审核并确认是否补测 Android 真机大档案最长帧间隔，或另行授权下一阶段。[Phase 0 真机证据](STATUS.md#性能优化第二轮-phase-0-基线补采) · [Phase 1C 真机复测](STATUS.md#phase-1c-的-120-hz-真机复测) · [Phase 2A 验证](STATUS.md#性能优化第二轮-phase-2a-大档案读写与录播索引)
+工作分支为 `codex/perf-round2-optimization`。Phase 3A 与 3B 已集成并通过宿主验证，当前停在 Phase 3 审核点。此前 Phase 1C 已完成真机 120 Hz A/B/B/A 复测，视觉连续性待验。Phase 2A 已通过 Windows 大档案合成量化，Android 真机大档案最长帧间隔待验。[Phase 0 真机证据](STATUS.md#性能优化第二轮-phase-0-基线补采) · [Phase 1C 真机复测](STATUS.md#phase-1c-的-120-hz-真机复测) · [Phase 2A 验证](STATUS.md#性能优化第二轮-phase-2a-大档案读写与录播索引)
 
 | 阶段 | 范围与验证依据 | 状态 |
 |---|---|---|
@@ -24,7 +24,7 @@
 | Phase 1B | 采用 1/4 离屏渲染，按相同场景对照绘制、真机帧时和开销。[验证记录](STATUS.md#性能优化第二轮-phase-1b-离屏背景) | `0a32115` 已推送，宿主通过。真机四轮采样完成，A2 应用 60 Hz。前三轮为应用端 120 Hz，稳态 GPU 均频下降，Raster p95 退化，设备恢复通过。待审核。 |
 | Phase 1C | 同一 Dart Zone 的稳态时钟共享 33 ms 脉冲，离屏贴图以 `FilterQuality.low` 放大。验证时钟生命周期、滤镜和真机帧时。[验证记录](STATUS.md#性能优化第二轮-phase-1c-共享脉冲与离屏采样) | `26c0a3c` 宿主通过。真机四轮及设备恢复完成。相对 Phase 1B，稳态帧率从约 60.7 降至 30.3 FPS，稳态 Raster p95 降低，切页 Raster p95 升高。视觉连续性待验，待审核。 |
 | Phase 2A | 大课表及录播档案的编码、解析和校验下沉至 Worker Isolate，录播角标复用内存索引。[验证记录](STATUS.md#性能优化第二轮-phase-2a-大档案读写与录播索引) | 宿主定向 73 项、模块默认 176 项和直取 23 项、恢复流程 68 项、受影响消费者补跑 424 项通过。4,200 门课表读取的最长事件循环间隔 90.19 → 4.66 ms，6,000 条录播的热查和逐门保存后查询均零新增正文读盘。Android 真机最长帧间隔待验，待审核。 |
-| Phase 3 | 治理固定底栏 Raster 开销，复用同档真机测量口径对照帧耗时。 | 待开工 |
+| Phase 3 | 3A 精简公共卡片，成绩列表共享布局并复用列表实例，顶栏复用操作列表。3B 缓存液态玻璃滤镜，移除底栏透镜内层模糊。[宿主报告及计数](STATUS.md#性能优化第二轮-phase-3-固定底栏与成绩列表) | 宿主定向 93 项、Windows Impeller 11 项、按变更默认 562 项及直取 23 项通过。待用户审核，并确认 Android 真机 120/90 Hz 固定底栏 400 条成绩滚动 Raster p95 对照在本阶段采样，或并入 Phase 4 统一验收。 |
 | Phase 4A | 课表切周减负。以 120 Hz 冷、热切周对照复测尾部耗时，补采有效的 60 / 90 Hz 同档冷切配对后再核对 16 / 11 ms 门槛。 | Phase 0 已确认立项，待开工 |
 | Phase 4B | 将冷启动同步禁用 WebView 调试延至首次使用前，维持创建或使用 WebView 前的禁用约束。复测冷启分段和关联 Renderer PSS。 | Phase 0 已确认立项，待开工 |
 

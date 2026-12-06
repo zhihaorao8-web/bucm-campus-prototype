@@ -7,8 +7,8 @@ import '../../platform/teaching_grade_session.dart';
 import '../common/app_icons.dart';
 import '../common/app_theme.dart';
 import '../common/course_surface.dart';
-import 'teaching_query_view.dart';
 import '../common/visual_policy.dart';
+import 'teaching_query_view.dart';
 
 export 'teaching_query_view.dart' show TeachingQueryTabController;
 
@@ -128,6 +128,24 @@ class TeachingGradePage extends StatelessWidget {
         : '$selectedTerm 课程成绩';
     final records = session.records;
 
+    SliverList buildList({required bool stacked}) => SliverList.builder(
+      itemCount: records.length,
+      itemBuilder: (context, i) => Padding(
+        padding: EdgeInsets.only(
+          bottom: i < records.length - 1 ? AppSpace.md : 0,
+        ),
+        child: _GradeRecordCard(
+          key: ValueKey('teaching-grade-card-$i'),
+          grade: records[i],
+          highContrast: policy.highContrast,
+          stacked: stacked,
+        ),
+      ),
+    );
+    // Scrolling changes sliver constraints even on the same layout branch.
+    late final stackedList = buildList(stacked: true);
+    late final inlineList = buildList(stacked: false);
+
     return (
       semanticChildCount: records.length,
       slivers: [
@@ -176,18 +194,14 @@ class TeachingGradePage extends StatelessWidget {
             ),
           ),
         ),
-        SliverList.builder(
-          itemCount: records.length,
-          itemBuilder: (context, i) => Padding(
-            padding: EdgeInsets.only(
-              bottom: i < records.length - 1 ? AppSpace.md : 0,
-            ),
-            child: _GradeRecordCard(
-              key: ValueKey('teaching-grade-card-$i'),
-              grade: records[i],
-              highContrast: policy.highContrast,
-            ),
-          ),
+        SliverLayoutBuilder(
+          builder: (context, constraints) {
+            final scale = MediaQuery.textScalerOf(context).scale(1.0);
+            final innerWidth =
+                constraints.crossAxisExtent - AppLayout.compactCardInset * 2;
+            final stacked = innerWidth < 260 || scale > 1.4;
+            return stacked ? stackedList : inlineList;
+          },
         ),
         SliverToBoxAdapter(
           child: Padding(
@@ -215,12 +229,14 @@ class _GradeRecordCard extends StatelessWidget {
     super.key,
     required this.grade,
     required this.highContrast,
+    required this.stacked,
   });
 
   static const _emptySchoolValue = '未填写';
 
   final TeachingGrade grade;
   final bool highContrast;
+  final bool stacked;
 
   String _rawOrMissing(String value) =>
       value.trim().isEmpty ? _emptySchoolValue : value;
@@ -234,113 +250,100 @@ class _GradeRecordCard extends StatelessWidget {
     final hasMark = grade.mark.trim().isNotEmpty;
     final hasRetake = grade.retakeTerm.trim().isNotEmpty;
 
+    final headerInfo = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(grade.course, style: theme.textTheme.titleMedium),
+        const SizedBox(height: AppSpace.xs),
+        Wrap(
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppIcon(
+                  AppIcons.calendar,
+                  size: 14,
+                  color: colors.onSurfaceVariant,
+                ),
+                const SizedBox(width: AppSpace.xs),
+                Flexible(
+                  child: Text(
+                    grade.term,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontFeatures: tabularTime,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (hasNature)
+              _GradeTagPill(
+                label: grade.examNature,
+                background: highContrast
+                    ? colors.surfaceContainerHighest
+                    : colors.surfaceContainerHigh,
+                borderColor: highContrast
+                    ? colors.outline
+                    : colors.outlineVariant,
+                foreground: highContrast
+                    ? colors.onSurface
+                    : colors.onSurfaceVariant,
+                highContrast: highContrast,
+              ),
+            if (hasMark)
+              _GradeMarkPill(mark: grade.mark, highContrast: highContrast),
+          ],
+        ),
+      ],
+    );
+
+    final scoreBox = _GradeScoreBox(
+      value: _rawOrMissing(grade.score),
+      hasValue: hasScore,
+      highContrast: highContrast,
+      fullWidth: stacked,
+    );
+
+    final metricsStrip = _GradeMetricsStrip(
+      originalScore: _rawOrMissing(grade.originalScore),
+      credit: _rawOrMissing(grade.credit),
+      gradePoint: _rawOrMissing(grade.gradePoint),
+      stacked: stacked,
+      highContrast: highContrast,
+    );
+
     return QuietCard(
       cornerRadius: AppRadius.card,
       insideMargin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(AppLayout.compactCardInset),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final scale = MediaQuery.textScalerOf(context).scale(1.0);
-            final stacked = constraints.maxWidth < 260 || scale > 1.4;
-
-            final headerInfo = Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(grade.course, style: theme.textTheme.titleMedium),
-                const SizedBox(height: AppSpace.xs),
-                Wrap(
-                  spacing: AppSpace.sm,
-                  runSpacing: AppSpace.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        AppIcon(
-                          AppIcons.calendar,
-                          size: 14,
-                          color: colors.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: AppSpace.xs),
-                        Flexible(
-                          child: Text(
-                            grade.term,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                              fontFeatures: tabularTime,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (hasNature)
-                      _GradeTagPill(
-                        label: grade.examNature,
-                        background: highContrast
-                            ? colors.surfaceContainerHighest
-                            : colors.surfaceContainerHigh,
-                        borderColor: highContrast
-                            ? colors.outline
-                            : colors.outlineVariant,
-                        foreground: highContrast
-                            ? colors.onSurface
-                            : colors.onSurfaceVariant,
-                        highContrast: highContrast,
-                      ),
-                    if (hasMark)
-                      _GradeMarkPill(
-                        mark: grade.mark,
-                        highContrast: highContrast,
-                      ),
-                  ],
-                ),
-              ],
-            );
-
-            final scoreBox = _GradeScoreBox(
-              value: _rawOrMissing(grade.score),
-              hasValue: hasScore,
-              highContrast: highContrast,
-              fullWidth: stacked,
-            );
-
-            final metricsStrip = _GradeMetricsStrip(
-              originalScore: _rawOrMissing(grade.originalScore),
-              credit: _rawOrMissing(grade.credit),
-              gradePoint: _rawOrMissing(grade.gradePoint),
-              stacked: stacked,
-              highContrast: highContrast,
-            );
-
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (stacked) ...[
-                  headerInfo,
-                  const SizedBox(height: AppSpace.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (stacked) ...[
+              headerInfo,
+              const SizedBox(height: AppSpace.sm),
+              scoreBox,
+            ] else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: headerInfo),
+                  const SizedBox(width: AppSpace.md),
                   scoreBox,
-                ] else
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: headerInfo),
-                      const SizedBox(width: AppSpace.md),
-                      scoreBox,
-                    ],
-                  ),
-                const SizedBox(height: AppSpace.md),
-                metricsStrip,
-                if (hasRetake) ...[
-                  const SizedBox(height: AppSpace.sm),
-                  _GradeRetakeRow(
-                    retakeTerm: grade.retakeTerm,
-                    stacked: stacked,
-                  ),
                 ],
-              ],
-            );
-          },
+              ),
+            const SizedBox(height: AppSpace.md),
+            metricsStrip,
+            if (hasRetake) ...[
+              const SizedBox(height: AppSpace.sm),
+              _GradeRetakeRow(retakeTerm: grade.retakeTerm, stacked: stacked),
+            ],
+          ],
         ),
       ),
     );

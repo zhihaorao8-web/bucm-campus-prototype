@@ -105,7 +105,8 @@ abstract final class AppLiquidGlass {
   static const radius = 28.0;
   static const edgeDepth = 14.0;
   static const refraction = 5.0;
-  static const dockLensBlur = 3.0;
+  // The dock already blurs at sigma 24. The lens only refracts its edges.
+  static const dockLensBlur = 0.0;
   static const dockLensRadius = 32.0;
   static const segmentLensBlur = 3.0;
   static const segmentLensEdgeDepth = 8.0;

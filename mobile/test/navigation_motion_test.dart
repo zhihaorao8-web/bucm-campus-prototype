@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
@@ -124,6 +125,31 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'vertical scroll changes header tint and reuses the actions list',
+    (tester) async {
+      await mount(tester);
+      final today = find.byKey(const PageStorageKey('today-page'));
+      final topBar = find.byKey(const ValueKey('topbar-0'));
+      final scroll = tester.widget<ListView>(today).controller!;
+      expect(
+        scroll.position.maxScrollExtent,
+        greaterThan(AppHeader.fadeDistance),
+      );
+      final initial = tester.widget<MiuixTopAppBar>(topBar);
+      var tint = initial.blurTintAlpha;
+
+      for (final fraction in [.25, .5, .75]) {
+        scroll.jumpTo(AppHeader.fadeDistance * fraction);
+        await tester.pump();
+        final updated = tester.widget<MiuixTopAppBar>(topBar);
+        expect(updated.blurTintAlpha, greaterThan(tint));
+        expect(identical(updated.actions, initial.actions), isTrue);
+        tint = updated.blurTintAlpha;
+      }
+    },
+  );
 
   testWidgets(
     'navigation moves content and dock together and retargets rapid taps',

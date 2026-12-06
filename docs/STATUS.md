@@ -139,6 +139,21 @@ Windows 采用固定 Flutter 测试运行器，基线和 Phase 2A 各两轮，�
 
 宿主检查与合成量化已通过。课表首次保存及录播冷态查询的总耗时中位数上升，课表覆盖保存的进程峰值 RSS 增加约 4 MiB。Android 真机大档案最长帧间隔复测待验。
 
+## 性能优化第二轮 Phase 3 固定底栏与成绩列表
+
+- 基于 `ed2b27a` 集成 Phase 3A 与 3B。3A 移除 `QuietCard` 和 `CourseRow` 的透明 `MiuixCard`，`CourseSurface` 改为按需裁切。成绩结果由同一个 `SliverLayoutBuilder` 选择布局，滚动时复用当前布局的 `SliverList`。主壳按目的地复用顶栏操作列表，底栏入口列表移出翻页动画构建器。
+- 3B 按尺寸和光学参数缓存液态玻璃滤镜。底栏透镜保留边缘折射并复用底栏模糊，内层模糊为 0。底栏前景设独立重绘边界。
+- 合成回归覆盖卡片内边距和 `onSurface` 前景、成绩独立与嵌入双入口的按需构建和语义顺序、320 dp / 1.5 倍大字、顶栏多步变色时操作列表的实例复用，以及课表、今日和图书馆消费方的布局与交互。
+
+| 宿主检查 | 结果 | 本地报告 |
+|---|---|---|
+| 9 个 Flutter 定向文件 | 93 项通过，1 项着色器用例在默认渲染器下条件跳过 | `build/checks/round2-phase3-targeted.log` |
+| Windows `--enable-impeller test/liquid_glass_test.dart` | 11 项通过，含滤镜缓存复用及零内模糊的着色器直通 | `build/checks/round2-phase3-impeller.log` |
+| `--changed --base ed2b27a`，先核对 `--dry-run` | 静态分析零问题。默认 52 个文件，562 项通过 / 10 项条件跳过。直取专项 2 个文件，23 项通过 | `build/checks/report-7cd486aaf934493fb2b08fe35746759c.json`、`build/checks/round2-phase3-changed.log` |
+| `--module docs` 与 `git diff --check` | 422 个文档本地链接目标与差异检查通过 | `build/checks/round2-phase3-docs.log` |
+
+本轮完成 Windows 宿主验证。Android 真机 120/90 Hz 固定底栏 400 条成绩列表滚动 Raster p95 复测待用户审核确认，可在 Phase 3 补采或随 Phase 4 统一验收。
+
 ## 0.61 发布验证
 
 - `v0.61` 指向干净候选 `16dd6a599f15d42efda247d58c2d91bb7551b7e1`，基于 `main@70a459d`。Android `0.61 / code21`，Flutter `0.61.0+21`。`quality` 和 `dual-preview` 均通过，Flutter 默认 579 通过 / 9 条件跳过，直取专项 23 通过。[精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47037107182)

@@ -40,6 +40,9 @@ class GlassNavigation extends ConsumerWidget {
     sigmaY: AppSurface.dockBlur,
     tileMode: ui.TileMode.clamp,
   );
+  static const _lensBorderRadius = BorderRadius.all(
+    Radius.circular(AppLiquidGlass.dockLensRadius),
+  );
 
   static const defaultItems = [
     GlassNavigationItem(id: 'today', label: '今日', icon: AppIcons.sun),
@@ -110,12 +113,11 @@ class GlassNavigation extends ConsumerWidget {
       0.0,
       (count - 1).toDouble(),
     );
-    final lensRadius = BorderRadius.circular(AppLiquidGlass.dockLensRadius);
     final lens = glass
         ? DecoratedBox(
             key: const ValueKey('dock-lens'),
             decoration: BoxDecoration(
-              borderRadius: lensRadius,
+              borderRadius: _lensBorderRadius,
               boxShadow: AppLiquidGlass.lensShadows(
                 dark,
                 colors.primary,
@@ -133,7 +135,7 @@ class GlassNavigation extends ConsumerWidget {
                     stops: const [0, .48, 1],
                     colors: AppLiquidGlass.lensFill(dark, colors.primary),
                   ),
-                  borderRadius: lensRadius,
+                  borderRadius: _lensBorderRadius,
                   border: Border.all(
                     color: AppLiquidGlass.lensBorder(dark),
                     width: AppLiquidGlass.lensBorderWidth,
@@ -151,7 +153,7 @@ class GlassNavigation extends ConsumerWidget {
                     ? (dark ? .16 : .10)
                     : (dark ? .12 : .065),
               ),
-              borderRadius: lensRadius,
+              borderRadius: _lensBorderRadius,
               border: policy.highContrast
                   ? Border.all(color: colors.outline, width: 1)
                   : null,
@@ -274,80 +276,86 @@ class GlassNavigation extends ConsumerWidget {
                                 ),
                               ),
                             ),
-                            Row(
-                              children: [
-                                for (var index = 0; index < count; index++)
-                                  Expanded(
-                                    child: Semantics(
-                                      key: ValueKey('tab-$index'),
-                                      button: true,
-                                      selected: safeSelected == index,
-                                      label: activeItems[index].label,
-                                      onTap: () => onSelect(index),
-                                      child: ExcludeSemantics(
-                                        child: MiuixPressable(
-                                          key: ValueKey(
-                                            'dock-tab-${activeItems[index].id}',
-                                          ),
-                                          onPressed: () => onSelect(index),
-                                          borderRadius: lensRadius,
-                                          feedbackType:
-                                              MiuixPressFeedbackType.none,
-                                          child: SizedBox.expand(
-                                            child: Column(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment.center,
-                                              children: [
-                                                AppIcon(
-                                                  activeItems[index].icon,
-                                                  size: 25,
-                                                  color: safeSelected == index
-                                                      ? colors.primary
-                                                      : colors.onSurfaceVariant,
-                                                ),
-                                                const SizedBox(height: 3),
-                                                Padding(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 2,
+                            // Retain the foreground as the lens moves beneath it.
+                            RepaintBoundary(
+                              child: Row(
+                                children: [
+                                  for (var index = 0; index < count; index++)
+                                    Expanded(
+                                      child: Semantics(
+                                        key: ValueKey('tab-$index'),
+                                        button: true,
+                                        selected: safeSelected == index,
+                                        label: activeItems[index].label,
+                                        onTap: () => onSelect(index),
+                                        child: ExcludeSemantics(
+                                          child: MiuixPressable(
+                                            key: ValueKey(
+                                              'dock-tab-${activeItems[index].id}',
+                                            ),
+                                            onPressed: () => onSelect(index),
+                                            borderRadius: _lensBorderRadius,
+                                            feedbackType:
+                                                MiuixPressFeedbackType.none,
+                                            child: SizedBox.expand(
+                                              child: Column(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                children: [
+                                                  AppIcon(
+                                                    activeItems[index].icon,
+                                                    size: 25,
+                                                    color: safeSelected == index
+                                                        ? colors.primary
+                                                        : colors
+                                                              .onSurfaceVariant,
+                                                  ),
+                                                  const SizedBox(height: 3),
+                                                  Padding(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 2,
+                                                        ),
+                                                    child: FittedBox(
+                                                      fit: BoxFit.scaleDown,
+                                                      child: Text(
+                                                        activeItems[index]
+                                                            .label,
+                                                        maxLines: 1,
+                                                        style: theme
+                                                            .textTheme
+                                                            .bodySmall!
+                                                            .copyWith(
+                                                              fontSize: AppType
+                                                                  .smallLabel,
+                                                              height: 1.2,
+                                                              fontWeight:
+                                                                  safeSelected ==
+                                                                      index
+                                                                  ? FontWeight
+                                                                        .w600
+                                                                  : FontWeight
+                                                                        .w400,
+                                                              color:
+                                                                  safeSelected ==
+                                                                      index
+                                                                  ? colors
+                                                                        .primary
+                                                                  : colors
+                                                                        .onSurfaceVariant,
+                                                            ),
                                                       ),
-                                                  child: FittedBox(
-                                                    fit: BoxFit.scaleDown,
-                                                    child: Text(
-                                                      activeItems[index].label,
-                                                      maxLines: 1,
-                                                      style: theme
-                                                          .textTheme
-                                                          .bodySmall!
-                                                          .copyWith(
-                                                            fontSize: AppType
-                                                                .smallLabel,
-                                                            height: 1.2,
-                                                            fontWeight:
-                                                                safeSelected ==
-                                                                    index
-                                                                ? FontWeight
-                                                                      .w600
-                                                                : FontWeight
-                                                                      .w400,
-                                                            color:
-                                                                safeSelected ==
-                                                                    index
-                                                                ? colors.primary
-                                                                : colors
-                                                                      .onSurfaceVariant,
-                                                          ),
                                                     ),
                                                   ),
-                                                ),
-                                              ],
+                                                ],
+                                              ),
                                             ),
                                           ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                              ],
+                                ],
+                              ),
                             ),
                           ],
                         ),

@@ -2,6 +2,7 @@ import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/ui/common/acrylic_surface.dart';
 import 'package:campus_schedule/ui/common/course_surface.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
@@ -14,6 +15,44 @@ import 'schedule_test.dart' show MemoryRepository;
 import 'week_grid_test.dart' show weeklyPreviewData;
 
 void main() {
+  testWidgets('quiet card keeps inset and foreground without clipping', (
+    tester,
+  ) async {
+    const margin = EdgeInsets.fromLTRB(7, 11, 13, 17);
+    const foreground = Color(0xff123456);
+    const content = ValueKey('quiet-card-content');
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: ThemeData(
+            colorScheme: const ColorScheme.light(onSurface: foreground),
+          ),
+          home: const Scaffold(
+            body: Center(
+              child: QuietCard(
+                insideMargin: margin,
+                child: SizedBox(key: content, width: 40, height: 30),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final card = find.byType(QuietCard);
+    final child = find.byKey(content);
+    for (final type in [MiuixCard, ClipRRect]) {
+      expect(
+        find.descendant(of: card, matching: find.byType(type)),
+        findsNothing,
+      );
+    }
+    expect(tester.getRect(card), margin.inflateRect(tester.getRect(child)));
+    final context = tester.element(child);
+    expect(DefaultTextStyle.of(context).style.color, foreground);
+    expect(IconTheme.of(context).color, foreground);
+  });
+
   for (final dark in [false, true]) {
     testWidgets(
       'shared surfaces honor live accessibility/preferences dark=$dark',

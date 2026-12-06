@@ -1,15 +1,16 @@
-import '../../design/app_tokens.dart';
-import '../common/course_interaction.dart';
-import '../common/course_surface.dart';
-import '../common/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../application/appearance_controller.dart';
 import '../../application/recording_badge_provider.dart';
+import '../../design/app_tokens.dart';
 import '../../domain/schedule.dart';
-import '../common/app_theme.dart';
 import '../classroom/classroom_course_page.dart';
+import '../common/app_icons.dart';
+import '../common/app_theme.dart';
+import '../common/course_interaction.dart';
+import '../common/course_surface.dart';
 import 'course_information_sheet.dart';
 
 export 'course_information_sheet.dart';
@@ -92,87 +93,90 @@ class CourseRow extends ConsumerWidget {
         child: CourseSurface(
           color: surface,
           translucent: translucent,
-          child: MiuixCard(
-            cornerRadius: 24,
-            insideMargin: const EdgeInsets.all(AppSpace.comfortable),
-            colors: MiuixCardColors(
-              color: Colors.transparent,
-              contentColor: colors.onSurface,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (!soft) ...[
-                  Container(
-                    key: const ValueKey('course-color-rail'),
-                    width: 3,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: ink,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                ],
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 64),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        event.segment.start,
-                        style: Theme.of(context).textTheme.titleMedium!
-                            .copyWith(fontFeatures: tabularTime),
-                      ),
-                      Text(
-                        event.segment.end,
-                        style: TextStyle(
-                          color: colors.onSurfaceVariant,
-                          fontFeatures: tabularTime,
+          child: DefaultTextStyle.merge(
+            style: TextStyle(color: colors.onSurface),
+            child: IconTheme.merge(
+              data: IconThemeData(color: colors.onSurface),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpace.comfortable),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (!soft) ...[
+                      Container(
+                        key: const ValueKey('course-color-rail'),
+                        width: 3,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: ink,
+                          borderRadius: BorderRadius.circular(2),
                         ),
                       ),
+                      const SizedBox(width: 12),
                     ],
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        event.course.name,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 6),
-                      Text(courseLocation(event.course)),
-                      if (active || conflict)
-                        Padding(
-                          padding: const EdgeInsets.only(top: AppSpace.sm),
-                          child: Text(
-                            [
-                              if (active) '正在上课',
-                              if (conflict) '时段重叠',
-                            ].join('，'),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 64),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            event.segment.start,
+                            style: Theme.of(context).textTheme.titleMedium!
+                                .copyWith(fontFeatures: tabularTime),
+                          ),
+                          Text(
+                            event.segment.end,
                             style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: conflict ? colors.error : colors.primary,
+                              color: colors.onSurfaceVariant,
+                              fontFeatures: tabularTime,
                             ),
                           ),
-                        ),
-                    ],
-                  ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            event.course.name,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(courseLocation(event.course)),
+                          if (active || conflict)
+                            Padding(
+                              padding: const EdgeInsets.only(top: AppSpace.sm),
+                              child: Text(
+                                [
+                                  if (active) '正在上课',
+                                  if (conflict) '时段重叠',
+                                ].join('，'),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: conflict
+                                      ? colors.error
+                                      : colors.primary,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (hasRecordings)
+                      _recordingBadge
+                    else if (showRecordingBadge)
+                      Consumer(
+                        builder: (context, ref, _) =>
+                            watchRecordingBadge(ref, event.course)
+                            ? _recordingBadge
+                            : const SizedBox.shrink(),
+                      ),
+                    const AppIcon(AppIcons.chevronRight, size: 20),
+                  ],
                 ),
-                if (hasRecordings)
-                  _recordingBadge
-                else if (showRecordingBadge)
-                  Consumer(
-                    builder: (context, ref, _) =>
-                        watchRecordingBadge(ref, event.course)
-                        ? _recordingBadge
-                        : const SizedBox.shrink(),
-                  ),
-                const AppIcon(AppIcons.chevronRight, size: 20),
-              ],
+              ),
             ),
           ),
         ),

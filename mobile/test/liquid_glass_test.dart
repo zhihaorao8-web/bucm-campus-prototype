@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:campus_schedule/application/appearance_controller.dart';
+import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/ui/common/liquid_glass_surface.dart';
 import 'package:campus_schedule/ui/common/visual_policy.dart';
 import 'package:flutter/material.dart';
@@ -352,4 +353,137 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('shader filter is reused until its size or optics change', (
+    tester,
+  ) async {
+    final program = await tester.runAsync(
+      () => ui.FragmentProgram.fromAsset(AppLiquidGlass.shaderAsset),
+    );
+    expect(program, isNotNull);
+
+    final sizesAndOptics = [
+      (const Size(240, 60), 28.0, 14.0, 5.0, 10.0),
+      (const Size(260, 60), 28.0, 14.0, 5.0, 10.0),
+      (const Size(260, 64), 28.0, 14.0, 5.0, 10.0),
+      (const Size(260, 64), 30.0, 14.0, 5.0, 10.0),
+      (const Size(260, 64), 30.0, 12.0, 5.0, 10.0),
+      (const Size(260, 64), 30.0, 12.0, 3.0, 10.0),
+      (const Size(260, 64), 30.0, 12.0, 3.0, 0.0),
+    ];
+    ui.ImageFilter? previous;
+    for (final (size, radius, edgeDepth, refraction, blur) in sizesAndOptics) {
+      Future<BackdropFilter> mount({
+        bool suspended = false,
+        bool highContrast = false,
+      }) => _pumpSurface(
+        tester,
+        program: program!,
+        size: size,
+        radius: radius,
+        edgeDepth: edgeDepth,
+        refraction: refraction,
+        blur: blur,
+        suspended: suspended,
+        highContrast: highContrast,
+      );
+
+      final filter = (await mount()).filter!;
+      expect(identical(filter, previous), isFalse);
+      expect(identical((await mount()).filter, filter), isTrue);
+      previous = filter;
+
+      if (blur > 0) {
+        expect(filter.debugShortDescription, endsWith(' -> shader'));
+      } else {
+        expect(filter.debugShortDescription, 'shader');
+        final paused = await mount(suspended: true);
+        expect(paused.enabled, isFalse);
+        expect(paused.filter, _zeroBlur);
+        expect(identical((await mount()).filter, filter), isTrue);
+
+        final contrast = await mount(highContrast: true);
+        expect(contrast.enabled, isFalse);
+        expect(contrast.filter, _zeroBlur);
+        final resumed = await mount();
+        expect(resumed.enabled, isTrue);
+        expect(resumed.filter!.debugShortDescription, 'shader');
+        expect(identical(resumed.filter, filter), isFalse);
+      }
+      expect(tester.takeException(), isNull);
+    }
+  }, skip: !ui.ImageFilter.isShaderFilterSupported);
+
+  testWidgets('zero blur respects suspension and contrast without shaders', (
+    tester,
+  ) async {
+    expect(AppLiquidGlass.dockLensBlur, 0.0);
+    for (final (suspended, highContrast) in [
+      (false, false),
+      (true, false),
+      (false, true),
+    ]) {
+      final filter = await _pumpSurface(
+        tester,
+        blur: 0,
+        suspended: suspended,
+        highContrast: highContrast,
+      );
+      expect(filter.enabled, !suspended && !highContrast);
+      expect(filter.filter, _zeroBlur);
+      expect((filter.child! as ColoredBox).color.a, highContrast ? 1 : 0);
+      expect(find.text('foreground'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+}
+
+final _zeroBlur = ui.ImageFilter.blur(
+  sigmaX: 0,
+  sigmaY: 0,
+  tileMode: ui.TileMode.clamp,
+);
+
+Future<BackdropFilter> _pumpSurface(
+  WidgetTester tester, {
+  ui.FragmentProgram? program,
+  Size size = const Size(240, 60),
+  double radius = AppLiquidGlass.radius,
+  double edgeDepth = AppLiquidGlass.edgeDepth,
+  double refraction = AppLiquidGlass.refraction,
+  required double blur,
+  required bool suspended,
+  required bool highContrast,
+}) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        currentAppearanceProvider.overrideWithValue(const AppearanceSettings()),
+        liquidGlassSupportedProvider.overrideWithValue(program != null),
+        liquidGlassProgramProvider.overrideWith((ref) async => program!),
+      ],
+      child: MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(highContrast: highContrast),
+          child: BackdropSuspensionScope(
+            suspended: suspended,
+            child: Center(
+              child: SizedBox.fromSize(
+                size: size,
+                child: LiquidGlassSurface(
+                  radius: radius,
+                  edgeDepth: edgeDepth,
+                  refraction: refraction,
+                  blur: blur,
+                  child: const Text('foreground'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return tester.widget<BackdropFilter>(find.byType(BackdropFilter));
 }

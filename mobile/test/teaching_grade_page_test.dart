@@ -894,6 +894,31 @@ void main() {
             key.value.startsWith('teaching-grade-card-');
       });
       expect(mountedCards.evaluate().length, inInclusiveRange(2, 12));
+      final resultGroup = find.descendant(
+        of: scrollView,
+        matching: find.byType(SliverMainAxisGroup),
+      );
+      final resultLayout = find.descendant(
+        of: resultGroup,
+        matching: find.byType(SliverLayoutBuilder),
+      );
+      expect(resultLayout, findsOneWidget);
+      final resultList = find.descendant(
+        of: resultLayout,
+        matching: find.byType(SliverList),
+      );
+      final initialList = tester.widget<SliverList>(resultList);
+      void expectNoCardLayoutBuilders() {
+        expect(
+          find.descendant(
+            of: mountedCards,
+            matching: find.byType(LayoutBuilder),
+          ),
+          findsNothing,
+        );
+      }
+
+      expectNoCardLayoutBuilders();
       expect(card(0).hitTestable(), findsOneWidget);
       expectCard(0);
       expectCard(1);
@@ -912,6 +937,11 @@ void main() {
         expect(indexedAncestors(child), findsNothing);
       }
 
+      await tester.scrollUntilVisible(card(4), 240, scrollable: scrollable);
+      expectCard(4);
+      expectNoCardLayoutBuilders();
+      expect(tester.widget<SliverList>(resultList), same(initialList));
+
       final lastCard = card(count - 1);
       await tester.scrollUntilVisible(
         lastCard,
@@ -922,6 +952,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(lastCard.hitTestable(), findsOneWidget);
       expectCard(count - 1);
+      expectNoCardLayoutBuilders();
       expect(card(0), findsNothing);
 
       final footer = find.textContaining('以上成绩读取自学校教务页面');
