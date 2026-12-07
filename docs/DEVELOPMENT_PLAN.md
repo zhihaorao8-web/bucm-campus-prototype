@@ -4,7 +4,8 @@
 
 ## 当前基线
 
-- **最新公开发布**为 Android 预发布 **小杏er `0.63 / code23`**（`v0.63@520c36f` 基于 `6f0451b`）。发布提交的 `quality` 与 `dual-preview` 均已通过。[0.63 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.63) · [精确提交 CI 47663037723](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47663037723)
+- **最新公开发布**为 Android 预发布 **小杏er `0.64 / code24`**（`v0.64@7559828`，Flutter `0.64.0+24`）。发布提交的 `quality` 与 `dual-preview` 均通过。[0.64 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.64) · [精确提交 CI 47893896417](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47893896417)
+- **0.64 的主线起点**为 `main@a44b0fc`，已合入 Glisse 液态玻璃底栏及轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)
 - **0.63 的主线起点**为 `main@6f0451b`，已合入首轮及第二轮性能优化。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29)
 - **主线包含的既有改动**
   - [PR #23](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/23)（`main@2d17f72`）：默认 3 席底栏（「今日／课表／更多」）、可选 1 项固定常用入口（图书馆 / 考试 / 成绩 / 体测）与顶栏独立「应用设置」。
@@ -15,7 +16,7 @@
 ## 0.64 发布与主线同步
 
 - `codex/release/0.64` 基于 `main@a44b0fc` 准备 Android `0.64 / code24`、Flutter `0.64.0+24`、README 与发布文档。[Glisse 底栏 PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [轻新课堂直播 PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)
-- 发布按全量宿主检查、精确源码的 `quality` 与 `dual-preview`、同签名 APK 顺序构建、远端附件回读及发布文档 PR 的顺序执行。[发布说明](releases/0.64.md) · [发布验证](STATUS.md#064-发布验证)
+- `v0.64` 已公开预发布。本地全量检查、精确候选提交的 `quality` 与 `dual-preview`、兼容开发签名双包及四份附件回读均已通过。发布文档通过单独 PR 同步主线。[发布说明](releases/0.64.md) · [发布验证](STATUS.md#064-发布验证)
 
 ## 底栏液态玻璃重构（Glisse 光学升级，已合入 main@14673cb）
 
