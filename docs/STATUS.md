@@ -10,6 +10,16 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## 2026-12-07 轻新课堂直播阶段 4 模拟器与预览包验收
+
+- **基线与变更范围**：基于干净提交 `419fd1aac2b0cfe9738559b4d458f13d44ca86be`（Android `0.63 / code23`，Flutter `0.63.0+23`）。`python scripts/check.py --changed --dry-run` 退出 0，选中 41 个变更路径对应的全部 8 个宿主模块（阶段 0–3B 已覆盖课堂、播放器、认证恢复、工具链及文档；与课堂无关的 4 组 Java 及 36 套默认 Flutter 套件本次未全量复跑）。
+- **8 项隔离原生媒体运行验证**：在 `Pixel_8_API_36`（`emulator-5554`，宿主 GPU、关闭 Vulkan）运行 `python scripts/check_native_media.py --device emulator-5554 --offline` 通过（退出 0，摘要 `build/native-media-summary.json`，`122.76 s`，隔离包 `cn.bucm.campus_schedule.mediatest` 已清理），8/8 全部通过（含 `decodedVideoTracksFollowMainAndSmallRoles`、`liveStartsNearDefaultPositionAndEndsWhenPlaylistCloses` 及 6 项录播/焦点/异常回归）。
+- **正常包名双预览包构建与核验**：隔离测试后通过 `pwsh -NoProfile -File scripts/build_flutter_previews.ps1 -ExpectedSourceSha 419fd1aac2b0cfe9738559b4d458f13d44ca86be -Kind preview` 顺序构建并经 `verify_apks.py` 退出 0 核验（输出于忽略目录 `build/flutter-previews/419fd1aa-bbd0bd0b798e45d48cd3a1f7f88900e5/`，统一开发签名 SHA-256 `4584a62b3daab61954f0842f65c4d7974f9cf9bb84155b150741b7d538faf40c`）：
+  - `campus-schedule-0.63-android-debug.apk`：`184,744,332` 字节，SHA-256 `09442b8635892d2d6cdc936e5cd18a6929c5afecc28081a4234a715ce4e2a883`
+  - `campus-schedule-0.63-android-release.apk`：`70,410,108` 字节，SHA-256 `d9d62182f39b22d102f4d25ce691b51dd4e4644e292b763de76970a29f2fb652`
+- **模拟器安装与本人授权非直播真会话验证**：上述正常包名 Debug 预览包安装至 `emulator-5554`，设备端 base APK 摘要核对一致，冷启 `2848 ms` 进入前台。本人完成真实校园登录后，因当时无进行中的直播课，执行了只读非直播核验：从「今日」进入真实课程默认选中「录播」，切入「直播」及点击「重新查询」均稳定落至「今日暂无匹配直播」（零读取失败、零异常重登；短暂「正在查询今日直播」未采样捕捉）；「打开官方课程中心」以「轻新课堂 · HTTPS 直连」正常加载课程中心且隐藏录播访问方式与继续导入，「返回课程」后回到待查询并可再次「查询直播」；浅/深色下操作按钮均位于卡片与屏幕内无重叠且已恢复浅色；全程 0 崩溃、0 Flutter 异常、0 布局溢出。
+- **仍待验证边界**：因当时无活跃直播课，真实校方 `queryVideoInfo`、`getWaterMarkStatus(type=1)` 参数返回、直播首帧与单路听音、三路画面切换、断线恢复、自然下播，以及物理真机整版验收仍待有真实直播场次时补测。
+
 ## 2026-12-07 轻新课堂直播阶段 3B 入口集成
 
 - 阶段 3B 提交基于 `437956992cf1dbf069d8eaee071bd52a3aadf230`。首次切入直播才查询，示例课程零查询。可见校园登录关闭保存账密自动提交，回跳最多续接一次。切页、打开官方 HTTPS 直连课程中心或销毁页面会取消在途操作，迟到的原生会话释放一次。

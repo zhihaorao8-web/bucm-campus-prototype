@@ -26,8 +26,9 @@
 - **分项 1–2 已实现。** [ClassroomLiveController](../mobile/lib/application/classroom_live_controller.dart) 提供 `phase`、`refresh`、`watch`、`cancel` 与 `dispose`。界面接手应注入可见认证回调，持有并释放 `watch` 返回的原生播放器会话。可消费的实时状态见[直播播放底层](PLAYER.md#直播播放底层)。
 - **阶段 0 合并复核。** 以 `origin/main@07a3f73`（0.63 / code23）同步直播分支。分项 1–2 宿主检查、Flutter 资产准备及正常和隔离 Android Java 编译通过，设备运行待验。合并已提交并推送。[合并验证](STATUS.md#2026-12-07-轻新课堂直播阶段-0-合并验证)
 - **阶段 3A 已审核通过。** 直播读取器与控制器已对齐 0.63 的受限 WebView 和会话代次守卫。`ClassroomPlayerPage` 已加入直播模式和浅色主题下的全屏控件对比度修正，新增 19 项播放器 Widget 测试，宿主检查通过。成果已提交并推送至当前分支。[实现与验证](STATUS.md#2026-12-07-轻新课堂直播阶段-3a-实现与验证)
-- **阶段 3B 已实现并通过宿主检查，待用户审核。** 课程页「直播」页签接入按需查询、手动认证、HTTPS 直连官方课程中心与原生播放器。成果已提交并推送至当前分支，用户审核通过后进入分项 4。[实现与验证](STATUS.md#2026-12-07-轻新课堂直播阶段-3b-入口集成)
-- **分项 4 待继续。** 整版验收包括 Android 模拟器运行、视觉检查和真实校方直播与水印验证。[底层实现记录](STATUS.md#2026-11-30-轻新课堂直播底层实现)
+- **阶段 3B 已审核通过（`419fd1aac2b0cfe9738559b4d458f13d44ca86be`）。** 课程页「直播」页签接入按需查询、手动认证、HTTPS 直连官方课程中心与原生播放器，成果已提交并推送至当前分支。[实现与验证](STATUS.md#2026-12-07-轻新课堂直播阶段-3b-入口集成)
+- **分项 4 已推进至阶段 4A/4B，模拟器与预览包验收完成。** 在 `419fd1aac2b0cfe9738559b4d458f13d44ca86be` 上完成 `check.py --changed --dry-run`，Android 16 `Pixel_8_API_36`（`emulator-5554`）8/8 隔离原生媒体检查（`check_native_media.py`），正常包（`cn.bucm.campus_schedule`，Android `0.63 / code23`）双预览 APK 构建与 `verify_apks.py`，以及 `emulator-5554` 上的只读真实校方非直播核验（直播页签查询、刷新、HTTPS 直连官方课程中心打开与返回、浅／深色布局，0 崩溃、0 Flutter 异常）。[阶段 4A/4B 验证](STATUS.md#2026-12-07-轻新课堂直播阶段-4-模拟器与预览包验收)
+- **分项 4 仍待验证。** 真实校方活跃直播会话（`queryVideoInfo`、`getWaterMarkStatus(type=1)`、首帧与听音、三路画面切换、断线恢复、自然下播）、物理 Android 真机整版验收，以及 `--all` 全量检查、合入与发布授权待后续执行。[底层实现记录](STATUS.md#2026-11-30-轻新课堂直播底层实现)
 
 ## 0.63 发布与主线同步
 
