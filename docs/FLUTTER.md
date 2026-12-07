@@ -58,7 +58,7 @@ Windows 上的 Orca `studentsAPP` 项目通过「项目设置 → 工作树挂�
 
 Hook 的环境变量仅在初始化期间生效。若工作树终端未将 Flutter 加入 PATH，可从工作树根目录执行 `python scripts/check.py --module ui --flutter C:\studentsAPP\build\toolchain\flutter\bin\flutter.bat`，按改动范围替换 `--module`。
 
-应用版本从根 `AndroidManifest.xml` 读取。prepare 同步 pubspec，Android 构建直接读取根版本。当前源码候选的 Android 显示版本为 `0.63`，code 为 `23`，pubspec 为 `0.63.0+23`。[版本与标签规则](VERSIONING.md) · [0.63 发布说明](releases/0.63.md)
+应用版本从根 `AndroidManifest.xml` 读取。prepare 同步 pubspec，Android 构建直接读取根版本。当前源码候选的 Android 显示版本为 `0.64`，code 为 `24`，pubspec 为 `0.64.0+24`。[版本与标签规则](VERSIONING.md) · [0.64 发布说明](releases/0.64.md)
 
 正常APK使用`flutter build apk --release --dart-define=CAMPUS_DIRECT_CATALOG=true --dart-define=CAMPUS_TEST_DIAGNOSTICS=false`，debug改为`--debug`及诊断true；两包顺序构建且来源相同。构建时重新生成对应插件注册表。当前沿用本机兼容开发签名、标记预发布；其他机器的密钥不能保证覆盖安装，正式生产签名尚未建立。详见[双包规范](BUILD_VARIANTS.md)。
 

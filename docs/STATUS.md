@@ -6,9 +6,24 @@
 
 | 维度 | 当前状态 |
 |---|---|
-| 最新公开发布 | Android 预发布 **小杏er `0.63 / code23`**（`v0.63@520c36f` 基于 `6f0451b`）。[0.63 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.63) |
+| 最新公开发布 | Android 预发布 **小杏er `0.64 / code24`**（`v0.64@7559828` 基于 `a44b0fc`）。[0.64 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.64) · [精确提交 CI 47893896417](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47893896417) |
+| 0.64 的主线起点 | `main@a44b0fc` 包含 Glisse 液态玻璃底栏和轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32) |
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
+
+## 0.64 发布验证
+
+- GitHub 预发布 `v0.64` 指向 `7559828b865678378c1ce09e8588f92293ecef45`，其父提交为 `a44b0fc8ae54261be4fa6a34ab8d7cf19698844b`。Android 为 `0.64 / code24`，Flutter 为 `0.64.0+24`。[0.64 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.64)
+- 版本同步后运行本地 `python scripts/check.py --all`，28 个宿主步骤全部退出 0。Flutter 默认组 705 通过、15 条件跳过、0 失败，目录直取组 23 通过、0 失败。`flutter analyze --no-pub` 与 `flutter analyze --no-pub integration_test/` 均为 0 问题，484 个 Markdown 本地文件链接目标通过。报告为 `build/checks/report-24ab89cac7574fdeab756bbd68a7776d.json`。
+- 精确源码的 `quality` 和 `dual-preview` 均通过，`verify_apks.py ci` 复核成功。按兼容开发签名顺序构建的两个 APK 通过完整发布核验，包名、版本、构建号、模式、签名及内嵌源码标识均已核对。[精确提交 CI 47893896417](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47893896417)
+- GitHub 回读 `v0.64` 为公开预发布，四份附件名称、字节数和 SHA-256 均与本地验签结果一致。[发布说明](releases/0.64.md#发布与校验)
+
+| 附件 | 大小（字节） | SHA-256 |
+|---|---:|---|
+| `campus-schedule-0.64-android-release.apk` | 70463740 | `67699e99c128c95fc3dd060eeddc20a2df92b707450aec30c9728cfbea6f3369` |
+| `campus-schedule-0.64-android-debug.apk` | 184790976 | `141981b4d03c163dbef99ca6382c63d0bf9529705bbf92518a74b4c82aecdf01` |
+| `SHA256SUMS.txt` | 214 | `d5c64234714ac761e9541b9fbc0fb2bfca556b64ff1931e47fc6f2e00402f1d0` |
+| `build-metadata.json` | 1720 | `5de296e782210c1c4cfdb27bce093b1e8389cb7f36605b3a1ae56985a8098b4e` |
 
 ## 2026-12-08 轻新课堂直播合入 main 全量验证
 
