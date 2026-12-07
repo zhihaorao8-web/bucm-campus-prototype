@@ -16,8 +16,8 @@
 
 | 阶段 | 范围与验证依据 | 状态 |
 |---|---|---|
-| LG-1 | 升级 `mobile/shaders/liquid_glass.frag`、`LiquidGlassSurface` 和 `AppLiquidGlass` 光学令牌，扩展 `mobile/test/liquid_glass_test.dart` 的单元、回退及 Impeller 滤镜缓存测试，在 `docs/THIRD_PARTY.md` 登记 MIT 来源。[LG-1 验证记录](STATUS.md#2026-12-07-底栏液态玻璃重构-lg-1) | 待用户审核 |
-| LG-2 | 接入 `GlassNavigation` 双状态底栏。静止时使用单个 `BackdropFilter` 和 `alongTopBottom` 边缘高光，按压或拖动时通过弹簧动效抬起 `liftedLens`，保留无障碍降级。 | 待 LG-1 审核通过后推进 |
+| LG-1 | 升级 `mobile/shaders/liquid_glass.frag`、`LiquidGlassSurface` 和 `AppLiquidGlass` 光学令牌，扩展 `mobile/test/liquid_glass_test.dart` 的单元、回退及 Impeller 滤镜缓存测试，在 `docs/THIRD_PARTY.md` 登记 MIT 来源。[LG-1 验证记录](STATUS.md#2026-12-07-底栏液态玻璃重构-lg-1) | 已审核通过（e0d9f0c） |
+| LG-2 | 接入 `GlassNavigation` Glisse 双状态底栏。静止时使用单个 `BackdropFilter`、`alongTopBottom` 边缘高光和零内层模糊选区。按压或拖动时，单个 Ticker 按闭式弹簧解连续跟踪变化的目标，抬起带零模糊放大、折射、色散和双带高光的 `liftedLens`。垂直移出取消选择，减少动画时静音标签 Ticker。覆盖交互、无障碍、材质降级、遮蔽暂停和 Impeller 测试。[LG-2 验证记录](STATUS.md#2026-12-07-底栏液态玻璃重构-lg-2) | 待用户审核 |
 | LG-3 | 在 `Pixel_8_API_36` 模拟器和经授权的 Android 真机验证视觉与 120 Hz 性能，完成集成测试并同步 `DESIGN.md`。 | 待 LG-2 审核通过后推进 |
 
 ## 0.63 发布与主线同步

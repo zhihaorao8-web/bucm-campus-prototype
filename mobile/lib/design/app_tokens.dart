@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide SpringDescription;
+import 'package:flutter/physics.dart';
 
 /// Primitive scale. Use semantic/component aliases below where the role is known.
 abstract final class AppSpace {
@@ -105,7 +106,7 @@ abstract final class AppLiquidGlass {
   static const radius = 28.0;
   static const edgeDepth = 14.0;
   static const refraction = 5.0;
-  // The dock already blurs at sigma 24. The lens only refracts its edges.
+  // The dock shell blurs the backdrop; the lifted lens refracts without extra inner blur.
   static const dockLensBlur = 0.0;
   static const dockLensRadius = 32.0;
   static const segmentLensBlur = 3.0;
@@ -148,7 +149,36 @@ abstract final class AppLiquidGlass {
   static const liftedLensGrowX = 24.0;
   static const liftedLensGrowY = 16.0;
 
+  static const dockSlideSpring = SpringDescription(
+    mass: 1,
+    stiffness: 1024,
+    damping: 58.9,
+  );
+  static const dockLiftSpring = SpringDescription(
+    mass: 1,
+    stiffness: 676,
+    damping: 47.8,
+  );
+  static const dockDragSlideSpring = SpringDescription(
+    mass: 1,
+    stiffness: 2500,
+    damping: 94.0,
+  );
+  static const dockDragLiftSpring = SpringDescription(
+    mass: 1,
+    stiffness: 576,
+    damping: 44.2,
+  );
+  static const dockLiftedUnderThreshold = 0.5;
+  static const dockLiftedActiveThreshold = 0.01;
+
   static double liftedLensRimShine(bool dark) => dark ? .65 : .85;
+
+  static Color dockHairline(bool dark) =>
+      Colors.black.withValues(alpha: dark ? .20 : .06);
+
+  static Color liftedLensTint(bool dark) =>
+      (dark ? Colors.white : Colors.black).withValues(alpha: dark ? .055 : .03);
 
   static Color dockRestingSelection(bool dark) =>
       Colors.black.withValues(alpha: dark ? .25 : .10);

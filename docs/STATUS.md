@@ -10,6 +10,15 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## 2026-12-07 底栏液态玻璃重构 LG-2
+
+- 工作分支为 `codex/glisse-liquid-glass-dock`。LG-1（`e0d9f0c`）已获用户审核通过，`zhihaorao8-web/research-qingxin-live-integration` 保持在 `0efba89`。
+- `mobile/lib/design/app_tokens.dart` 集中定义光学与弹簧参数，`mobile/lib/ui/shell/glass_navigation.dart` 接入双状态底栏。`mobile/test/course_interaction_test.dart` 和 `mobile/test/quiet_design_test.dart` 覆盖共享材质与降级，`mobile/test/navigation_motion_test.dart` 覆盖按压、三席与四席拖动、取消与单次提交、无障碍、遮蔽暂停及 Impeller 合成。
+- 静止底栏用单个 `BackdropFilter` 绘制单 Pass `LiquidGlassSurface`，采用 `dockBlur = 11.0`、`alongTopBottom` 边缘高光及 0.5 逻辑像素描边。静止选区 `dock-lens` 为无 `BackdropFilter` 的胶囊。按压或拖动时，`liftedLens` 作为兄弟层绘制在标签行上方，模糊为 0，完全抬起时为 1.04 倍放大、折射 12、色散 0.16，并使用双带边缘高光、随指针位置变化的径向高光及零嵌套 `BackdropFilter`。
+- `_DockSpring` 用单个持续运行的 Ticker 按闭式弹簧解推进位移与抬升。面向 60 Hz 或 120 Hz 连续拖动，重设目标时保留计时与速度，避开 `AnimationController.animateWith` 反复重启 Ticker 的问题。`_onPointerMove` 与 `_withinTrackHeight` 取消垂直移出，`BackdropSuspensionScope` 在遮蔽期间暂停滤镜，减少动画时 `TickerMode` 静音标签反馈，材质按 `AppVisualPolicy` 降级。
+- 固定 SDK 对 5 个 Dart 文件的格式检查通过，`flutter analyze --no-pub` 零问题。默认渲染器 8 套共 92 项通过、5 项按着色器滤镜能力跳过、0 项失败。Windows Impeller 2 套共 45 项通过、0 项跳过、0 项失败。仓库根目录的 `python scripts/check.py --module docs` 检查 441 个本地文件链接目标，零错误。`git diff --check` 通过。
+- LG-2 待用户审核。LG-3 的 `Pixel_8_API_36` 模拟器及经授权的 Android 真机视觉与 120 Hz 性能验收、`integration_test/liquid_glass*_test.dart`、`DESIGN.md` 同步，以及 `--all`、PR 和发布均待后续阶段及用户授权。
+
 ## 2026-12-07 底栏液态玻璃重构 LG-1
 
 - 从 `origin/main@07a3f73aaf266853ab1b6678b236f4ff2efb1ef3` 创建 `codex/glisse-liquid-glass-dock`，保留 `v0.63` 发布基线。`zhihaorao8-web/research-qingxin-live-integration` 保持在 `0efba89`。

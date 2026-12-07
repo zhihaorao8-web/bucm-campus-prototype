@@ -232,32 +232,46 @@ void main() {
             );
             await tester.pumpAndSettle();
 
-            final dockFilter = tester.widget<BackdropFilter>(
-              find.byKey(const ValueKey('dock-blur')),
-            );
+            final dockBlur = find.byKey(const ValueKey('dock-blur'));
+            final dockFilter = tester.widget<BackdropFilter>(dockBlur);
             final dockBlurred =
                 mode == 'normal' || mode == 'reduced' || mode == 'glass-off';
             final liquidLens = mode == 'normal' || mode == 'reduced';
             expect(dockFilter.enabled, dockBlurred, reason: mode);
 
-            final dockBox =
-                (dockFilter.child! as DecoratedBox).decoration as BoxDecoration;
-            expect(dockBox.gradient != null, liquidLens, reason: mode);
-            if (!dockBlurred) {
-              expect(dockBox.color!.a, 1, reason: mode);
-            } else if (mode == 'glass-off') {
-              expect(dockBox.color!.a, closeTo(.95, .001), reason: mode);
-            }
-
             if (liquidLens) {
+              final restingLens = find.byKey(const ValueKey('dock-lens'));
+              expect(restingLens, findsOneWidget, reason: mode);
               expect(
-                find.byKey(const ValueKey('dock-lens')),
-                findsOneWidget,
+                find.descendant(
+                  of: restingLens,
+                  matching: find.byType(BackdropFilter),
+                ),
+                findsNothing,
                 reason: mode,
               );
               expect(
-                find.byType(LiquidGlassSurface),
-                findsOneWidget,
+                find.byKey(const ValueKey('dock-lifted-lens')),
+                findsNothing,
+                reason: mode,
+              );
+              final dockSurface = find.byType(LiquidGlassSurface);
+              expect(dockSurface, findsOneWidget, reason: mode);
+              final optics = tester.widget<LiquidGlassSurface>(dockSurface);
+              expect(optics.blur, AppLiquidGlass.dockBlur, reason: mode);
+              expect(
+                optics.rimStyle,
+                LiquidGlassRimStyle.alongTopBottom,
+                reason: mode,
+              );
+              expect(
+                optics.dispersion,
+                AppLiquidGlass.dockDispersion,
+                reason: mode,
+              );
+              expect(
+                optics.rimShine,
+                AppLiquidGlass.dockRimShine(dark),
                 reason: mode,
               );
               expect(
@@ -265,22 +279,26 @@ void main() {
                 findsNothing,
                 reason: mode,
               );
-              final lensFilter = tester.widget<BackdropFilter>(
-                find.descendant(
-                  of: find.byType(LiquidGlassSurface),
-                  matching: find.byType(BackdropFilter),
-                ),
-              );
-              expect(lensFilter.enabled, isTrue, reason: mode);
               expect(
-                find.descendant(
-                  of: find.byType(LiquidGlassSurface),
-                  matching: find.text('课表'),
-                ),
+                find.descendant(of: dockSurface, matching: dockBlur),
+                findsOneWidget,
+                reason: mode,
+              );
+              expect(
+                find.descendant(of: dockSurface, matching: find.text('课表')),
                 findsNothing,
                 reason: mode,
               );
             } else {
+              final dockBox =
+                  (dockFilter.child as DecoratedBox).decoration
+                      as BoxDecoration;
+              expect(dockBox.gradient, isNull, reason: mode);
+              if (!dockBlurred) {
+                expect(dockBox.color!.a, 1, reason: mode);
+              } else if (mode == 'glass-off') {
+                expect(dockBox.color!.a, closeTo(.95, .001), reason: mode);
+              }
               expect(
                 find.byKey(const ValueKey('dock-lens')),
                 findsNothing,

@@ -11,10 +11,12 @@ import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
+import 'package:campus_schedule/ui/shell/glass_navigation.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/common/course_interaction.dart';
 import 'package:campus_schedule/ui/schedule/course_widgets.dart';
 import 'package:campus_schedule/ui/common/course_surface.dart';
+import 'package:campus_schedule/ui/common/liquid_glass_surface.dart';
 import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'package:campus_schedule/ui/schedule/today_focus.dart';
 import 'package:campus_schedule/ui/classroom/classroom_course_page.dart';
@@ -336,9 +338,8 @@ void main() {
   );
 
   void expectNoNestedBackdropFilters(WidgetTester tester) {
-    for (final element in find
-        .byType(BackdropFilter, skipOffstage: false)
-        .evaluate()) {
+    for (final element
+        in find.byType(BackdropFilter, skipOffstage: false).evaluate()) {
       final ancestors = find
           .ancestor(
             of: find.byElementPredicate((candidate) => candidate == element),
@@ -358,9 +359,8 @@ void main() {
     WidgetTester tester, {
     required String reason,
   }) {
-    for (final element in find
-        .byType(BackdropFilter, skipOffstage: false)
-        .evaluate()) {
+    for (final element
+        in find.byType(BackdropFilter, skipOffstage: false).evaluate()) {
       final filter = element.widget as BackdropFilter;
       expect(filter.enabled, isFalse, reason: '$reason (${filter.key})');
     }
@@ -370,6 +370,29 @@ void main() {
     testWidgets(
       'course route push and pop suspend all backdrop filters including Hero pop shuttle and keep zero nesting (dark=$dark predictiveBack=$predictiveBack)',
       (tester) async {
+        void expectRestingDock() {
+          final dockBlur = find.byKey(const ValueKey('dock-blur'));
+          final dockSurface = find.descendant(
+            of: find.byType(GlassNavigation),
+            matching: find.byType(LiquidGlassSurface),
+          );
+          expect(dockSurface, findsOneWidget);
+          expect(
+            find.descendant(of: dockSurface, matching: dockBlur),
+            findsOneWidget,
+          );
+          expect(tester.widget<BackdropFilter>(dockBlur).enabled, isTrue);
+          final restingLens = find.byKey(const ValueKey('dock-lens'));
+          expect(restingLens, findsOneWidget);
+          expect(
+            find.descendant(
+              of: restingLens,
+              matching: find.byType(BackdropFilter),
+            ),
+            findsNothing,
+          );
+        }
+
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
@@ -384,23 +407,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expectNoNestedBackdropFilters(tester);
-        expect(
-          tester
-              .widget<BackdropFilter>(find.byKey(const ValueKey('dock-blur')))
-              .enabled,
-          isTrue,
-        );
-        expect(
-          tester
-              .widget<BackdropFilter>(
-                find.descendant(
-                  of: find.byKey(const ValueKey('dock-lens')),
-                  matching: find.byType(BackdropFilter),
-                ),
-              )
-              .enabled,
-          isTrue,
-        );
+        expectRestingDock();
         expect(
           tester
               .widget<BackdropFilter>(
@@ -457,7 +464,9 @@ void main() {
             tester
                 .widget<BackdropFilter>(
                   find.descendant(
-                    of: find.byKey(const ValueKey('classroom-section-indicator')),
+                    of: find.byKey(
+                      const ValueKey('classroom-section-indicator'),
+                    ),
                     matching: find.byType(BackdropFilter),
                   ),
                 )
@@ -478,24 +487,11 @@ void main() {
 
           await tester.pumpAndSettle();
           expect(find.byType(ClassroomCoursePage), findsNothing);
-          expect(
-            tester
-                .widget<BackdropFilter>(find.byKey(const ValueKey('dock-blur')))
-                .enabled,
-            isTrue,
-          );
-          expect(
-            tester
-                .widget<BackdropFilter>(
-                  find.descendant(
-                    of: find.byKey(const ValueKey('dock-lens')),
-                    matching: find.byType(BackdropFilter),
-                  ),
-                )
-                .enabled,
-            isTrue,
-          );
-          if (find.byKey(const ValueKey('focus-acrylic-blur')).evaluate().isNotEmpty) {
+          expectRestingDock();
+          if (find
+              .byKey(const ValueKey('focus-acrylic-blur'))
+              .evaluate()
+              .isNotEmpty) {
             expect(
               tester
                   .widget<BackdropFilter>(
@@ -574,17 +570,22 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
 
-      for (final element in find
-          .descendant(
-            of: find.byType(ScheduleModeSwitch, skipOffstage: false),
-            matching: find.byType(BackdropFilter, skipOffstage: false),
-          )
-          .evaluate()) {
+      for (final element
+          in find
+              .descendant(
+                of: find.byType(ScheduleModeSwitch, skipOffstage: false),
+                matching: find.byType(BackdropFilter, skipOffstage: false),
+              )
+              .evaluate()) {
         expect((element.widget as BackdropFilter).enabled, isFalse);
       }
-      for (final element in find
-          .byKey(const ValueKey('weekday-acrylic-blur'), skipOffstage: false)
-          .evaluate()) {
+      for (final element
+          in find
+              .byKey(
+                const ValueKey('weekday-acrylic-blur'),
+                skipOffstage: false,
+              )
+              .evaluate()) {
         expect((element.widget as BackdropFilter).enabled, isFalse);
       }
       expect(tester.takeException(), isNull);
