@@ -1,6 +1,6 @@
 # 当前开发进度与下一步
 
-更新：2026-12-07。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+更新：2026-12-08。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
 ## 当前基线
 
@@ -18,7 +18,7 @@
 |---|---|---|
 | LG-1 | 升级 `mobile/shaders/liquid_glass.frag`、`LiquidGlassSurface` 和 `AppLiquidGlass` 光学令牌，扩展 `mobile/test/liquid_glass_test.dart` 的单元、回退及 Impeller 滤镜缓存测试，在 `docs/THIRD_PARTY.md` 登记 MIT 来源。[LG-1 验证记录](STATUS.md#2026-12-07-底栏液态玻璃重构-lg-1) | 已审核通过（e0d9f0c） |
 | LG-2 | 接入 `GlassNavigation` Glisse 双状态底栏。静止时使用单个 `BackdropFilter`、`alongTopBottom` 边缘高光和零内层模糊选区。按压或拖动时，单个 Ticker 按闭式弹簧解连续跟踪变化的目标，抬起带零模糊放大、折射、色散和双带高光的 `liftedLens`。垂直移出取消选择，减少动画时静音标签 Ticker。覆盖交互、无障碍、材质降级、遮蔽暂停和 Impeller 测试。[LG-2 验证记录](STATUS.md#2026-12-07-底栏液态玻璃重构-lg-2) | 已审核通过（8fc9b6d） |
-| LG-3 | 在 `Pixel_8_API_36` 模拟器（Android 16 / Impeller OpenGLES）定位并修复偏心 `BackdropFilter` 控件坐标空间（`u_originPx`、`u_dpr`、`BackdropFilter.filterConfig`、`LiquidGlassCaptureScope`）及抬升透镜内部自阴影（`_OuterRRectShadowPainter`），调优深色静止胶囊与活跃页签对比度。Stage 2B 串行通过 `liquid_glass*_test.dart` 四套 Android 集成测试。Stage 2C 复跑 Android 控件套件、默认宿主 8 套和 Windows Impeller 2 套回归并通过。v3 合成截屏目检 92/100（满屏 95/100），已同步更新 `DESIGN.md`。[LG-3 验证记录](STATUS.md#2026-12-07-底栏液态玻璃重构-lg-3) | 待用户审核（物理真机 120 Hz 实测待连接授权设备） |
+| LG-3 | 在 `Pixel_8_API_36` 模拟器（Android 16 / Impeller OpenGLES）定位并修复偏心 `BackdropFilter` 控件坐标空间（`u_originPx`、`u_dpr`、`BackdropFilter.filterConfig`、`LiquidGlassCaptureScope`）及抬升透镜内部自阴影（`_OuterRRectShadowPainter`），调优深色静止胶囊与活跃页签对比度。Stage 2B 串行通过 `liquid_glass*_test.dart` 四套 Android 集成测试。Stage 2C 复跑 Android 控件套件、默认宿主 8 套和 Windows Impeller 2 套回归并通过。v3 合成截屏目检 92/100（满屏 95/100），已同步更新 `DESIGN.md`。物理真机 `25102RKBEC`（Android 17 / 120 Hz Impeller Vulkan）完成 A1/B1/B2/A2 配对基准和 10 张 PNG 的视觉验收（94/100，0 P0 / 0 P1）。[LG-3 验证记录](STATUS.md#2026-12-07-底栏液态玻璃重构-lg-3) | 待用户审核（模拟器与 120 Hz 真机 Vulkan 实测已完成） |
 
 ## 0.63 发布与主线同步
 
