@@ -1,9 +1,19 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/application/classroom_live_controller.dart';
+import 'package:campus_schedule/config/playback_policy.dart';
 import 'package:campus_schedule/domain/classroom_live.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/classroom_live_reader.dart';
+import 'package:campus_schedule/platform/classroom_player.dart';
+import 'package:campus_schedule/platform/restricted_webview.dart';
+import 'package:campus_schedule/platform/school_adapter.dart';
+
+import 'classroom_player_test.dart' show snapshot;
 
 final day = DateTime(2026, 9, 7);
 final during = DateTime(2026, 9, 7, 10, 30);
@@ -41,16 +51,25 @@ Course course({String dataSource = 'test'}) => Course(
 class FakeLiveReader extends ClassroomLiveReader {
   int lists = 0;
   int preparations = 0;
+  int cancellations = 0;
   bool needsAuth = false;
   ClassroomLiveSlot? prepared;
+  Future<Map<String, dynamic>>? pendingList;
 
   @override
   Future<Map<String, dynamic>> list(String date) async {
     lists++;
+    if (pendingList case final pending?) return pending;
     return {
       'state': 'slots',
       'slots': [row],
     };
+  }
+
+  @override
+  void cancel() {
+    cancellations++;
+    super.cancel();
   }
 
   @override
@@ -68,8 +87,23 @@ class FakeLiveReader extends ClassroomLiveReader {
   }
 }
 
+class _HeadlessProbe extends InAppWebViewPlatform {
+  final preparationAtConstruction = <bool>[];
+
+  @override
+  PlatformHeadlessInAppWebView createPlatformHeadlessInAppWebView(
+    PlatformHeadlessInAppWebViewCreationParams params,
+  ) {
+    preparationAtConstruction.add(isWebViewDebuggingDisabled);
+    throw StateError('Synthetic end of WebView construction');
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
   test('matches a unique current row and separates consecutive lessons', () {
     final first = ClassroomLiveSlot.fromJson(row);
     final second = ClassroomLiveSlot.fromJson({
@@ -118,8 +152,6 @@ void main() {
       channel: channel,
     );
     addTearDown(controller.dispose);
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(channel, (call) async {
       expect(call.method, 'prepareLive');
       return {
@@ -161,5 +193,197 @@ void main() {
     await controller.refresh();
     expect(controller.phase, ClassroomLivePhase.noMatch);
     expect(reader.lists, 0);
+  });
+
+  test('refresh drops the previous slot before waiting for a result', () async {
+    final reader = FakeLiveReader();
+    final controller = ClassroomLiveController(
+      course: course(),
+      now: () => during,
+      reader: reader,
+    );
+    addTearDown(controller.dispose);
+    await controller.refresh();
+    expect(controller.phase, ClassroomLivePhase.ready);
+    expect(controller.currentSlot?.begin, row['begin']);
+    expect(controller.currentSlot?.end, row['end']);
+    expect(controller.currentSlot?.teacher, row['teacher']);
+    expect(controller.currentSlot?.room, row['room']);
+
+    controller.cancel();
+    expect(controller.phase, ClassroomLivePhase.idle);
+    expect(controller.currentSlot, isNull);
+    await controller.refresh();
+    expect(controller.currentSlot, isNotNull);
+
+    final result = Completer<Map<String, dynamic>>();
+    reader.pendingList = result.future;
+    final refresh = controller.refresh();
+    expect(controller.phase, ClassroomLivePhase.loading);
+    expect(controller.currentSlot, isNull);
+    result.complete({'state': 'slots', 'slots': []});
+    await refresh;
+    expect(controller.phase, ClassroomLivePhase.noMatch);
+    expect(controller.currentSlot, isNull);
+  });
+
+  test('watch clears the slot on authentication and native failure', () async {
+    const channel = MethodChannel('classroom.live.failed');
+    final reader = FakeLiveReader()..needsAuth = true;
+    final controller = ClassroomLiveController(
+      course: course(),
+      now: () => during,
+      reader: reader,
+      channel: channel,
+    );
+    addTearDown(controller.dispose);
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => throw PlatformException(code: 'SYNTHETIC_FAILURE'),
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await controller.refresh();
+    expect(await controller.watch(), isNull);
+    expect(controller.phase, ClassroomLivePhase.authentication);
+    expect(controller.currentSlot, isNull);
+
+    reader.needsAuth = false;
+    await controller.refresh();
+    expect(await controller.watch(), isNull);
+    expect(controller.phase, ClassroomLivePhase.unavailable);
+    expect(controller.currentSlot, isNull);
+  });
+
+  test('a school session change cancels and ignores a late list', () async {
+    final changes = SchoolAdapter.sessionChanges as ValueNotifier<int>;
+    final reader = FakeLiveReader();
+    final result = Completer<Map<String, dynamic>>();
+    final controller = ClassroomLiveController(
+      course: course(),
+      now: () => during,
+      reader: reader,
+    );
+    reader.pendingList = result.future;
+    final refresh = controller.refresh();
+    expect(controller.phase, ClassroomLivePhase.loading);
+    final cancellations = reader.cancellations;
+
+    changes.value++;
+    expect(reader.cancellations, cancellations + 1);
+    expect(controller.phase, ClassroomLivePhase.idle);
+    result.complete({
+      'state': 'slots',
+      'slots': [row],
+    });
+    await refresh;
+    expect(controller.phase, ClassroomLivePhase.idle);
+    expect(controller.currentSlot, isNull);
+
+    controller.dispose();
+    final afterDispose = reader.cancellations;
+    changes.value++;
+    expect(reader.cancellations, afterDispose);
+  });
+
+  group('restricted live reader', () {
+    late _HeadlessProbe platform;
+    late Completer<void> requested;
+    late Completer<void> prepared;
+    late ClassroomLiveReader reader;
+
+    setUp(() {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      debugResetWebViewDebuggingGuard();
+      final previous = InAppWebViewPlatform.instance;
+      platform = _HeadlessProbe();
+      InAppWebViewPlatform.instance = platform;
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        debugResetWebViewDebuggingGuard();
+        if (previous != null) InAppWebViewPlatform.instance = previous;
+      });
+      requested = Completer<void>();
+      prepared = Completer<void>();
+      debugWebViewPrepareHandler = () {
+        requested.complete();
+        return prepared.future;
+      };
+      reader = ClassroomLiveReader();
+      addTearDown(reader.cancel);
+    });
+
+    test('waits for preparation before constructing the WebView', () async {
+      final read = reader.list('2026-09-07');
+      await requested.future;
+      expect(platform.preparationAtConstruction, isEmpty);
+      prepared.complete();
+      await read;
+      expect(platform.preparationAtConstruction, [true]);
+    });
+
+    test('fails closed if preparation throws', () async {
+      final read = reader.list('2026-09-07');
+      await requested.future;
+      prepared.completeError(StateError('Synthetic preparation failure'));
+      expect(await read, {'state': 'error'});
+      expect(isWebViewDebuggingDisabled, isFalse);
+      expect(platform.preparationAtConstruction, isEmpty);
+    });
+
+    test('does not construct a WebView after cancellation', () async {
+      final read = reader.list('2026-09-07');
+      await requested.future;
+      reader.cancel();
+      prepared.complete();
+      expect(await read, {'state': 'error'});
+      expect(platform.preparationAtConstruction, isEmpty);
+    });
+  });
+
+  testWidgets('background stops live polling and releases the session once', (
+    tester,
+  ) async {
+    const channel = MethodChannel('classroom.live.background');
+    final initial = snapshot()..addAll({'live': true, 'playing': true});
+    final controller = ClassroomPlayerController(
+      ClassroomPlayerState(initial),
+      channel: channel,
+    );
+    final calls = <MethodCall>[];
+    final poll = Completer<Map<String, Object?>>();
+    messenger.setMockMethodCallHandler(channel, (call) {
+      calls.add(call);
+      return call.method == 'state' ? poll.future : Future.value();
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    var notifications = 0;
+    controller.addListener(() => notifications++);
+    controller.start();
+    await tester.pump(PlaybackPolicy.statePoll);
+    expect(calls.single.method, 'state');
+    expect(calls.single.arguments, {'session': initial['session']});
+    expect(controller.failure, isNull);
+    expect(notifications, 0);
+
+    controller.stopLiveForBackground();
+    controller.stopLiveForBackground();
+    const stopped = '已退到后台，直播已停止，请返回课堂重新进入。';
+    expect(controller.failure, stopped);
+    expect(notifications, 1);
+    poll.complete({...initial, 'position': 99000});
+    await tester.pump();
+    expect(controller.state.position, initial['position']);
+    expect(controller.failure, stopped);
+    expect(notifications, 1);
+
+    await tester.pump(PlaybackPolicy.statePoll * 3);
+    controller.start();
+    await tester.pump(PlaybackPolicy.statePoll);
+    await controller.command('liveEdge');
+    controller.dispose();
+    await tester.pump();
+    expect(calls.map((call) => call.method), ['state', 'dispose']);
+    expect(calls.last.arguments, {'session': initial['session']});
   });
 }

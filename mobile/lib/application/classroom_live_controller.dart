@@ -5,13 +5,19 @@ import '../domain/classroom_live.dart';
 import '../domain/schedule.dart';
 import '../platform/classroom_live_reader.dart';
 import '../platform/classroom_player.dart';
-import '../platform/school_adapter.dart';
+import '../platform/session_epoch_guard.dart';
 
 export '../domain/classroom_live.dart' show ClassroomLivePhase;
 
-/// Owns the selection and pending reads for a single course detail. A caller
-/// supplies visible manual authentication and takes ownership of any player
-/// session returned by watch.
+/// Owns the selection and pending reads for a single course detail.
+///
+/// Query or retry with [refresh] and use [watch] to recheck permission and
+/// prepare the selected live slot. The caller may supply a visible, manual
+/// `signIn` callback with saved-credential auto-submit disabled. Offer
+/// `SchoolEndpoints.classroomCourses` as the official course center fallback.
+/// Call [cancel] on close or [dispose] when the controller is no longer needed.
+/// The caller owns and must release the native session in any
+/// [ClassroomPlayerState] returned by [watch].
 class ClassroomLiveController extends ChangeNotifier
     with WidgetsBindingObserver {
   ClassroomLiveController({
@@ -23,7 +29,7 @@ class ClassroomLiveController extends ChangeNotifier
   }) : _reader = reader ?? ClassroomLiveReader(),
        _now = now ?? schoolNow {
     WidgetsBinding.instance.addObserver(this);
-    SchoolAdapter.sessionChanges.addListener(cancel);
+    _unlistenSession = schoolSessionEpoch.listen(cancel);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
   }
@@ -33,7 +39,13 @@ class ClassroomLiveController extends ChangeNotifier
   final MethodChannel channel;
   final ClassroomLiveReader _reader;
   final DateTime Function() _now;
+  late final VoidCallback _unlistenSession;
+
   ClassroomLiveSlot? _slot;
+
+  /// The current matched slot, while ready or preparing to watch.
+  ClassroomLiveSlot? get currentSlot => _slot;
+
   int _generation = 0;
   bool _disposed = false, _foreground = true;
 
@@ -168,7 +180,10 @@ class ClassroomLiveController extends ChangeNotifier
       }
       return null;
     } catch (_) {
-      if (_current(ticket)) _setPhase(ClassroomLivePhase.unavailable);
+      if (_current(ticket)) {
+        _slot = null;
+        _setPhase(ClassroomLivePhase.unavailable);
+      }
       return null;
     }
   }
@@ -197,7 +212,7 @@ class ClassroomLiveController extends ChangeNotifier
   void dispose() {
     _disposed = true;
     WidgetsBinding.instance.removeObserver(this);
-    SchoolAdapter.sessionChanges.removeListener(cancel);
+    _unlistenSession();
     cancel();
     super.dispose();
   }

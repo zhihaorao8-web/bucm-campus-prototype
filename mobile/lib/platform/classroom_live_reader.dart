@@ -8,6 +8,7 @@ import '../config/network_policy.dart';
 import '../config/runtime_config.dart';
 import '../domain/classroom_live.dart';
 import 'campus_login_navigation.dart';
+import 'restricted_webview.dart';
 
 /// Runs a bounded query inside the HTTPS course center's existing session.
 /// No official playback page is opened and no credentials are extracted.
@@ -87,22 +88,17 @@ class ClassroomLiveReader {
         }
       }
 
+      await ensureWebViewDebuggingDisabled();
+      if (!current()) return _unavailable;
+
       view = HeadlessInAppWebView(
         initialUrlRequest: URLRequest(
           url: WebUri(SchoolEndpoints.classroomCourses),
         ),
-        initialSettings: InAppWebViewSettings(
-          javaScriptEnabled: true,
-          domStorageEnabled: true,
-          useShouldOverrideUrlLoading: true,
+        initialSettings: restrictedWebViewSettings(
           supportMultipleWindows: true,
-          allowFileAccess: false,
-          allowContentAccess: false,
-          thirdPartyCookiesEnabled: false,
           cacheEnabled: false,
           saveFormData: false,
-          isInspectable: false,
-          mixedContentMode: MixedContentMode.MIXED_CONTENT_NEVER_ALLOW,
         ),
         shouldOverrideUrlLoading: (_, action) async {
           if (current() &&
@@ -138,10 +134,7 @@ class ClassroomLiveReader {
           }
         },
         onCreateWindow: (_, _) async => false,
-        onPermissionRequest: (_, request) async => PermissionResponse(
-          resources: request.resources,
-          action: PermissionResponseAction.DENY,
-        ),
+        onPermissionRequest: denyWebViewPermission,
         onReceivedServerTrustAuthRequest: (_, _) async {
           finish(_unavailable);
           return ServerTrustAuthResponse(

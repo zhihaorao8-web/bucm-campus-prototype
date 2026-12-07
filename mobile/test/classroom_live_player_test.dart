@@ -1,0 +1,664 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:campus_schedule/config/playback_policy.dart';
+import 'package:campus_schedule/data/classroom_playback_progress.dart';
+import 'package:campus_schedule/platform/classroom_player.dart';
+import 'package:campus_schedule/ui/classroom/classroom_player_page.dart';
+import 'package:campus_schedule/ui/classroom/classroom_seek_surface.dart';
+
+Map<String, Object?> liveSnapshot({
+  bool playing = false,
+  bool wanted = false,
+  bool buffering = false,
+  bool ended = false,
+  bool recovering = false,
+  String? error,
+  String main = 'ppt',
+  String? small = 'teacher',
+  List<String> available = const ['ppt', 'teacher', 'student'],
+  String watermark = '合成水印',
+}) {
+  return {
+    'session': 'synthetic-live-session',
+    'main': main,
+    'small': small,
+    'available': available,
+    'textures': [
+      {'kind': main, 'texture': 1, 'ratio': 16 / 9},
+      if (small != null) {'kind': small, 'texture': 2, 'ratio': 16 / 9},
+    ],
+    'playing': playing,
+    'wanted': wanted,
+    'buffering': buffering,
+    'live': true,
+    'ended': ended,
+    'recovering': recovering,
+    'position': 0,
+    'duration': 0,
+    'speed': 1.0,
+    'watermark': watermark,
+    'error': error,
+  };
+}
+
+ClassroomPlaybackProgress savedProgress(
+  int position, {
+  int duration = 600000,
+}) => ClassroomPlaybackProgress(
+  position: position,
+  duration: duration,
+  updatedAt: DateTime.utc(2030, 9, 1),
+);
+
+class MemoryProgressStore extends ClassroomPlaybackProgressStore {
+  MemoryProgressStore();
+  final values = <String, ClassroomPlaybackProgress>{};
+  int epoch = 0;
+  int reads = 0;
+  int saves = 0;
+
+  @override
+  int get revision => epoch;
+
+  @override
+  Future<ClassroomPlaybackProgress?> lookup(
+    ClassroomPlaybackIdentity identity,
+  ) async {
+    reads++;
+    return values[identity.key];
+  }
+
+  @override
+  Future<void> save(
+    ClassroomPlaybackIdentity identity,
+    ClassroomPlaybackProgress progress, {
+    required int revision,
+  }) async {
+    saves++;
+    if (revision != epoch) return;
+    values[identity.key] = progress;
+  }
+
+  @override
+  Future<void> clear() async {
+    epoch++;
+    values.clear();
+    notifyListeners();
+  }
+}
+
+Finder semanticsWithLabel(String label) => find.byWidgetPredicate(
+  (widget) => widget is Semantics && widget.properties.label == label,
+);
+
+class LiveHarness {
+  LiveHarness([Map<String, Object?>? data]) : data = data ?? liveSnapshot();
+  final Map<String, Object?> data;
+  final List<MethodCall> calls = <MethodCall>[];
+  final List<MethodCall> systemCalls = <MethodCall>[];
+  late ClassroomPlayerController player;
+  Brightness brightness = Brightness.light;
+  double textScale = 1.0;
+  bool highContrast = false;
+  bool disableAnimations = false;
+  ClassroomPlaybackIdentity? identity;
+  ClassroomPlaybackProgressStore? progressStore;
+  static const channel = MethodChannel('synthetic-live-player');
+
+  void setup() {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      final args = Map<String, Object?>.from(call.arguments as Map);
+      switch (call.method) {
+        case 'layout':
+          data['main'] = args['main'];
+          data['small'] = args['small'];
+          data['textures'] = [
+            {'kind': args['main'], 'texture': 1, 'ratio': 16 / 9},
+            if (args['small'] != null)
+              {'kind': args['small'], 'texture': 2, 'ratio': 16 / 9},
+          ];
+        case 'play':
+          data['playing'] = true;
+          data['wanted'] = true;
+        case 'pause':
+          data['playing'] = false;
+          data['wanted'] = false;
+        case 'dispose':
+          return null;
+      }
+      return data;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    player = ClassroomPlayerController(
+      ClassroomPlayerState(data),
+      channel: channel,
+    );
+  }
+
+  void setupSystemChannels() {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      systemCalls.add(call);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+  }
+
+  void setSize(WidgetTester tester, Size size) {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+  }
+
+  Widget wrap(Widget home) => MaterialApp(
+    theme: ThemeData(brightness: brightness),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        textScaler: TextScaler.linear(textScale),
+        highContrast: highContrast,
+        disableAnimations: disableAnimations,
+      ),
+      child: child!,
+    ),
+    home: home,
+  );
+
+  Future<void> open(
+    WidgetTester tester, {
+    Size size = const Size(400, 800),
+  }) async {
+    setup();
+    setupSystemChannels();
+    setSize(tester, size);
+    await tester.pumpWidget(
+      wrap(
+        ClassroomPlayerPage(
+          title: '合成直播课堂',
+          controller: player,
+          identity: identity,
+          progressStore: progressStore,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+
+  Future<void> refresh(WidgetTester tester) async {
+    await player.refresh();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+
+  Future<void> close(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('连接中 shows connecting status and labelled spinner', (
+    tester,
+  ) async {
+    final h = LiveHarness(
+      liveSnapshot(wanted: true, playing: false, buffering: true),
+    );
+    await h.open(tester);
+    expect(find.text('连接中'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(
+      tester
+          .widget<CircularProgressIndicator>(
+            find.byType(CircularProgressIndicator),
+          )
+          .semanticsLabel,
+      '正在连接课堂直播',
+    );
+    await h.close(tester);
+  });
+
+  testWidgets('正在直播 shows live status without notice or spinner', (
+    tester,
+  ) async {
+    final h = LiveHarness(liveSnapshot(playing: true, wanted: true));
+    await h.open(tester);
+    expect(find.text('正在直播'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byKey(const ValueKey('classroom-live-notice')), findsNothing);
+    await h.close(tester);
+  });
+
+  testWidgets('重连中 shows recovery notice and labelled spinner', (tester) async {
+    final h = LiveHarness(
+      liveSnapshot(playing: false, wanted: true, recovering: true),
+    );
+    await h.open(tester);
+    expect(find.text('重连中'), findsOneWidget);
+    expect(find.text('直播连接中断，正在尝试恢复…'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(
+      tester
+          .widget<CircularProgressIndicator>(
+            find.byType(CircularProgressIndicator),
+          )
+          .semanticsLabel,
+      '直播断线重连中',
+    );
+    await h.close(tester);
+  });
+
+  testWidgets('已结束 shows end notice', (tester) async {
+    final h = LiveHarness(
+      liveSnapshot(wanted: false, playing: false, ended: true),
+    );
+    await h.open(tester);
+    expect(find.text('已结束'), findsOneWidget);
+    expect(find.text('本节课堂直播已结束，请返回课程页。'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await h.close(tester);
+  });
+
+  testWidgets('已暂停 shows paused status without notice', (tester) async {
+    final h = LiveHarness(liveSnapshot(wanted: false, playing: false));
+    await h.open(tester);
+    expect(find.text('已暂停'), findsOneWidget);
+    expect(find.byKey(const ValueKey('classroom-live-notice')), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await h.close(tester);
+  });
+
+  testWidgets('暂不可播 shows exact Chinese strings for every error code', (
+    tester,
+  ) async {
+    const errors = <String, String>{
+      'AUTHENTICATION': '学校会话已失效，请返回并重新登录。',
+      'FORBIDDEN': '学校暂未允许观看该直播。',
+      'PLAYLIST': '直播清单暂未更新，请返回课堂重试。',
+      'NETWORK': '直播网络连接异常，请返回课堂重试。',
+      'CERTIFICATE': '学校媒体的安全连接未通过校验。',
+      'UNTRUSTED': '媒体地址超出已验证的学校范围，请返回重试。',
+      'UNKNOWN_FALLBACK': '课堂直播未能播放，请检查网络后返回重试。',
+    };
+    final h = LiveHarness(liveSnapshot(playing: true, wanted: true));
+    await h.open(tester);
+    for (final entry in errors.entries) {
+      h.data['error'] = entry.key;
+      await h.refresh(tester);
+      expect(find.text('暂不可播'), findsOneWidget);
+      expect(find.text(entry.value), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    }
+    await h.close(tester);
+  });
+
+  testWidgets('live mode excludes every VOD control and never seeks', (
+    tester,
+  ) async {
+    final h = LiveHarness(
+      liveSnapshot(playing: true, wanted: true, small: null),
+    );
+    await h.open(tester);
+    expect(find.byType(Slider), findsNothing);
+    expect(find.text('播放速度'), findsNothing);
+    expect(find.text('1.0×'), findsNothing);
+    expect(find.byTooltip('后退10秒'), findsNothing);
+    expect(find.byTooltip('前进10秒'), findsNothing);
+    expect(find.byType(ClassroomSeekSurface), findsNothing);
+
+    // Main picture exposes PPT主画面 with no swipe-to-seek hint.
+    final main = tester.widget<Semantics>(semanticsWithLabel('PPT主画面'));
+    expect(main.properties.hint, isNull);
+
+    // The bottom helper describes background stop, not swipe-to-seek.
+    expect(find.textContaining('退到后台将停止直播'), findsOneWidget);
+    expect(find.textContaining('左右滑动主画面调整进度'), findsNothing);
+
+    // A horizontal drag over the live picture sends zero seek commands.
+    await tester.drag(semanticsWithLabel('PPT主画面'), const Offset(120, 0));
+    await tester.pump();
+    expect(h.calls.where((call) => call.method == 'seek'), isEmpty);
+    await h.close(tester);
+  });
+
+  testWidgets('live mode ignores pre-populated saved progress', (tester) async {
+    final h = LiveHarness(liveSnapshot(playing: true, wanted: true));
+    final store = MemoryProgressStore();
+    final id = ClassroomPlaybackIdentity(
+      semester: '2030-2031-1',
+      courseId: 'live-course',
+      recordId: 'live-record',
+    );
+    store.values[id.key] = savedProgress(120000);
+    h.identity = id;
+    h.progressStore = store;
+    await h.open(tester);
+
+    expect(find.text('继续观看？'), findsNothing);
+    expect(store.reads, 0);
+    expect(store.saves, 0);
+    expect(h.calls.where((call) => call.method == 'seek'), isEmpty);
+
+    await h.close(tester);
+    expect(store.reads, 0);
+    expect(store.saves, 0);
+    expect(h.calls.where((call) => call.method == 'seek'), isEmpty);
+  });
+
+  testWidgets('liveEdge button is tappable, tool-tipped and large enough', (
+    tester,
+  ) async {
+    final h = LiveHarness(liveSnapshot(playing: true, wanted: true));
+    await h.open(tester);
+    final edge = find.byKey(const ValueKey('classroom-live-edge'));
+    expect(edge, findsOneWidget);
+    expect(find.byTooltip('回到实时进度'), findsOneWidget);
+    final size = tester.getSize(edge);
+    expect(size.width, greaterThanOrEqualTo(48));
+    expect(size.height, greaterThanOrEqualTo(48));
+    await tester.tap(edge);
+    await tester.pump();
+    expect(h.calls.any((call) => call.method == 'liveEdge'), isTrue);
+    await h.close(tester);
+  });
+
+  testWidgets('ended, recovering and error states disable live-edge and play', (
+    tester,
+  ) async {
+    final configs = <Map<String, Object?>>[
+      {'ended': true, 'wanted': false, 'playing': false},
+      {'recovering': true, 'wanted': true, 'playing': false},
+      {'error': 'NETWORK', 'wanted': true, 'playing': false},
+    ];
+    for (final config in configs) {
+      final h = LiveHarness(liveSnapshot()..addAll(config));
+      await h.open(tester);
+      expect(
+        tester
+            .widget<TextButton>(
+              find.byKey(const ValueKey('classroom-live-edge')),
+            )
+            .onPressed,
+        isNull,
+      );
+      final playPause = find.byWidgetPredicate(
+        (widget) =>
+            widget is IconButton &&
+            (widget.tooltip == '播放' || widget.tooltip == '暂停'),
+      );
+      expect(playPause, findsOneWidget);
+      expect(tester.widget<IconButton>(playPause).onPressed, isNull);
+      await h.close(tester);
+    }
+  });
+
+  testWidgets('three-stream switching, small window, watermark, swap, close', (
+    tester,
+  ) async {
+    final h = LiveHarness(liveSnapshot(playing: true, wanted: true));
+    await h.open(tester);
+
+    expect(find.text('合成水印'), findsOneWidget);
+    expect(semanticsWithLabel('教师小窗，点击交换主画面'), findsOneWidget);
+
+    // Main ppt -> student.
+    await tester.tap(find.byTooltip('选择主画面'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('学生').last);
+    await tester.pumpAndSettle();
+    expect(h.player.state.main, 'student');
+    expect(h.player.state.small, 'teacher');
+
+    // Small teacher -> ppt.
+    await tester.tap(find.byTooltip('选择小窗画面'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('PPT').last);
+    await tester.pumpAndSettle();
+    expect(h.player.state.main, 'student');
+    expect(h.player.state.small, 'ppt');
+
+    // Swap main/small -> ppt / student.
+    await tester.tap(find.byTooltip('交换主画面与小窗'));
+    await tester.pumpAndSettle();
+    expect(h.player.state.main, 'ppt');
+    expect(h.player.state.small, 'student');
+
+    // Close and restore the small window.
+    await tester.tap(find.byTooltip('关闭小窗'));
+    await tester.pumpAndSettle();
+    expect(h.player.state.small, isNull);
+    expect(find.text('显示小窗'), findsOneWidget);
+    await tester.tap(find.text('显示小窗'));
+    await tester.pumpAndSettle();
+    expect(h.player.state.main, 'ppt');
+    expect(h.player.state.small, 'student');
+
+    await h.close(tester);
+  });
+
+  testWidgets('fullscreen drawer switches views and swaps and closes small', (
+    tester,
+  ) async {
+    final h = LiveHarness(liveSnapshot(playing: true, wanted: true));
+    await h.open(tester);
+
+    expect(find.text('横屏'), findsOneWidget);
+    expect(find.byTooltip('全屏'), findsOneWidget);
+    await tester.tap(find.text('横屏'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('fullscreen-controls-panel')),
+      findsOneWidget,
+    );
+    expect(find.text('合成水印'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('切换画面'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('classroom-view-drawer')), findsOneWidget);
+    for (final kind in ['ppt', 'teacher', 'student']) {
+      expect(find.byKey(ValueKey('main-view-$kind')), findsOneWidget);
+    }
+    expect(find.byKey(const ValueKey('small-view-off')), findsOneWidget);
+    expect(find.byKey(const ValueKey('small-view-teacher')), findsOneWidget);
+    expect(find.byKey(const ValueKey('small-view-student')), findsOneWidget);
+
+    // Main ppt -> teacher swaps the existing small to ppt.
+    await tester.tap(find.byKey(const ValueKey('main-view-teacher')));
+    await tester.pump();
+    expect(h.player.state.main, 'teacher');
+    expect(h.player.state.small, 'ppt');
+
+    await tester.tap(find.byKey(const ValueKey('small-view-student')));
+    await tester.pump();
+    expect(h.player.state.main, 'teacher');
+    expect(h.player.state.small, 'student');
+
+    await tester.tap(find.text('交换主画面与小窗'));
+    await tester.pump();
+    expect(h.player.state.main, 'student');
+    expect(h.player.state.small, 'teacher');
+
+    await tester.tap(find.byKey(const ValueKey('small-view-off')));
+    await tester.pump();
+    expect(h.player.state.small, isNull);
+
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('退出全屏'), findsOneWidget);
+    await h.close(tester);
+  });
+
+  testWidgets('light fullscreen overlay renders live-edge white', (
+    tester,
+  ) async {
+    final h = LiveHarness(liveSnapshot(playing: true, wanted: true));
+    h.brightness = Brightness.light;
+    await h.open(tester);
+
+    final edge = find.byKey(const ValueKey('classroom-live-edge'));
+    // Portrait keeps the theme default (no forced white foreground).
+    expect(tester.widget<TextButton>(edge).style!.foregroundColor, isNull);
+
+    await tester.tap(find.text('横屏'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextButton>(edge)
+          .style!
+          .foregroundColor!
+          .resolve(<WidgetState>{}),
+      Colors.white,
+    );
+
+    h.data['error'] = 'NETWORK';
+    await h.refresh(tester);
+    expect(
+      tester.widget<TextButton>(edge).style!.foregroundColor!.resolve(
+        <WidgetState>{WidgetState.disabled},
+      ),
+      Colors.white38,
+    );
+    await h.close(tester);
+  });
+
+  testWidgets(
+    'system back exits fullscreen before popping and disposing once',
+    (tester) async {
+      final h = LiveHarness(liveSnapshot(playing: true, wanted: true));
+      h.setup();
+      h.setupSystemChannels();
+      h.setSize(tester, const Size(400, 800));
+      await tester.pumpWidget(
+        h.wrap(
+          Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ClassroomPlayerPage(
+                      title: '合成直播课堂',
+                      controller: h.player,
+                    ),
+                  ),
+                ),
+                child: const Text('打开合成直播'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('打开合成直播'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('横屏'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('fullscreen-controls-panel')),
+        findsOneWidget,
+      );
+
+      // First back exits fullscreen without popping the route.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('横屏'), findsOneWidget);
+      expect(find.byType(ClassroomPlayerPage), findsOneWidget);
+      expect(h.calls.where((call) => call.method == 'dispose'), isEmpty);
+
+      // Second back pops the route and disposes the session exactly once.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('打开合成直播'), findsOneWidget);
+      expect(h.calls.where((call) => call.method == 'dispose').length, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('background stops polling, disposes once and never pauses', (
+    tester,
+  ) async {
+    final h = LiveHarness(liveSnapshot(playing: true, wanted: true));
+    await h.open(tester);
+
+    // Polling is running.
+    await tester.pump(PlaybackPolicy.statePoll);
+    await tester.pump();
+    final stateCalls = h.calls.where((call) => call.method == 'state').length;
+    expect(stateCalls, greaterThan(0));
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    expect(h.calls.where((call) => call.method == 'pause'), isEmpty);
+    expect(h.calls.where((call) => call.method == 'dispose').length, 1);
+
+    // Polling stays stopped while in the background.
+    await tester.pump(PlaybackPolicy.statePoll * 3);
+    await tester.pump();
+    expect(h.calls.where((call) => call.method == 'state').length, stateCalls);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(find.text('已退到后台，直播已停止，请返回课堂重新进入。'), findsOneWidget);
+
+    // Disposing the page must not send a second dispose (idempotent).
+    await h.close(tester);
+    expect(h.calls.where((call) => call.method == 'dispose').length, 1);
+  });
+
+  for (final brightness in Brightness.values) {
+    for (final (size, orientation) in [
+      (const Size(320, 740), 'portrait'),
+      (const Size(640, 320), 'landscape'),
+    ]) {
+      testWidgets('responsive $orientation $brightness stays stable', (
+        tester,
+      ) async {
+        final h = LiveHarness(liveSnapshot(playing: true, wanted: true));
+        h.brightness = brightness;
+        h.textScale = 2.0;
+        h.highContrast = true;
+        h.disableAnimations = true;
+        await h.open(tester, size: size);
+        expect(tester.takeException(), isNull);
+
+        // The 16:9 viewport can push the live controls below the fold in a
+        // short landscape window, so reveal them before asserting.
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('classroom-live-edge')),
+          120,
+        );
+        await tester.pump();
+        expect(find.text('正在直播'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('classroom-live-edge')),
+          findsOneWidget,
+        );
+
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('classroom-live-edge')),
+        );
+        await tester.tap(find.byKey(const ValueKey('classroom-live-edge')));
+        await tester.pump();
+        expect(h.calls.any((call) => call.method == 'liveEdge'), isTrue);
+
+        await tester.ensureVisible(find.text('横屏'));
+        await tester.tap(find.text('横屏'));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('fullscreen-controls-panel')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        await h.close(tester);
+      });
+    }
+  }
+}

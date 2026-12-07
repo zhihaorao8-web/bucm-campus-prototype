@@ -92,11 +92,12 @@ class ClassroomPlayerController extends ChangeNotifier {
   ClassroomPlayerState state;
   String? failure;
   Timer? _timer;
-  bool _disposed = false, _reading = false;
+  bool _disposed = false, _reading = false, _sessionDisposed = false;
   int _generation = 0;
   int _commands = 0;
 
   void start() {
+    if (_disposed || _sessionDisposed) return;
     _timer ??= Timer.periodic(PlaybackPolicy.statePoll, (_) => refresh());
   }
 
@@ -114,7 +115,7 @@ class ClassroomPlayerController extends ChangeNotifier {
     String action, [
     Map<String, Object?> args = const {},
   ]) async {
-    if (_disposed) return;
+    if (_disposed || _sessionDisposed) return;
     final ticket = ++_generation;
     if (action != 'state') _commands++;
     try {
@@ -136,16 +137,33 @@ class ClassroomPlayerController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  @override
-  void dispose() {
-    _disposed = true;
-    _generation++;
+  /// Android releases live playback in the background. Stop polling and keep
+  /// late responses from replacing the message shown on return.
+  void stopLiveForBackground() {
+    if (!state.live || _disposed || _sessionDisposed) return;
     _timer?.cancel();
+    _generation++;
+    failure = '已退到后台，直播已停止，请返回课堂重新进入。';
+    _disposeSession();
+    notifyListeners();
+  }
+
+  void _disposeSession() {
+    if (_sessionDisposed) return;
+    _sessionDisposed = true;
     unawaited(
       channel
           .invokeMethod<void>('dispose', {'session': state.session})
           .catchError((Object _) {}),
     );
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _generation++;
+    _timer?.cancel();
+    _disposeSession();
     super.dispose();
   }
 }

@@ -24,6 +24,9 @@ typedef _ClassroomPlayerView = ({
   bool playing,
   bool wanted,
   bool buffering,
+  bool live,
+  bool ended,
+  bool recovering,
   int duration,
   double speed,
   String watermark,
@@ -78,6 +81,7 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
   ClassroomPlayerController get player => widget.controller;
   bool get canScrub =>
       foreground &&
+      !player.state.live &&
       player.state.duration > 0 &&
       player.state.error == null &&
       player.failure == null &&
@@ -115,6 +119,9 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
       playing: state.playing,
       wanted: state.wanted,
       buffering: state.buffering,
+      live: state.live,
+      ended: state.ended,
+      recovering: state.recovering,
       duration: state.duration,
       speed: state.speed,
       watermark: state.watermark,
@@ -141,7 +148,7 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
     drawerViews = ValueNotifier(playerView.views);
     playbackPosition = ValueNotifier(player.state.position);
     elapsedSeconds = ValueNotifier(player.state.position ~/ 1000);
-    if (widget.identity != null) {
+    if (!player.state.live && widget.identity != null) {
       progress = ClassroomPlaybackProgressSession(
         player: player,
         identity: widget.identity!,
@@ -151,7 +158,11 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
     }
     progressView = ValueNotifier(readProgressView());
     player.addListener(changed);
-    player.start();
+    if (player.state.live && !foreground) {
+      player.stopLiveForBackground();
+    } else {
+      player.start();
+    }
     progress?.addListener(progressChanged);
     progress?.start();
   }
@@ -262,6 +273,8 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
       player.state.playing &&
       player.state.wanted &&
       !player.state.buffering &&
+      !player.state.recovering &&
+      !player.state.ended &&
       player.state.error == null &&
       player.failure == null &&
       dragging == null &&
@@ -322,6 +335,8 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
     updateControls(rebuild: wasForeground != foreground);
     if (foreground) {
       progressChanged();
+    } else if (player.state.live) {
+      player.stopLiveForBackground();
     } else {
       unawaited(player.command('pause'));
       unawaited(progress?.save() ?? Future<void>.value());
@@ -594,6 +609,14 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
   Widget viewport({double reservedBottom = 0}) {
     final state = player.state;
     final view = playerView;
+    final connectingLive =
+        state.live &&
+        state.error == null &&
+        player.failure == null &&
+        !state.ended &&
+        (state.recovering ||
+            state.buffering ||
+            (state.wanted && !state.playing));
     return LayoutBuilder(
       builder: (context, constraints) {
         final watermarkLeft = fullscreen ? 72.0 : 16.0;
@@ -629,26 +652,31 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
           children: [
             Semantics(
               label: '${classroomViewName(state.main)}主画面',
-              hint: '左右滑动调整进度，松手跳转',
-              child: ClassroomSeekSurface(
-                readPosition: () => player.state.position,
-                duration: state.duration,
-                enabled: canScrub,
-                formatTime: time,
-                onSeek: (position) {
-                  if (!canScrub || state.duration != player.state.duration) {
-                    return;
-                  }
-                  unawaited(player.command('seek', {'position': position}));
-                },
-                onInteraction: () => updateControls(interacted: true),
-                previewBottomInset: reservedBottom,
-                previewTopInset: reservedTop,
-                previewExclusion: state.small == null
-                    ? null
-                    : smallPlacement.resolve(smallViewport, reservedTop),
-                child: picture(view.mainTexture),
-              ),
+              hint: state.live ? null : '左右滑动调整进度，松手跳转',
+              child: state.live
+                  ? picture(view.mainTexture)
+                  : ClassroomSeekSurface(
+                      readPosition: () => player.state.position,
+                      duration: state.duration,
+                      enabled: canScrub,
+                      formatTime: time,
+                      onSeek: (position) {
+                        if (!canScrub ||
+                            state.duration != player.state.duration) {
+                          return;
+                        }
+                        unawaited(
+                          player.command('seek', {'position': position}),
+                        );
+                      },
+                      onInteraction: () => updateControls(interacted: true),
+                      previewBottomInset: reservedBottom,
+                      previewTopInset: reservedTop,
+                      previewExclusion: state.small == null
+                          ? null
+                          : smallPlacement.resolve(smallViewport, reservedTop),
+                      child: picture(view.mainTexture),
+                    ),
             ),
             if (state.small != null)
               ClassroomSmallWindow(
@@ -693,7 +721,13 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
                   ),
                 ),
               ),
-            if (state.buffering)
+            if (connectingLive)
+              Center(
+                child: CircularProgressIndicator(
+                  semanticsLabel: state.recovering ? '直播断线重连中' : '正在连接课堂直播',
+                ),
+              ),
+            if (!state.live && state.buffering)
               const Center(
                 child: CircularProgressIndicator(semanticsLabel: '正在缓冲课堂视频'),
               ),
@@ -705,6 +739,9 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
 
   Widget viewMenu({required bool small}) {
     final state = player.state;
+    final label = Text(
+      '${small ? '小窗' : '主画面'} · ${small && state.small == null ? '已关闭' : classroomViewName(small ? state.small! : state.main)}',
+    );
     return PopupMenuButton<String>(
       tooltip: small ? '选择小窗画面' : '选择主画面',
       onOpened: () => setMenuOpen(true),
@@ -735,9 +772,7 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              '${small ? '小窗' : '主画面'} · ${small && state.small == null ? '已关闭' : classroomViewName(small ? state.small! : state.main)}',
-            ),
+            if (state.live) Flexible(child: label) else label,
             const SizedBox(width: 4),
             const AppIcon(AppIcons.chevronDown, size: 16),
           ],
@@ -748,7 +783,8 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
 
   void seekBy(int offset) {
     final state = player.state;
-    if (state.duration <= 0 ||
+    if (state.live ||
+        state.duration <= 0 ||
         state.error != null ||
         player.failure != null ||
         (progress?.blocked ?? false)) {
@@ -810,6 +846,7 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
 
   Widget controls({bool overlay = false}) {
     final state = player.state;
+    if (state.live) return liveControls(overlay: overlay);
     final totalTime = time(state.duration);
     final timeStyle = Theme.of(
       context,
@@ -858,13 +895,7 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
           child: Row(
             children: [
-              IconButton(
-                tooltip: state.wanted ? '暂停' : '播放',
-                onPressed: canControl
-                    ? () => player.command(state.wanted ? 'pause' : 'play')
-                    : null,
-                icon: AppIcon(state.wanted ? AppIcons.pause : AppIcons.play),
-              ),
+              playPauseButton(enabled: canControl),
               Expanded(
                 child: ValueListenableBuilder<int>(
                   valueListenable: elapsedSeconds,
@@ -892,13 +923,7 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
                   child: Text('${state.speed}×'),
                 ),
               ),
-              IconButton(
-                tooltip: fullscreen ? '退出全屏' : '全屏',
-                onPressed: changingFullscreen ? null : toggleFullscreen,
-                icon: AppIcon(
-                  fullscreen ? AppIcons.fullscreenExit : AppIcons.fullscreen,
-                ),
-              ),
+              fullscreenButton(),
             ],
           ),
         ),
@@ -922,26 +947,131 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
                     : null,
                 icon: const AppIcon(AppIcons.forward10),
               ),
-              viewMenu(small: false),
-              viewMenu(small: true),
-              if (state.small == null)
-                TextButton.icon(
-                  onPressed: state.available.any((kind) => kind != state.main)
-                      ? showSmall
-                      : null,
-                  icon: const AppIcon(AppIcons.pictureInPicture),
-                  label: const Text('显示小窗'),
-                ),
-              IconButton(
-                tooltip: '交换主画面与小窗',
-                onPressed: state.small == null
-                    ? null
-                    : () => layout(state.small!, state.main),
-                icon: const AppIcon(AppIcons.swapHorizontal),
-              ),
+              ...viewButtons(),
             ],
           ),
       ],
+    );
+  }
+
+  Widget playPauseButton({required bool enabled}) {
+    final wanted = player.state.wanted;
+    return IconButton(
+      tooltip: wanted ? '暂停' : '播放',
+      onPressed: enabled
+          ? () => player.command(wanted ? 'pause' : 'play')
+          : null,
+      icon: AppIcon(wanted ? AppIcons.pause : AppIcons.play),
+    );
+  }
+
+  Widget fullscreenButton() => IconButton(
+    tooltip: fullscreen ? '退出全屏' : '全屏',
+    onPressed: changingFullscreen ? null : toggleFullscreen,
+    icon: AppIcon(fullscreen ? AppIcons.fullscreenExit : AppIcons.fullscreen),
+  );
+
+  List<Widget> viewButtons() {
+    final state = player.state;
+    return [
+      viewMenu(small: false),
+      viewMenu(small: true),
+      if (state.small == null)
+        TextButton.icon(
+          onPressed: state.available.any((kind) => kind != state.main)
+              ? showSmall
+              : null,
+          icon: const AppIcon(AppIcons.pictureInPicture),
+          label: const Text('显示小窗'),
+        ),
+      IconButton(
+        tooltip: '交换主画面与小窗',
+        onPressed: state.small == null
+            ? null
+            : () => layout(state.small!, state.main),
+        icon: const AppIcon(AppIcons.swapHorizontal),
+      ),
+    ];
+  }
+
+  Widget liveControls({required bool overlay}) {
+    final state = player.state;
+    final error =
+        player.failure ??
+        switch (state.error) {
+          null => null,
+          'AUTHENTICATION' => '学校会话已失效，请返回并重新登录。',
+          'FORBIDDEN' => '学校暂未允许观看该直播。',
+          'PLAYLIST' => '直播清单暂未更新，请返回课堂重试。',
+          'NETWORK' => '直播网络连接异常，请返回课堂重试。',
+          'CERTIFICATE' => '学校媒体的安全连接未通过校验。',
+          'UNTRUSTED' => '媒体地址超出已验证的学校范围，请返回重试。',
+          _ => '课堂直播未能播放，请检查网络后返回重试。',
+        };
+    final (status, notice) = switch (state) {
+      _ when error != null => ('暂不可播', error),
+      _ when state.ended => ('已结束', '本节课堂直播已结束，请返回课程页。'),
+      _ when state.recovering => ('重连中', '直播连接中断，正在尝试恢复…'),
+      _ when state.playing => ('正在直播', null),
+      _ when !state.wanted => ('已暂停', null),
+      _ => ('连接中', null),
+    };
+    final canControl = error == null && !state.ended && !state.recovering;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpace.xs,
+            children: [
+              Semantics(
+                key: const ValueKey('classroom-live-status'),
+                liveRegion: true,
+                child: Text(
+                  status,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+              playPauseButton(enabled: canControl),
+              Tooltip(
+                message: '回到实时进度',
+                child: TextButton(
+                  key: const ValueKey('classroom-live-edge'),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size.square(AppLayout.minTap),
+                    visualDensity: VisualDensity.standard,
+                    foregroundColor: overlay ? Colors.white : null,
+                    disabledForegroundColor: overlay ? Colors.white38 : null,
+                  ),
+                  onPressed: canControl
+                      ? () => player.command('liveEdge')
+                      : null,
+                  child: const Text('回到实时'),
+                ),
+              ),
+              fullscreenButton(),
+            ],
+          ),
+          if (notice != null)
+            Padding(
+              padding: const EdgeInsets.all(AppSpace.sm),
+              child: Text(
+                notice,
+                key: const ValueKey('classroom-live-notice'),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          if (!overlay)
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: viewButtons(),
+            ),
+        ],
+      ),
     );
   }
 
@@ -1007,7 +1137,12 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
                   data: overlayTheme,
                   child: Material(
                     key: const ValueKey('fullscreen-transparent-controls'),
-                    type: MaterialType.transparency,
+                    type: player.state.live
+                        ? MaterialType.canvas
+                        : MaterialType.transparency,
+                    color: player.state.live
+                        ? overlayTheme.colorScheme.surface
+                        : null,
                     child: DefaultTextStyle.merge(
                       style: const TextStyle(
                         color: Colors.white,
@@ -1077,10 +1212,12 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
                   children: [
                     AspectRatio(aspectRatio: 16 / 9, child: viewport()),
                     controls(),
-                    const Padding(
-                      padding: EdgeInsets.all(AppSpace.lg),
+                    Padding(
+                      padding: const EdgeInsets.all(AppSpace.lg),
                       child: Text(
-                        '左右滑动主画面调整进度，松手跳转；单指拖动、双指缩放小窗，点按可交换主画面。学校观看记录尚未接入，本地播放不代表学校记录已更新。',
+                        player.state.live
+                            ? '单指拖动、双指缩放小窗，点按可交换主画面。退到后台将停止直播；学校观看记录尚未接入。'
+                            : '左右滑动主画面调整进度，松手跳转；单指拖动、双指缩放小窗，点按可交换主画面。学校观看记录尚未接入，本地播放不代表学校记录已更新。',
                       ),
                     ),
                   ],

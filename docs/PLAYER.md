@@ -26,7 +26,9 @@ Android `ClassroomPlayerGroup` 为小窗优先选择不超过 640×360、1.2 Mbp
 
 [直播业务控制器](../mobile/lib/application/classroom_live_controller.dart)复核场次和权限后，将临时媒体描述交给 `prepareLive`。Android 仅在前台接受直播准备，按直播专用规则逐资源、逐跳校验。播放器状态只返回纹理、画面角色及控制字段。播放退到后台即释放直播组。
 
-界面可使用 `live`、`playing`、`buffering`、`recovering`、`ended` 和 `error` 显示播放状态。直播从媒体默认实时位置准备，`liveEdge` 回到该位置。直播模式拒绝录播的拖进度与倍速命令，复用单路音频规则。播放组在清单停更、网络中断或滑出直播窗口时最多自动恢复一次。候选接线与真机验证见[直播开发计划](DEVELOPMENT_PLAN.md#轻新课堂直播)。[Media3 直播说明](https://developer.android.com/media/media3/exoplayer/live-streaming)
+`ClassroomPlayerPage` 的直播模式隐藏录播的进度条、快退快进、滑动跳转和倍速控件，不读取或保存录播续播进度。界面显示「连接中」「正在直播」「重连中」「已结束」「已暂停」「暂不可播」及相应的直播错误提示。「回到实时」通过 `liveEdge` 回到媒体的默认实时位置。退到后台时，`stopLiveForBackground()` 停止状态轮询并释放会话。直播复用 PPT、教师和学生画面切换、小窗、水印、全屏控件和单路音频规则，按可用流显示画面。
+
+播放组在清单停更、网络中断或滑出直播窗口时最多自动恢复一次。课程页接线与真机验证见[直播开发计划](DEVELOPMENT_PLAN.md#轻新课堂直播)。[Media3 直播说明](https://developer.android.com/media/media3/exoplayer/live-streaming)
 
 ## 来源与许可
 

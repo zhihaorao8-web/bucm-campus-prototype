@@ -10,6 +10,13 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## 2026-12-07 轻新课堂直播阶段 3A 实现与验证
+
+- `classroom_live_reader.dart` 使用 `ensureWebViewDebuggingDisabled` 和 `restrictedWebViewSettings`，准备失败时拒绝读取。`classroom_live_controller.dart` 监听 `schoolSessionEpoch`，通过只读 `currentSlot` 提供当前场次。`classroom_player.dart` 的 `stopLiveForBackground()` 停止轮询、忽略迟到结果并仅释放一次直播会话。`classroom_player_page.dart` 加入直播模式并修正浅色主题下的全屏控件对比度。
+- `classroom_live_test.dart` 覆盖读取、会话和后台停止契约，`classroom_live_player_test.dart` 新增 19 项播放器 Widget 测试，`scripts/check_plan.py` 将新套件纳入 player 模块。
+- 宿主检查通过。`dart format` 退出码 0，`flutter analyze --no-pub` 零问题。`python scripts/check.py --module player --module tooling` 退出码 0，37 项工具测试、`ClassroomMediaTest.java`、`classroom-player-test.cjs` 和 93 项 Flutter 播放器测试通过。两组直播 Dart 测试共 29 项通过、0 项跳过。加入播放器 Widget 测试前，含 `classroom_live_test.dart` 的播放器与 WebView 九文件回归为 79 项通过、0 项跳过。
+- 课程页「直播」页签仍为占位，阶段 3B 负责接线。合并后 Android 模拟器的 `check_native_media.py` 八项运行检查、模拟器视觉实看和真实校方直播及水印播放均待验证。
+
 ## 2026-12-07 轻新课堂直播阶段 0 合并验证
 
 - 核对阶段 0 合并提交的两个父提交，即直播分支 `8365831c5882da7d0196b47620d837c77be39a1f` 与 `origin/main@07a3f73aaf266853ab1b6678b236f4ff2efb1ef3`。`prepare_flutter.py` 通过，版本为 Android `0.63 / code23`、Flutter `0.63.0+23`。直播桥接脚本及共享 Java 媒体传输源与生成副本逐字节一致，依赖锁文件无需重建。合并已推送，等待用户审核。真实学校直播与水印仍待验证。
