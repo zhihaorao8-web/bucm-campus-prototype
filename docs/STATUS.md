@@ -10,6 +10,21 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## 2026-12-08 底栏液态玻璃重构 LG-4
+
+- 工作分支为 `codex/glisse-liquid-glass-dock`。LG-3（`84f51ac` / `479ddbb`）已获用户审核通过，`zhihaorao8-web/research-qingxin-live-integration` 保持在 `0efba89`。
+- 在 `mobile/lib/design/app_tokens.dart` 与 `mobile/lib/ui/shell/glass_navigation.dart` 完成四项 P2 调整。
+  1. 抬升玻璃模式由 `_DockGlassTabTarget` 接管页签目标，消除 `MiuixPressable` 原有的 `0.10` 按压蒙层，保留点击光标、键盘焦点框和 `Enter`、`Space`、`NumpadEnter` 激活。不透明、普通模糊与减少动画模式继续使用 `MiuixPressable(feedbackType: MiuixPressFeedbackType.none)`。
+  2. 浅色静止选中胶囊由黑色 `0.09` 调为 `0.115`，深色保持白色 `0.16`。
+  3. 浅色抬升透镜的外边框与贴合微阴影由 `.08` 和 `.06` 分别降至 `.045`。浅色外投影维持 `.16`，深色外边框与外投影保持 `.22` 和 `.34`。
+  4. 用 `ValueNotifier<int?>` `_previewIndex` 在指针目标跨席时刷新图标与文字配色，并将预览页签的字重设为 `w600`。页签行位于 `_lensMotion` 的静态子树，120 Hz 弹簧推进不会逐帧重建。`Semantics.selected` 跟随已提交选项。横向拖动中竖向移出会取消拖动、收回透镜、清除预览高亮，选择回调为零。
+- 使用项目锁定的 Flutter `3.47.9`（framework `c197ca5199`、engine `89c39edfdf`）和 Dart `3.13.7`。`mobile/test/liquid_glass_test.dart` 与 `mobile/test/navigation_motion_test.dart` 补齐令牌、输入、材质回退和拖动预览断言。4 个源码与测试文件的 `dart format --output=none --set-exit-if-changed` 通过（`0 changed`），定向及全包 `flutter analyze --no-pub` 均为零问题。
+  - 默认宿主渲染器覆盖 `liquid_glass`、`navigation_motion`、`course_interaction`、`quiet_design`、`atmosphere`、`ui`、`artistic_title`、`settings` 共 8 套，**142 通过 / 6 按着色器能力跳过 / 0 失败**，包含本轮单独复跑通过的两项定向用例。Windows Impeller 运行 `--enable-impeller test/liquid_glass_test.dart test/navigation_motion_test.dart`，**47 通过 / 0 跳过 / 0 失败**。
+  - `Pixel_8_API_36`（`emulator-5554`，无头运行，1080×2400，Android 16 / API 36）运行 `flutter test --no-pub integration_test/liquid_glass_controls_test.dart -d emulator-5554`，取图复跑增加 `--no-uninstall`。两次均为 **2 通过 / 0 跳过 / 0 失败**，浅／深色各 1.0x 和 2.0x 四组控件均达到 `lift=1.000`。`LG3_LABEL_INK` 浅色两次均为 `407/408`，深色首次 `419/421`、取图复跑 `420/421`。本轮未操作物理真机 `8560efd2`。
+  - 独立目检覆盖全部 12 张合成截屏（8 张 640×880 控件图及 4 张 780×1688 满屏背景图，保存在仓库外本地 scratch 目录），**95/100 通过，0 P0 / 0 P1**，确认 P2-1 至 P2-4 均达到预期。3 项轻微观察均不阻塞验收。其中 `ClassroomSectionSwitch` 在 320 dp、2.0x 字号下预设「我的…」省略，320 dp、2.0x 字号下窄栏抬升透镜右缘微贴邻格，浅色静止胶囊在深色卡片滤镜底色上的对比度偏弱。取图后通过 `adb -s emulator-5554 emu kill` 关闭模拟器。
+- 已同步 [DESIGN.md](../DESIGN.md)。`python scripts/check.py --module docs` 检查 **444** 个本地文件链接目标，零错误。`git diff --check` 通过。
+- 本轮范围限于静态光学令牌与交互目标层。`liquid_glass.frag` 与离屏 `BackdropFilter` 采样结构沿用 LG-3 实现，真机 `25102RKBEC` 的 120 Hz Vulkan 性能与坐标采用 LG-3 验证基线。真实学校认证会话手测、`python scripts/check.py --all` 全量检查、PR 及版本发布待 LG-4 用户审核通过后按对应授权推进。
+
 ## 2026-12-07 底栏液态玻璃重构 LG-3
 
 - 工作分支为 `codex/glisse-liquid-glass-dock`。LG-2（`8fc9b6d`）已获用户审核通过，`zhihaorao8-web/research-qingxin-live-integration` 保持在 `0efba89`。

@@ -188,12 +188,12 @@ abstract final class AppLiquidGlass {
 
   static Color liftedLensBorder(bool dark, double lift) => dark
       ? Colors.white.withValues(alpha: .22 * lift)
-      : Colors.black.withValues(alpha: .08 * lift);
+      : Colors.black.withValues(alpha: .045 * lift);
 
   static List<BoxShadow> liftedLensShadows(bool dark, double lift) => [
     if (!dark)
       BoxShadow(
-        color: Colors.black.withValues(alpha: .06 * lift),
+        color: Colors.black.withValues(alpha: .045 * lift),
         blurRadius: 3,
         offset: const Offset(0, 1),
       ),
@@ -206,7 +206,7 @@ abstract final class AppLiquidGlass {
 
   static Color dockRestingSelection(bool dark) => dark
       ? Colors.white.withValues(alpha: .16)
-      : Colors.black.withValues(alpha: .09);
+      : Colors.black.withValues(alpha: .115);
 
   static double dockHeight(TextScaler textScaler) =>
       70.0 + ((textScaler.scale(13) - 13) * 1.25).clamp(0.0, 28.0);

@@ -14,6 +14,7 @@ import 'package:campus_schedule/domain/library_seats.dart';
 import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/platform/library_seat_reader.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
+import 'package:campus_schedule/ui/common/app_icons.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/shell/glass_navigation.dart';
 import 'package:campus_schedule/ui/common/liquid_glass_surface.dart';
@@ -1681,7 +1682,66 @@ void main() {
   );
 
   testWidgets(
-    'horizontal drag scrubs the lifted lens across 3 slots and commits exactly once',
+    'lifted glass omits touch overlays and supports tap and keyboard activation',
+    (tester) async {
+      final harness = await _pumpStandaloneDock(tester, dark: false);
+      final dock = find.byType(GlassNavigation);
+      final pressables = find.descendant(
+        of: dock,
+        matching: find.byType(MiuixPressable),
+      );
+      final today = find.byKey(const ValueKey('dock-tab-today'));
+      final decoration = find.descendant(
+        of: today,
+        matching: find.byType(DecoratedBox),
+      );
+      expect(pressables, findsNothing);
+      expect(
+        tester.widget<DecoratedBox>(decoration).decoration,
+        const BoxDecoration(),
+      );
+
+      final hold = await tester.startGesture(tester.getCenter(today));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.byKey(const ValueKey('dock-lifted-lens')), findsOneWidget);
+      expect(pressables, findsNothing);
+      expect(
+        tester.widget<DecoratedBox>(decoration).decoration,
+        const BoxDecoration(),
+      );
+      expect(harness.selectCalls, isEmpty);
+      await hold.cancel();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('dock-tab-schedule')));
+      await tester.pumpAndSettle();
+      expect(harness.selectCalls, [1]);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      final focusDecoration =
+          tester.widget<DecoratedBox>(decoration).decoration as BoxDecoration;
+      expect(focusDecoration.borderRadius, isNotNull);
+      expect(focusDecoration.border, isNotNull);
+      expect(focusDecoration.color, isNull);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
+      await tester.pumpAndSettle();
+      expect(harness.selectCalls, [1, 0, 1, 2]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'horizontal drag previews 3 slots, preserves semantics and commits exactly once',
     (tester) async {
       final harness = await _pumpStandaloneDock(tester, dark: false);
       final liftedLens = find.byKey(const ValueKey('dock-lifted-lens'));
@@ -1690,6 +1750,49 @@ void main() {
       final tab0Center = tester.getCenter(find.byKey(const ValueKey('tab-0')));
       final tab1Center = tester.getCenter(find.byKey(const ValueKey('tab-1')));
       final tab2Center = tester.getCenter(find.byKey(const ValueKey('tab-2')));
+      final colors = Theme.of(
+        tester.element(find.byType(GlassNavigation)),
+      ).colorScheme;
+
+      Text label(int index) => tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(ValueKey('tab-$index')),
+          matching: find.byType(Text),
+        ),
+      );
+
+      void expectTabSelection(int visual, int committed) {
+        for (var i = 0; i < 3; i++) {
+          final tab = find.byKey(ValueKey('tab-$i'));
+          final icon = tester.widget<AppIcon>(
+            find.descendant(of: tab, matching: find.byType(AppIcon)),
+          );
+          final color = i == visual ? colors.primary : colors.onSurfaceVariant;
+          expect(icon.color, color);
+          expect(label(i).style!.color, color);
+          expect(
+            label(i).style!.fontWeight,
+            i == visual ? FontWeight.w600 : FontWeight.w400,
+          );
+          expect(
+            tester.widget<Semantics>(tab).properties.selected,
+            committed == i,
+          );
+        }
+      }
+
+      expectTabSelection(0, 0);
+      final verticalExit = await tester.startGesture(tab0Center);
+      await verticalExit.moveTo(tab1Center);
+      await tester.pump();
+      expectTabSelection(1, 0);
+      await verticalExit.moveBy(const Offset(0, -100));
+      await tester.pump();
+      expectTabSelection(0, 0);
+      expect(harness.selectCalls, isEmpty);
+      await verticalExit.up();
+      await tester.pumpAndSettle();
+      expect(harness.selectCalls, isEmpty);
 
       final gesture = await tester.startGesture(tab0Center);
       for (var i = 0; i < 3; i++) {
@@ -1707,11 +1810,16 @@ void main() {
         final centerX = tester.getCenter(liftedLens).dx;
         expect(centerX, greaterThanOrEqualTo(previousCenterX - .001));
         previousCenterX = centerX;
+        if (i == 4) expectTabSelection(1, 0);
       }
       expect(previousCenterX, greaterThan(tab1Center.dx));
       expect(liftedLens, findsOneWidget);
+      expectTabSelection(2, 0);
+      expect(harness.selectCalls, isEmpty);
+      final labelBeforeSettling = label(2);
       for (var i = 0; i < 3; i++) {
         await tester.pump(const Duration(milliseconds: 50));
+        expect(label(2), same(labelBeforeSettling));
       }
       expect(tester.getCenter(liftedLens).dx, closeTo(tab2Center.dx, 3));
 
@@ -1719,6 +1827,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(harness.selectCalls, [2]);
       expect(harness.selected, 2);
+      expectTabSelection(2, 2);
       expect(liftedLens, findsNothing);
       expect(tester.getCenter(restingLens).dx, closeTo(tab2Center.dx, 1));
       expect(tester.binding.transientCallbackCount, 0);
@@ -1790,6 +1899,13 @@ void main() {
       );
       final liftedLens = find.byKey(const ValueKey('dock-lifted-lens'));
 
+      expect(
+        find.descendant(
+          of: find.byType(GlassNavigation),
+          matching: find.byType(MiuixPressable),
+        ),
+        findsNWidgets(3),
+      );
       final gesture = await tester.startGesture(
         tester.getCenter(find.byKey(const ValueKey('tab-0'))),
       );
@@ -1825,6 +1941,13 @@ void main() {
       for (final settings in degraded) {
         await _pumpStandaloneDock(tester, dark: false, settings: settings);
         final liftedLens = find.byKey(const ValueKey('dock-lifted-lens'));
+        expect(
+          find.descendant(
+            of: find.byType(GlassNavigation),
+            matching: find.byType(MiuixPressable),
+          ),
+          findsNWidgets(3),
+        );
         final gesture = await tester.startGesture(
           tester.getCenter(find.byKey(const ValueKey('tab-0'))),
         );

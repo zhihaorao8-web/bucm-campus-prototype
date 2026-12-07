@@ -554,6 +554,16 @@ void main() {
     expect(AppLiquidGlass.dockRestingSelection(false).a, lessThan(1.0));
     expect(AppLiquidGlass.dockRestingSelection(true).a, greaterThan(0.0));
     expect(AppLiquidGlass.dockRestingSelection(true).a, lessThan(1.0));
+    expect(AppLiquidGlass.dockRestingSelection(false).a, .115);
+    expect(AppLiquidGlass.dockRestingSelection(true).a, .16);
+    expect(AppLiquidGlass.liftedLensBorder(false, 1).a, .045);
+    expect(AppLiquidGlass.liftedLensBorder(true, 1).a, .22);
+    final lightShadows = AppLiquidGlass.liftedLensShadows(false, 1);
+    final darkShadows = AppLiquidGlass.liftedLensShadows(true, 1);
+    expect(lightShadows.map((shadow) => shadow.color.a), [.045, .16]);
+    expect(darkShadows.map((shadow) => shadow.color.a), [.34]);
+    expect(lightShadows.last.blurRadius, 16);
+    expect(lightShadows.last.offset, const Offset(0, 6));
   });
 
   testWidgets('graceful fallback renders Glisse dock and lens presets', (

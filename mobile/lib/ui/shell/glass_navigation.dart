@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart' hide SpringDescription;
 import 'package:flutter/physics.dart' show SpringDescription;
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -184,6 +185,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   Duration _lastElapsed = Duration.zero;
   late final ProviderSubscription<AppearanceSettings> _appearanceSubscription;
   final _pointerFractionX = ValueNotifier<double>(.5);
+  final _previewIndex = ValueNotifier<int?>(null);
   final _lensMotion = ValueNotifier<int>(0);
   final _liftMotion = ValueNotifier<int>(0);
   late final _highlightMotion = Listenable.merge([
@@ -241,6 +243,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   void didUpdateWidget(covariant GlassNavigation oldWidget) {
     super.didUpdateWidget(oldWidget);
     _syncFromState(ref.read(currentAppearanceProvider), notify: false);
+    if (!_interactive) _updatePreview(null);
   }
 
   @override
@@ -250,6 +253,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     _lensMotion.dispose();
     _liftMotion.dispose();
     _pointerFractionX.dispose();
+    _previewIndex.dispose();
     super.dispose();
   }
 
@@ -358,6 +362,11 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     _activePointer = null;
     _pressing = false;
     _dragging = false;
+    _updatePreview(null);
+  }
+
+  void _updatePreview(int? next) {
+    if (_previewIndex.value != next) _previewIndex.value = next;
   }
 
   void _trackPointer(double dx) {
@@ -378,6 +387,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
         .floor()
         .clamp(0, _count - 1)
         .toDouble();
+    _updatePreview(_dragPosition.round().clamp(0, _count - 1));
     _springTo(_xSpring, _dragPosition, AppLiquidGlass.dockDragSlideSpring);
     _springTo(_liftSpring, 1, AppLiquidGlass.dockDragLiftSpring);
   }
@@ -385,10 +395,12 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   void _onPointerMove(PointerMoveEvent event) {
     if (!_interactive || event.pointer != _activePointer) return;
     final position = event.localPosition;
-    if (_pressing && !_dragging && !_withinTrackHeight(position.dy)) {
+    if (_pressing && !_withinTrackHeight(position.dy)) {
       // The horizontal recognizer can still win after the tab tap rejects.
       _pressing = false;
+      _dragging = false;
       _suppressNextPress = true;
+      _updatePreview(null);
       _settle(_externalCurrent);
       return;
     }
@@ -402,6 +414,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     if (!_interactive || event.pointer != _activePointer) return;
     _activePointer = null;
     _pressing = false;
+    _updatePreview(null);
     if (_dragging) return;
     if (_suppressNextPress) {
       _endPressSuppression();
@@ -438,6 +451,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     _trackPointer(dx);
     final slotWidth = _trackWidth / _count;
     _dragPosition = (dx / slotWidth - .5).clamp(0.0, (_count - 1).toDouble());
+    _updatePreview(_dragPosition.round().clamp(0, _count - 1));
     _springTo(_xSpring, _dragPosition, AppLiquidGlass.dockDragSlideSpring);
   }
 
@@ -676,12 +690,18 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   Widget _tabRow(
     List<GlassNavigationItem> activeItems,
     ThemeData theme,
-    int safeSelected,
-  ) {
+    int safeSelected, {
+    required bool liftedGlass,
+    required int? previewSelected,
+  }) {
     final colors = theme.colorScheme;
     final activeColor = theme.brightness == Brightness.dark
         ? Color.lerp(colors.primary, Colors.white, .28)!
         : colors.primary;
+    final visualSelected = (previewSelected ?? safeSelected).clamp(
+      0,
+      activeItems.length - 1,
+    );
     return RepaintBoundary(
       child: Row(
         children: [
@@ -694,56 +714,15 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
                 label: activeItems[index].label,
                 onTap: () => widget.onSelect(index),
                 child: ExcludeSemantics(
-                  child: MiuixPressable(
-                    key: ValueKey('dock-tab-${activeItems[index].id}'),
-                    onPressed: () {
-                      if (_suppressNextPress) return;
-                      if (_lifted) {
-                        _springTo(
-                          _xSpring,
-                          index.toDouble(),
-                          AppLiquidGlass.dockSlideSpring,
-                        );
-                      }
-                      widget.onSelect(index);
-                    },
-                    borderRadius: _lensBorderRadius,
-                    feedbackType: MiuixPressFeedbackType.none,
-                    child: SizedBox.expand(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          AppIcon(
-                            activeItems[index].icon,
-                            size: 25,
-                            color: safeSelected == index
-                                ? activeColor
-                                : colors.onSurfaceVariant,
-                          ),
-                          const SizedBox(height: 3),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 2),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                activeItems[index].label,
-                                maxLines: 1,
-                                style: theme.textTheme.bodySmall!.copyWith(
-                                  fontSize: AppType.smallLabel,
-                                  height: 1.2,
-                                  fontWeight: safeSelected == index
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                  color: safeSelected == index
-                                      ? activeColor
-                                      : colors.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  child: _tabTarget(
+                    activeItems[index],
+                    index,
+                    theme,
+                    liftedGlass: liftedGlass,
+                    selected: visualSelected == index,
+                    color: visualSelected == index
+                        ? activeColor
+                        : colors.onSurfaceVariant,
                   ),
                 ),
               ),
@@ -751,6 +730,65 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
         ],
       ),
     );
+  }
+
+  Widget _tabTarget(
+    GlassNavigationItem item,
+    int index,
+    ThemeData theme, {
+    required bool liftedGlass,
+    required bool selected,
+    required Color color,
+  }) {
+    final key = ValueKey('dock-tab-${item.id}');
+    final content = SizedBox.expand(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          AppIcon(item.icon, size: 25, color: color),
+          const SizedBox(height: 3),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                item.label,
+                maxLines: 1,
+                style: theme.textTheme.bodySmall!.copyWith(
+                  fontSize: AppType.smallLabel,
+                  height: 1.2,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  color: color,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    void onPressed() {
+      if (_suppressNextPress) return;
+      if (_lifted) {
+        _springTo(_xSpring, index.toDouble(), AppLiquidGlass.dockSlideSpring);
+      }
+      widget.onSelect(index);
+    }
+
+    return liftedGlass
+        ? _DockGlassTabTarget(
+            key: key,
+            onPressed: onPressed,
+            borderRadius: _lensBorderRadius,
+            child: content,
+          )
+        : MiuixPressable(
+            key: key,
+            onPressed: onPressed,
+            borderRadius: _lensBorderRadius,
+            feedbackType: MiuixPressFeedbackType.none,
+            child: content,
+          );
   }
 
   Widget _track({
@@ -839,6 +877,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     final floating = settings.floating;
     final policy = AppVisualPolicy.of(context, settings);
     final glass = floating && policy.liquidGlass;
+    final liftedGlass = glass && !policy.reducedMotion;
     final radius = floating ? 40.0 : 0.0;
     final corners = BorderRadius.circular(radius);
     final theme = Theme.of(context);
@@ -892,7 +931,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
                       radius: radius,
                     ),
                   ),
-                  if (glass && !policy.reducedMotion)
+                  if (liftedGlass)
                     Positioned.fill(child: _pointerHighlight(corners)),
                   SizedBox(
                     height: height,
@@ -906,7 +945,16 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
                         colors: theme.colorScheme,
                         tabs: TickerMode(
                           enabled: !policy.reducedMotion,
-                          child: _tabRow(activeItems, theme, safeSelected),
+                          child: ValueListenableBuilder<int?>(
+                            valueListenable: _previewIndex,
+                            builder: (context, previewSelected, _) => _tabRow(
+                              activeItems,
+                              theme,
+                              safeSelected,
+                              liftedGlass: liftedGlass,
+                              previewSelected: previewSelected,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -914,6 +962,71 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DockGlassTabTarget extends StatefulWidget {
+  const _DockGlassTabTarget({
+    super.key,
+    required this.onPressed,
+    required this.borderRadius,
+    required this.child,
+  });
+
+  final VoidCallback? onPressed;
+  final BorderRadius borderRadius;
+  final Widget child;
+
+  @override
+  State<_DockGlassTabTarget> createState() => _DockGlassTabTargetState();
+}
+
+class _DockGlassTabTargetState extends State<_DockGlassTabTarget> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final onPressed = widget.onPressed;
+    return FocusableActionDetector(
+      enabled: onPressed != null,
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+      },
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            onPressed?.call();
+            return null;
+          },
+        ),
+      },
+      onShowFocusHighlight: (focused) => setState(() => _focused = focused),
+      child: MouseRegion(
+        cursor: onPressed != null
+            ? SystemMouseCursors.click
+            : MouseCursor.defer,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onPressed,
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: _focused
+                ? BoxDecoration(
+                    borderRadius: widget.borderRadius,
+                    border: Border.all(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.primary.withValues(alpha: .36),
+                    ),
+                  )
+                : const BoxDecoration(),
+            child: widget.child,
           ),
         ),
       ),
