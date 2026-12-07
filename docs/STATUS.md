@@ -10,6 +10,11 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## 0.64 发布验证
+
+- `codex/release/0.64` 基于 `main@a44b0fc8ae54261be4fa6a34ab8d7cf19698844b` 准备。Android 为 `0.64 / code24`，Flutter 为 `0.64.0+24`。[0.64 发布说明](releases/0.64.md)
+- 发布证据将在本地全量检查、精确候选提交的 `quality` 与 `dual-preview`、可信签名双包以及 GitHub 四份附件回读完成后填写。
+
 ## 2026-12-08 轻新课堂直播合入 main 全量验证
 
 - 合并候选 `a7a9c922f0da25a07bbd2bedcbb752732dc14428` 同步了直播分支 `zhihaorao8-web/research-qingxin-live-integration@0efba89` 与 `origin/main@14673cb`。Glisse 底栏已按授权通过 [PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) 合入 `main@14673cb`。

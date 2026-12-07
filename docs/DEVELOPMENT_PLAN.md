@@ -12,6 +12,11 @@
   - [PR #26](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/26)（`main@70a459d`）：校园登录集中在「更多」，功能页顶栏图钉、图书馆透明顶栏及教务线路控件等实看调整。
 - **分支保护**要求 GitHub `main` 的 `quality` 检查通过。正式生产签名与后续版本发布均待用户对应授权。
 
+## 0.64 发布与主线同步
+
+- `codex/release/0.64` 基于 `main@a44b0fc` 准备 Android `0.64 / code24`、Flutter `0.64.0+24`、README 与发布文档。[Glisse 底栏 PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [轻新课堂直播 PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)
+- 发布按全量宿主检查、精确源码的 `quality` 与 `dual-preview`、同签名 APK 顺序构建、远端附件回读及发布文档 PR 的顺序执行。[发布说明](releases/0.64.md) · [发布验证](STATUS.md#064-发布验证)
+
 ## 底栏液态玻璃重构（Glisse 光学升级，已合入 main@14673cb）
 
 Glisse 底栏经用户审核及远端 `quality` 验证，已按授权合入。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31)
@@ -25,7 +30,7 @@ Glisse 底栏经用户审核及远端 `quality` 验证，已按授权合入。[P
 
 ## 轻新课堂直播
 
-当前分支为 `zhihaorao8-web/research-qingxin-live-integration`。调研以 `4ef8eb6` 为基线，开发从文档提交 `9bd0700` 接续，并在阶段 0 同步至 0.63 基线。先完成业务与原生播放底层，再分阶段实现播放器和课程入口，最后统一开放与验收。[已确认范围](PROJECT_BRIEF.md#轻新课堂规则) · [会话与媒体契约](CLASSROOM.md#直播接入契约) · [桌面实测](STATUS.md#2026-11-30-轻新课堂直播调研)
+实施分支 `zhihaorao8-web/research-qingxin-live-integration` 已按授权合入 `main@a44b0fc`。[PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)。调研以 `4ef8eb6` 为基线，开发从文档提交 `9bd0700` 接续，并在阶段 0 同步至 0.63 基线。先完成业务与原生播放底层，再分阶段实现播放器和课程入口，最后统一开放与验收。[已确认范围](PROJECT_BRIEF.md#轻新课堂规则) · [会话与媒体契约](CLASSROOM.md#直播接入契约) · [桌面实测](STATUS.md#2026-11-30-轻新课堂直播调研)
 
 | 实施顺序 | 负责方与交付 | 可复核结果 |
 |---|---|---|
@@ -39,7 +44,7 @@ Glisse 底栏经用户审核及远端 `quality` 验证，已按授权合入。[P
 - **阶段 3A 已审核通过。** 直播读取器与控制器已对齐 0.63 的受限 WebView 和会话代次守卫。`ClassroomPlayerPage` 已加入直播模式和浅色主题下的全屏控件对比度修正，新增 19 项播放器 Widget 测试，宿主检查通过。成果已提交并推送至当前分支。[实现与验证](STATUS.md#2026-12-07-轻新课堂直播阶段-3a-实现与验证)
 - **阶段 3B 已审核通过（`419fd1aac2b0cfe9738559b4d458f13d44ca86be`）。** 课程页「直播」页签接入按需查询、手动认证、HTTPS 直连官方课程中心与原生播放器，成果已提交并推送至当前分支。[实现与验证](STATUS.md#2026-12-07-轻新课堂直播阶段-3b-入口集成)
 - **分项 4 已推进至阶段 4A/4B，模拟器与预览包验收完成。** 在 `419fd1aac2b0cfe9738559b4d458f13d44ca86be` 上完成 `check.py --changed --dry-run`，Android 16 `Pixel_8_API_36`（`emulator-5554`）8/8 隔离原生媒体检查（`check_native_media.py`），正常包（`cn.bucm.campus_schedule`，Android `0.63 / code23`）双预览 APK 构建与 `verify_apks.py`，以及 `emulator-5554` 上的只读真实校方非直播核验（直播页签查询、刷新、HTTPS 直连官方课程中心打开与返回、浅／深色布局，0 崩溃、0 Flutter 异常）。[阶段 4A/4B 验证](STATUS.md#2026-12-07-轻新课堂直播阶段-4-模拟器与预览包验收)
-- **分项 4 仍待验证。** 真实校方活跃直播会话（`queryVideoInfo`、`getWaterMarkStatus(type=1)`、首帧与听音、三路画面切换、断线恢复、自然下播）、物理 Android 真机整版验收，以及 `--all` 全量检查、合入与发布授权待后续执行。[底层实现记录](STATUS.md#2026-11-30-轻新课堂直播底层实现)
+- **分项 4 仍待验证。** 真实校方活跃直播会话（`queryVideoInfo`、`getWaterMarkStatus(type=1)`、首帧与听音、三路画面切换、断线恢复、自然下播）、物理 Android 真机整版验收，待实际开播后验证。合并树的 `--all` 全量检查已通过。[合并验证](STATUS.md#2026-12-08-轻新课堂直播合入-main-全量验证)。[底层实现记录](STATUS.md#2026-11-30-轻新课堂直播底层实现)
 
 ## 0.63 发布与主线同步
 
