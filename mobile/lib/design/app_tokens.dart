@@ -115,6 +115,44 @@ abstract final class AppLiquidGlass {
   static const focusRefraction = 1.5;
   static const lensBorderWidth = .85;
 
+  static const rimLineWidth = 1.25;
+  static const rimGlowWidth = 7.0;
+
+  static const dockBlur = 11.0;
+  static const dockEdgeDepth = 14.0;
+  static const dockRefraction = 5.0;
+  static const dockDispersion = .12;
+
+  static double dockSaturation(bool dark) => dark ? 1.7 : 1.95;
+  static double dockGain(bool dark) => dark ? 1.1 : 1.0;
+  static Color dockTint(bool dark) => dark
+      ? const Color.from(
+          alpha: .35,
+          red: 110 / 255,
+          green: 110 / 255,
+          blue: 110 / 255,
+        )
+      : const Color.from(
+          alpha: .50,
+          red: 252 / 255,
+          green: 252 / 255,
+          blue: 252 / 255,
+        );
+  static double dockRimShine(bool dark) => dark ? .27 : .50;
+
+  static const liftedLensEdgeDepth = 7.0;
+  static const liftedLensRefraction = 12.0;
+  static const liftedLensDispersion = .16;
+  static const liftedLensZoom = 1.04;
+  // Total width and height added at full lift, as in Glisse's icon tab bar.
+  static const liftedLensGrowX = 24.0;
+  static const liftedLensGrowY = 16.0;
+
+  static double liftedLensRimShine(bool dark) => dark ? .65 : .85;
+
+  static Color dockRestingSelection(bool dark) =>
+      Colors.black.withValues(alpha: dark ? .25 : .10);
+
   static List<Color> lensFill(bool dark, Color accent) => dark
       ? [
           Colors.white.withValues(alpha: .20),

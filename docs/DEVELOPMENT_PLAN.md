@@ -1,6 +1,6 @@
 # 当前开发进度与下一步
 
-更新：2026-12-06。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+更新：2026-12-07。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
 ## 当前基线
 
@@ -11,6 +11,14 @@
   - [PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24)（`main@7114dc1`）：代码结构优化阶段 1–4B（消除循环导入、统一受限 WebView 与会话代次守卫、瘦身 `AppShell`、拆解图书馆 UI 与 `ClassroomCoursePage`、`mobile/lib/ui/` 79 个文件按域归档为 8 个子目录）。
   - [PR #26](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/26)（`main@70a459d`）：校园登录集中在「更多」，功能页顶栏图钉、图书馆透明顶栏及教务线路控件等实看调整。
 - **分支保护**要求 GitHub `main` 的 `quality` 检查通过。正式生产签名与后续版本发布均待用户对应授权。
+
+## 底栏液态玻璃重构（Glisse 光学升级，进行中）
+
+| 阶段 | 范围与验证依据 | 状态 |
+|---|---|---|
+| LG-1 | 升级 `mobile/shaders/liquid_glass.frag`、`LiquidGlassSurface` 和 `AppLiquidGlass` 光学令牌，扩展 `mobile/test/liquid_glass_test.dart` 的单元、回退及 Impeller 滤镜缓存测试，在 `docs/THIRD_PARTY.md` 登记 MIT 来源。[LG-1 验证记录](STATUS.md#2026-12-07-底栏液态玻璃重构-lg-1) | 待用户审核 |
+| LG-2 | 接入 `GlassNavigation` 双状态底栏。静止时使用单个 `BackdropFilter` 和 `alongTopBottom` 边缘高光，按压或拖动时通过弹簧动效抬起 `liftedLens`，保留无障碍降级。 | 待 LG-1 审核通过后推进 |
+| LG-3 | 在 `Pixel_8_API_36` 模拟器和经授权的 Android 真机验证视觉与 120 Hz 性能，完成集成测试并同步 `DESIGN.md`。 | 待 LG-2 审核通过后推进 |
 
 ## 0.63 发布与主线同步
 

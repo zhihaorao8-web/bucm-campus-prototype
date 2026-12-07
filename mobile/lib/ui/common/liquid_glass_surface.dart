@@ -12,6 +12,9 @@ final liquidGlassProgramProvider = FutureProvider<ui.FragmentProgram>(
   (ref) => ui.FragmentProgram.fromAsset(AppLiquidGlass.shaderAsset),
 );
 
+// Order matches the shader's u_rimLight.w modes.
+enum LiquidGlassRimStyle { diagonal, alongTopBottom, liftedLens }
+
 typedef _ShaderFilterKey = ({
   ui.FragmentShader shader,
   Size size,
@@ -19,6 +22,15 @@ typedef _ShaderFilterKey = ({
   double edgeDepth,
   double refraction,
   double blur,
+  double dispersion,
+  double saturation,
+  double gain,
+  int tintArgb,
+  double rimLineWidth,
+  double rimShine,
+  double rimGlowWidth,
+  LiquidGlassRimStyle rimStyle,
+  double zoom,
 });
 
 /// Bounded background optics. The foreground is painted after the filter.
@@ -31,13 +43,34 @@ class LiquidGlassSurface extends ConsumerStatefulWidget {
     this.blur = AppLiquidGlass.blur,
     this.edgeDepth = AppLiquidGlass.edgeDepth,
     this.refraction = AppLiquidGlass.refraction,
+    this.dispersion = 0.0,
+    this.saturation = 1.0,
+    this.gain = 1.0,
+    this.tint = Colors.transparent,
+    this.rimLineWidth = AppLiquidGlass.rimLineWidth,
+    this.rimShine = 0.0,
+    this.rimGlowWidth = AppLiquidGlass.rimGlowWidth,
+    this.rimStyle = LiquidGlassRimStyle.diagonal,
+    this.zoom = 1.0,
     this.blurKey,
   }) : assert(radius >= 0),
        assert(blur >= 0),
        assert(edgeDepth > 0),
-       assert(refraction >= 0);
+       assert(refraction >= 0),
+       assert(dispersion >= 0),
+       assert(saturation >= 0),
+       assert(gain >= 0),
+       assert(rimLineWidth > 0),
+       assert(rimShine >= 0),
+       assert(rimGlowWidth > 0),
+       assert(zoom > 0);
   final Widget child;
   final double radius, blur, edgeDepth, refraction;
+  final double dispersion, saturation, gain;
+  final Color tint;
+  final double rimLineWidth, rimShine, rimGlowWidth;
+  final LiquidGlassRimStyle rimStyle;
+  final double zoom;
   final Key? blurKey;
 
   @override
@@ -67,7 +100,16 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
     if (blurChanged ||
         widget.radius != oldWidget.radius ||
         widget.edgeDepth != oldWidget.edgeDepth ||
-        widget.refraction != oldWidget.refraction) {
+        widget.refraction != oldWidget.refraction ||
+        widget.dispersion != oldWidget.dispersion ||
+        widget.saturation != oldWidget.saturation ||
+        widget.gain != oldWidget.gain ||
+        widget.tint != oldWidget.tint ||
+        widget.rimLineWidth != oldWidget.rimLineWidth ||
+        widget.rimShine != oldWidget.rimShine ||
+        widget.rimGlowWidth != oldWidget.rimGlowWidth ||
+        widget.rimStyle != oldWidget.rimStyle ||
+        widget.zoom != oldWidget.zoom) {
       _cachedFilter = null;
     }
   }
@@ -80,6 +122,15 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
       edgeDepth: widget.edgeDepth,
       refraction: widget.refraction,
       blur: widget.blur,
+      dispersion: widget.dispersion,
+      saturation: widget.saturation,
+      gain: widget.gain,
+      tintArgb: widget.tint.toARGB32(),
+      rimLineWidth: widget.rimLineWidth,
+      rimShine: widget.rimShine,
+      rimGlowWidth: widget.rimGlowWidth,
+      rimStyle: widget.rimStyle,
+      zoom: widget.zoom,
     );
     final cached = _cachedFilter;
     if (cached != null && cached.key == key) return cached.filter;
@@ -90,7 +141,19 @@ class _LiquidGlassSurfaceState extends ConsumerState<LiquidGlassSurface> {
         ..setFloat(3, size.height)
         ..setFloat(4, widget.radius)
         ..setFloat(5, widget.edgeDepth)
-        ..setFloat(6, widget.refraction);
+        ..setFloat(6, widget.refraction)
+        ..setFloat(7, widget.dispersion)
+        ..setFloat(8, widget.saturation)
+        ..setFloat(9, widget.gain)
+        ..setFloat(10, widget.tint.r)
+        ..setFloat(11, widget.tint.g)
+        ..setFloat(12, widget.tint.b)
+        ..setFloat(13, widget.tint.a)
+        ..setFloat(14, widget.rimLineWidth)
+        ..setFloat(15, widget.rimShine)
+        ..setFloat(16, widget.rimGlowWidth)
+        ..setFloat(17, widget.rimStyle.index.toDouble())
+        ..setFloat(18, widget.zoom);
       final optics = ui.ImageFilter.shader(shader);
       final filter = widget.blur > 0
           ? ui.ImageFilter.compose(outer: optics, inner: _blurFilter)

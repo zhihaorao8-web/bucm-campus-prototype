@@ -436,6 +436,326 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  test('LiquidGlassSurface defaults match the AppLiquidGlass contract', () {
+    const surface = LiquidGlassSurface(child: SizedBox());
+    expect(surface.radius, AppLiquidGlass.radius);
+    expect(surface.blur, AppLiquidGlass.blur);
+    expect(surface.edgeDepth, AppLiquidGlass.edgeDepth);
+    expect(surface.refraction, AppLiquidGlass.refraction);
+    expect(surface.dispersion, 0.0);
+    expect(surface.saturation, 1.0);
+    expect(surface.gain, 1.0);
+    expect(surface.tint, Colors.transparent);
+    expect(surface.rimLineWidth, AppLiquidGlass.rimLineWidth);
+    expect(surface.rimShine, 0.0);
+    expect(surface.rimGlowWidth, AppLiquidGlass.rimGlowWidth);
+    expect(surface.rimStyle, LiquidGlassRimStyle.diagonal);
+    expect(surface.zoom, 1.0);
+  });
+
+  test('LiquidGlassSurface rejects out-of-bounds optical parameters', () {
+    final invalid = <Widget Function()>[
+      () => LiquidGlassSurface(radius: -1, child: const SizedBox()),
+      () => LiquidGlassSurface(blur: -1, child: const SizedBox()),
+      () => LiquidGlassSurface(edgeDepth: 0, child: const SizedBox()),
+      () => LiquidGlassSurface(edgeDepth: -1, child: const SizedBox()),
+      () => LiquidGlassSurface(refraction: -1, child: const SizedBox()),
+      () => LiquidGlassSurface(dispersion: -0.1, child: const SizedBox()),
+      () => LiquidGlassSurface(saturation: -0.1, child: const SizedBox()),
+      () => LiquidGlassSurface(gain: -0.1, child: const SizedBox()),
+      () => LiquidGlassSurface(rimLineWidth: 0, child: const SizedBox()),
+      () => LiquidGlassSurface(rimShine: -0.1, child: const SizedBox()),
+      () => LiquidGlassSurface(rimGlowWidth: 0, child: const SizedBox()),
+      () => LiquidGlassSurface(zoom: 0, child: const SizedBox()),
+      () => LiquidGlassSurface(zoom: -1, child: const SizedBox()),
+    ];
+    for (final build in invalid) {
+      expect(build, throwsAssertionError);
+    }
+  });
+
+  test('LiquidGlassRimStyle indices match the shader u_rimLight.w modes', () {
+    expect(LiquidGlassRimStyle.diagonal.index, 0);
+    expect(LiquidGlassRimStyle.alongTopBottom.index, 1);
+    expect(LiquidGlassRimStyle.liftedLens.index, 2);
+    expect(LiquidGlassRimStyle.values.length, 3);
+  });
+
+  test('AppLiquidGlass tokens preserve legacy and Glisse dock contracts', () {
+    expect(AppLiquidGlass.blur, 10.0);
+    expect(AppLiquidGlass.radius, 28.0);
+    expect(AppLiquidGlass.dockLensBlur, 0.0);
+
+    expect(AppLiquidGlass.dockBlur, 11.0);
+    expect(AppLiquidGlass.dockEdgeDepth, greaterThan(0.0));
+    expect(AppLiquidGlass.dockRefraction, greaterThan(0.0));
+    expect(AppLiquidGlass.dockDispersion, greaterThan(0.0));
+    expect(AppLiquidGlass.rimLineWidth, greaterThan(0.0));
+    expect(AppLiquidGlass.rimGlowWidth, greaterThan(0.0));
+
+    expect(
+      AppLiquidGlass.dockSaturation(false),
+      greaterThan(AppLiquidGlass.dockSaturation(true)),
+    );
+    expect(AppLiquidGlass.dockSaturation(false), greaterThan(1.0));
+    expect(AppLiquidGlass.dockSaturation(true), greaterThan(1.0));
+
+    expect(
+      AppLiquidGlass.dockGain(true),
+      greaterThanOrEqualTo(AppLiquidGlass.dockGain(false)),
+    );
+    expect(AppLiquidGlass.dockGain(false), greaterThanOrEqualTo(1.0));
+    expect(AppLiquidGlass.dockGain(true), greaterThanOrEqualTo(1.0));
+
+    expect(AppLiquidGlass.dockTint(false).a, greaterThan(0.0));
+    expect(AppLiquidGlass.dockTint(false).a, lessThan(1.0));
+    expect(AppLiquidGlass.dockTint(true).a, greaterThan(0.0));
+    expect(AppLiquidGlass.dockTint(true).a, lessThan(1.0));
+
+    expect(
+      AppLiquidGlass.dockRimShine(false),
+      greaterThan(AppLiquidGlass.dockRimShine(true)),
+    );
+    expect(AppLiquidGlass.dockRimShine(false), greaterThan(0.0));
+    expect(AppLiquidGlass.dockRimShine(true), greaterThan(0.0));
+
+    expect(AppLiquidGlass.liftedLensEdgeDepth, greaterThan(0.0));
+    expect(AppLiquidGlass.liftedLensRefraction, greaterThan(0.0));
+    expect(AppLiquidGlass.liftedLensDispersion, greaterThan(0.0));
+    expect(AppLiquidGlass.liftedLensZoom, greaterThan(1.0));
+    expect(AppLiquidGlass.liftedLensGrowX, greaterThan(0.0));
+    expect(AppLiquidGlass.liftedLensGrowY, greaterThan(0.0));
+
+    expect(
+      AppLiquidGlass.liftedLensRimShine(false),
+      greaterThan(AppLiquidGlass.liftedLensRimShine(true)),
+    );
+    expect(AppLiquidGlass.liftedLensRimShine(false), greaterThan(0.0));
+    expect(AppLiquidGlass.liftedLensRimShine(true), greaterThan(0.0));
+
+    expect(
+      AppLiquidGlass.dockRestingSelection(false).a,
+      lessThan(AppLiquidGlass.dockRestingSelection(true).a),
+    );
+    expect(AppLiquidGlass.dockRestingSelection(false).a, greaterThan(0.0));
+    expect(AppLiquidGlass.dockRestingSelection(false).a, lessThan(1.0));
+    expect(AppLiquidGlass.dockRestingSelection(true).a, greaterThan(0.0));
+    expect(AppLiquidGlass.dockRestingSelection(true).a, lessThan(1.0));
+  });
+
+  testWidgets('graceful fallback renders Glisse dock and lens presets', (
+    tester,
+  ) async {
+    for (final dark in [false, true]) {
+      for (final (suspended, highContrast) in [
+        (false, false),
+        (true, false),
+        (false, true),
+      ]) {
+        final dock = await _pumpSurface(
+          tester,
+          blur: AppLiquidGlass.dockBlur,
+          edgeDepth: AppLiquidGlass.dockEdgeDepth,
+          refraction: AppLiquidGlass.dockRefraction,
+          dispersion: AppLiquidGlass.dockDispersion,
+          saturation: AppLiquidGlass.dockSaturation(dark),
+          gain: AppLiquidGlass.dockGain(dark),
+          tint: AppLiquidGlass.dockTint(dark),
+          rimShine: AppLiquidGlass.dockRimShine(dark),
+          rimStyle: LiquidGlassRimStyle.alongTopBottom,
+          suspended: suspended,
+          highContrast: highContrast,
+        );
+        expect(dock.enabled, !suspended && !highContrast);
+        expect((dock.child! as ColoredBox).color.a, highContrast ? 1 : 0);
+        expect(find.text('foreground'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        final lens = await _pumpSurface(
+          tester,
+          blur: 0.0,
+          edgeDepth: AppLiquidGlass.liftedLensEdgeDepth,
+          refraction: AppLiquidGlass.liftedLensRefraction,
+          dispersion: AppLiquidGlass.liftedLensDispersion,
+          rimShine: AppLiquidGlass.liftedLensRimShine(dark),
+          rimStyle: LiquidGlassRimStyle.liftedLens,
+          zoom: AppLiquidGlass.liftedLensZoom,
+          suspended: suspended,
+          highContrast: highContrast,
+        );
+        expect(lens.enabled, !suspended && !highContrast);
+        expect((lens.child! as ColoredBox).color.a, highContrast ? 1 : 0);
+        expect(find.text('foreground'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    }
+  });
+
+  testWidgets(
+    'per-parameter shader filter cache invalidates across every optical uniform',
+    (tester) async {
+      final program = await tester.runAsync(
+        () => ui.FragmentProgram.fromAsset(AppLiquidGlass.shaderAsset),
+      );
+      expect(program, isNotNull);
+
+      var dispersion = 0.0;
+      var saturation = 1.0;
+      var gain = 1.0;
+      var tint = Colors.transparent;
+      var rimLineWidth = AppLiquidGlass.rimLineWidth;
+      var rimShine = 0.2;
+      var rimGlowWidth = AppLiquidGlass.rimGlowWidth;
+      var rimStyle = LiquidGlassRimStyle.diagonal;
+      var zoom = 1.0;
+      var blur = 10.0;
+
+      Future<BackdropFilter> mount() => _pumpSurface(
+        tester,
+        program: program!,
+        blur: blur,
+        dispersion: dispersion,
+        saturation: saturation,
+        gain: gain,
+        tint: tint,
+        rimLineWidth: rimLineWidth,
+        rimShine: rimShine,
+        rimGlowWidth: rimGlowWidth,
+        rimStyle: rimStyle,
+        zoom: zoom,
+        suspended: false,
+        highContrast: false,
+      );
+
+      ui.ImageFilter? previous;
+      Future<void> step(Matcher description) async {
+        final filter = (await mount()).filter!;
+        expect(identical(filter, previous), isFalse);
+        final second = (await mount()).filter!;
+        expect(identical(second, filter), isTrue);
+        expect(filter.debugShortDescription, description);
+        expect(tester.takeException(), isNull);
+        previous = filter;
+      }
+
+      final composed = endsWith(' -> shader');
+      await step(composed);
+
+      dispersion = 0.12;
+      await step(composed);
+
+      saturation = 1.95;
+      await step(composed);
+
+      gain = 1.1;
+      await step(composed);
+
+      tint = AppLiquidGlass.dockTint(false);
+      await step(composed);
+      tint = AppLiquidGlass.dockTint(true);
+      await step(composed);
+
+      rimLineWidth = 2.0;
+      await step(composed);
+
+      rimShine = 0.5;
+      await step(composed);
+
+      rimGlowWidth = 9.0;
+      await step(composed);
+
+      rimStyle = LiquidGlassRimStyle.alongTopBottom;
+      await step(composed);
+      rimStyle = LiquidGlassRimStyle.liftedLens;
+      await step(composed);
+
+      zoom = AppLiquidGlass.liftedLensZoom;
+      await step(composed);
+
+      blur = 0.0;
+      await step(equals('shader'));
+      zoom = 1.0;
+      await step(equals('shader'));
+    },
+    skip: !ui.ImageFilter.isShaderFilterSupported,
+  );
+
+  testWidgets(
+    'Impeller dock preset reuses its filter and invalidates between modes',
+    (tester) async {
+      final program = await tester.runAsync(
+        () => ui.FragmentProgram.fromAsset(AppLiquidGlass.shaderAsset),
+      );
+      expect(program, isNotNull);
+
+      Future<BackdropFilter> mount({required bool dark}) => _pumpSurface(
+        tester,
+        program: program!,
+        blur: AppLiquidGlass.dockBlur,
+        edgeDepth: AppLiquidGlass.dockEdgeDepth,
+        refraction: AppLiquidGlass.dockRefraction,
+        dispersion: AppLiquidGlass.dockDispersion,
+        saturation: AppLiquidGlass.dockSaturation(dark),
+        gain: AppLiquidGlass.dockGain(dark),
+        tint: AppLiquidGlass.dockTint(dark),
+        rimShine: AppLiquidGlass.dockRimShine(dark),
+        rimStyle: LiquidGlassRimStyle.alongTopBottom,
+        suspended: false,
+        highContrast: false,
+      );
+
+      final lightFilter = await mount(dark: false);
+      expect(lightFilter.enabled, isTrue);
+      expect(lightFilter.filter!.debugShortDescription, endsWith(' -> shader'));
+      final lightAgain = await mount(dark: false);
+      expect(identical(lightAgain.filter, lightFilter.filter), isTrue);
+
+      final darkFilter = await mount(dark: true);
+      expect(darkFilter.enabled, isTrue);
+      expect(darkFilter.filter!.debugShortDescription, endsWith(' -> shader'));
+      expect(identical(darkFilter.filter, lightFilter.filter), isFalse);
+      expect(tester.takeException(), isNull);
+    },
+    skip: !ui.ImageFilter.isShaderFilterSupported,
+  );
+
+  testWidgets(
+    'Impeller lifted lens preset reuses its filter and invalidates between modes',
+    (tester) async {
+      final program = await tester.runAsync(
+        () => ui.FragmentProgram.fromAsset(AppLiquidGlass.shaderAsset),
+      );
+      expect(program, isNotNull);
+
+      Future<BackdropFilter> mount({required bool dark}) => _pumpSurface(
+        tester,
+        program: program!,
+        blur: 0.0,
+        edgeDepth: AppLiquidGlass.liftedLensEdgeDepth,
+        refraction: AppLiquidGlass.liftedLensRefraction,
+        dispersion: AppLiquidGlass.liftedLensDispersion,
+        rimShine: AppLiquidGlass.liftedLensRimShine(dark),
+        rimStyle: LiquidGlassRimStyle.liftedLens,
+        zoom: AppLiquidGlass.liftedLensZoom,
+        suspended: false,
+        highContrast: false,
+      );
+
+      final lightFilter = await mount(dark: false);
+      expect(lightFilter.enabled, isTrue);
+      expect(lightFilter.filter!.debugShortDescription, 'shader');
+      final lightAgain = await mount(dark: false);
+      expect(identical(lightAgain.filter, lightFilter.filter), isTrue);
+
+      final darkFilter = await mount(dark: true);
+      expect(darkFilter.enabled, isTrue);
+      expect(darkFilter.filter!.debugShortDescription, 'shader');
+      expect(identical(darkFilter.filter, lightFilter.filter), isFalse);
+      expect(tester.takeException(), isNull);
+    },
+    skip: !ui.ImageFilter.isShaderFilterSupported,
+  );
 }
 
 final _zeroBlur = ui.ImageFilter.blur(
@@ -454,6 +774,15 @@ Future<BackdropFilter> _pumpSurface(
   required double blur,
   required bool suspended,
   required bool highContrast,
+  double dispersion = 0.0,
+  double saturation = 1.0,
+  double gain = 1.0,
+  Color tint = Colors.transparent,
+  double rimLineWidth = AppLiquidGlass.rimLineWidth,
+  double rimShine = 0.0,
+  double rimGlowWidth = AppLiquidGlass.rimGlowWidth,
+  LiquidGlassRimStyle rimStyle = LiquidGlassRimStyle.diagonal,
+  double zoom = 1.0,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -475,6 +804,15 @@ Future<BackdropFilter> _pumpSurface(
                   edgeDepth: edgeDepth,
                   refraction: refraction,
                   blur: blur,
+                  dispersion: dispersion,
+                  saturation: saturation,
+                  gain: gain,
+                  tint: tint,
+                  rimLineWidth: rimLineWidth,
+                  rimShine: rimShine,
+                  rimGlowWidth: rimGlowWidth,
+                  rimStyle: rimStyle,
+                  zoom: zoom,
                   child: const Text('foreground'),
                 ),
               ),
