@@ -1,12 +1,19 @@
-import '../../design/app_tokens.dart';
-import '../common/liquid_glass_surface.dart';
-import '../common/visual_policy.dart';
-import '../common/app_icons.dart';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
-import 'package:flutter/material.dart';
+
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/material.dart' hide SpringDescription;
+import 'package:flutter/physics.dart' show SpringDescription;
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../application/appearance_controller.dart';
+import '../../design/app_tokens.dart';
+import '../common/app_icons.dart';
+import '../common/liquid_glass_surface.dart';
+import '../common/visual_policy.dart';
 
 @immutable
 class GlassNavigationItem {
@@ -21,8 +28,8 @@ class GlassNavigationItem {
   final AppIconData icon;
 }
 
-/// A bounded backdrop blur: content stays sharp, only the floating dock is frosted.
-class GlassNavigation extends ConsumerWidget {
+/// A dock with a static glass shell and an optical lens during interaction.
+class GlassNavigation extends ConsumerStatefulWidget {
   const GlassNavigation({
     super.key,
     required this.selected,
@@ -34,15 +41,6 @@ class GlassNavigation extends ConsumerWidget {
   final double? position;
   final ValueChanged<int> onSelect;
   final List<GlassNavigationItem>? items;
-
-  static final _dockBlurFilter = ui.ImageFilter.blur(
-    sigmaX: AppSurface.dockBlur,
-    sigmaY: AppSurface.dockBlur,
-    tileMode: ui.TileMode.clamp,
-  );
-  static const _lensBorderRadius = BorderRadius.all(
-    Radius.circular(AppLiquidGlass.dockLensRadius),
-  );
 
   static const defaultItems = [
     GlassNavigationItem(id: 'today', label: '今日', icon: AppIcons.sun),
@@ -95,72 +93,797 @@ class GlassNavigation extends ConsumerWidget {
   ];
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(currentAppearanceProvider);
-    final activeItems = items ?? itemsFor(settings.pinnedDockFeature);
-    final count = activeItems.length;
-    assert(count >= 2);
-    final safeSelected = selected.clamp(0, count - 1);
-    final floating = settings.floating;
-    final policy = AppVisualPolicy.of(context, settings);
-    final glass = floating && policy.liquidGlass;
-    final radius = floating ? 40.0 : 0.0;
-    final theme = Theme.of(context), colors = Theme.of(context).colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final opaque = !policy.dockBlur;
-    final motion = !policy.reducedMotion;
-    final current = (position ?? safeSelected.toDouble()).clamp(
-      0.0,
-      (count - 1).toDouble(),
+  ConsumerState<GlassNavigation> createState() => _GlassNavigationState();
+}
+
+class _DockSpring {
+  _DockSpring(this.value) : target = value;
+
+  double value;
+  double target;
+  double velocity = 0;
+  SpringDescription spring = AppLiquidGlass.dockSlideSpring;
+  bool active = false;
+
+  bool get _nearTarget =>
+      (value - target).abs() < 1e-4 && velocity.abs() < 1e-3;
+
+  bool snap(double next) {
+    final changed = value != next || target != next || velocity != 0 || active;
+    value = next;
+    target = next;
+    velocity = 0;
+    active = false;
+    return changed;
+  }
+
+  bool animateTo(double nextTarget, SpringDescription nextSpring) {
+    target = nextTarget;
+    spring = nextSpring;
+    if (_nearTarget) {
+      snap(target);
+      return false;
+    }
+    active = true;
+    return true;
+  }
+
+  bool advance(double dt) {
+    if (!active || dt <= 0) return false;
+    final previous = value;
+    final k = spring.stiffness / spring.mass;
+    final c = spring.damping / spring.mass;
+    final half = c / 2;
+    final discriminant = half * half - k;
+    final x = value - target;
+    final v = velocity.clamp(-40.0, 40.0);
+
+    if (discriminant.abs() < 1e-4) {
+      final decay = math.exp(-half * dt);
+      final b = v + half * x;
+      value = target + decay * (x + b * dt);
+      velocity = decay * (v - half * b * dt);
+    } else if (discriminant > 0) {
+      final root = math.sqrt(discriminant);
+      final r1 = -half + root;
+      final r2 = -half - root;
+      final a = (v - r2 * x) / (r1 - r2);
+      final b = x - a;
+      final e1 = math.exp(r1 * dt);
+      final e2 = math.exp(r2 * dt);
+      value = target + a * e1 + b * e2;
+      velocity = a * r1 * e1 + b * r2 * e2;
+    } else {
+      final omega = math.sqrt(-discriminant);
+      final decay = math.exp(-half * dt);
+      final cos = math.cos(omega * dt);
+      final sin = math.sin(omega * dt);
+      value = target + decay * (x * cos + ((v + half * x) / omega) * sin);
+      velocity = decay * (v * cos - ((half * v + k * x) / omega) * sin);
+    }
+
+    velocity = velocity.clamp(-40.0, 40.0);
+    if (_nearTarget) snap(target);
+    return value != previous || !active;
+  }
+}
+
+class _GlassNavigationState extends ConsumerState<GlassNavigation>
+    with SingleTickerProviderStateMixin {
+  static final _dockBlurFilter = ui.ImageFilter.blur(
+    sigmaX: AppSurface.dockBlur,
+    sigmaY: AppSurface.dockBlur,
+    tileMode: ui.TileMode.clamp,
+  );
+  static const _lensBorderRadius = BorderRadius.all(
+    Radius.circular(AppLiquidGlass.dockLensRadius),
+  );
+
+  late final _DockSpring _xSpring;
+  final _liftSpring = _DockSpring(0);
+  late final Ticker _ticker;
+  Duration _lastElapsed = Duration.zero;
+  late final ProviderSubscription<AppearanceSettings> _appearanceSubscription;
+  final _pointerFractionX = ValueNotifier<double>(.5);
+  final _previewIndex = ValueNotifier<int?>(null);
+  final _lensMotion = ValueNotifier<int>(0);
+  final _liftMotion = ValueNotifier<int>(0);
+  late final _highlightMotion = Listenable.merge([
+    _liftMotion,
+    _pointerFractionX,
+  ]);
+
+  int? _activePointer;
+  bool _pressing = false;
+  bool _dragging = false;
+  bool _suppressNextPress = false;
+  bool _motionEnabled = false;
+  double _dragPosition = 0;
+  double _trackWidth = 0;
+  double _trackHeight = 0;
+  late double _externalCurrent;
+  late int _count;
+
+  bool get _interactive => _motionEnabled && _trackWidth > 0;
+  double get _clampedLift => _liftSpring.value.clamp(0.0, 1.0);
+  bool get _lifted => _clampedLift > AppLiquidGlass.dockLiftedActiveThreshold;
+  bool get _manipulating => _pressing || _dragging || _lifted;
+
+  double _currentFor(int count) =>
+      (widget.position ?? widget.selected.toDouble()).clamp(
+        0.0,
+        (count - 1).toDouble(),
+      );
+
+  @override
+  void initState() {
+    super.initState();
+    final settings = ref.read(currentAppearanceProvider);
+    _count =
+        (widget.items ?? GlassNavigation.itemsFor(settings.pinnedDockFeature))
+            .length;
+    _externalCurrent = _currentFor(_count);
+    _xSpring = _DockSpring(_externalCurrent);
+    _ticker = createTicker(_onTick);
+    _appearanceSubscription = ref.listenManual<AppearanceSettings>(
+      currentAppearanceProvider,
+      (_, next) {
+        if (mounted) _syncFromState(next);
+      },
     );
-    final lens = glass
-        ? DecoratedBox(
-            key: const ValueKey('dock-lens'),
-            decoration: BoxDecoration(
-              borderRadius: _lensBorderRadius,
-              boxShadow: AppLiquidGlass.lensShadows(
-                dark,
-                colors.primary,
-                colors.onSurface,
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncFromState(ref.read(currentAppearanceProvider), notify: false);
+  }
+
+  @override
+  void didUpdateWidget(covariant GlassNavigation oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncFromState(ref.read(currentAppearanceProvider), notify: false);
+    if (!_interactive) _updatePreview(null);
+  }
+
+  @override
+  void dispose() {
+    _appearanceSubscription.close();
+    _ticker.dispose();
+    _lensMotion.dispose();
+    _liftMotion.dispose();
+    _pointerFractionX.dispose();
+    _previewIndex.dispose();
+    super.dispose();
+  }
+
+  void _ensureTicking() {
+    if (_xSpring.active || _liftSpring.active) {
+      // Retargeting an active spring keeps its elapsed time and velocity.
+      if (!_ticker.isActive) {
+        _lastElapsed = Duration.zero;
+        _ticker.start();
+      }
+    } else if (_ticker.isActive) {
+      _ticker.stop();
+    }
+  }
+
+  void _snap(_DockSpring spring, double target, {bool notify = true}) {
+    final changed = spring.snap(target);
+    _ensureTicking();
+    if (notify && changed) {
+      _lensMotion.value++;
+      if (identical(spring, _liftSpring)) _liftMotion.value++;
+    }
+  }
+
+  void _springTo(
+    _DockSpring spring,
+    double target,
+    SpringDescription description, {
+    bool notify = true,
+  }) {
+    final previous = spring.value;
+    final started = spring.animateTo(target, description);
+    _ensureTicking();
+    if (notify && !started && spring.value != previous) {
+      _lensMotion.value++;
+      if (identical(spring, _liftSpring)) _liftMotion.value++;
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    final dt = ((elapsed - _lastElapsed).inMicroseconds / 1e6).clamp(0.0, 0.1);
+    _lastElapsed = elapsed;
+    var xMoved = _xSpring.advance(dt);
+    final liftMoved = _liftSpring.advance(dt);
+    if (!_xSpring.active && !_liftSpring.active) {
+      _ticker.stop();
+      if (_reconcileSettledPosition()) xMoved = true;
+    }
+    if (xMoved || liftMoved) _lensMotion.value++;
+    if (liftMoved) _liftMotion.value++;
+  }
+
+  void _syncFromState(AppearanceSettings settings, {bool notify = true}) {
+    final activeItems =
+        widget.items ?? GlassNavigation.itemsFor(settings.pinnedDockFeature);
+    final policy = AppVisualPolicy.of(context, settings);
+    final glass = settings.floating && policy.liquidGlass;
+    _syncPosition(
+      activeItems.length,
+      glass && !policy.reducedMotion,
+      notify: notify,
+    );
+  }
+
+  void _syncPosition(int count, bool motionEnabled, {required bool notify}) {
+    final current = _currentFor(count);
+    final selectionMoved = current != _externalCurrent;
+    _externalCurrent = current;
+    _motionEnabled = motionEnabled;
+    final countChanged = _count != count;
+    _count = count;
+    if (countChanged || !motionEnabled) {
+      _clearPointer();
+      _suppressNextPress = false;
+      _snap(_liftSpring, 0, notify: notify);
+      _snap(_xSpring, current, notify: notify);
+      return;
+    }
+    if (_pressing || _dragging) return;
+    if (widget.position != null && !_lifted) {
+      _snap(_xSpring, current, notify: notify);
+    } else if (widget.position == null && selectionMoved) {
+      _springTo(
+        _xSpring,
+        current,
+        AppLiquidGlass.dockSlideSpring,
+        notify: notify,
+      );
+    }
+  }
+
+  bool _reconcileSettledPosition() {
+    if (_liftSpring.value == 0 &&
+        !_liftSpring.active &&
+        !_xSpring.active &&
+        !_pressing &&
+        !_dragging &&
+        (_xSpring.value - _externalCurrent).abs() > 1e-3) {
+      _xSpring.snap(_externalCurrent);
+      return true;
+    }
+    return false;
+  }
+
+  void _clearPointer() {
+    _activePointer = null;
+    _pressing = false;
+    _dragging = false;
+    _updatePreview(null);
+  }
+
+  void _updatePreview(int? next) {
+    if (_previewIndex.value != next) _previewIndex.value = next;
+  }
+
+  void _trackPointer(double dx) {
+    _pointerFractionX.value = (dx / _trackWidth).clamp(0.0, 1.0);
+  }
+
+  void _onPointerDown(PointerDownEvent event) {
+    if (!_interactive || _activePointer != null) return;
+    if (widget.position != null && !_manipulating) {
+      _snap(_xSpring, _externalCurrent);
+    }
+    _activePointer = event.pointer;
+    _pressing = true;
+    _suppressNextPress = false;
+    final dx = event.localPosition.dx;
+    _trackPointer(dx);
+    _dragPosition = (dx / (_trackWidth / _count))
+        .floor()
+        .clamp(0, _count - 1)
+        .toDouble();
+    _updatePreview(_dragPosition.round().clamp(0, _count - 1));
+    _springTo(_xSpring, _dragPosition, AppLiquidGlass.dockDragSlideSpring);
+    _springTo(_liftSpring, 1, AppLiquidGlass.dockDragLiftSpring);
+  }
+
+  void _onPointerMove(PointerMoveEvent event) {
+    if (!_interactive || event.pointer != _activePointer) return;
+    final position = event.localPosition;
+    if (_pressing && !_withinTrackHeight(position.dy)) {
+      // The horizontal recognizer can still win after the tab tap rejects.
+      _pressing = false;
+      _dragging = false;
+      _suppressNextPress = true;
+      _updatePreview(null);
+      _settle(_externalCurrent);
+      return;
+    }
+    _trackPointer(position.dx);
+  }
+
+  bool _withinTrackHeight(double dy) =>
+      _trackHeight > 0 && dy >= -24 && dy <= _trackHeight + 24;
+
+  void _onPointerUp(PointerUpEvent event) {
+    if (!_interactive || event.pointer != _activePointer) return;
+    _activePointer = null;
+    _pressing = false;
+    _updatePreview(null);
+    if (_dragging) return;
+    if (_suppressNextPress) {
+      _endPressSuppression();
+      return;
+    }
+    if (!_lifted) {
+      _snap(_liftSpring, 0);
+      _snap(_xSpring, _externalCurrent);
+      return;
+    }
+    final dx = event.localPosition.dx;
+    final dy = event.localPosition.dy;
+    final inTrack =
+        _trackWidth > 0 &&
+        dx >= 0 &&
+        dx <= _trackWidth &&
+        _withinTrackHeight(dy);
+    if (!inTrack) {
+      _settle(_externalCurrent);
+      return;
+    }
+    _dragPosition = (dx / (_trackWidth / _count))
+        .floor()
+        .clamp(0, _count - 1)
+        .toDouble();
+    _settle(_dragPosition);
+  }
+
+  void _onPointerCancel(PointerCancelEvent event) {
+    if (_interactive && event.pointer == _activePointer) _cancelInteraction();
+  }
+
+  void _scrubTo(double dx) {
+    _trackPointer(dx);
+    final slotWidth = _trackWidth / _count;
+    _dragPosition = (dx / slotWidth - .5).clamp(0.0, (_count - 1).toDouble());
+    _updatePreview(_dragPosition.round().clamp(0, _count - 1));
+    _springTo(_xSpring, _dragPosition, AppLiquidGlass.dockDragSlideSpring);
+  }
+
+  void _onDragStart(DragStartDetails details) {
+    if (!_interactive || !_pressing) return;
+    _dragging = true;
+    _suppressNextPress = true;
+    _scrubTo(details.localPosition.dx);
+    _springTo(_liftSpring, 1, AppLiquidGlass.dockDragLiftSpring);
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    if (_interactive && _dragging) _scrubTo(details.localPosition.dx);
+  }
+
+  void _onDragEnd(DragEndDetails details) {
+    if (!_interactive || !_dragging) return;
+    final target = _dragPosition.round().clamp(0, _count - 1);
+    _clearPointer();
+    _settle(target.toDouble());
+    widget.onSelect(target);
+    _endPressSuppression();
+  }
+
+  void _onDragCancel() {
+    if (_interactive && _dragging) _cancelInteraction();
+  }
+
+  void _cancelInteraction() {
+    _clearPointer();
+    _settle(_externalCurrent);
+    _endPressSuppression();
+  }
+
+  void _settle(double position) {
+    _springTo(_xSpring, position, AppLiquidGlass.dockSlideSpring);
+    _springTo(_liftSpring, 0, AppLiquidGlass.dockLiftSpring);
+  }
+
+  void _endPressSuppression() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_pressing && !_dragging) _suppressNextPress = false;
+    });
+  }
+
+  Widget _dockShell({
+    required bool glass,
+    required bool dark,
+    required bool opaque,
+    required double radius,
+  }) {
+    final corners = BorderRadius.circular(radius);
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: glass
+            ? DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  borderRadius: corners,
+                  border: Border.all(
+                    color: AppLiquidGlass.dockHairline(dark),
+                    width: .5,
+                  ),
+                ),
+                child: LiquidGlassSurface(
+                  blurKey: const ValueKey('dock-blur'),
+                  radius: radius,
+                  blur: AppLiquidGlass.dockBlur,
+                  edgeDepth: AppLiquidGlass.dockEdgeDepth,
+                  refraction: AppLiquidGlass.dockRefraction,
+                  dispersion: AppLiquidGlass.dockDispersion,
+                  saturation: AppLiquidGlass.dockSaturation(dark),
+                  gain: AppLiquidGlass.dockGain(dark),
+                  tint: AppLiquidGlass.dockTint(dark),
+                  rimLineWidth: AppLiquidGlass.rimLineWidth,
+                  rimShine: AppLiquidGlass.dockRimShine(dark),
+                  rimGlowWidth: AppLiquidGlass.rimGlowWidth,
+                  rimStyle: LiquidGlassRimStyle.alongTopBottom,
+                  child: const SizedBox.expand(),
+                ),
+              )
+            : BackdropTransitionBuilder(
+                builder: (context, suspended) => ClipRRect(
+                  borderRadius: corners,
+                  child: BackdropFilter(
+                    key: const ValueKey('dock-blur'),
+                    enabled: !opaque && !suspended,
+                    filter: _dockBlurFilter,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: (dark ? AppSurface.dockDark : Colors.white)
+                            .withValues(
+                              alpha: AppSurface.dockAlpha(
+                                dark,
+                                glass: false,
+                                opaque: opaque,
+                              ),
+                            ),
+                        borderRadius: corners,
+                        border: Border.all(
+                          color: Colors.transparent,
+                          width: .7,
+                        ),
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
               ),
+      ),
+    );
+  }
+
+  Widget _pointerHighlight(BorderRadius corners) => IgnorePointer(
+    child: ExcludeSemantics(
+      child: AnimatedBuilder(
+        animation: _highlightMotion,
+        builder: (context, _) {
+          if (!_lifted) return const SizedBox.shrink();
+          final lift = _clampedLift;
+          return ClipRRect(
+            borderRadius: corners,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment(2 * _pointerFractionX.value - 1, 0),
+                  colors: [
+                    Colors.white.withValues(alpha: .09 * lift),
+                    Colors.white.withValues(alpha: .045 * lift),
+                    Colors.transparent,
+                  ],
+                  stops: const [0, .6, 1],
+                ),
+              ),
+              child: const SizedBox.expand(),
+            ),
+          );
+        },
+      ),
+    ),
+  );
+
+  Widget _restingSelection({
+    required bool glass,
+    required bool dark,
+    required bool highContrast,
+    required ColorScheme colors,
+    required double lift,
+  }) {
+    if (glass) {
+      final rest = AppLiquidGlass.dockRestingSelection(dark);
+      final opacity = (1 - lift / AppLiquidGlass.dockLiftedUnderThreshold)
+          .clamp(0.0, 1.0);
+      return DecoratedBox(
+        key: const ValueKey('dock-lens'),
+        decoration: BoxDecoration(
+          color: rest.withValues(alpha: rest.a * opacity),
+          borderRadius: _lensBorderRadius,
+        ),
+      );
+    }
+    return DecoratedBox(
+      key: const ValueKey('dock-lens-fallback'),
+      decoration: BoxDecoration(
+        color: colors.onSurface.withValues(
+          alpha: highContrast ? (dark ? .16 : .10) : (dark ? .12 : .065),
+        ),
+        borderRadius: _lensBorderRadius,
+        border: highContrast
+            ? Border.all(color: colors.outline, width: 1)
+            : null,
+      ),
+    );
+  }
+
+  Widget _liftedLens({
+    required bool dark,
+    required double lift,
+    required double position,
+    required double slotWidth,
+    required double trackHeight,
+  }) {
+    final width = slotWidth + AppLiquidGlass.liftedLensGrowX * lift;
+    final height = trackHeight + AppLiquidGlass.liftedLensGrowY * lift;
+    final radius = height / 2;
+    final corners = BorderRadius.circular(radius);
+    const threshold = AppLiquidGlass.dockLiftedUnderThreshold;
+    final under = ((lift - threshold) / (1 - threshold)).clamp(0.0, 1.0);
+    const tint = AppLiquidGlass.liftedLensTint;
+    return Positioned(
+      left: (position + .5) * slotWidth - width / 2,
+      top: (trackHeight - height) / 2,
+      width: width,
+      height: height,
+      child: IgnorePointer(
+        child: ExcludeSemantics(
+          child: CustomPaint(
+            key: const ValueKey('dock-lifted-lens'),
+            painter: _OuterRRectShadowPainter(
+              radius: radius,
+              shadows: AppLiquidGlass.liftedLensShadows(dark, lift),
             ),
             child: LiquidGlassSurface(
-              radius: AppLiquidGlass.dockLensRadius,
+              blurKey: const ValueKey('dock-lifted-lens-blur'),
+              radius: radius,
               blur: AppLiquidGlass.dockLensBlur,
+              edgeDepth: AppLiquidGlass.liftedLensEdgeDepth,
+              refraction: AppLiquidGlass.liftedLensRefraction * lift,
+              dispersion: AppLiquidGlass.liftedLensDispersion * lift,
+              saturation: 1 + .15 * lift,
+              gain: 1,
+              tint: tint.withValues(alpha: tint.a * under),
+              rimLineWidth: AppLiquidGlass.rimLineWidth,
+              rimShine: AppLiquidGlass.liftedLensRimShine(dark) * lift,
+              rimGlowWidth: AppLiquidGlass.rimGlowWidth,
+              rimStyle: LiquidGlassRimStyle.liftedLens,
+              zoom: 1 + (AppLiquidGlass.liftedLensZoom - 1) * lift,
               child: DecoratedBox(
+                position: DecorationPosition.foreground,
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    stops: const [0, .48, 1],
-                    colors: AppLiquidGlass.lensFill(dark, colors.primary),
-                  ),
-                  borderRadius: _lensBorderRadius,
+                  borderRadius: corners,
                   border: Border.all(
-                    color: AppLiquidGlass.lensBorder(dark),
-                    width: AppLiquidGlass.lensBorderWidth,
+                    color: AppLiquidGlass.liftedLensBorder(dark, lift),
+                    width: AppLiquidGlass.liftedLensBorderWidth,
                   ),
                 ),
                 child: const SizedBox.expand(),
               ),
             ),
-          )
-        : DecoratedBox(
-            key: const ValueKey('dock-lens-fallback'),
-            decoration: BoxDecoration(
-              color: colors.onSurface.withValues(
-                alpha: policy.highContrast
-                    ? (dark ? .16 : .10)
-                    : (dark ? .12 : .065),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _tabRow(
+    List<GlassNavigationItem> activeItems,
+    ThemeData theme,
+    int safeSelected, {
+    required bool liftedGlass,
+    required int? previewSelected,
+  }) {
+    final colors = theme.colorScheme;
+    final activeColor = theme.brightness == Brightness.dark
+        ? Color.lerp(colors.primary, Colors.white, .28)!
+        : colors.primary;
+    final visualSelected = (previewSelected ?? safeSelected).clamp(
+      0,
+      activeItems.length - 1,
+    );
+    return RepaintBoundary(
+      child: Row(
+        children: [
+          for (var index = 0; index < activeItems.length; index++)
+            Expanded(
+              child: Semantics(
+                key: ValueKey('tab-$index'),
+                button: true,
+                selected: safeSelected == index,
+                label: activeItems[index].label,
+                onTap: () => widget.onSelect(index),
+                child: ExcludeSemantics(
+                  child: _tabTarget(
+                    activeItems[index],
+                    index,
+                    theme,
+                    liftedGlass: liftedGlass,
+                    selected: visualSelected == index,
+                    color: visualSelected == index
+                        ? activeColor
+                        : colors.onSurfaceVariant,
+                  ),
+                ),
               ),
-              borderRadius: _lensBorderRadius,
-              border: policy.highContrast
-                  ? Border.all(color: colors.outline, width: 1)
-                  : null,
             ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tabTarget(
+    GlassNavigationItem item,
+    int index,
+    ThemeData theme, {
+    required bool liftedGlass,
+    required bool selected,
+    required Color color,
+  }) {
+    final key = ValueKey('dock-tab-${item.id}');
+    final content = SizedBox.expand(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          AppIcon(item.icon, size: 25, color: color),
+          const SizedBox(height: 3),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                item.label,
+                maxLines: 1,
+                style: theme.textTheme.bodySmall!.copyWith(
+                  fontSize: AppType.smallLabel,
+                  height: 1.2,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  color: color,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    void onPressed() {
+      if (_suppressNextPress) return;
+      if (_lifted) {
+        _springTo(_xSpring, index.toDouble(), AppLiquidGlass.dockSlideSpring);
+      }
+      widget.onSelect(index);
+    }
+
+    return liftedGlass
+        ? _DockGlassTabTarget(
+            key: key,
+            onPressed: onPressed,
+            borderRadius: _lensBorderRadius,
+            child: content,
+          )
+        : MiuixPressable(
+            key: key,
+            onPressed: onPressed,
+            borderRadius: _lensBorderRadius,
+            feedbackType: MiuixPressFeedbackType.none,
+            child: content,
           );
-    final height =
-        70.0 + (MediaQuery.textScalerOf(context).scale(13) - 13).clamp(0, 24);
+  }
+
+  Widget _track({
+    required int count,
+    required bool glass,
+    required bool dark,
+    required AppVisualPolicy policy,
+    required ColorScheme colors,
+    required Widget tabs,
+  }) => LayoutBuilder(
+    builder: (context, constraints) {
+      _trackWidth = constraints.maxWidth;
+      final slotWidth = _trackWidth / count;
+      final trackHeight = constraints.maxHeight;
+      _trackHeight = trackHeight;
+      final interactive = _interactive;
+      return Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: interactive ? _onPointerDown : null,
+        onPointerMove: interactive ? _onPointerMove : null,
+        onPointerUp: interactive ? _onPointerUp : null,
+        onPointerCancel: interactive ? _onPointerCancel : null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          excludeFromSemantics: true,
+          onHorizontalDragStart: interactive ? _onDragStart : null,
+          onHorizontalDragUpdate: interactive ? _onDragUpdate : null,
+          onHorizontalDragEnd: interactive ? _onDragEnd : null,
+          onHorizontalDragCancel: interactive ? _onDragCancel : null,
+          child: AnimatedBuilder(
+            animation: _lensMotion,
+            child: tabs,
+            builder: (context, child) {
+              final position = _manipulating || widget.position == null
+                  ? _xSpring.value.clamp(0.0, (count - 1).toDouble())
+                  : _externalCurrent;
+              final lift = _clampedLift;
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                    left: position * slotWidth,
+                    top: 0,
+                    width: slotWidth,
+                    height: trackHeight,
+                    child: IgnorePointer(
+                      child: ExcludeSemantics(
+                        child: _restingSelection(
+                          glass: glass,
+                          dark: dark,
+                          highContrast: policy.highContrast,
+                          colors: colors,
+                          lift: lift,
+                        ),
+                      ),
+                    ),
+                  ),
+                  child!,
+                  // Keep both backdrop samples independent and the lens above
+                  // the foreground while it is lifted.
+                  if (glass && !policy.reducedMotion && _lifted)
+                    _liftedLens(
+                      dark: dark,
+                      lift: lift,
+                      position: position,
+                      slotWidth: slotWidth,
+                      trackHeight: trackHeight,
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+    },
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(currentAppearanceProvider);
+    final activeItems =
+        widget.items ?? GlassNavigation.itemsFor(settings.pinnedDockFeature);
+    final count = activeItems.length;
+    assert(count >= 2);
+    final safeSelected = widget.selected.clamp(0, count - 1);
+    final floating = settings.floating;
+    final policy = AppVisualPolicy.of(context, settings);
+    final glass = floating && policy.liquidGlass;
+    final liftedGlass = glass && !policy.reducedMotion;
+    final radius = floating ? 40.0 : 0.0;
+    final corners = BorderRadius.circular(radius);
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final opaque = !policy.dockBlur;
+    final height = AppLiquidGlass.dockHeight(MediaQuery.textScalerOf(context));
     return SafeArea(
       top: false,
       minimum: EdgeInsets.only(bottom: floating ? AppSpace.comfortable : 0),
@@ -179,190 +902,64 @@ class GlassNavigation extends ConsumerWidget {
             ),
             child: DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(radius),
-                boxShadow: floating
-                    ? [
-                        BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: dark ? .28 : .10,
-                          ),
-                          blurRadius: 24,
-                          offset: const Offset(0, 8),
-                        ),
-                      ]
-                    : [],
-              ),
-              child: BackdropTransitionBuilder(
-                builder: (context, suspended) => Stack(
-                  fit: StackFit.passthrough,
-                  children: [
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: ExcludeSemantics(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(radius),
-                            // The moving lens overlaps and samples this painted
-                            // dock, so the two filters need independent inputs.
-                            child: BackdropFilter(
-                              key: const ValueKey('dock-blur'),
-                              enabled: !opaque && !suspended,
-                              filter: _dockBlurFilter,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color:
-                                      (dark
-                                              ? AppSurface.dockDark
-                                              : Colors.white)
-                                          .withValues(
-                                            alpha: AppSurface.dockAlpha(
-                                              dark,
-                                              glass: glass,
-                                              opaque: opaque,
-                                            ),
-                                          ),
-                                  gradient: glass
-                                      ? LinearGradient(
-                                          begin: Alignment.topLeft,
-                                          end: Alignment.bottomRight,
-                                          colors: [
-                                            Colors.white.withValues(
-                                              alpha: dark ? .08 : .24,
-                                            ),
-                                            Colors.transparent,
-                                            Colors.white.withValues(alpha: .04),
-                                          ],
-                                        )
-                                      : null,
-                                  borderRadius: BorderRadius.circular(radius),
-                                  border: Border.all(
-                                    color: Colors.white.withValues(
-                                      alpha: glass ? (dark ? .16 : .85) : 0,
-                                    ),
-                                    width: .7,
-                                  ),
-                                ),
-                                child: const SizedBox.expand(),
-                              ),
-                            ),
-                          ),
-                        ),
+                borderRadius: corners,
+                boxShadow: [
+                  if (floating && !opaque) ...[
+                    if (!dark)
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: .06),
+                        blurRadius: 3,
+                        offset: const Offset(0, 1),
                       ),
-                    ),
-                    SizedBox(
-                      height: height,
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpace.compact),
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            Positioned.fill(
-                              child: IgnorePointer(
-                                child: ExcludeSemantics(
-                                  child: AnimatedAlign(
-                                    duration: motion && position == null
-                                        ? AppMotion.navigation
-                                        : Duration.zero,
-                                    curve: AppMotion.navigationCurve,
-                                    alignment: Alignment(
-                                      -1.0 + 2.0 * current / (count - 1),
-                                      0,
-                                    ),
-                                    child: FractionallySizedBox(
-                                      widthFactor: 1 / count,
-                                      heightFactor: 1,
-                                      child: lens,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            // Retain the foreground as the lens moves beneath it.
-                            RepaintBoundary(
-                              child: Row(
-                                children: [
-                                  for (var index = 0; index < count; index++)
-                                    Expanded(
-                                      child: Semantics(
-                                        key: ValueKey('tab-$index'),
-                                        button: true,
-                                        selected: safeSelected == index,
-                                        label: activeItems[index].label,
-                                        onTap: () => onSelect(index),
-                                        child: ExcludeSemantics(
-                                          child: MiuixPressable(
-                                            key: ValueKey(
-                                              'dock-tab-${activeItems[index].id}',
-                                            ),
-                                            onPressed: () => onSelect(index),
-                                            borderRadius: _lensBorderRadius,
-                                            feedbackType:
-                                                MiuixPressFeedbackType.none,
-                                            child: SizedBox.expand(
-                                              child: Column(
-                                                mainAxisAlignment:
-                                                    MainAxisAlignment.center,
-                                                children: [
-                                                  AppIcon(
-                                                    activeItems[index].icon,
-                                                    size: 25,
-                                                    color: safeSelected == index
-                                                        ? colors.primary
-                                                        : colors
-                                                              .onSurfaceVariant,
-                                                  ),
-                                                  const SizedBox(height: 3),
-                                                  Padding(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 2,
-                                                        ),
-                                                    child: FittedBox(
-                                                      fit: BoxFit.scaleDown,
-                                                      child: Text(
-                                                        activeItems[index]
-                                                            .label,
-                                                        maxLines: 1,
-                                                        style: theme
-                                                            .textTheme
-                                                            .bodySmall!
-                                                            .copyWith(
-                                                              fontSize: AppType
-                                                                  .smallLabel,
-                                                              height: 1.2,
-                                                              fontWeight:
-                                                                  safeSelected ==
-                                                                      index
-                                                                  ? FontWeight
-                                                                        .w600
-                                                                  : FontWeight
-                                                                        .w400,
-                                                              color:
-                                                                  safeSelected ==
-                                                                      index
-                                                                  ? colors
-                                                                        .primary
-                                                                  : colors
-                                                                        .onSurfaceVariant,
-                                                            ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: dark ? .32 : .10),
+                      blurRadius: 24,
+                      offset: const Offset(0, 8),
                     ),
                   ],
-                ),
+                ],
+              ),
+              child: Stack(
+                fit: StackFit.passthrough,
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    child: _dockShell(
+                      glass: glass,
+                      dark: dark,
+                      opaque: opaque,
+                      radius: radius,
+                    ),
+                  ),
+                  if (liftedGlass)
+                    Positioned.fill(child: _pointerHighlight(corners)),
+                  SizedBox(
+                    height: height,
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpace.compact),
+                      child: _track(
+                        count: count,
+                        glass: glass,
+                        dark: dark,
+                        policy: policy,
+                        colors: theme.colorScheme,
+                        tabs: TickerMode(
+                          enabled: !policy.reducedMotion,
+                          child: ValueListenableBuilder<int?>(
+                            valueListenable: _previewIndex,
+                            builder: (context, previewSelected, _) => _tabRow(
+                              activeItems,
+                              theme,
+                              safeSelected,
+                              liftedGlass: liftedGlass,
+                              previewSelected: previewSelected,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -370,4 +967,101 @@ class GlassNavigation extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _DockGlassTabTarget extends StatefulWidget {
+  const _DockGlassTabTarget({
+    super.key,
+    required this.onPressed,
+    required this.borderRadius,
+    required this.child,
+  });
+
+  final VoidCallback? onPressed;
+  final BorderRadius borderRadius;
+  final Widget child;
+
+  @override
+  State<_DockGlassTabTarget> createState() => _DockGlassTabTargetState();
+}
+
+class _DockGlassTabTargetState extends State<_DockGlassTabTarget> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final onPressed = widget.onPressed;
+    return FocusableActionDetector(
+      enabled: onPressed != null,
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+      },
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            onPressed?.call();
+            return null;
+          },
+        ),
+      },
+      onShowFocusHighlight: (focused) => setState(() => _focused = focused),
+      child: MouseRegion(
+        cursor: onPressed != null
+            ? SystemMouseCursors.click
+            : MouseCursor.defer,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onPressed,
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: _focused
+                ? BoxDecoration(
+                    borderRadius: widget.borderRadius,
+                    border: Border.all(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.primary.withValues(alpha: .36),
+                    ),
+                  )
+                : const BoxDecoration(),
+            child: widget.child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OuterRRectShadowPainter extends CustomPainter {
+  const _OuterRRectShadowPainter({required this.radius, required this.shadows});
+
+  final double radius;
+  final List<BoxShadow> shadows;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (shadows.isEmpty) return;
+    final rect = Offset.zero & size;
+    final inner = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    final mask = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(rect.inflate(64))
+      ..addRRect(inner);
+    canvas.save();
+    canvas.clipPath(mask);
+    for (final shadow in shadows) {
+      final spread = shadow.spreadRadius;
+      final target = spread == 0
+          ? inner.shift(shadow.offset)
+          : inner.inflate(spread).shift(shadow.offset);
+      canvas.drawRRect(target, shadow.toPaint());
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _OuterRRectShadowPainter oldDelegate) =>
+      radius != oldDelegate.radius || !listEquals(shadows, oldDelegate.shadows);
 }

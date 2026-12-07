@@ -62,40 +62,44 @@ void main() {
                         textScaler: TextScaler.linear(scale),
                         disableAnimations: true,
                       ),
-                      child: RepaintBoundary(
-                        key: capture,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: dark
-                                      ? [
-                                          Colors.indigo,
-                                          Colors.black,
-                                          Colors.teal,
-                                        ]
-                                      : [
-                                          Colors.lightBlue,
-                                          Colors.white,
-                                          Colors.amber,
-                                        ],
+                      child: LiquidGlassCaptureScope(
+                        boundaryKey: capture,
+                        pixelRatio: 2,
+                        child: RepaintBoundary(
+                          key: capture,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: dark
+                                        ? [
+                                            Colors.indigo,
+                                            Colors.black,
+                                            Colors.teal,
+                                          ]
+                                        : [
+                                            Colors.lightBlue,
+                                            Colors.white,
+                                            Colors.amber,
+                                          ],
+                                  ),
                                 ),
                               ),
-                            ),
-                            ListView(
-                              padding: const EdgeInsets.all(16),
-                              children: [
-                                FocusCourseCard(
-                                  event: event,
-                                  now: DateTime(2026, 11, 9, 9),
-                                ),
-                              ],
-                            ),
-                          ],
+                              ListView(
+                                padding: const EdgeInsets.all(16),
+                                children: [
+                                  FocusCourseCard(
+                                    event: event,
+                                    now: DateTime(2026, 11, 9, 9),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

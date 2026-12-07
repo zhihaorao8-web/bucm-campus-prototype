@@ -4,7 +4,9 @@
 
 2026-11-25 多背景主题 Shader（`mobile/shaders/backdrop_grain_gradient.frag`、`backdrop_aurora.frag`、`backdrop_horizon_gradient.frag`）改编自 `uibrik` 公开免费背景组件（https://uibrik.com ），内含 Ashima Arts / Stefan Gustavson 的 3D Simplex Noise（[webgl-noise](https://github.com/stegu/webgl-noise)，MIT）与 David Hoskins 的 `Hash without Sine`（MIT）；Flutter 端基于 SDK `FragmentProgram` 单 Pass 移植实现。
 
-2026-11-24 液态玻璃 Shader 的圆角距离场及边缘折射衰减参考并改写自 [bilalgursen/liquid-glass](https://github.com/bilalgursen/liquid-glass) 的 `src/components/liquid-glass/engine.ts`，固定参考提交 `c2a6aade68fd655771cb98cce21100bbdbd258f3`。MIT，Copyright (c) 2026 Bilal Abdullah Gürşen。完整许可保存在 `assets/third-party/liquid-glass/LICENSE`，由 prepare 脚本随 Android 原生资产打包。Flutter 实现使用 SDK Shader API。
+2026-11-24 液态玻璃 Shader 的圆角距离场参考并改写自 [bilalgursen/liquid-glass](https://github.com/bilalgursen/liquid-glass) 的 `src/components/liquid-glass/engine.ts`，固定参考提交 `c2a6aade68fd655771cb98cce21100bbdbd258f3`。MIT，Copyright (c) 2026 Bilal Abdullah Gürşen。完整许可保存在 `assets/third-party/liquid-glass/LICENSE`，由 prepare 脚本随 Android 原生资产打包。Flutter 实现使用 SDK Shader API。
+
+[0kzh/glisse](https://github.com/0kzh/glisse)（MIT License，Copyright (c) 2026 Kelvin Zhang）是 `mobile/shaders/liquid_glass.frag` 的边缘折射、色散、饱和度与增益、边缘高光及 `GlassNavigation` 底栏抬升透镜的光学参考。LG-1 实现 GLSL 光学效果，LG-2 参考上游 `src/internal/spring.ts` 实现单 Ticker 闭式弹簧步进，并接入 `GlassNavigation` 双状态底栏与抬升透镜。实现按 Flutter 合成与交互路径改写，未逐字复制上游 JS 或 CSS。Android 模拟器和真机验收留待 LG-3。
 
 2026-11-14标题艺术字说明：顶部艺术标题由项目自研矢量路径脚本 `scripts/generate_macintosh_hello_glyphs.py` 生成（`mobile/lib/ui/common/macintosh_hello_glyphs.g.dart`，初始覆盖「今日」「课表」，2026-11-20 阶段 8D 扩展至「今日」「课表」「图书馆」共 7 字），灵感源自 Apple `Macintosh Skeletal` 手写风与 `npwitk/Macintosh-Skeletal-Filled` 圆管柔融合构形原理，未引入或分发第三方专有字库文件。
 
