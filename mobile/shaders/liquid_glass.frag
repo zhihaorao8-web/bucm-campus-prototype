@@ -34,6 +34,8 @@ uniform float u_gain;
 uniform vec4 u_tint;
 uniform vec4 u_rimLight;  // Line width, intensity, glow width, and mode.
 uniform float u_zoom;
+uniform vec2 u_originPx;
+uniform float u_dpr;
 uniform sampler2D u_input;
 out vec4 frag_color;
 
@@ -75,11 +77,14 @@ float rimLighting(vec2 out_, float inside) {
 }
 
 void main() {
-  // Flutter 3.47.9's composed backdrop snapshot is already oriented for
-  // FlutterFragCoord on GLES and Vulkan. Use its Y coordinate directly.
-  vec2 uv = FlutterFragCoord().xy / u_size;
-  vec2 p = (uv - 0.5) * u_logicalSize;
-  vec2 halfSize = max(u_logicalSize * 0.5, vec2(0.5));
+  // Fragment coordinates and the backdrop sampler share render-target pixels.
+  // The lens geometry stays in widget-local logical coordinates.
+  vec2 fc = FlutterFragCoord().xy;
+  float dpr = max(u_dpr, 0.001);
+  vec2 logicalSize = max(u_logicalSize, vec2(1.0));
+  vec2 halfSize = max(logicalSize * 0.5, vec2(0.5));
+  vec2 centerPx = u_originPx + halfSize * dpr;
+  vec2 p = (fc - centerPx) / dpr;
   float shortHalf = min(halfSize.x, halfSize.y);
   float r = min(u_radius, shortHalf);
   vec2 q = abs(p) - halfSize + r;
@@ -98,15 +103,16 @@ void main() {
 
   float x = clamp(-edge / max(u_depth, 0.001), 0.0, 1.0);
   float pull = u_refraction * (1.0 - sqrt(max(0.0, (2.0 - x) * x)));
-  vec2 basePoint = halfSize + p / max(u_zoom, 0.5) - out_ * pull;
-  vec2 logicalSize = max(u_logicalSize, vec2(1.0));
-  vec2 baseUv = backdropUv(basePoint / logicalSize);
-  vec2 spreadPx = out_ * pull * u_dispersion;
+  vec2 sampleLogical = p / max(u_zoom, 0.5) - out_ * pull;
+  vec2 samplePx = centerPx + sampleLogical * dpr;
+  vec2 texSize = max(u_size, vec2(1.0));
+  vec2 baseUv = backdropUv(samplePx / texSize);
+  vec2 spreadLogical = out_ * pull * u_dispersion;
   vec4 shown;
-  if (dot(spreadPx, spreadPx) < 0.09) {
+  if (dot(spreadLogical, spreadLogical) < 0.09) {
     shown = texture(u_input, baseUv);
   } else {
-    vec2 spreadUv = spreadPx / logicalSize;
+    vec2 spreadUv = (spreadLogical * dpr) / texSize;
     vec4 farPositive = texture(u_input, backdropUv(baseUv + spreadUv));
     vec4 nearPositive = texture(u_input, backdropUv(baseUv + spreadUv * 0.5));
     vec4 center = texture(u_input, baseUv);

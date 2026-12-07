@@ -134,17 +134,17 @@ abstract final class AppLiquidGlass {
           blue: 110 / 255,
         )
       : const Color.from(
-          alpha: .50,
+          alpha: .58,
           red: 252 / 255,
           green: 252 / 255,
           blue: 252 / 255,
         );
-  static double dockRimShine(bool dark) => dark ? .27 : .50;
+  static double dockRimShine(bool dark) => dark ? .38 : .55;
 
   static const liftedLensEdgeDepth = 7.0;
   static const liftedLensRefraction = 12.0;
   static const liftedLensDispersion = .16;
-  static const liftedLensZoom = 1.04;
+  static const liftedLensZoom = 1.06;
   // Total width and height added at full lift, as in Glisse's icon tab bar.
   static const liftedLensGrowX = 24.0;
   static const liftedLensGrowY = 16.0;
@@ -169,19 +169,47 @@ abstract final class AppLiquidGlass {
     stiffness: 576,
     damping: 44.2,
   );
-  static const dockLiftedUnderThreshold = 0.5;
+  static const dockLiftedUnderThreshold = 0.35;
   static const dockLiftedActiveThreshold = 0.01;
 
-  static double liftedLensRimShine(bool dark) => dark ? .65 : .85;
+  static double liftedLensRimShine(bool dark) => dark ? .72 : .90;
 
-  static Color dockHairline(bool dark) =>
-      Colors.black.withValues(alpha: dark ? .20 : .06);
+  static Color dockHairline(bool dark) => dark
+      ? Colors.white.withValues(alpha: .12)
+      : Colors.black.withValues(alpha: .08);
 
-  static Color liftedLensTint(bool dark) =>
-      (dark ? Colors.white : Colors.black).withValues(alpha: dark ? .055 : .03);
+  static const liftedLensTint = Color.from(
+    alpha: .06,
+    red: 1,
+    green: 1,
+    blue: 1,
+  );
+  static const liftedLensBorderWidth = .5;
 
-  static Color dockRestingSelection(bool dark) =>
-      Colors.black.withValues(alpha: dark ? .25 : .10);
+  static Color liftedLensBorder(bool dark, double lift) => dark
+      ? Colors.white.withValues(alpha: .22 * lift)
+      : Colors.black.withValues(alpha: .08 * lift);
+
+  static List<BoxShadow> liftedLensShadows(bool dark, double lift) => [
+    if (!dark)
+      BoxShadow(
+        color: Colors.black.withValues(alpha: .06 * lift),
+        blurRadius: 3,
+        offset: const Offset(0, 1),
+      ),
+    BoxShadow(
+      color: Colors.black.withValues(alpha: (dark ? .34 : .16) * lift),
+      blurRadius: 16,
+      offset: const Offset(0, 6),
+    ),
+  ];
+
+  static Color dockRestingSelection(bool dark) => dark
+      ? Colors.white.withValues(alpha: .16)
+      : Colors.black.withValues(alpha: .09);
+
+  static double dockHeight(TextScaler textScaler) =>
+      70.0 + ((textScaler.scale(13) - 13) * 1.25).clamp(0.0, 28.0);
 
   static List<Color> lensFill(bool dark, Color accent) => dark
       ? [

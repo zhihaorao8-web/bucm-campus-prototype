@@ -1884,19 +1884,23 @@ void main() {
       );
       expect(program, isNotNull);
 
+      void expectFilter(String key, Matcher description) {
+        final finder = find.byKey(ValueKey(key));
+        final filter = tester.widget<BackdropFilter>(finder);
+        expect(filter.filter, isNull);
+        expect(filter.filterConfig!.debugShortDescription, description);
+        final renderFilter = tester.renderObject<RenderBackdropFilter>(finder);
+        final layer = renderFilter.layer;
+        expect(layer?.filter?.debugShortDescription, description);
+      }
+
       for (final dark in [false, true]) {
         final harness = await _pumpStandaloneDock(
           tester,
           dark: dark,
           program: program,
         );
-        final dockFilter = tester.widget<BackdropFilter>(
-          find.byKey(const ValueKey('dock-blur')),
-        );
-        expect(
-          dockFilter.filter!.debugShortDescription,
-          endsWith(' -> shader'),
-        );
+        expectFilter('dock-blur', endsWith(' -> shader'));
 
         final tab0Center = tester.getCenter(
           find.byKey(const ValueKey('tab-0')),
@@ -1908,10 +1912,7 @@ void main() {
         for (var i = 0; i < 3; i++) {
           await tester.pump(const Duration(milliseconds: 50));
         }
-        final liftedFilter = tester.widget<BackdropFilter>(
-          find.byKey(const ValueKey('dock-lifted-lens-blur')),
-        );
-        expect(liftedFilter.filter!.debugShortDescription, 'shader');
+        expectFilter('dock-lifted-lens-blur', equals('shader'));
 
         final delta = tab2Center - tab0Center;
         const steps = 10.0;

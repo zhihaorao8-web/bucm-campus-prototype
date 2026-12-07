@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart' hide SpringDescription;
 import 'package:flutter/physics.dart' show SpringDescription;
 import 'package:flutter/scheduler.dart';
@@ -622,9 +623,10 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     final width = slotWidth + AppLiquidGlass.liftedLensGrowX * lift;
     final height = trackHeight + AppLiquidGlass.liftedLensGrowY * lift;
     final radius = height / 2;
+    final corners = BorderRadius.circular(radius);
     const threshold = AppLiquidGlass.dockLiftedUnderThreshold;
     final under = ((lift - threshold) / (1 - threshold)).clamp(0.0, 1.0);
-    final tint = AppLiquidGlass.liftedLensTint(dark);
+    const tint = AppLiquidGlass.liftedLensTint;
     return Positioned(
       left: (position + .5) * slotWidth - width / 2,
       top: (trackHeight - height) / 2,
@@ -632,19 +634,11 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
       height: height,
       child: IgnorePointer(
         child: ExcludeSemantics(
-          child: DecoratedBox(
+          child: CustomPaint(
             key: const ValueKey('dock-lifted-lens'),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(radius),
-              boxShadow: dark
-                  ? const []
-                  : [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: .11 * lift),
-                        blurRadius: 11,
-                        offset: const Offset(0, 7),
-                      ),
-                    ],
+            painter: _OuterRRectShadowPainter(
+              radius: radius,
+              shadows: AppLiquidGlass.liftedLensShadows(dark, lift),
             ),
             child: LiquidGlassSurface(
               blurKey: const ValueKey('dock-lifted-lens-blur'),
@@ -661,7 +655,17 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
               rimGlowWidth: AppLiquidGlass.rimGlowWidth,
               rimStyle: LiquidGlassRimStyle.liftedLens,
               zoom: 1 + (AppLiquidGlass.liftedLensZoom - 1) * lift,
-              child: const SizedBox.expand(),
+              child: DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  borderRadius: corners,
+                  border: Border.all(
+                    color: AppLiquidGlass.liftedLensBorder(dark, lift),
+                    width: AppLiquidGlass.liftedLensBorderWidth,
+                  ),
+                ),
+                child: const SizedBox.expand(),
+              ),
             ),
           ),
         ),
@@ -675,6 +679,9 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     int safeSelected,
   ) {
     final colors = theme.colorScheme;
+    final activeColor = theme.brightness == Brightness.dark
+        ? Color.lerp(colors.primary, Colors.white, .28)!
+        : colors.primary;
     return RepaintBoundary(
       child: Row(
         children: [
@@ -710,7 +717,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
                             activeItems[index].icon,
                             size: 25,
                             color: safeSelected == index
-                                ? colors.primary
+                                ? activeColor
                                 : colors.onSurfaceVariant,
                           ),
                           const SizedBox(height: 3),
@@ -728,7 +735,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
                                       ? FontWeight.w600
                                       : FontWeight.w400,
                                   color: safeSelected == index
-                                      ? colors.primary
+                                      ? activeColor
                                       : colors.onSurfaceVariant,
                                 ),
                               ),
@@ -837,8 +844,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final opaque = !policy.dockBlur;
-    final height =
-        70.0 + (MediaQuery.textScalerOf(context).scale(13) - 13).clamp(0, 24);
+    final height = AppLiquidGlass.dockHeight(MediaQuery.textScalerOf(context));
     return SafeArea(
       top: false,
       minimum: EdgeInsets.only(bottom: floating ? AppSpace.comfortable : 0),
@@ -913,4 +919,36 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
       ),
     );
   }
+}
+
+class _OuterRRectShadowPainter extends CustomPainter {
+  const _OuterRRectShadowPainter({required this.radius, required this.shadows});
+
+  final double radius;
+  final List<BoxShadow> shadows;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (shadows.isEmpty) return;
+    final rect = Offset.zero & size;
+    final inner = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    final mask = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(rect.inflate(64))
+      ..addRRect(inner);
+    canvas.save();
+    canvas.clipPath(mask);
+    for (final shadow in shadows) {
+      final spread = shadow.spreadRadius;
+      final target = spread == 0
+          ? inner.shift(shadow.offset)
+          : inner.inflate(spread).shift(shadow.offset);
+      canvas.drawRRect(target, shadow.toPaint());
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _OuterRRectShadowPainter oldDelegate) =>
+      radius != oldDelegate.radius || !listEquals(shadows, oldDelegate.shadows);
 }

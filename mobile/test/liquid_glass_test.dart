@@ -5,6 +5,7 @@ import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/ui/common/liquid_glass_surface.dart';
 import 'package:campus_schedule/ui/common/visual_policy.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -388,27 +389,38 @@ void main() {
         highContrast: highContrast,
       );
 
-      final filter = (await mount()).filter!;
+      final first = await mount();
+      final Matcher description = blur > 0
+          ? endsWith(' -> shader')
+          : equals('shader');
+      final filter = _expectShaderFilter(tester, first, description);
       expect(identical(filter, previous), isFalse);
-      expect(identical((await mount()).filter, filter), isTrue);
+      final second = await mount();
+      expect(
+        identical(_expectShaderFilter(tester, second, description), filter),
+        isTrue,
+      );
       previous = filter;
 
-      if (blur > 0) {
-        expect(filter.debugShortDescription, endsWith(' -> shader'));
-      } else {
-        expect(filter.debugShortDescription, 'shader');
+      if (blur == 0) {
         final paused = await mount(suspended: true);
         expect(paused.enabled, isFalse);
-        expect(paused.filter, _zeroBlur);
-        expect(identical((await mount()).filter, filter), isTrue);
+        expect(paused.filterConfig!.filter, _zeroBlur);
+        final afterPause = await mount();
+        expect(
+          _expectShaderFilter(tester, afterPause, description),
+          same(filter),
+        );
 
         final contrast = await mount(highContrast: true);
         expect(contrast.enabled, isFalse);
-        expect(contrast.filter, _zeroBlur);
+        expect(contrast.filterConfig!.filter, _zeroBlur);
         final resumed = await mount();
         expect(resumed.enabled, isTrue);
-        expect(resumed.filter!.debugShortDescription, 'shader');
-        expect(identical(resumed.filter, filter), isFalse);
+        expect(
+          _expectShaderFilter(tester, resumed, description),
+          isNot(same(filter)),
+        );
       }
       expect(tester.takeException(), isNull);
     }
@@ -430,7 +442,7 @@ void main() {
         highContrast: highContrast,
       );
       expect(filter.enabled, !suspended && !highContrast);
-      expect(filter.filter, _zeroBlur);
+      expect(filter.filterConfig!.filter, _zeroBlur);
       expect((filter.child! as ColoredBox).color.a, highContrast ? 1 : 0);
       expect(find.text('foreground'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -630,11 +642,11 @@ void main() {
 
       ui.ImageFilter? previous;
       Future<void> step(Matcher description) async {
-        final filter = (await mount()).filter!;
+        final first = await mount();
+        final filter = _expectShaderFilter(tester, first, description);
         expect(identical(filter, previous), isFalse);
-        final second = (await mount()).filter!;
-        expect(identical(second, filter), isTrue);
-        expect(filter.debugShortDescription, description);
+        final second = await mount();
+        expect(_expectShaderFilter(tester, second, description), same(filter));
         expect(tester.takeException(), isNull);
         previous = filter;
       }
@@ -707,14 +719,17 @@ void main() {
 
       final lightFilter = await mount(dark: false);
       expect(lightFilter.enabled, isTrue);
-      expect(lightFilter.filter!.debugShortDescription, endsWith(' -> shader'));
+      final description = endsWith(' -> shader');
+      final light = _expectShaderFilter(tester, lightFilter, description);
       final lightAgain = await mount(dark: false);
-      expect(identical(lightAgain.filter, lightFilter.filter), isTrue);
+      expect(_expectShaderFilter(tester, lightAgain, description), same(light));
 
       final darkFilter = await mount(dark: true);
       expect(darkFilter.enabled, isTrue);
-      expect(darkFilter.filter!.debugShortDescription, endsWith(' -> shader'));
-      expect(identical(darkFilter.filter, lightFilter.filter), isFalse);
+      expect(
+        _expectShaderFilter(tester, darkFilter, description),
+        isNot(same(light)),
+      );
       expect(tester.takeException(), isNull);
     },
     skip: !ui.ImageFilter.isShaderFilterSupported,
@@ -744,18 +759,105 @@ void main() {
 
       final lightFilter = await mount(dark: false);
       expect(lightFilter.enabled, isTrue);
-      expect(lightFilter.filter!.debugShortDescription, 'shader');
+      final description = equals('shader');
+      final light = _expectShaderFilter(tester, lightFilter, description);
       final lightAgain = await mount(dark: false);
-      expect(identical(lightAgain.filter, lightFilter.filter), isTrue);
+      expect(_expectShaderFilter(tester, lightAgain, description), same(light));
 
       final darkFilter = await mount(dark: true);
       expect(darkFilter.enabled, isTrue);
-      expect(darkFilter.filter!.debugShortDescription, 'shader');
-      expect(identical(darkFilter.filter, lightFilter.filter), isFalse);
+      expect(
+        _expectShaderFilter(tester, darkFilter, description),
+        isNot(same(light)),
+      );
       expect(tester.takeException(), isNull);
     },
     skip: !ui.ImageFilter.isShaderFilterSupported,
   );
+
+  testWidgets(
+    'Impeller filter cache tracks paint offset and capture pixel ratio',
+    (tester) async {
+      final program = (await tester.runAsync(
+        () => ui.FragmentProgram.fromAsset(AppLiquidGlass.shaderAsset),
+      ))!;
+      final capture = GlobalKey();
+      const surface = LiquidGlassSurface(blur: 0, child: SizedBox.expand());
+
+      Future<ui.ImageFilter> mount(double left, double ratio) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              currentAppearanceProvider.overrideWithValue(
+                const AppearanceSettings(),
+              ),
+              liquidGlassProgramProvider.overrideWith((ref) async => program),
+            ],
+            child: MaterialApp(
+              home: Center(
+                child: SizedBox(
+                  width: 320,
+                  height: 440,
+                  child: LiquidGlassCaptureScope(
+                    boundaryKey: capture,
+                    pixelRatio: ratio,
+                    child: RepaintBoundary(
+                      key: capture,
+                      child: Stack(
+                        children: [
+                          const Positioned.fill(
+                            child: ColoredBox(color: Colors.blue),
+                          ),
+                          Positioned(
+                            left: left,
+                            top: 300,
+                            width: 120,
+                            height: 60,
+                            child: surface,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final widget = tester.widget<BackdropFilter>(
+          find.byType(BackdropFilter),
+        );
+        return _expectShaderFilter(tester, widget, equals('shader'));
+      }
+
+      final first = await mount(50, 1);
+      expect(await mount(50, 1), same(first));
+      final moved = await mount(75, 1);
+      expect(moved, isNot(same(first)));
+      expect(await mount(75, 1), same(moved));
+      final scaled = await mount(75, 2);
+      expect(scaled, isNot(same(moved)));
+      expect(await mount(75, 2), same(scaled));
+      expect(tester.takeException(), isNull);
+    },
+    skip: !ui.ImageFilter.isShaderFilterSupported,
+  );
+}
+
+ui.ImageFilter _expectShaderFilter(
+  WidgetTester tester,
+  BackdropFilter widget,
+  Matcher description,
+) {
+  expect(widget.filter, isNull);
+  expect(widget.filterConfig!.debugShortDescription, description);
+  final renderFilter = tester.renderObject<RenderBackdropFilter>(
+    find.byType(BackdropFilter),
+  );
+  final filter = renderFilter.layer?.filter;
+  expect(filter?.debugShortDescription, description);
+  return filter!;
 }
 
 final _zeroBlur = ui.ImageFilter.blur(

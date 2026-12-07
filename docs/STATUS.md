@@ -10,6 +10,19 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## 2026-12-07 底栏液态玻璃重构 LG-3
+
+- 工作分支为 `codex/glisse-liquid-glass-dock`。LG-2（`8fc9b6d`）已获用户审核通过，`zhihaorao8-web/research-qingxin-live-integration` 保持在 `0efba89`。
+- 在 `Pixel_8_API_36`（`emulator-5554`，x86_64，Android 16 / API 36，1080×2400、420 dpi、60 Hz，Flutter 3.47.9 Impeller OpenGLES）实测定位并修复以下问题。
+  - 坐标探针证实 `BackdropFilter` 传入的 `FlutterFragCoord().xy` 是渲染目标像素坐标，`u_size` 是整画布输入纹理尺寸，模糊路径可包含扩边。着色器 `mobile/shaders/liquid_glass.frag` 新增 `u_originPx`（槽位 19–20）与 `u_dpr`（槽位 21）。`mobile/lib/ui/common/liquid_glass_surface.dart` 改用 `BackdropFilter.filterConfig` 在绘制期解析并缓存滤镜，通过 `LiquidGlassCaptureScope` 对齐离屏坐标，通过 `ScrollPosition` 标记重绘。对应单测与 4 套 Android 集成测试已更新。
+  - 依据 v1/v2 截屏目检，改用 `_OuterRRectShadowPainter` 和 `PathFillType.evenOdd` 将投影裁剪到抬升透镜外，消除内部自阴影污染。深色静止胶囊使用白色 0.16，深色活跃页签图标与文字以 28% 权重向白色混合。`dockLiftedUnderThreshold` 下调至 0.35。大字号高度增量改为 `(scale(13) - 13) * 1.25` 并限制在 0–28 dp，2.0x 较上一公式增加约 3.25 dp。
+  - v3 合成截屏目检评分 92/100（满屏静止与拖动 95/100，0 P0 / 0 P1）。截屏保存在仓库外本地 scratch 目录。抬升态「课表」标签高对比度边缘保留浅色 408/408、深色 421/421，深色由 v2 的 285/421 提升至 100%。四组控件场景均测得满抬升 `lift=1.000`。另记录 1 项可选 P2 优化，即静止长按首席时 `MiuixPressable` 默认 0.10 按压遮罩。
+- Stage 2B 在着色器、公共底座及全部 4 套集成测试更新后，`impellerc.exe` 四目标（SkSL / GLES / GLES3 / Vulkan）均退出 0。Android Impeller 在 `Pixel_8_API_36` 串行通过 `liquid_glass_test.dart`（1/1）、`liquid_glass_controls_test.dart`（2/2）、`liquid_glass_focus_test.dart`（1/1）、`liquid_glass_library_test.dart`（1/1）。
+- Stage 2C 最后更新外裁剪投影、暗色亮度、阈值和控件测试持帧后，`dart format --output=none --set-exit-if-changed` 通过，`flutter analyze --no-pub` 零问题。默认渲染器 8 套（92 通过 / 6 按着色器能力跳过 / 0 失败）、Windows Impeller 2 套（46 通过 / 0 跳过 / 0 失败）和 `Pixel_8_API_36` 的 `liquid_glass_controls_test.dart`（2/2）复跑通过。着色器、`liquid_glass_surface.dart` 与其余三套 Android 集成测试源码均沿用 Stage 2B 验证版本。
+- Stage 2C 控件拖动窗口的 Debug `FrameTiming` 观测中，`dark=false` 记录 48 帧，UI p50/p95 为 2.31/3.42 ms，Raster p50/p95 为 7.48/16.78 ms。`dark=true` 记录 48 帧，UI p50/p95 为 2.28/3.12 ms，Raster p50/p95 为 9.02/17.52 ms。数据来自 x86_64 60 Hz Debug 模拟器，**不代表物理真机 120 Hz 性能**。
+- 已同步更新 `DESIGN.md`。仓库根目录运行 `python scripts/check.py --module docs` 检查 442 个本地文件链接目标，零错误。`git diff --check` 通过。
+- LG-3 模拟器与文档收尾待用户审核。当前仅连接模拟器，**经授权的物理 Android 真机 120 Hz 视觉与帧时实测**、可选 P2 长按遮罩优化、`--all` 全量检查、PR 与版本发布均待后续阶段及用户授权。
+
 ## 2026-12-07 底栏液态玻璃重构 LG-2
 
 - 工作分支为 `codex/glisse-liquid-glass-dock`。LG-1（`e0d9f0c`）已获用户审核通过，`zhihaorao8-web/research-qingxin-live-integration` 保持在 `0efba89`。
