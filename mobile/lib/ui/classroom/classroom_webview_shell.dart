@@ -67,6 +67,7 @@ class ClassroomWebViewShell extends StatelessWidget {
     required this.loading,
     required this.busy,
     required this.message,
+    this.courseCenterOnly = false,
     required this.webBack,
     required this.retryCurrent,
     required this.closeWeb,
@@ -91,6 +92,7 @@ class ClassroomWebViewShell extends StatelessWidget {
   final bool loading;
   final bool busy;
   final String? message;
+  final bool courseCenterOnly;
   final VoidCallback webBack;
   final VoidCallback retryCurrent;
   final VoidCallback closeWeb;
@@ -124,33 +126,35 @@ class ClassroomWebViewShell extends StatelessWidget {
         icon: const AppIcon(AppIcons.arrowBack),
       ),
       actions: [
-        PopupMenuButton<ClassroomAccess>(
-          icon: const AppIcon(AppIcons.moreVertical),
-          tooltip: '学校访问方式',
-          onSelected: (mode) => connect(mode),
-          itemBuilder: (_) => const [
-            PopupMenuItem(
-              value: ClassroomAccess.automatic,
-              child: Text('自动选择（重新检测）'),
-            ),
-            PopupMenuItem(
-              value: ClassroomAccess.vpn,
-              child: Text('校外访问（学校 WebVPN）'),
-            ),
-            PopupMenuItem(
-              value: ClassroomAccess.direct,
-              child: Text('数字北中医（直接访问）'),
-            ),
-          ],
-        ),
-        IconButton(
-          tooltip: '继续导入',
-          onPressed:
-              busy || tabs[active].purpose == ClassroomTabPurpose.playback
-              ? null
-              : retryCurrent,
-          icon: const AppIcon(AppIcons.refresh),
-        ),
+        if (!courseCenterOnly)
+          PopupMenuButton<ClassroomAccess>(
+            icon: const AppIcon(AppIcons.moreVertical),
+            tooltip: '学校访问方式',
+            onSelected: (mode) => connect(mode),
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: ClassroomAccess.automatic,
+                child: Text('自动选择（重新检测）'),
+              ),
+              PopupMenuItem(
+                value: ClassroomAccess.vpn,
+                child: Text('校外访问（学校 WebVPN）'),
+              ),
+              PopupMenuItem(
+                value: ClassroomAccess.direct,
+                child: Text('数字北中医（直接访问）'),
+              ),
+            ],
+          ),
+        if (!courseCenterOnly)
+          IconButton(
+            tooltip: '继续导入',
+            onPressed:
+                busy || tabs[active].purpose == ClassroomTabPurpose.playback
+                ? null
+                : retryCurrent,
+            icon: const AppIcon(AppIcons.refresh),
+          ),
         IconButton(
           tooltip: '返回课程',
           onPressed: closeWeb,
@@ -169,7 +173,9 @@ class ClassroomWebViewShell extends StatelessWidget {
                   '请在官方页面完成认证并进入课程平台。WebVPN 中可打开“智慧教学平台”；也可从数字北中医应用中心进入。',
             ),
           ),
-          if (!busy && tabs[active].purpose != ClassroomTabPurpose.playback)
+          if (!courseCenterOnly &&
+              !busy &&
+              tabs[active].purpose != ClassroomTabPurpose.playback)
             TextButton.icon(
               onPressed: retryCurrent,
               icon: const AppIcon(AppIcons.refresh),

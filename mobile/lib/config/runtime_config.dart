@@ -10,6 +10,7 @@ abstract final class AppAssets {
   static const viewport = 'assets/school-viewport.js';
   static const classroom = 'assets/classroom.js';
   static const classroomEntry = 'assets/classroom-entry.js';
+  static const classroomLive = 'assets/classroom-live.js';
   static const recordingApi = 'assets/recording-api.cjs';
   static const recordingBridge = 'assets/recording-api-bridge.js';
   static const appIcon = 'assets/app-icon.png';

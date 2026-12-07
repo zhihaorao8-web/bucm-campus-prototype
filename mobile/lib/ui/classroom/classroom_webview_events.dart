@@ -46,7 +46,10 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
       return NavigationActionPolicy.CANCEL;
     }
     final target = action.request.url?.toString() ?? '';
-    final allowed = classroomNavigation(target);
+    final allowed =
+        classroomNavigation(target) &&
+        (!_liveCourseCenter ||
+            Uri.tryParse(target)?.host != SchoolEndpoints.vpnHost);
     if (!allowed && mounted && tabs.contains(tab) && tabs[active] == tab) {
       final uri = Uri.tryParse(target);
       if (automaticPath &&
@@ -66,7 +69,9 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
         loading = false;
         busy = false;
         connectionPhase = ClassroomConnectionPhase.failed;
-        message = '已阻止非学校或非 HTTPS 跳转，请切换学校 WebVPN。';
+        message = _liveCourseCenter
+            ? '已阻止离开 HTTPS 直连课程中心的跳转。'
+            : '已阻止非学校或非 HTTPS 跳转，请切换学校 WebVPN。';
       });
     }
     return allowed
@@ -81,7 +86,11 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
       connection.advance();
       connection.cancelPoll();
       _updatePage(() => loading = true);
-      watchPageLoad(tab, url?.toString() ?? '');
+      if (_liveCourseCenter) {
+        armPageLoadTimeout(tab);
+      } else {
+        watchPageLoad(tab, url?.toString() ?? '');
+      }
     }
   }
 
@@ -194,7 +203,9 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
         loading = false;
         busy = false;
         connectionPhase = ClassroomConnectionPhase.failed;
-        message = '学校页面未能加载，请检查网络或切换 WebVPN。';
+        message = _liveCourseCenter
+            ? '官方课程中心未能加载，可返回课程后重试。'
+            : '学校页面未能加载，请检查网络或切换 WebVPN。';
       });
     }
   }

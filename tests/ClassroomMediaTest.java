@@ -50,6 +50,22 @@ public final class ClassroomMediaTest {
         check(!ClassroomMediaTransport.allowed("https://webvpn.bucm.edu.cn"+ClassroomMediaTransport.VPN_MEDIA3.replace("3626/","3627/")+"synthetic/index.m3u8"));
         check(!ClassroomMediaTransport.allowed("https://webvpn.bucm.edu.cn"+ClassroomMediaTransport.VPN_MEDIA+"%2e%2e/other"));
         for(String bad:new String[]{"http://qxkt4.bucm.edu.cn:8880/x","https://qxkt4.bucm.edu.cn/x","https://qhz.bucm.edu.cn:8880/x","https://qhz.bucm.edu.cn.evil.test/x","https://u:p@qhz.bucm.edu.cn/x","https://webvpn.bucm.edu.cn/https/arbitrary/x","file:///x","https://qhz.bucm.edu.cn/a/../x","https://qhz.bucm.edu.cn/%2e%2e/x",MEDIA+"#secret"}) check(!ClassroomMediaTransport.allowed(bad));
+        String live="https://qxkt3.bucm.edu.cn/live/synthetic/index.m3u8";
+        String segment="https://qxkt3.bucm.edu.cn:443/live/synthetic/segment.ts";
+        check(ClassroomMediaTransport.allowedLive(live));
+        check(ClassroomMediaTransport.allowedLive(segment));
+        check(!ClassroomMediaTransport.allowed(live));
+        for(String bad:new String[]{MEDIA,QHZ,live.replace("qxkt3","qxkt4"),
+                live.replace(".edu.cn/",".edu.cn:8880/"),live.replace("/live/","/vod/"),
+                live.replace("/synthetic/","/%2e%2e/"),live.replace(".m3u8",".key")})
+            check(!ClassroomMediaTransport.allowedLive(bad));
+        Fake liveRedirect=new Fake(live,new byte[0]);liveRedirect.status=302;liveRedirect.location=MEDIA;
+        ClassroomMediaTransport liveTransport=new ClassroomMediaTransport(url->null,url->{
+            if(!liveRedirect.getURL().equals(url))throw new AssertionError("Cross-mode redirect opened");
+            return liveRedirect;
+        },true);
+        failure("UNTRUSTED",()->liveTransport.open(live,"https://qhz.bucm.edu.cn/coursePlatform/","Synthetic",0,-1));
+        check(liveRedirect.disconnected);
         // Range ignored by server: skip the prefix and cap reads to requested size.
         Fake f=new Fake(MEDIA,new byte[]{0,1,2,3,4});
         ClassroomMediaTransport t=transport(f);

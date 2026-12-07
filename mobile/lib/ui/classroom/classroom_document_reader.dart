@@ -36,6 +36,13 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
 
   Future<void> checkPageLoadTimeout(ClassroomSchoolTab tab) async {
     if (!pageLoadPending(tab)) return;
+    if (_liveCourseCenter) {
+      _updatePage(() {
+        loading = false;
+        message = '官方课程中心加载超时，可返回课程后重试。';
+      });
+      return;
+    }
     final ticket = generation;
     try {
       // A slow optional resource may keep WebView's load-stop pending after

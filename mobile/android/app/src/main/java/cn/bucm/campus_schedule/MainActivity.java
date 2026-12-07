@@ -379,12 +379,13 @@ public class MainActivity extends FlutterActivity {
     @Override protected void onResume() {
         super.onResume();
         recoveryResumed = true;
+        if(playback!=null)playback.setForeground(true);
     }
 
     @Override protected void onPause() {
         recoveryResumed = false;
         recoveryForegroundGeneration++;
-        if (playback != null) playback.pause();
+        if (playback != null) playback.setForeground(false);
         super.onPause();
     }
     @Override protected void onDestroy(){pendingQrBytes=null;pendingQrReply=null;if(playback!=null)playback.destroy();worker.shutdown();super.onDestroy();}

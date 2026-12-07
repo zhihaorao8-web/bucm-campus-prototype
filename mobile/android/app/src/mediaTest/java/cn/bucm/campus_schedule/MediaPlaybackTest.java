@@ -11,6 +11,8 @@ import androidx.media3.common.C;
 import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.Tracks;
 import androidx.media3.datasource.AssetDataSource;
+import androidx.media3.datasource.DataSource;
+import androidx.media3.datasource.ResolvingDataSource;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -24,6 +26,7 @@ import java.io.*;
 import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Real Media3 H264/AAC decoding, from generated assets in this test APK only. */
 @RunWith(AndroidJUnit4.class)
@@ -59,14 +62,17 @@ public class MediaPlaybackTest {
         create(playlist,playlist);
     }
     private void create(String ppt,String teacher) throws Exception {
+        create(ppt,teacher,()->new AssetDataSource(assets),false);
+    }
+
+    private void create(String ppt,String teacher,DataSource.Factory factory,boolean live) throws Exception {
         main(()->{
             Map<String,String> sources=new LinkedHashMap<>();
             sources.put("ppt",ppt);sources.put("teacher",teacher);sources.put("student",teacher);
             java.lang.reflect.Method accessor=FlutterActivity.class.getDeclaredMethod("getFlutterEngine");
             accessor.setAccessible(true);
             FlutterEngine engine=(FlutterEngine)accessor.invoke(activity);
-            group=new ClassroomPlayerGroup(activity,engine.getRenderer(),sources,"SYNTHETIC WATERMARK",
-                    ()->new AssetDataSource(assets));
+            group=new ClassroomPlayerGroup(activity,engine.getRenderer(),sources,"SYNTHETIC WATERMARK",factory,live);
             observeFrames();return null;
         });
     }
@@ -94,7 +100,8 @@ public class MediaPlaybackTest {
         JSONArray files=manifest.getJSONArray("files");assertTrue(files.length()>2);
         for(int i=0;i<files.length();i++) {
             JSONObject item=files.getJSONObject(i);String name=item.getString("file");
-            assertTrue(Arrays.asList("index.m3u8","short.m3u8","hd.m3u8","adaptive.m3u8").contains(name)
+            assertTrue(Arrays.asList("index.m3u8","short.m3u8","hd.m3u8","adaptive.m3u8",
+                    "live-start.m3u8","live-end.m3u8").contains(name)
                     ||name.matches("(?:hd-)?segment-\\d{3}\\.ts"));
             StringBuilder digest=new StringBuilder();
             for(byte b:MessageDigest.getInstance("SHA-256").digest(read(name)))digest.append(String.format(Locale.ROOT,"%02x",b&255));
@@ -223,6 +230,34 @@ public class MediaPlaybackTest {
         main(()->{group.play();return null;});
         await("asset failure",()->group.error!=null);
         main(()->{assertEquals("PLAYBACK",group.error);assertFalse(group.want);for(ClassroomPlayerGroup.Stream stream:group.streams.values())assertFalse(stream.player.getPlayWhenReady());return null;});
+    }
+
+    @Test public void liveStartsNearDefaultPositionAndEndsWhenPlaylistCloses() throws Exception {
+        String playlist="asset:///synthetic-live.m3u8";
+        AtomicBoolean closed=new AtomicBoolean();
+        DataSource.Factory factory=()->new ResolvingDataSource(new AssetDataSource(assets),spec->{
+            String path=spec.uri.getPath();
+            if(path==null||!path.endsWith(".m3u8"))return spec;
+            String name=closed.get()?"live-end.m3u8":"live-start.m3u8";
+            return spec.withUri(android.net.Uri.parse("asset:///"+name));
+        });
+        create(playlist,playlist,factory,true);
+        main(()->{group.play();return null;});
+        await("first frames near live edge",()->ready()&&group.master().player.isCurrentMediaItemLive()&&
+                group.master().player.getCurrentPosition()>45000&&Boolean.TRUE.equals(group.snapshot().get("playing")));
+        main(()->{
+            assertEquals(0,group.duration());assertSingleAudio();
+            try{group.seek(0);fail("Unexpected live seek");}catch(IllegalStateException expected){}
+            group.liveEdge();
+            closed.set(true);
+            return null;
+        });
+        await("live HLS end",()->group.ended()&&!group.want);
+        main(()->{
+            assertNull(group.error);assertTrue((Boolean)group.snapshot().get("ended"));
+            group.play();assertFalse(group.want);
+            return null;
+        });
     }
 
     @Test public void unequalStreamDurationSurvivesLayoutAndReopen() throws Exception {

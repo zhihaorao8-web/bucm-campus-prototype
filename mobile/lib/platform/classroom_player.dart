@@ -1,6 +1,8 @@
 import '../config/runtime_config.dart';
 import '../config/playback_policy.dart';
+
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -26,6 +28,9 @@ class ClassroomPlayerState {
       playing = value['playing'] == true,
       wanted = value['wanted'] == true,
       buffering = value['buffering'] == true,
+      live = value['live'] == true,
+      ended = value['ended'] == true,
+      recovering = value['recovering'] == true,
       position = (value['position'] as num).toInt(),
       duration = (value['duration'] as num).toInt(),
       speed = (value['speed'] as num).toDouble(),
@@ -67,7 +72,7 @@ class ClassroomPlayerState {
   final String? small, error;
   final List<String> available;
   final List<Map<String, Object?>> textures;
-  final bool playing, wanted, buffering;
+  final bool playing, wanted, buffering, live, ended, recovering;
   final int position, duration;
   final double speed;
   Map<String, Object?>? texture(String kind) {
@@ -87,11 +92,12 @@ class ClassroomPlayerController extends ChangeNotifier {
   ClassroomPlayerState state;
   String? failure;
   Timer? _timer;
-  bool _disposed = false, _reading = false;
+  bool _disposed = false, _reading = false, _sessionDisposed = false;
   int _generation = 0;
   int _commands = 0;
 
   void start() {
+    if (_disposed || _sessionDisposed) return;
     _timer ??= Timer.periodic(PlaybackPolicy.statePoll, (_) => refresh());
   }
 
@@ -109,7 +115,7 @@ class ClassroomPlayerController extends ChangeNotifier {
     String action, [
     Map<String, Object?> args = const {},
   ]) async {
-    if (_disposed) return;
+    if (_disposed || _sessionDisposed) return;
     final ticket = ++_generation;
     if (action != 'state') _commands++;
     try {
@@ -124,11 +130,32 @@ class ClassroomPlayerController extends ChangeNotifier {
       failure = null;
     } catch (_) {
       if (_disposed || ticket != _generation) return;
-      failure = '播放连接已中断，请返回录播列表重试。';
+      failure = state.live ? '直播连接已中断，请返回课堂重试。' : '播放连接已中断，请返回录播列表重试。';
     } finally {
       if (action != 'state') _commands--;
     }
     if (!_disposed) notifyListeners();
+  }
+
+  /// Android releases live playback in the background. Stop polling and keep
+  /// late responses from replacing the message shown on return.
+  void stopLiveForBackground() {
+    if (!state.live || _disposed || _sessionDisposed) return;
+    _timer?.cancel();
+    _generation++;
+    failure = '已退到后台，直播已停止，请返回课堂重新进入。';
+    _disposeSession();
+    notifyListeners();
+  }
+
+  void _disposeSession() {
+    if (_sessionDisposed) return;
+    _sessionDisposed = true;
+    unawaited(
+      channel
+          .invokeMethod<void>('dispose', {'session': state.session})
+          .catchError((Object _) {}),
+    );
   }
 
   @override
@@ -136,11 +163,7 @@ class ClassroomPlayerController extends ChangeNotifier {
     _disposed = true;
     _generation++;
     _timer?.cancel();
-    unawaited(
-      channel
-          .invokeMethod<void>('dispose', {'session': state.session})
-          .catchError((Object _) {}),
-    );
+    _disposeSession();
     super.dispose();
   }
 }

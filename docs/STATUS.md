@@ -10,11 +10,17 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## 2026-12-08 轻新课堂直播合入 main 全量验证
+
+- 合并候选 `a7a9c922f0da25a07bbd2bedcbb752732dc14428` 同步了直播分支 `zhihaorao8-web/research-qingxin-live-integration@0efba89` 与 `origin/main@14673cb`。Glisse 底栏已按授权通过 [PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) 合入 `main@14673cb`。
+- 在干净候选上执行 `python scripts/check.py --all --flutter C:/studentsAPP/build/toolchain/flutter/bin/flutter.bat`，28 个宿主步骤，全部退出 0。Flutter 默认组 705 通过 / 15 跳过 / 0 失败（70 套），目录直取组 23 通过 / 0 跳过 / 0 失败（2 套）；Java 编译及 5 套、Node 15 套、Python 37 项、50 个离线 SVG 图标、1 个显式合成 JSON 示例和 473 个 Markdown 本地文件链接目标全部通过。`flutter analyze --no-pub` 与另行执行的 `flutter analyze --no-pub integration_test/` 均为 0 问题。全量报告为 `build/checks/report-78dc68166c5b4020841c52b5654fef62.json`，验证后工作树干净。
+- Android 版本保持 `0.63 / code23`，Flutter 版本为 `0.63.0+23`。真实校方活跃直播的 `queryVideoInfo`、`getWaterMarkStatus(type=1)`、首帧与听音、三路切换、断线恢复、自然下播及物理 Android 真机整版验收，待有真实直播课时验证。阶段 4A/4B 的模拟器与预览包证据见下文。
+
 ## 2026-12-08 底栏液态玻璃重构全量验证与 PR 准备
 
 - 工作分支 `codex/glisse-liquid-glass-dock` 的 LG-1（`e0d9f0c`）、LG-2（`8fc9b6d`）、LG-3（`84f51ac` / `479ddbb`）和 LG-4（`b6b5273`）均已获用户审核通过。远端 `zhihaorao8-web/research-qingxin-live-integration` 维持 `0efba89`。
 - 在 `b6b5273` 使用 Flutter `3.47.9` 执行 `python scripts/check.py --all`，27 个宿主步骤全部通过，0 失败。`flutter analyze --no-pub` 和另行执行的 `flutter analyze --no-pub integration_test/` 均为 0 问题。默认 Flutter 套件 656 通过 / 15 跳过 / 0 失败，启用目录直取专项 23 通过 / 0 跳过 / 0 失败。Java 编译及 5 套测试、Node 14 套测试、Python 37 项工具测试、图标校验和合成样本标记检查全部通过，Markdown 444 个本地文件链接目标通过、0 错误。本地报告为 `build/checks/report-1e60e0a9b7c9483dbf89f51a6c65d4bc.json`，验证后工作树干净。
-- 版本保持 `0.63 / code23`。`codex/glisse-liquid-glass-dock → main` PR 已准备，合并待远端 `quality` 检查通过及用户最终授权。真实学校认证会话手工验证及后续版本发布均待用户对应授权。
+- 版本保持 `0.63 / code23`。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) 的精确 HEAD 通过远端 `quality` 检查，已按授权合入 `main@14673cb`。真实学校认证会话手工验证及后续版本发布均待用户对应授权。
 
 ## 2026-12-08 底栏液态玻璃重构 LG-4
 
@@ -111,6 +117,36 @@
 - Shader 的 19 个浮点槽位（0–18）依次为 `u_size`、`u_logicalSize`、`u_radius`、`u_depth`、`u_refraction`、`u_dispersion`、`u_saturation`、`u_gain`、`u_tint`、`u_rimLight`、`u_zoom`，采样器 `u_input` 使用索引 0。`LiquidGlassRimStyle` 支持 `diagonal`、`alongTopBottom`、`liftedLens`。`rimLighting` 用乘法和平方根规避移动 GPU 上零底数的 `pow` 路径，`_ShaderFilterKey` 覆盖所有光学 uniform。
 - 固定 SDK 的 `impellerc` 编译 SkSL、GLES、GLES3 和 Vulkan 四个目标通过，三个 Dart 文件的 `dart format --output=none --set-exit-if-changed` 检查通过，`flutter analyze --no-pub` 零问题。默认渲染器下，`liquid_glass_test.dart`、`navigation_motion_test.dart`、`atmosphere_test.dart` 和 `ui_test.dart` 共 70 项通过、4 项按着色器滤镜能力跳过。Windows 用 `--enable-impeller test/liquid_glass_test.dart` 验证，19 项通过、0 项跳过。仓库根目录的 `python scripts/check.py --module docs` 和 `git diff --check` 通过。
 - LG-1 待用户审核。LG-2 负责 `GlassNavigation` 底栏接入，LG-3 负责 Android 模拟器和经授权的真机视觉及 120 Hz 性能验收。`--all` 全量检查、创建 PR 和发布等待各自授权。
+
+## 2026-12-07 轻新课堂直播阶段 4 模拟器与预览包验收
+
+- **基线与变更范围**：基于干净提交 `419fd1aac2b0cfe9738559b4d458f13d44ca86be`（Android `0.63 / code23`，Flutter `0.63.0+23`）。`python scripts/check.py --changed --dry-run` 退出 0，选中 41 个变更路径对应的全部 8 个宿主模块（阶段 0–3B 已覆盖课堂、播放器、认证恢复、工具链及文档；与课堂无关的 4 组 Java 及 36 套默认 Flutter 套件本次未全量复跑）。
+- **8 项隔离原生媒体运行验证**：在 `Pixel_8_API_36`（`emulator-5554`，宿主 GPU、关闭 Vulkan）运行 `python scripts/check_native_media.py --device emulator-5554 --offline` 通过（退出 0，摘要 `build/native-media-summary.json`，`122.76 s`，隔离包 `cn.bucm.campus_schedule.mediatest` 已清理），8/8 全部通过（含 `decodedVideoTracksFollowMainAndSmallRoles`、`liveStartsNearDefaultPositionAndEndsWhenPlaylistCloses` 及 6 项录播/焦点/异常回归）。
+- **正常包名双预览包构建与核验**：隔离测试后通过 `pwsh -NoProfile -File scripts/build_flutter_previews.ps1 -ExpectedSourceSha 419fd1aac2b0cfe9738559b4d458f13d44ca86be -Kind preview` 顺序构建并经 `verify_apks.py` 退出 0 核验（输出于忽略目录 `build/flutter-previews/419fd1aa-bbd0bd0b798e45d48cd3a1f7f88900e5/`，统一开发签名 SHA-256 `4584a62b3daab61954f0842f65c4d7974f9cf9bb84155b150741b7d538faf40c`）：
+  - `campus-schedule-0.63-android-debug.apk`：`184,744,332` 字节，SHA-256 `09442b8635892d2d6cdc936e5cd18a6929c5afecc28081a4234a715ce4e2a883`
+  - `campus-schedule-0.63-android-release.apk`：`70,410,108` 字节，SHA-256 `d9d62182f39b22d102f4d25ce691b51dd4e4644e292b763de76970a29f2fb652`
+- **模拟器安装与本人授权非直播真会话验证**：上述正常包名 Debug 预览包安装至 `emulator-5554`，设备端 base APK 摘要核对一致，冷启 `2848 ms` 进入前台。本人完成真实校园登录后，因当时无进行中的直播课，执行了只读非直播核验：从「今日」进入真实课程默认选中「录播」，切入「直播」及点击「重新查询」均稳定落至「今日暂无匹配直播」（零读取失败、零异常重登；短暂「正在查询今日直播」未采样捕捉）；「打开官方课程中心」以「轻新课堂 · HTTPS 直连」正常加载课程中心且隐藏录播访问方式与继续导入，「返回课程」后回到待查询并可再次「查询直播」；浅/深色下操作按钮均位于卡片与屏幕内无重叠且已恢复浅色；全程 0 崩溃、0 Flutter 异常、0 布局溢出。
+- **仍待验证边界**：因当时无活跃直播课，真实校方 `queryVideoInfo`、`getWaterMarkStatus(type=1)` 参数返回、直播首帧与单路听音、三路画面切换、断线恢复、自然下播，以及物理真机整版验收仍待有真实直播场次时补测。
+
+## 2026-12-07 轻新课堂直播阶段 3B 入口集成
+
+- 阶段 3B 提交基于 `437956992cf1dbf069d8eaee071bd52a3aadf230`。首次切入直播才查询，示例课程零查询。可见校园登录关闭保存账密自动提交，回跳最多续接一次。切页、打开官方 HTTPS 直连课程中心或销毁页面会取消在途操作，迟到的原生会话释放一次。
+- 新增 12 项直播入口 Widget 测试。使用固定 Flutter SDK 的工具快照运行课堂和播放器模块及直取专项，静态分析零问题，Flutter 默认组 232 项通过、8 项条件跳过，直取组 23 项通过；Java 媒体检查和六组 Node 检查通过。认证恢复链路的默认组 114 项和直取组 23 项通过，零跳过。
+- 执行 `python scripts/check.py --module tooling` 退出码 0，37 项 Python 测试全部通过，图标和示例检查通过，报告为 `build/checks/report-9bbfc1b1b7aa47af868fe6dfaa5f0d8b.json`。工作进程的 `flutter.bat` 启动子 PowerShell 时被宿主沙箱拒绝，Flutter 检查使用同一固定 SDK 的 `dart.exe` 和 `flutter_tools.snapshot`。
+- ADB 无在线设备。模拟器视觉实看、合并后运行 `check_native_media.py` 的八项 Android 媒体检查、真实校方直播和水印播放均留待分项 4 验证。
+
+## 2026-12-07 轻新课堂直播阶段 3A 实现与验证
+
+- `classroom_live_reader.dart` 使用 `ensureWebViewDebuggingDisabled` 和 `restrictedWebViewSettings`，准备失败时拒绝读取。`classroom_live_controller.dart` 监听 `schoolSessionEpoch`，通过只读 `currentSlot` 提供当前场次。`classroom_player.dart` 的 `stopLiveForBackground()` 停止轮询、忽略迟到结果并仅释放一次直播会话。`classroom_player_page.dart` 加入直播模式并修正浅色主题下的全屏控件对比度。
+- `classroom_live_test.dart` 覆盖读取、会话和后台停止契约，`classroom_live_player_test.dart` 新增 19 项播放器 Widget 测试，`scripts/check_plan.py` 将新套件纳入 player 模块。
+- 宿主检查通过。`dart format` 退出码 0，`flutter analyze --no-pub` 零问题。`python scripts/check.py --module player --module tooling` 退出码 0，37 项工具测试、`ClassroomMediaTest.java`、`classroom-player-test.cjs` 和 93 项 Flutter 播放器测试通过。两组直播 Dart 测试共 29 项通过、0 项跳过。加入播放器 Widget 测试前，含 `classroom_live_test.dart` 的播放器与 WebView 九文件回归为 79 项通过、0 项跳过。
+- 课程页「直播」页签仍为占位，阶段 3B 负责接线。合并后 Android 模拟器的 `check_native_media.py` 八项运行检查、模拟器视觉实看和真实校方直播及水印播放均待验证。
+
+## 2026-12-07 轻新课堂直播阶段 0 合并验证
+
+- 核对阶段 0 合并提交的两个父提交，即直播分支 `8365831c5882da7d0196b47620d837c77be39a1f` 与 `origin/main@07a3f73aaf266853ab1b6678b236f4ff2efb1ef3`。`prepare_flutter.py` 通过，版本为 Android `0.63 / code23`、Flutter `0.63.0+23`。直播桥接脚本及共享 Java 媒体传输源与生成副本逐字节一致，依赖锁文件无需重建。合并已推送，等待用户审核。真实学校直播与水印仍待验证。
+- `check.py --module classroom --module player --direct-catalog` 通过。宿主 Java 媒体传输及六组 Node 课堂/录播检查通过，Flutter 静态分析零问题，默认组 186 项通过、8 项条件跳过，直取组 23 项通过。干跑选出的其余九个 Node 文件通过（24 项），补跑课堂录播库、课堂界面和受限 WebView 的三组 Flutter 测试（48 项通过、1 项条件跳过）。
+- 正常 Debug 的 `:app:compileDebugJavaWithJavac` 和 `-PcampusMediaTest=true` 下的 `:app:compileDebugAndroidTestJavaWithJavac` 均通过。ADB 无在线模拟器，合并后的八项隔离媒体运行测试和真实直播整版验收仍待执行。课堂直播入口仍为占位。
 
 ## 0.63 发布验证
 
@@ -913,6 +949,20 @@ Windows 宿主验证与 Android 真机 120 Hz 固定底栏 400 条成绩列表�
 - 依据 Antigravity 背景设计对话 `5816fb42-2e81-422f-bb5e-0ab5f5566505` 与原分支 `codex/backdrop-themes` 的 `361273a`、`727392a`、`95b2734`，在 `main@4ef8eb6` 基线上恢复 3 套新背景、外观选择与实时预览及短暂停顿后的跨页渐变，柔和弥散仍为默认主题。原始阶段 1–2 已经用户审核，`4a204eb` 曾在 `Pixel_8_API_36`（Impeller OpenGLES）核对四套主题和浅深色渲染，记录见 `e3f9662`。这次集成未复做设备目检，真机 Vulkan 与功耗待验。
 - 背景分项 `python scripts/check.py --changed --base origin/main` 按共享着色器和资源注册选择全量主机检查。Flutter 静态分析通过，默认组 491 项通过、9 项条件跳过，直取专项 23 项通过。报告 `build/checks/report-333e29fbdfd94086aea9a936b350c242.json`。
 - 今日焦点卡依据 Antigravity 对话 `6077f40f-4dae-4635-9247-bc5aa2356f97` 中用户确认的 Pen 设计，集成 `29ca53f` 的 Flutter 实现、规范与测试。以背景集成提交 `e5bdc18` 为基线执行 `python scripts/check.py --changed --base HEAD`，静态分析通过，49 套默认测试 444 项通过、9 项条件跳过，直取专项 23 项通过。涵盖进度语义、浅深色、高对比度、减少动画、隐藏、后台与停用环境动效。报告 `build/checks/report-96a62c45690844028dc2680800c5594f.json`。本轮未进行设备视觉复验。
+
+## 2026-11-30 轻新课堂直播底层实现
+
+- 用户授权先做业务和原生播放底层，并暂缓界面。分项 1 新增受限直连 WebView 查询、场次匹配及认证后重查。定向 Flutter 静态分析无问题，直播业务与既有课堂/播放器四组共 25 项测试通过。5 组课堂脚本、37 项工具测试和文档检查通过。真实 WebView 客户端、校方水印查询返回及整版入口待验。
+- 分项 2 新增直播独立媒体传输规则、播放组的实时位置、首帧和结束状态、一次有限恢复及后台释放。主机 Java 验证直播与录播来源隔离、越界重定向拒绝及既有传输，录播播放准备 Node 回归通过。
+- Android 16 模拟器隔离版 `cn.bucm.campus_schedule.mediatest` 的 7 项合成媒体测试通过。新增用例验证直播在清单的默认实时位置解码、单路音频和清单关闭后停止，另六项为录播回归。第一次测试因模拟器失去 ADB 连接中断，使用宿主 GPU 并关闭 Vulkan 后复跑通过。报告保存在本机忽略目录 `build/native-media-summary.json`。真实直播、原生会话回跳、水印和网络恢复效果随整版候选验证。
+- 隔离测试后从当前工作树重建普通 debug APK，包名 `cn.bucm.campus_schedule`，版本 `0.5` / `code17`。已核对直播桥接脚本与源码字节一致，合成媒体素材未打包。SHA-256 为 `07876b35585f598949a3b8ec93d334d175496667857f0fbbc5354abedf8639ae`。
+
+## 2026-11-30 轻新课堂直播调研
+
+- **桌面校方实测。** 应用源码基线 `4ef8eb6`。本人完成官方 CAS 后，从「课程平台 → 课程中心 → 今日课程 → 查看直播」打开一场真实课堂。校方当日课表的一行与播放路由的课程、教室、课时标识全部一致。当前样本为 `flag = 1` 且可查看直播，另一条 `flag = 2` 且有回放标识，页面显示「查看回放」。本次 `livePermission` 为真。另一次抽查直播按钮仍在，媒体清单已数分钟未更新，停更原因和同场自然下播均未确认。
+- **桌面播放实测。** 三路均解码出视频帧，24 个不同 HLS 分片均为 HTTP 200。观察到默认 HTTPS 端口 443 的 `qxkt3.bucm.edu.cn/live/`，一份媒体清单的目标分片长度为 2 秒，含媒体序列且无结束标记。校方播放器脚本配置观看记录请求，本轮采样未观察到实际提交。记录仅保留脱敏的契约和汇总状态。[直播接入契约](CLASSROOM.md#直播接入契约)
+- **验收状态。** 用户已确认首版为 HTTPS 直连和整版验收。WebVPN 实测仅到独立登录页。当前是桌面调研和开发交接，尚无直播功能实现、App 合成测试、模拟器播放或 Android 真机播放证据。真实权限拒绝、同一场自然下播，以及真机出声和生命周期留待候选验证。[开发计划](DEVELOPMENT_PLAN.md#轻新课堂直播)
+- **交接文档检查。** `python scripts/check.py --module docs` 核对 424 个本地文件目标通过，本次新增章节锚点与 `git diff --check` 另行核对通过。
 
 ## 0.5 发布验证
 

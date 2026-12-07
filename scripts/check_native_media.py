@@ -52,6 +52,9 @@ def generate(ffmpeg):
         lines = playlist.splitlines()
         end = lines.index(parts[-6]) - 1
         (staging / 'short.m3u8').write_text('\n'.join(lines[:end]) + '\n#EXT-X-ENDLIST\n', encoding='utf-8')
+        live = [line for line in lines if line not in ('#EXT-X-PLAYLIST-TYPE:VOD', '#EXT-X-ENDLIST')]
+        (staging / 'live-start.m3u8').write_text('\n'.join(live) + '\n', encoding='utf-8')
+        (staging / 'live-end.m3u8').write_text('\n'.join(live) + '\n#EXT-X-ENDLIST\n', encoding='utf-8')
         _, hd_parts = render_rendition(ffmpeg, staging, '960x540',
                                       ['-b:v', '1400k', '-maxrate', '1500k', '-bufsize', '2000k'],
                                       'hd-segment', 'hd.m3u8')
@@ -63,7 +66,8 @@ def generate(ffmpeg):
             encoding='utf-8',
         )
         files = []
-        for name in ['index.m3u8', 'short.m3u8', 'hd.m3u8', 'adaptive.m3u8', *parts, *hd_parts]:
+        for name in ['index.m3u8', 'short.m3u8', 'hd.m3u8', 'adaptive.m3u8',
+                     'live-start.m3u8', 'live-end.m3u8', *parts, *hd_parts]:
             content = (staging / name).read_bytes()
             (OUTPUT / name).write_bytes(content)
             files.append({'file': name, 'sha256': hashlib.sha256(content).hexdigest()})
@@ -106,6 +110,7 @@ def main():
     sources += [ROOT / 'mobile/android/app/src/mediaTest/java/cn/bucm/campus_schedule/MediaPlaybackTest.java',
                 ROOT / 'mobile/android/app/src/mediaTest/java/cn/bucm/campus_schedule/AudioListeningProbe.java',
                 ROOT / 'mobile/android/app/src/mediaTest/java/cn/bucm/campus_schedule/MediaListeningProbe.java',
+                ROOT / 'src/cn/bucm/campusprobe/ClassroomMediaTransport.java',
                 ROOT / 'mobile/android/app/build.gradle.kts']
     fingerprints = {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest() for path in sources}
     summary = ROOT / 'build/native-media-summary.json'
@@ -131,7 +136,7 @@ def main():
     expected = {'decodePauseUnifiedSeekSpeedAndAudio', 'layoutKeepsPositionAndReleasesDroppedDecoders',
                 'unequalStreamDurationSurvivesLayoutAndReopen', 'missingLocalAssetReportsErrorAndStops',
                 'onlyClockDecodesAudioAndFallbackRestoresIt', 'transientFocusStopsBothViewsAndExplicitPausePreventsResume',
-                'decodedVideoTracksFollowMainAndSmallRoles'}
+                'decodedVideoTracksFollowMainAndSmallRoles', 'liveStartsNearDefaultPositionAndEndsWhenPlaylistCloses'}
     if set(cases) != expected or len(cases) != len(expected):
         raise SystemExit(f'Fresh JUnit reports did not include all {len(expected)} native media checks.')
     if fingerprints != {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest() for path in sources}:

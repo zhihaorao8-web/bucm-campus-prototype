@@ -19,10 +19,12 @@ FLUTTER_TESTS = {
                   'classroom_api_reader', 'classroom_direct_import', 'classroom_page',
                   'classroom_connection', 'classroom_recovery_page', 'classroom_read_progress',
                   'classroom_access', 'classroom_policy', 'classroom_session_cache',
-                  'classroom_timeline', 'recording_badge', 'test_diagnostics'),
+                  'classroom_timeline', 'classroom_live', 'classroom_live_panel', 'classroom_live_entry',
+                  'recording_badge',
+                  'test_diagnostics'),
     'player': ('classroom_preparation', 'classroom_player', 'classroom_player_route', 'classroom_controls',
                'classroom_fullscreen', 'classroom_seek_surface', 'classroom_slider_preview',
-               'classroom_small_window', 'classroom_playback_progress'),
+               'classroom_small_window', 'classroom_playback_progress', 'classroom_live_player'),
     'ui': ('ui', 'settings', 'appearance', 'quiet_design', 'liquid_glass', 'atmosphere', 'artistic_title',
            'app_icons', 'navigation_motion', 'schedule_motion', 'course_interaction',
            'classroom_ui_polish', 'quote_service', 'library_seat_queries', 'campus_login_forms',
@@ -68,7 +70,8 @@ JAVA_SOURCES = {
 NODE_TESTS = {
     'adapter': ('extract-test', 'school-viewport-test', 'export-nav-test', 'coverage-check-test', 'teaching-exam-test',
                 'teaching-grade-test', 'teaching-fitness-test', 'library-seat-read-test', 'library-seat-write-test'),
-    'classroom': ('classroom-test', 'recording-api-test', 'recording-api-bridge-test', 'classroom-entry-test'),
+    'classroom': ('classroom-test', 'recording-api-test', 'recording-api-bridge-test', 'classroom-entry-test',
+                  'classroom-live-test'),
     'player': ('classroom-player-test',),
 }
 # These changes also require explicit Android verification; host checks cannot satisfy it.
@@ -175,7 +178,8 @@ def make_plan(root, modules=(), changed=None, legacy=False, direct=False, all_ch
                 manual.add(DEVICE_NOTES[module])
             elif path.startswith('assets/') and path.endswith(('.js', '.cjs')):
                 module = ('player' if path.endswith('/classroom-player.js') else
-                          'classroom' if Path(path).name in ('classroom.js', 'classroom-entry.js', 'recording-api-bridge.js', 'recording-api.cjs')
+                          'classroom' if Path(path).name in ('classroom.js', 'classroom-entry.js', 'classroom-live.js',
+                                                             'recording-api-bridge.js', 'recording-api.cjs')
                           else 'adapter' if Path(path).name in ('extract.js', 'school-viewport.js', 'export-nav.js', 'coverage-check.js', 'teaching-exam.js', 'teaching-portal.js', 'teaching-grade.js', 'teaching-fitness.js', 'library-seat-read.js', 'library-seat-write.js') else None)
                 if module:
                     selected.add(module)

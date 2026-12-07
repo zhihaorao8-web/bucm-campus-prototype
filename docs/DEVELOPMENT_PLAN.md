@@ -12,7 +12,9 @@
   - [PR #26](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/26)（`main@70a459d`）：校园登录集中在「更多」，功能页顶栏图钉、图书馆透明顶栏及教务线路控件等实看调整。
 - **分支保护**要求 GitHub `main` 的 `quality` 检查通过。正式生产签名与后续版本发布均待用户对应授权。
 
-## 底栏液态玻璃重构（Glisse 光学升级，待合入主线）
+## 底栏液态玻璃重构（Glisse 光学升级，已合入 main@14673cb）
+
+Glisse 底栏经用户审核及远端 `quality` 验证，已按授权合入。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31)
 
 | 阶段 | 范围与验证依据 | 状态 |
 |---|---|---|
@@ -20,6 +22,24 @@
 | LG-2 | 接入 `GlassNavigation` Glisse 双状态底栏。静止时使用单个 `BackdropFilter`、`alongTopBottom` 边缘高光和零内层模糊选区。按压或拖动时，单个 Ticker 按闭式弹簧解连续跟踪变化的目标，抬起带零模糊放大、折射、色散和双带高光的 `liftedLens`。垂直移出取消选择，减少动画时静音标签 Ticker。覆盖交互、无障碍、材质降级、遮蔽暂停和 Impeller 测试。[LG-2 验证记录](STATUS.md#2026-12-07-底栏液态玻璃重构-lg-2) | 已审核通过（8fc9b6d） |
 | LG-3 | 在 `Pixel_8_API_36` 模拟器（Android 16 / Impeller OpenGLES）定位并修复偏心 `BackdropFilter` 控件坐标空间（`u_originPx`、`u_dpr`、`BackdropFilter.filterConfig`、`LiquidGlassCaptureScope`）及抬升透镜内部自阴影（`_OuterRRectShadowPainter`），调优深色静止胶囊与活跃页签对比度。Stage 2B 串行通过 `liquid_glass*_test.dart` 四套 Android 集成测试。Stage 2C 复跑 Android 控件套件、默认宿主 8 套和 Windows Impeller 2 套回归并通过。v3 合成截屏目检 92/100（满屏 95/100），已同步更新 `DESIGN.md`。物理真机 `25102RKBEC`（Android 17 / 120 Hz Impeller Vulkan）完成 A1/B1/B2/A2 配对基准和 10 张 PNG 的视觉验收（94/100，0 P0 / 0 P1）。[LG-3 验证记录](STATUS.md#2026-12-07-底栏液态玻璃重构-lg-3) | 已审核通过（84f51ac / 479ddbb） |
 | LG-4 | 在 `app_tokens.dart` 与 `glass_navigation.dart` 完成四项 P2 调整，包括移除抬升态按压蒙层、增强浅色静止胶囊对比度、柔化浅色抬升透镜边框及贴合微阴影，以及按拖动目标切换页签前景高亮。通过单测及控件测试回归，默认宿主 142/6/0、Windows Impeller 47/0/0（通过／跳过／失败），`Pixel_8_API_36` 两次均为 2/2（`LG3_LABEL_INK` 浅 407/408、深 419–420/421）。12 张合成截屏独立目检 95/100，0 P0 / 0 P1。[LG-4 验证记录](STATUS.md#2026-12-08-底栏液态玻璃重构-lg-4) | 已审核通过（b6b5273） |
+
+## 轻新课堂直播
+
+当前分支为 `zhihaorao8-web/research-qingxin-live-integration`。调研以 `4ef8eb6` 为基线，开发从文档提交 `9bd0700` 接续，并在阶段 0 同步至 0.63 基线。先完成业务与原生播放底层，再分阶段实现播放器和课程入口，最后统一开放与验收。[已确认范围](PROJECT_BRIEF.md#轻新课堂规则) · [会话与媒体契约](CLASSROOM.md#直播接入契约) · [桌面实测](STATUS.md#2026-11-30-轻新课堂直播调研)
+
+| 实施顺序 | 负责方与交付 | 可复核结果 |
+|---|---|---|
+| 1. 课时、权限和认证 | Codex 实现 HTTPS 直连的受限读取、直播场次匹配与连接状态。复用 [classroom.dart](../mobile/lib/domain/classroom.dart)、[classroom_page_scripts.dart](../mobile/lib/platform/classroom_page_scripts.dart) 和现有校园会话导航。按北京时间、同学期、对应日期和授课时段关联课程，使用规范化全名、教师、教室判断有无唯一匹配。点击观看时重新查询，核对原 `courseCode + roomId + timetableId` 和学生权限。 | 合成覆盖跨学期、同名、连堂、歧义、未开播、已结束、无权限、失败与空列表、认证取消、换账号及异步回跳竞态。登录完成后只继续当前场次一次，切页、退出会话或退后台使在途请求失效。 |
+| 2. 原生媒体与生命周期 | Codex 复用 Media3、纹理及音频焦点管理，先核对 [ClassroomPlayerGroup](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/ClassroomPlayerGroup.java) 与 [ClassroomMediaTransport](../src/cn/bucm/campusprobe/ClassroomMediaTransport.java)。直播使用经证实的独立来源规则、实时起播与有界恢复。按学校配置处理水印，保持媒体地址临时有效。 | 合成覆盖陌生主机、错误端口或路径、重定向越界、缺路、直播窗口滚动、清单停更、重连、下播和资源释放，并运行录播传输及进度回归。 |
+| 3. 课堂入口和观看交互 | Codex 先给出查询、观看、重新认证、重试、打开官方课程中心及关闭的动作与状态契约。Antigravity 按 [Orca 派单流程](PROJECT_MANAGEMENT.md#orca-多-agent-协作) 实现及验证前端，复用 [ClassroomSectionSwitch](../mobile/lib/ui/classroom/classroom_section_switch.dart) 和现有播放器组件，交付相应界面代码与测试。 | 页面能区分可进入、连接中、正在播放、暂不可播和已结束。用户可切换三类可用画面，任一时刻只出一路音频。保留小屏、深浅色、字号和系统返回的既有验收要求。[组件规范](../DESIGN.md) |
+| 4. 整版验收 | Codex 集成后按 [分层测试](TESTING.md) 先用 `--changed --dry-run` 核对影响范围，再执行受影响的课堂、播放器与认证回归。用同一明确提交构建 Android 候选，真机由本人在有效校方会话观看一场直连直播。 | 分别记录合成检查、Android 运行时和真实校方结果。真机核对「今日／课表」点入、首帧和听音、画面切换、断线恢复、下播与返回或退后台停止；记录源码 SHA、模式、版本、APK 摘要及样本边界。整版结果供用户审核，合入和发布另按授权执行。 |
+
+- **分项 1–2 已实现。** [ClassroomLiveController](../mobile/lib/application/classroom_live_controller.dart) 提供 `phase`、`refresh`、`watch`、`cancel` 与 `dispose`。界面接手应注入可见认证回调，持有并释放 `watch` 返回的原生播放器会话。可消费的实时状态见[直播播放底层](PLAYER.md#直播播放底层)。
+- **阶段 0 合并复核。** 以 `origin/main@07a3f73`（0.63 / code23）同步直播分支。分项 1–2 宿主检查、Flutter 资产准备及正常和隔离 Android Java 编译通过，设备运行待验。合并已提交并推送。[合并验证](STATUS.md#2026-12-07-轻新课堂直播阶段-0-合并验证)
+- **阶段 3A 已审核通过。** 直播读取器与控制器已对齐 0.63 的受限 WebView 和会话代次守卫。`ClassroomPlayerPage` 已加入直播模式和浅色主题下的全屏控件对比度修正，新增 19 项播放器 Widget 测试，宿主检查通过。成果已提交并推送至当前分支。[实现与验证](STATUS.md#2026-12-07-轻新课堂直播阶段-3a-实现与验证)
+- **阶段 3B 已审核通过（`419fd1aac2b0cfe9738559b4d458f13d44ca86be`）。** 课程页「直播」页签接入按需查询、手动认证、HTTPS 直连官方课程中心与原生播放器，成果已提交并推送至当前分支。[实现与验证](STATUS.md#2026-12-07-轻新课堂直播阶段-3b-入口集成)
+- **分项 4 已推进至阶段 4A/4B，模拟器与预览包验收完成。** 在 `419fd1aac2b0cfe9738559b4d458f13d44ca86be` 上完成 `check.py --changed --dry-run`，Android 16 `Pixel_8_API_36`（`emulator-5554`）8/8 隔离原生媒体检查（`check_native_media.py`），正常包（`cn.bucm.campus_schedule`，Android `0.63 / code23`）双预览 APK 构建与 `verify_apks.py`，以及 `emulator-5554` 上的只读真实校方非直播核验（直播页签查询、刷新、HTTPS 直连官方课程中心打开与返回、浅／深色布局，0 崩溃、0 Flutter 异常）。[阶段 4A/4B 验证](STATUS.md#2026-12-07-轻新课堂直播阶段-4-模拟器与预览包验收)
+- **分项 4 仍待验证。** 真实校方活跃直播会话（`queryVideoInfo`、`getWaterMarkStatus(type=1)`、首帧与听音、三路画面切换、断线恢复、自然下播）、物理 Android 真机整版验收，以及 `--all` 全量检查、合入与发布授权待后续执行。[底层实现记录](STATUS.md#2026-11-30-轻新课堂直播底层实现)
 
 ## 0.63 发布与主线同步
 
@@ -118,4 +138,4 @@ P7 已封档。原生与插件空页销毁后均可复现系统 WebView 平台�
 | 分支保护与发布 | `main` 已启用 `quality` 必过保护。正式生产签名待建立，后续版本待对应发布授权。[版本与发布规范](VERSIONING.md) |
 | 结构整理 | 阶段 1–4B 已全部完成并合入 `main@7114dc1`；剩余大型页面（`teaching_query_view.dart`、`campus_login_page.dart`、`classroom_player_page.dart`、`import_page.dart` 等）的进一步拆解尚未排期。[架构记录](ARCHITECTURE.md#结构边界与遗留大文件) |
 
-实际直播、学校观看记录、图书馆其他业务、提醒、社区、下载、后台播放及 iOS/Windows 均需另行确认。上述待验事项由用户确认阶段后安排。
+学校观看记录、图书馆其他业务、提醒、社区、下载、后台播放及 iOS/Windows 均需另行确认。课堂直播首版按[本页计划](#轻新课堂直播)推进。上述待验事项由用户确认阶段后安排。
