@@ -7,3 +7,10 @@
 生成文件随源码保存，正常构建无需安装Pillow。修改图标不自动增加版本号。
 
 `developer-avatar.png`为用户要求添加的GitHub公开头像，2026-11-10从`https://avatars.githubusercontent.com/u/245645265?v=4&s=256`获取；账号`zhihaorao8-web`的公开显示名为`Muzhi`。作为离线资源打包，运行时不额外请求头像服务。通过`prepare_flutter.py`同步至Flutter资产目录。
+
+## 项目信息中的产品标志
+
+`chatgpt-icon.png` 和 `gemini-icon.png` 取自各产品官网的公开图标链接。两张图沿用原始图案、比例和配色，由 `prepare_flutter.py` 同步并离线打包。
+
+- ChatGPT（180 × 180），商标归 OpenAI 所有。[ChatGPT 官网](https://chatgpt.com/) · [官方图像](https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/favicon-180x180.9e0103ce69.png) · [OpenAI 品牌规范](https://openai.com/brand/)
+- Gemini（512 × 512），商标归 Google 所有。[Gemini 官网](https://gemini.google.com/) · [官方图像](https://www.gstatic.com/lamda/images/gemini_sparkle_4g_512_lt_f94943af3be039176192d.png) · [Google 品牌资源](https://about.google/intl/us_en/brand-resource-center/)

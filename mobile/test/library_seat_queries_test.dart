@@ -1,26 +1,30 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/application/library_seat_queries.dart';
 import 'package:campus_schedule/config/network_policy.dart';
 import 'package:campus_schedule/design/app_tokens.dart';
+import 'package:campus_schedule/domain/library_seat_projection.dart';
 import 'package:campus_schedule/domain/library_seats.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/campus_native_login.dart';
 import 'package:campus_schedule/platform/library_seat_reader.dart';
 import 'package:campus_schedule/platform/school_adapter.dart';
-import 'package:campus_schedule/ui/acrylic_surface.dart';
-import 'package:campus_schedule/ui/app_theme.dart';
-import 'package:campus_schedule/ui/campus_login_page.dart';
-import 'package:campus_schedule/ui/course_surface.dart';
-import 'package:campus_schedule/ui/glass_navigation.dart';
-import 'package:campus_schedule/ui/library_floor_overview.dart';
-import 'package:campus_schedule/ui/library_seat_bookings.dart';
-import 'package:campus_schedule/ui/library_seat_map.dart';
-import 'package:campus_schedule/ui/library_seat_query_page.dart';
-import 'package:campus_schedule/ui/liquid_glass_surface.dart';
-import 'package:campus_schedule/ui/quiet_backdrop.dart';
+import 'package:campus_schedule/ui/common/acrylic_surface.dart';
+import 'package:campus_schedule/ui/common/app_icon_controls.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
+import 'package:campus_schedule/ui/auth/campus_login_page.dart';
+import 'package:campus_schedule/ui/common/course_surface.dart';
+import 'package:campus_schedule/ui/shell/glass_navigation.dart';
+import 'package:campus_schedule/ui/library/library_floor_overview.dart';
+import 'package:campus_schedule/ui/library/library_seat_bookings.dart';
+import 'package:campus_schedule/ui/library/library_seat_map.dart';
+import 'package:campus_schedule/ui/library/library_seat_query_page.dart';
+import 'package:campus_schedule/ui/library/library_seat_time.dart';
+import 'package:campus_schedule/ui/common/liquid_glass_surface.dart';
+import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -32,6 +36,71 @@ import 'schedule_test.dart' show MemoryRepository;
 import 'support/campus_login_webview.dart';
 import 'support/memory_appearance.dart';
 import 'ui_test.dart' show app;
+
+class _LibraryHeadlessPlatform extends InAppWebViewPlatform {
+  final views = <_LibraryHeadlessView>[];
+
+  @override
+  PlatformHeadlessInAppWebView createPlatformHeadlessInAppWebView(
+    PlatformHeadlessInAppWebViewCreationParams params,
+  ) {
+    final view = _LibraryHeadlessView(params);
+    views.add(view);
+    return view;
+  }
+}
+
+class _LibraryHeadlessView extends PlatformHeadlessInAppWebView {
+  _LibraryHeadlessView(super.params) : super.implementation();
+
+  static const areas = '{"status":"ok","rows":[]}';
+  final controller = CampusLoginTestController()
+    ..executeAsync = (_, _) => areas;
+  int disposals = 0;
+
+  @override
+  Future<void> run() async {
+    params.onLoadStop?.call(
+      params.controllerFromPlatform!(controller),
+      params.initialUrlRequest?.url,
+    );
+  }
+
+  @override
+  Future<void> dispose() async {
+    disposals++;
+  }
+}
+
+_LibraryHeadlessPlatform _stubLibraryHeadlessView() {
+  final previous = InAppWebViewPlatform.instance ?? CampusLoginTestPlatform();
+  final platform = _LibraryHeadlessPlatform();
+  InAppWebViewPlatform.instance = platform;
+  addTearDown(() => InAppWebViewPlatform.instance = previous);
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  const assets = [LibrarySeatPolicy.readAsset, LibrarySeatPolicy.writeAsset];
+  for (final asset in assets) {
+    rootBundle.evict(asset);
+  }
+  messenger.setMockMessageHandler('flutter/assets', (message) async {
+    final asset = utf8.decode(
+      message!.buffer.asUint8List(message.offsetInBytes, message.lengthInBytes),
+    );
+    return assets.contains(asset)
+        ? ByteData.sublistView(
+            utf8.encode('__LIBRARY_SEAT_COMMAND__; __LIBRARY_SEAT_CONFIG__;'),
+          )
+        : null;
+  });
+  addTearDown(() {
+    messenger.setMockMessageHandler('flutter/assets', null);
+    for (final asset in assets) {
+      rootBundle.evict(asset);
+    }
+  });
+  return platform;
+}
 
 LibrarySeat seat({
   String id = '1',
@@ -337,7 +406,570 @@ void expectLibraryLiquidSurface(
   }
 }
 
+Finder get _floorMapPaint => find.byWidgetPredicate(
+  (widget) => widget is CustomPaint && widget.painter is LibrarySeatMapPainter,
+);
+
+LibrarySeatMapPainter _floorMapPainter(WidgetTester tester) =>
+    tester.widget<CustomPaint>(_floorMapPaint).painter!
+        as LibrarySeatMapPainter;
+
+List<Invocation> _floorMapPaintCalls(WidgetTester tester) {
+  final canvas = TestRecordingCanvas();
+  _floorMapPainter(tester).paint(canvas, tester.getSize(_floorMapPaint));
+  return [for (final call in canvas.invocations) call.invocation];
+}
+
+List<Offset> _paintedFloorMapLabels(WidgetTester tester) {
+  final labels = <Offset>[];
+  Offset? center;
+  for (final call in _floorMapPaintCalls(tester)) {
+    if (call.memberName == #translate) {
+      center = Offset(
+        call.positionalArguments[0] as double,
+        call.positionalArguments[1] as double,
+      );
+    } else if (call.memberName == #drawParagraph) {
+      labels.add(center!);
+    }
+  }
+  return labels;
+}
+
+Rect _floorMapSeatRect(WidgetTester tester, String label) =>
+    _floorMapPainter(tester)
+        .semanticsBuilder(tester.getSize(_floorMapPaint))
+        .singleWhere((node) => node.properties.label!.startsWith('$label，'))
+        .rect;
+
+Future<void> _tapFloorMapSeat(WidgetTester tester, String label) async {
+  await reveal(tester, _floorMapPaint);
+  final rect = _floorMapSeatRect(tester, label);
+  final point = tester
+      .renderObject<RenderBox>(_floorMapPaint)
+      .localToGlobal(rect.center);
+  final viewport = find.byKey(const ValueKey('library-floor-map-viewport'));
+  expect(tester.getRect(viewport).contains(point), isTrue);
+  await tester.tapAt(point);
+}
+
+Widget _wrapSeatMap(
+  LibrarySeatFloorMap map, {
+  double width = 340,
+  Brightness brightness = Brightness.light,
+}) => ProviderScope(
+  overrides: [
+    currentAppearanceProvider.overrideWithValue(const AppearanceSettings()),
+  ],
+  child: MaterialApp(
+    theme: appTheme(brightness),
+    builder: (context, child) => MiuixThemeBridge(child: child!),
+    home: Scaffold(
+      body: Center(
+        child: SizedBox(width: width, child: map),
+      ),
+    ),
+  ),
+);
+
 void main() {
+  testWidgets(
+    'idle and background reclaim the headless reader and allow reopen',
+    (tester) async {
+      final platform = _stubLibraryHeadlessView();
+      final reader = LibrarySeatReader();
+      addTearDown(reader.reset);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      expect(await reader.areas(), isEmpty);
+      final initial = platform.views.single;
+      const lastSecond = Duration(seconds: 1);
+      await tester.pump(LibrarySeatPolicy.idleViewTimeout - lastSecond);
+      expect(initial.disposals, 0);
+      expect(await reader.areas(), isEmpty);
+      await tester.pump(lastSecond);
+      expect(platform.views, hasLength(1));
+      expect(initial.disposals, 0);
+      await tester.pump(LibrarySeatPolicy.idleViewTimeout);
+      expect(initial.disposals, 1);
+
+      expect(await reader.areas(), isEmpty);
+      expect(platform.views, hasLength(2));
+      final next = platform.views.last;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(next.disposals, 1);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      expect(await reader.areas(), isEmpty);
+      expect(platform.views, hasLength(3));
+      await reader.reset();
+      expect(platform.views.map((view) => view.disposals), everyElement(1));
+    },
+  );
+
+  testWidgets(
+    'memory pressure waits for concurrent read and write completion',
+    (tester) async {
+      final platform = _stubLibraryHeadlessView();
+      final reader = LibrarySeatReader();
+      addTearDown(reader.reset);
+      await reader.areas();
+      final view = platform.views.single;
+      final readReply = Completer<String>();
+      final writeReply = Completer<String>();
+      view.controller.executeAsync = (body, _) =>
+          body.contains('"action":"reserve"')
+          ? writeReply.future
+          : readReply.future;
+      final read = reader.areas();
+      final write = reader.reserve(
+        seatId: 'synthetic-seat',
+        date: DateTime(2026, 10, 10),
+        startMinutes: 540,
+        endMinutes: 600,
+      );
+      await tester.pump();
+      expect(view.controller.asyncCalls, hasLength(3));
+      tester.binding.handleMemoryPressure();
+      expect(view.disposals, 0);
+      readReply.complete(_LibraryHeadlessView.areas);
+      expect(await read, isEmpty);
+      expect(view.disposals, 0);
+      writeReply.complete('{"status":"ok","bookingId":"synthetic-booking"}');
+      expect((await write).bookingId, 'synthetic-booking');
+      expect(view.disposals, 1);
+      expect(await reader.areas(), isEmpty);
+      expect(platform.views.last.controller.asyncCalls, hasLength(1));
+      await reader.reset();
+    },
+  );
+
+  testWidgets('school session change discards the reader and its late result', (
+    tester,
+  ) async {
+    final platform = _stubLibraryHeadlessView();
+    final reader = LibrarySeatReader();
+    addTearDown(reader.reset);
+    await reader.areas();
+    final initial = platform.views.single;
+    final response = Completer<String>();
+    initial.controller.executeAsync = (_, _) => response.future;
+    final read = reader.areas();
+    final stale = expectLater(read, throwsA(LibraryReadFailure.unavailable));
+    await tester.pump();
+    // Publish the same epoch notification as sign-out, without touching storage.
+    final changes = SchoolAdapter.sessionChanges as ValueNotifier<int>;
+    changes.value++;
+    expect(initial.disposals, 1);
+    expect(await reader.areas(), isEmpty);
+    final current = platform.views.last;
+    tester.binding.handleMemoryPressure();
+    expect(current.disposals, 1);
+    expect(await reader.areas(), isEmpty);
+    final reopened = platform.views.last;
+    response.complete(_LibraryHeadlessView.areas);
+    await stale;
+    expect(reopened.disposals, 0);
+    await reader.reset();
+  });
+
+  testWidgets('floor map caches layout across pinch, label and seat updates', (
+    tester,
+  ) async {
+    final items = [
+      for (var i = 0; i < 48; i++)
+        (
+          seat(id: '$i', label: 'S$i', x: i % 24 * 3.8, y: 50 + i ~/ 24 * 7.0),
+          LibrarySeatStatus.available,
+        ),
+    ];
+    Future<void> show({
+      double width = 340,
+      String? selected,
+      bool filter = false,
+    }) => tester.pumpWidget(
+      _wrapSeatMap(
+        LibrarySeatFloorMap(
+          allSeats: items,
+          visibleSeats: filter ? items.take(1).toList() : [...items],
+          selectedSeatId: selected,
+          busy: false,
+          onSelectSeat: (_) {},
+          onInspectPartial: (_) {},
+          onUnavailableTap: (_, _) {},
+        ),
+        width: width,
+      ),
+    );
+
+    await show();
+    final painter = _floorMapPainter(tester);
+    final layout = painter.layout;
+    expect(_paintedFloorMapLabels(tester), isEmpty);
+
+    final viewer = find.byKey(const ValueKey('library-floor-map-viewer'));
+    final controller = tester
+        .widget<InteractiveViewer>(viewer)
+        .transformationController!;
+    bool enabled(String control) =>
+        tester
+            .widget<IconButton>(
+              find.byKey(ValueKey('library-map-zoom-$control')),
+            )
+            .onPressed !=
+        null;
+    expect(enabled('in'), isTrue);
+    expect(enabled('out'), isFalse);
+    expect(enabled('fit'), isFalse);
+
+    final focalPoint = tester.getCenter(viewer);
+    final left = await tester.startGesture(focalPoint - const Offset(12, 0));
+    final right = await tester.startGesture(focalPoint + const Offset(12, 0));
+    final pinchScales = <double>{};
+    for (var i = 1; i <= 5; i++) {
+      await left.moveTo(focalPoint - Offset(12 + i * 7, 0));
+      await right.moveTo(focalPoint + Offset(12 + i * 7, 0));
+      await tester.pump();
+      final scale = controller.value.getMaxScaleOnAxis();
+      if (scale <= 1.05) continue;
+      expect(find.text('平面分布 · 缩放 ${(scale * 100).round()}%'), findsOneWidget);
+      expect(_floorMapPainter(tester), same(painter));
+      expect(_floorMapPainter(tester).layout, same(layout));
+      pinchScales.add(scale);
+    }
+    expect(pinchScales.length, greaterThanOrEqualTo(3));
+    await left.up();
+    await right.up();
+    await tester.pumpAndSettle();
+    expect(_paintedFloorMapLabels(tester), isNotEmpty);
+    expect(enabled('out'), isTrue);
+    expect(enabled('fit'), isTrue);
+
+    // Around the exact label threshold, a small reverse motion keeps its label.
+    final threshold = 12.5 / layout.medianNodeWidth;
+    void scaleTo(double scale) {
+      controller.value = Matrix4.diagonal3Values(scale, scale, 1);
+    }
+
+    scaleTo(threshold + 0.01);
+    await tester.pump();
+    final labels = _paintedFloorMapLabels(tester);
+    expect(labels, isNotEmpty);
+    scaleTo(threshold - 0.02);
+    await tester.pump();
+    expect(_paintedFloorMapLabels(tester), labels);
+    scaleTo(threshold - 0.06);
+    await tester.pump();
+    expect(_paintedFloorMapLabels(tester), isEmpty);
+    expect(_floorMapPainter(tester), same(painter));
+
+    scaleTo(6);
+    await tester.pump();
+    expect(find.text('平面分布 · 缩放 600%'), findsOneWidget);
+    expect(enabled('in'), isFalse);
+    await tester.tap(find.byKey(const ValueKey('library-map-zoom-out')));
+    await tester.pumpAndSettle();
+    expect(find.text('平面分布 · 缩放 400%'), findsOneWidget);
+    expect(enabled('in'), isTrue);
+    await tester.tap(find.byKey(const ValueKey('library-map-zoom-fit')));
+    await tester.pumpAndSettle();
+    expect(find.text('平面分布 · 双指缩放或点选座位'), findsOneWidget);
+    expect(enabled('out'), isFalse);
+    expect(enabled('fit'), isFalse);
+    expect(controller.value, Matrix4.identity());
+    expect(_floorMapPainter(tester).layout, same(layout));
+
+    await show(selected: '0');
+    expect(_floorMapPainter(tester).layout, same(layout));
+    await show(selected: '0', filter: true);
+    expect(_floorMapPainter(tester).layout, same(layout));
+
+    // The inputs use the same list instance. A changed coordinate must still
+    // invalidate the cached snapshot.
+    items[0] = (seat(id: '0', label: 'S0', x: 1, y: 50), items[0].$2);
+    await show();
+    final editedLayout = _floorMapPainter(tester).layout;
+    expect(editedLayout, isNot(same(layout)));
+    expect(editedLayout.positions, isNot(layout.positions));
+
+    await show(width: 310);
+    expect(_floorMapPainter(tester).layout, isNot(same(editedLayout)));
+    expect(
+      _floorMapPainter(tester).layout.canvasWidth,
+      lessThan(layout.canvasWidth),
+    );
+  });
+
+  testWidgets('transformed floor map taps and semantics share seat bounds', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final items = [
+      for (var i = 0; i <= 5; i++)
+        (
+          seat(id: '$i', label: 'S$i', x: 20 + i * 12.0, y: 50),
+          switch (i) {
+            2 => LibrarySeatStatus.partial,
+            3 => LibrarySeatStatus.occupied,
+            4 => LibrarySeatStatus.closed,
+            _ => LibrarySeatStatus.available,
+          },
+        ),
+    ];
+    final actions = <String>[];
+    Future<void> show({bool busy = false, String? selected}) =>
+        tester.pumpWidget(
+          _wrapSeatMap(
+            LibrarySeatFloorMap(
+              allSeats: items,
+              visibleSeats: [...items.take(4), items.last],
+              selectedSeatId: selected,
+              busy: busy,
+              onSelectSeat: (seat) => actions.add('select ${seat.id}'),
+              onInspectPartial: (seat) => actions.add('inspect ${seat.id}'),
+              onUnavailableTap: (seat, status) =>
+                  actions.add('${status.name} ${seat.id}'),
+            ),
+            brightness: Brightness.dark,
+          ),
+        );
+
+    await show(selected: '1');
+    final layout = _floorMapPainter(tester).layout;
+    await tester.tap(find.byKey(const ValueKey('library-map-zoom-in')));
+    await tester.pumpAndSettle();
+    final viewer = find.byKey(const ValueKey('library-floor-map-viewer'));
+    final controller = tester
+        .widget<InteractiveViewer>(viewer)
+        .transformationController!;
+    final zoomTransform = controller.value.clone();
+
+    final pan = await tester.startGesture(tester.getCenter(viewer));
+    await pan.moveBy(const Offset(-24, 0));
+    await tester.pump(const Duration(milliseconds: 200));
+    await pan.moveBy(const Offset(-8, 0));
+    await tester.pump(const Duration(milliseconds: 200));
+    await pan.up();
+    await tester.pumpAndSettle();
+    expect(controller.value.getMaxScaleOnAxis(), 1.5);
+    expect(
+      controller.value.getTranslation().x,
+      lessThan(zoomTransform.getTranslation().x),
+    );
+    expect(actions, isEmpty);
+
+    final viewport = tester.getRect(viewer);
+    Future<void> tapIndex(int index) async {
+      final point = tester
+          .renderObject<RenderBox>(_floorMapPaint)
+          .localToGlobal(layout.positions[index]);
+      expect(viewport.contains(point), isTrue);
+      await tester.tapAt(point);
+      await tester.pump();
+    }
+
+    for (var i = 1; i <= 4; i++) {
+      await tapIndex(i);
+    }
+    expect(actions, ['select 1', 'inspect 2', 'occupied 3']);
+
+    final available = find.semantics.byLabel('S1，空闲');
+    final partial = find.semantics.byLabel('S2，半空闲');
+    final occupied = find.semantics.byLabel('S3，使用中');
+    final hidden = find.semantics.byLabel('S4，不开放');
+    expect(
+      available.evaluate().single,
+      matchesSemantics(
+        label: 'S1，空闲',
+        isButton: true,
+        hasSelectedState: true,
+        isSelected: true,
+        hasTapAction: true,
+        isEnabled: true,
+        hasEnabledState: true,
+        textDirection: TextDirection.ltr,
+      ),
+    );
+    expect(hidden.evaluate(), isEmpty);
+    tester.semantics.tap(available);
+    tester.semantics.tap(partial);
+    tester.semantics.tap(occupied);
+    expect(actions, [
+      'select 1',
+      'inspect 2',
+      'occupied 3',
+      'select 1',
+      'inspect 2',
+      'occupied 3',
+    ]);
+
+    actions.clear();
+    await show(busy: true);
+    expect(_floorMapPainter(tester).layout, same(layout));
+    for (var i = 1; i <= 4; i++) {
+      await tapIndex(i);
+    }
+    expect(actions, isEmpty);
+    expect(
+      available.evaluate().single,
+      matchesSemantics(
+        label: 'S1，空闲',
+        isButton: true,
+        hasSelectedState: true,
+        hasTapAction: false,
+        isEnabled: false,
+        hasEnabledState: true,
+        textDirection: TextDirection.ltr,
+      ),
+    );
+    expect(hidden.evaluate(), isEmpty);
+
+    await show();
+    Focus.of(tester.element(_floorMapPaint)).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(actions, ['select 0', 'inspect 2', 'select 1']);
+    semantics.dispose();
+  });
+
+  test(
+    'projection counts adjacent bookings and preserves booking section order',
+    () {
+      final from = DateTime.utc(2026, 1, 5, 2);
+      final mid = from.add(const Duration(minutes: 30));
+      final until = mid.add(const Duration(minutes: 30));
+      final partial = seat(id: 'p', reservations: [(mid, until)]);
+      final full = seat(id: 'f', reservations: [(from, mid), (mid, until)]);
+      final list = LibrarySeatListProjection(
+        seats: [full, partial],
+        date: DateTime(2026, 1, 5),
+        startMinutes: 600,
+        endMinutes: 660,
+        selectedId: 'p',
+      );
+      expect(
+        [list.available, list.partial, list.occupied, list.inactive],
+        [0, 1, 1, 0],
+      );
+      expect(list.selectedStatus, isNull);
+      expect(() => list.entries.clear(), throwsUnsupportedError);
+      LibraryBooking booking(String id, int? status) => LibraryBooking(
+        id,
+        'room',
+        'seat',
+        '2026-01-05 10:00',
+        '2026-01-05 11:00',
+        status,
+      );
+      final active = booking('1', 4),
+          ended = booking('2', 128),
+          pending = booking('3', 2),
+          unknown = booking('4', null);
+      final rows = partitionLibraryBookings([
+        ended,
+        active,
+        unknown,
+        pending,
+      ], from);
+      expect(rows.focus, [active, pending]);
+      expect(rows.history, [ended, unknown]);
+    },
+  );
+
+  test(
+    'library windows merge, clip school-day bookings and retain qualifying gaps',
+    () {
+      final date = DateTime(2026, 1, 5);
+      expect(
+        normalizeLibraryHours([(810, 900), (600, 750), (750, 800), (10, 5)]),
+        [(600, 800), (810, 900)],
+      );
+      expect(normalizeLibraryHours([(4, 4)]), [(510, 1320)]);
+      final busy = seat(
+        reservations: [
+          (DateTime.utc(2026, 1, 4, 15), DateTime.utc(2026, 1, 5, 2, 30)),
+          (DateTime.utc(2026, 1, 5, 2, 20), DateTime.utc(2026, 1, 5, 3)),
+          (DateTime.utc(2026, 1, 5, 7), DateTime.utc(2026, 1, 6)),
+        ],
+      );
+      expect(libraryMinutesOnDate(DateTime.utc(2026, 1, 4, 15), date), -60);
+      final booked = libraryBookedIntervalsOnDate(busy, date, 600, 960);
+      expect(booked, [(600, 660), (900, 960)]);
+      expect(
+        libraryFreeGapsOnDate(
+          [(600, 680), (720, 960)],
+          booked,
+          minDuration: 30,
+        ),
+        [(720, 900)],
+      );
+    },
+  );
+  test('floor grouping retains order and leaves duplicate slots unmapped', () {
+    const north = LibraryArea('1', '二层北区', '二层'),
+        duplicate = LibraryArea('2', '北区', '二层'),
+        west = LibraryArea('3', '西A', '三层');
+    final groups = groupLibraryFloors([north, west, duplicate]);
+    expect(groups.map((g) => g.floor), ['二层', '三层']);
+    expect(classifyLibraryFloor('二层', [north]), LibraryFloorKind.floor2);
+    expect(groups.last.kind, LibraryFloorKind.standard3to5);
+    final zones = resolveFloorZones(groups.first);
+    expect(zones.mapped, {LibraryZoneSlot.north: north});
+    expect(zones.unmapped, [duplicate]);
+  });
+  test('seat projection keeps selection independent of search and filter', () {
+    final a = seat(label: 'A01'),
+        b = seat(id: '2', label: 'B01', viewOnly: true);
+    LibrarySeatListProjection project(
+      int? start,
+      String selected, {
+      LibrarySeatStatus? filter,
+    }) => LibrarySeatListProjection(
+      seats: [a, b],
+      date: DateTime(2026, 1, 5),
+      startMinutes: start,
+      endMinutes: 660,
+      query: ' b0 ',
+      selectedId: selected,
+      filter: filter,
+    );
+    final valid = project(600, '1', filter: LibrarySeatStatus.viewOnly);
+    expect([valid.total, valid.available, valid.inactive], [2, 1, 1]);
+    expect(valid.searchMatches, [(b, LibrarySeatStatus.viewOnly)]);
+    expect(valid.selectedSeat, a);
+    expect(valid.selectedStatus, LibrarySeatStatus.available);
+    for (final start in <int?>[null, 660, 800]) {
+      final invalid = project(start, '1');
+      expect(invalid.entries, [
+        (a, LibrarySeatStatus.closed),
+        (b, LibrarySeatStatus.viewOnly),
+      ]);
+      expect(invalid.selectedSeat, isNull);
+    }
+    expect(project(600, '2').selectedSeat, isNull);
+  });
+
+  test('library time conversion round trips and uses a 24-hour clock', () {
+    for (final (minutes, label) in [
+      (0, '00:00'),
+      (305, '05:05'),
+      (1439, '23:59'),
+    ]) {
+      final time = libraryTimeOfDay(minutes);
+      expect(libraryTimeMinutes(time), minutes);
+      expect(formatLibraryTime(time), label);
+    }
+  });
   final androidOnly = TargetPlatformVariant.only(TargetPlatform.android);
   final messenger =
       TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
@@ -1492,7 +2124,7 @@ void main() {
   );
 
   testWidgets(
-    'AppShell four-tab dock switches to 图书馆 lazily and Settings omits library shortcut',
+    'AppShell default 3-slot dock opens library from 更多, pins library lazily to slot 3, persists on restart, and isolates demo mode',
     variant: androidOnly,
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -1500,34 +2132,75 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
+      var areaCalls = 0;
       var seatCalls = 0;
       final reader = FakeLibrarySeatReader()
+        ..onAreas = () async {
+          areaCalls++;
+          return const [LibraryArea('32', '二层北区', '二层')];
+        }
         ..onSeats = (_, _) async {
           seatCalls++;
           return [seat(id: '10', label: '2N018')];
         };
+      final appearanceRepo = MemoryAppearanceRepository();
 
       await tester.pumpWidget(
-        app(MemoryRepository(const ScheduleData()), libraryReader: reader),
+        app(
+          MemoryRepository(const ScheduleData()),
+          libraryReader: reader,
+          appearanceRepository: appearanceRepo,
+        ),
       );
       await tester.pumpAndSettle();
 
-      expect(GlassNavigation.labels, ['今日', '课表', '图书馆', '设置']);
+      expect(GlassNavigation.labels, ['今日', '课表', '更多']);
+      expect(find.byKey(const ValueKey('tab-2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tab-3')), findsNothing);
+      expect(areaCalls, 0);
       expect(seatCalls, 0);
 
-      // Going straight from 今日 (0) to 设置 (3) must not wake the library reader
-      // and no longer shows the retired Settings library shortcut.
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
-      await tester.pumpAndSettle();
-      expect(seatCalls, 0);
-      expect(find.text('校园服务'), findsNothing);
-      expect(find.text('图书馆座位预约'), findsNothing);
-      expect(find.text('也可从底部“图书馆”栏直接进入'), findsNothing);
-
-      // Switching via bottom dock 图书馆 tab reaches the library page lazily.
+      // Going to 更多 and opening standalone 图书馆座位预约 keeps 3-slot dock and works.
       await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
+      expect(areaCalls, 0);
+      expect(seatCalls, 0);
 
+      final standaloneEntry = find.byKey(const ValueKey('more-library-seat'));
+      expect(standaloneEntry, findsOneWidget);
+      await tester.tap(standaloneEntry);
+      await tester.pumpAndSettle();
+      expect(areaCalls, 1);
+      expect(
+        find.byKey(const ValueKey('library-floor-card-二层')),
+        findsOneWidget,
+      );
+      final appBar = tester.widget<AppBar>(find.byType(AppBar));
+      expect(appBar.backgroundColor, Colors.transparent);
+      expect(appBar.surfaceTintColor, Colors.transparent);
+      expect(appBar.scrolledUnderElevation, 0);
+      await tester.tap(find.byKey(const ValueKey('dock-pin-library')));
+      await tester.pumpAndSettle();
+      expect(find.text('图书馆座位预约'), findsOneWidget);
+      expect(areaCalls, 1);
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
+
+      expect(appearanceRepo.value.pinnedDockFeature, PinnedDockFeature.library);
+      expect(find.byKey(const ValueKey('tab-3')), findsOneWidget);
+      expect(
+        tester
+            .widget<Semantics>(find.byKey(const ValueKey('tab-3')))
+            .properties
+            .selected,
+        isTrue,
+      );
+      expect(areaCalls, 1);
+      expect(seatCalls, 0);
+
+      // Switching via bottom dock 图书馆 tab reaches the embedded library page lazily.
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
       expect(
         tester
             .widget<Semantics>(find.byKey(const ValueKey('tab-2')))
@@ -1535,6 +2208,7 @@ void main() {
             .selected,
         isTrue,
       );
+      expect(areaCalls, 2);
       expect(seatCalls, 0);
       expect(
         find.byKey(const ValueKey('library-floor-card-二层')),
@@ -1547,6 +2221,48 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('library-refresh-button')));
       await tester.pumpAndSettle();
+      expect(seatCalls, 2);
+
+      // Cold restart preserves pinned 4-slot dock and keeps library lazy until selected.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        app(
+          MemoryRepository(const ScheduleData()),
+          libraryReader: reader,
+          appearanceRepository: appearanceRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('tab-3')), findsOneWidget);
+      expect(
+        tester
+            .widget<Semantics>(find.byKey(const ValueKey('tab-0')))
+            .properties
+            .selected,
+        isTrue,
+      );
+      expect(areaCalls, 2);
+      expect(seatCalls, 2);
+
+      // Demo mode isolates both embedded 图书馆 tab and standalone 更多 entry.
+      await tester.tap(find.text('先体验合成示例'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      expect(find.text('合成示例模式'), findsOneWidget);
+      expect(areaCalls, 2);
+      expect(seatCalls, 2);
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<AppArrowPreference>(
+              find.byKey(const ValueKey('more-library-seat')),
+            )
+            .enabled,
+        isFalse,
+      );
+      expect(areaCalls, 2);
       expect(seatCalls, 2);
       await tester.pumpWidget(const SizedBox());
     },
@@ -1594,7 +2310,7 @@ void main() {
       expect(find.text('平面分布 · 双指缩放或点选座位'), findsOneWidget);
 
       // Tap a seat in map -> floating selected capsule appears.
-      await tester.tap(find.text('2N001'));
+      await _tapFloorMapSeat(tester, '2N001');
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('library-selected-capsule')),
@@ -1815,8 +2531,7 @@ void main() {
         await tester.pumpAndSettle();
         await enterLibraryArea(tester);
 
-        await reveal(tester, find.text('2N001'));
-        await tester.tap(find.text('2N001'));
+        await _tapFloorMapSeat(tester, '2N001');
         await tester.pumpAndSettle();
         expectLibraryLiquidSurface(
           tester,
@@ -1913,19 +2628,12 @@ void main() {
       expect(zoomRect.overlaps(viewportRect), false);
       expect(zoomRect.bottom <= viewportRect.top, true);
 
-      final seatMaterials = find
-          .descendant(
-            of: find.byKey(const ValueKey('library-floor-map-viewer')),
-            matching: find.byType(Material),
-          )
-          .evaluate()
-          .toList();
-      expect(seatMaterials.length, items.length);
-
-      final rects = <Rect>[
-        for (final element in seatMaterials)
-          tester.getRect(find.byElementPredicate((e) => e == element)),
+      final rects = [
+        for (final call in _floorMapPaintCalls(tester))
+          if (call.memberName == #drawRRect)
+            (call.positionalArguments.first as RRect).outerRect,
       ];
+      expect(rects, hasLength(items.length));
       for (var i = 0; i < rects.length; i++) {
         for (var j = i + 1; j < rects.length; j++) {
           expect(
@@ -1943,7 +2651,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('library-map-zoom-in')));
       await tester.pumpAndSettle();
       expect(find.textContaining('225%'), findsOneWidget);
-      expect(find.text('3S049'), findsOneWidget);
+      expect(
+        _paintedFloorMapLabels(tester),
+        contains(_floorMapSeatRect(tester, '3S049').center),
+      );
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -2428,6 +3139,56 @@ void main() {
   );
 
   testWidgets(
+    'library floor highlight rebuilds only the recent zone material',
+    (tester) async {
+      var selections = 0;
+      await tester.pumpWidget(
+        appearanceScope(
+          MaterialApp(
+            builder: (context, child) => MiuixThemeBridge(child: child!),
+            home: Scaffold(
+              body: LibraryFloorSchematicView(
+                group: const LibraryFloorGroup(
+                  floor: '三层',
+                  kind: LibraryFloorKind.standard3to5,
+                  areas: [
+                    LibraryArea('31', '三层北区', '三层'),
+                    LibraryArea('33', '三层西A区', '三层'),
+                  ],
+                ),
+                recentZoneSlot: LibraryZoneSlot.north,
+                busy: false,
+                onSelectZone: (_, _, _) => selections++,
+                onBackToFloors: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      final board = find.byKey(
+        const ValueKey('library-floor-schematic-canvas'),
+      );
+      final north = find.byKey(const ValueKey('library-zone-north'));
+      final west = find.byKey(const ValueKey('library-zone-westA'));
+      Material materialOf(Finder zone) => tester.widget<Material>(
+        find.ancestor(of: zone, matching: find.byType(Material)).first,
+      );
+      final boardStack = tester.widget<SizedBox>(board).child;
+      final westMaterial = materialOf(west);
+      final northMaterial = materialOf(north);
+      final northHitTarget = tester.widget(north);
+      await tester.pump(AppMotion.libraryZoneHighlight ~/ 2);
+      expect(materialOf(north).color, isNot(northMaterial.color));
+      expect(materialOf(west), same(westMaterial));
+      expect(tester.widget(north), same(northHitTarget));
+      expect(tester.widget<SizedBox>(board).child, same(boardStack));
+      await tester.tap(north);
+      await tester.pumpAndSettle();
+      expect(selections, 1);
+    },
+  );
+
+  testWidgets(
     'Stage 8A 3-level spatial flow renders dedicated 2F map, L-shaped 西C dual-arm linkage, and lazy seat fetch',
     variant: androidOnly,
     (tester) async {
@@ -2527,7 +3288,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('library-zone-westC-east')));
       await tester.pumpAndSettle();
       expect(seatRequests, ['35']);
-      expect(find.text('3WC01'), findsOneWidget);
+      expect(
+        _paintedFloorMapLabels(tester),
+        contains(_floorMapSeatRect(tester, '3WC01').center),
+      );
       expect(find.text('中庭东南翼 · ↑ 北'), findsOneWidget);
 
       // Tapping locator pill returns to 3F schematic; tapping south arm of 西C also opens 西C.
@@ -2540,7 +3304,10 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('library-zone-westC-south')));
       await tester.pumpAndSettle();
       expect(seatRequests, ['35', '35']);
-      expect(find.text('3WC01'), findsOneWidget);
+      expect(
+        _paintedFloorMapLabels(tester),
+        contains(_floorMapSeatRect(tester, '3WC01').center),
+      );
 
       // 4F shows extra unmapped zone button cleanly beneath schematic.
       await tester.tap(find.byKey(const ValueKey('library-breadcrumb-floors')));
@@ -2845,6 +3612,57 @@ void main() {
   }
 
   test(
+    '200-seat maps stay disjoint with sparse and coincident coordinates',
+    () {
+      for (final (points, width) in [
+        (
+          [
+            for (var i = 0; i < 199; i++) (2.0 + i * .18, 45.0 + i % 2 * .01),
+            (99.0, 47.0),
+          ],
+          340.0,
+        ),
+        (
+          [
+            for (var i = 0; i < 193; i++)
+              (3.0 + i % 20 * 4.5, 3.0 + i ~/ 20 * 9),
+            for (var i = 0; i < 6; i++) (3.0, 3.0),
+            (3.01, 3.0),
+          ],
+          480.0,
+        ),
+        (List.filled(200, (50.0, 50.0)), 1.0),
+      ]) {
+        final layout = computeLibraryFloorMapLayout([
+          for (final (i, (x, y)) in points.indexed)
+            seat(id: 'seat-$i', label: 'Seat $i', x: x, y: y),
+        ], width);
+        expect(layout.positions.toSet(), hasLength(200));
+        expect(layout.sizes, hasLength(200));
+        expect(
+          layout.sizes.every((size) => size.isFinite && !size.isEmpty),
+          isTrue,
+        );
+        final rects = [
+          for (final (i, size) in layout.sizes.indexed)
+            Rect.fromCenter(
+              center: layout.positions[i],
+              width: size.width,
+              height: size.height,
+            ),
+        ];
+        for (var i = 0; i < rects.length; i++) {
+          expect(
+            rects.skip(i + 1).any(rects[i].overlaps),
+            isFalse,
+            reason: 'seat $i',
+          );
+        }
+      }
+    },
+  );
+
+  test(
     'Stage 8C isotropic layout keeps 西A区 compact and 南区 cloverleaf/edge rows square without overlap',
     () {
       final westASeats = <LibrarySeat>[
@@ -3053,21 +3871,19 @@ void main() {
       expect(find.byType(FilterChip), findsNothing);
 
       // 3. Dense 西A区 suppresses crowded labels consistently at 1.0x and reveals cleanly on zoom.
-      final seatTextCount1x = find
-          .descendant(
-            of: find.byKey(const ValueKey('library-floor-map-viewer')),
-            matching: find.byType(Text),
-          )
-          .evaluate()
-          .length;
-      expect(seatTextCount1x, 0);
+      expect(_paintedFloorMapLabels(tester), isEmpty);
 
       await tester.tap(find.byKey(const ValueKey('library-map-zoom-in')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('library-map-zoom-in')));
       await tester.pumpAndSettle();
-      expect(find.text('5WA001'), findsOneWidget);
-      expect(find.text('5WA048'), findsOneWidget);
+      expect(
+        _paintedFloorMapLabels(tester),
+        containsAll([
+          _floorMapSeatRect(tester, '5WA001').center,
+          _floorMapSeatRect(tester, '5WA048').center,
+        ]),
+      );
       await tester.pumpWidget(const SizedBox());
     },
   );

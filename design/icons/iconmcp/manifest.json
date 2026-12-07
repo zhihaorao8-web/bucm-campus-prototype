@@ -306,6 +306,12 @@
       "sha256": "6328193565058b9db70c8b324c77d0f21d30770a3f6f4cb28c2d1dd9b6873593",
       "label": "Globe",
       "set": "generic"
+    },
+    "pin": {
+      "name": "pushpin",
+      "sha256": "30cd36bc2defb536198a5a3c9810bd5135ee70858fa8da0a2c4f5dd5b7d1c935",
+      "label": "Pushpin",
+      "set": "interface"
     }
   },
   "materialAliases": {

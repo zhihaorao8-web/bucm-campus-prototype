@@ -1,4 +1,8 @@
 /// Public resource/bridge identifiers only. No session or credential values.
+abstract final class AppIdentity {
+  static const displayName = '小杏er';
+}
+
 abstract final class AppAssets {
   static const exportNavigation = 'assets/export-nav.js';
   static const coverage = 'assets/coverage-check.js';
@@ -11,6 +15,8 @@ abstract final class AppAssets {
   static const recordingBridge = 'assets/recording-api-bridge.js';
   static const appIcon = 'assets/app-icon.png';
   static const developerAvatar = 'assets/developer-avatar.png';
+  static const chatGptIcon = 'assets/chatgpt-icon.png';
+  static const geminiIcon = 'assets/gemini-icon.png';
 }
 
 abstract final class AppChannels {

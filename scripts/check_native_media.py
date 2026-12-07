@@ -19,6 +19,27 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / 'mobile/build/app/generated/synthetic-media'
 
 
+def render_rendition(ffmpeg, staging, size, rate_options, segment_prefix, filename):
+    subprocess.run([
+        ffmpeg, '-hide_banner', '-loglevel', 'error', '-y',
+        '-f', 'lavfi', '-i', f'testsrc2=size={size}:rate=10',
+        '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=22050',
+        '-t', '60', '-map_metadata', '-1', '-c:v', 'libx264',
+        '-profile:v', 'baseline', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast',
+        *rate_options, '-g', '20', '-keyint_min', '20', '-sc_threshold', '0',
+        '-c:a', 'aac', '-ac', '1', '-b:a', '16k', '-af', 'volume=0.03',
+        '-f', 'hls', '-hls_time', '2', '-hls_playlist_type', 'vod',
+        '-hls_segment_filename', str(staging / f'{segment_prefix}-%03d.ts'),
+        str(staging / filename),
+    ], check=True)
+    playlist = (staging / filename).read_text(encoding='utf-8')
+    parts = [line for line in playlist.splitlines() if line and not line.startswith('#')]
+    if ('#EXT-X-ENDLIST' not in playlist or not parts or
+            any(not re.fullmatch(rf'{segment_prefix}-\d{{3}}\.ts', part) for part in parts)):
+        raise SystemExit('Fixture must be a finite VOD with relative synthetic segment paths.')
+    return playlist, parts
+
+
 def generate(ffmpeg):
     (ROOT / 'build').mkdir(parents=True, exist_ok=True)
     OUTPUT.mkdir(parents=True, exist_ok=True)
@@ -26,24 +47,7 @@ def generate(ffmpeg):
         raise SystemExit('Synthetic output escaped the build directory.')
     with tempfile.TemporaryDirectory(prefix='synthetic-hls-', dir=ROOT / 'build') as staging:
         staging = Path(staging)
-        subprocess.run([
-            ffmpeg, '-hide_banner', '-loglevel', 'error', '-y',
-            '-f', 'lavfi', '-i', 'testsrc2=size=160x96:rate=10',
-            '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=22050',
-            '-t', '60', '-map_metadata', '-1', '-c:v', 'libx264',
-            '-profile:v', 'baseline', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast',
-            '-crf', '35', '-g', '20', '-keyint_min', '20', '-sc_threshold', '0',
-            '-c:a', 'aac', '-ac', '1', '-b:a', '16k', '-af', 'volume=0.03',
-            '-f', 'hls', '-hls_time', '2', '-hls_playlist_type', 'vod',
-            '-hls_segment_filename', str(staging / 'segment-%03d.ts'),
-            str(staging / 'index.m3u8'),
-        ], check=True)
-        playlist = (staging / 'index.m3u8').read_text(encoding='utf-8')
-        parts = [line for line in playlist.splitlines() if line and not line.startswith('#')]
-        if not parts or any(not re.fullmatch(r'segment-\d{3}\.ts', part) for part in parts):
-            raise SystemExit('Fixture playlist must reference relative synthetic TS assets only.')
-        if '#EXT-X-ENDLIST' not in playlist:
-            raise SystemExit('Fixture is not a finite VOD playlist.')
+        playlist, parts = render_rendition(ffmpeg, staging, '160x96', ['-crf', '35'], 'segment', 'index.m3u8')
         # A shorter PPT track reproduces real recordings with unequal stream lengths.
         lines = playlist.splitlines()
         end = lines.index(parts[-6]) - 1
@@ -51,14 +55,25 @@ def generate(ffmpeg):
         live = [line for line in lines if line not in ('#EXT-X-PLAYLIST-TYPE:VOD', '#EXT-X-ENDLIST')]
         (staging / 'live-start.m3u8').write_text('\n'.join(live) + '\n', encoding='utf-8')
         (staging / 'live-end.m3u8').write_text('\n'.join(live) + '\n#EXT-X-ENDLIST\n', encoding='utf-8')
+        _, hd_parts = render_rendition(ffmpeg, staging, '960x540',
+                                      ['-b:v', '1400k', '-maxrate', '1500k', '-bufsize', '2000k'],
+                                      'hd-segment', 'hd.m3u8')
+        if len(hd_parts) != len(parts):
+            raise SystemExit('HD fixture must be a matching finite synthetic VOD.')
+        (staging / 'adaptive.m3u8').write_text(
+            '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=180000,RESOLUTION=160x96\nindex.m3u8\n'
+            '#EXT-X-STREAM-INF:BANDWIDTH=1600000,RESOLUTION=960x540\nhd.m3u8\n',
+            encoding='utf-8',
+        )
         files = []
-        for name in ['index.m3u8', 'short.m3u8', 'live-start.m3u8', 'live-end.m3u8', *parts]:
+        for name in ['index.m3u8', 'short.m3u8', 'hd.m3u8', 'adaptive.m3u8',
+                     'live-start.m3u8', 'live-end.m3u8', *parts, *hd_parts]:
             content = (staging / name).read_bytes()
             (OUTPUT / name).write_bytes(content)
             files.append({'file': name, 'sha256': hashlib.sha256(content).hexdigest()})
         (OUTPUT / 'fixture.json').write_text(json.dumps({
             'schema': 1, 'synthetic': True, 'seconds': 60, 'files': files,
-            'recipe': 'lavfi testsrc2 160x96/10fps + low-level 440Hz sine, H264 baseline/AAC HLS VOD',
+            'recipe': 'lavfi testsrc2 160x96 and 960x540 at 10fps, 440Hz sine, H264 baseline/AAC HLS VOD',
         }, indent=2) + '\n', encoding='utf-8')
     print(f'Generated and hashed {len(files)} synthetic HLS assets; no school content.', flush=True)
 
@@ -67,6 +82,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ffmpeg', default=shutil.which('ffmpeg'))
     parser.add_argument('--device', help='Run isolated instrumentation on the only attached emulator.')
+    parser.add_argument('--offline', action='store_true', help='Resolve Gradle dependencies from the local cache.')
     args = parser.parse_args()
     if not args.ffmpeg or not Path(args.ffmpeg).is_file():
         parser.error('Provide --ffmpeg with a local FFmpeg executable (or add it to PATH).')
@@ -101,7 +117,10 @@ def main():
     summary.unlink(missing_ok=True)
     started = time.time()
     # A qualified task avoids running unrelated plugins' own instrumentation.
-    subprocess.run([str(gradle), ':app:connectedDebugAndroidTest', '-PcampusMediaTest=true', '--info'],
+    gradle_args = [str(gradle), ':app:connectedDebugAndroidTest', '-PcampusMediaTest=true', '--info']
+    if args.offline:
+        gradle_args.append('--offline')
+    subprocess.run(gradle_args,
                    cwd=ROOT / 'mobile/android', env=env, check=True)
     reports = ROOT / 'mobile/build/app/outputs/androidTest-results/connected/debug'
     cases = []
@@ -117,9 +136,9 @@ def main():
     expected = {'decodePauseUnifiedSeekSpeedAndAudio', 'layoutKeepsPositionAndReleasesDroppedDecoders',
                 'unequalStreamDurationSurvivesLayoutAndReopen', 'missingLocalAssetReportsErrorAndStops',
                 'onlyClockDecodesAudioAndFallbackRestoresIt', 'transientFocusStopsBothViewsAndExplicitPausePreventsResume',
-                'liveStartsNearDefaultPositionAndEndsWhenPlaylistCloses'}
+                'decodedVideoTracksFollowMainAndSmallRoles', 'liveStartsNearDefaultPositionAndEndsWhenPlaylistCloses'}
     if set(cases) != expected or len(cases) != len(expected):
-        raise SystemExit('Fresh JUnit reports did not include all native media checks.')
+        raise SystemExit(f'Fresh JUnit reports did not include all {len(expected)} native media checks.')
     if fingerprints != {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest() for path in sources}:
         raise SystemExit('Native sources changed during the check; rerun against a stable tree.')
     summary.write_text(json.dumps({
@@ -127,7 +146,7 @@ def main():
         'seconds': round(time.time() - started, 2), 'nativeSources': fingerprints,
         'fixtureSHA256': hashlib.sha256((OUTPUT / 'fixture.json').read_bytes()).hexdigest(),
     }, indent=2) + '\n', encoding='utf-8')
-    print(f'Verified {len(cases)} fresh native synthetic media checks. Summary saved under build/.', flush=True)
+    print(f'Verified all {len(expected)} fresh native synthetic media checks; summary saved under build/.', flush=True)
 
 
 if __name__ == '__main__':

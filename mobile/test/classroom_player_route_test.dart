@@ -4,13 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:campus_schedule/ui/app_theme.dart';
-import 'package:campus_schedule/ui/classroom_player_page.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
+import 'package:campus_schedule/ui/classroom/classroom_player_page.dart';
 import 'package:campus_schedule/platform/classroom_player.dart';
 import 'classroom_player_test.dart' show snapshot;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:campus_schedule/ui/classroom_player_route.dart';
-import 'package:campus_schedule/ui/classroom_recording_timeline.dart';
+import 'package:campus_schedule/ui/classroom/classroom_player_route.dart';
+import 'package:campus_schedule/ui/classroom/classroom_recording_timeline.dart';
 import 'support/memory_appearance.dart';
 
 void main() {

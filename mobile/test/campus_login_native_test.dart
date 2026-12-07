@@ -8,7 +8,7 @@ import 'package:campus_schedule/data/classroom_playback_progress.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
 import 'package:campus_schedule/platform/campus_native_login.dart';
 import 'package:campus_schedule/platform/school_adapter.dart';
-import 'package:campus_schedule/ui/campus_login_page.dart';
+import 'package:campus_schedule/ui/auth/campus_login_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';

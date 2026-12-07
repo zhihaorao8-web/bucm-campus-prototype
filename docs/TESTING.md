@@ -1,6 +1,6 @@
 # 分层测试与排查入口
 
-更新：2026-11-16。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见VERSIONING。
+更新：2026-12-03。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见VERSIONING。
 
 ## 日常命令
 
@@ -32,12 +32,12 @@ python scripts/check.py --module docs --module tooling
 | 模块 | 宿主检查 | Flutter合成测试 |
 |---|---|---|
 | docs | 仓库已跟踪/未忽略新增Markdown的本地链接目标 | 无；不检查外链与页内锚点 |
-| schedule | 周次/教师/作息Java、合成示例标记 | 课程模型、差异/新鲜度、今日焦点、周网格/层叠/星期及相邻错色 |
-| storage | 无Java/Node | 原子文件、课表恢复、目录（含旧关联清理）、续播存储、外观；覆盖相应仓库读写与失败保护 |
-| classroom | 目录DOM、入口导航、目录API和桥接Node | 课程匹配、分页/来源组、进度、连接/恢复、短时缓存、时间线、提示与诊断 |
+| schedule | 周次/教师/作息Java、合成示例标记 | 课程模型、差异/新鲜度、今日焦点、周网格/层叠/星期、学期内找课及相邻错色 |
+| storage | 无Java/Node | 原子文件、课表恢复、目录（含旧关联清理）、续播存储、外观与底栏固定入口偏好；覆盖相应仓库读写与失败保护 |
+| classroom | 目录DOM、入口导航、目录API和桥接Node | 课程匹配、分页/来源组、批量队列、录播角标、进度、连接/恢复、短时缓存、时间线、提示与诊断 |
 | player | 独立媒体传输Java、播放准备Node | 播放控制器、路由、横屏、控件显隐、手势/进度条预览、小窗与续播 |
-| ui | 图标资产摘要与许可检查 | 主题、导航、设置、外观、材质/按压、课堂列表、艺术标题、语录及图书馆只读查询页 |
-| adapter | 课表解析/XLS/作息/教师Java，导出/DOM范围/缩放Node，图书馆只读和单次写入脚本的字段及权限边界 | 课程模型、学校URL/认证边界、图书馆时段状态、会话切换、预约确认及取消回查 |
+| ui | 图标资产摘要与许可检查 | 主题、导航与底栏自选入口、设置、外观、材质/按压、课堂列表、艺术标题、语录、图书馆、原生校园登录与校方加载视图、考试安排、课程成绩和体测成绩查询页 |
+| adapter | 课表解析/XLS/作息/教师Java，导出/DOM范围/缩放Node，图书馆读写边界，教务查询表单、网关、新结果框、空结果和分页回退 | 课程模型、学校URL/认证与原生直连登录边界、图书馆时段状态、会话切换、预约确认及取消回查，考试安排、课程成绩与体测成绩的模型和会话 |
 | tooling | 检查调度Python回归、图标、示例标记 | 无 |
 
 模块是当前测试文件的命名集合，不宣称已拆成独立Dart package，也不宣称每个文件内只有一个测试层级。准确集合以check_plan.py输出为准；新增/删除Flutter或Java/Node测试必须更新注册表，否则立即报错，不默默跳过。预览截图显式排除，见下文。
@@ -52,7 +52,7 @@ python scripts/check.py --module docs --module tooling
 |---|---|
 | schedule-import | Java XLS/DOM导航→课程/时间模型→差异/更新时间→存储恢复；不操作Android或真实导出 |
 | classroom-import | 元数据/完整名称→全部来源分页→任务/整组保存；含API及DOM桥，自动跑开启直取专项 |
-| auth-recovery | 访问探测、认证等待/门户/超时、取消/迟到回调、恢复录播目录或重新核对原课时与播放权限。包含直取时序及 `campus_login_contract_test.dart` 的录播、图书馆账号密码与短信接续合成模型 |
+| auth-recovery | 访问探测、认证等待/门户/超时、取消/迟到回调、恢复录播目录或重新核对原课时与播放权限。包含直取时序、`campus_login_contract_test.dart`、`campus_login_native_test.dart` 与 `school_loading_view_test.dart` 的录播、图书馆账号密码、短信接续及原生加载视图合成模型 |
 | playback-resume | 原生准备/移交→路由→续播选择/保存/清理及控制；仅Java传输/JS准备与Dart模拟，不实际解码或访问学校 |
 | storage-recovery | 原子暂存/提交/失败→课表备份→目录旧文件清理→进度/外观；仅合成临时文件 |
 
@@ -84,13 +84,15 @@ python scripts/check.py --module docs --module tooling
 
 预览：在mobile目录运行`flutter test --no-pub test/preview_capture_test.dart --dart-define=CAPTURE_PREVIEW=true`，需要该测试约定的本机字体，只生成合成图。不会用截图存在代替目检或真机体验。
 
-方法通道使用 `flutter test integration_test/school_adapter_test.dart -d <指定模拟器>`。R8 XLS 使用 `connectedReleaseAndroidTest -PcampusReleaseParserTest=true` 隔离目标。媒体复用 `scripts/check_native_media.py` 运行录播回归及合成直播起播和下播检查。完整参数、设备限制和隔离后重建正常包名规则见 [FLUTTER](FLUTTER.md#原生合成媒体检查)。
+方法通道使用 `flutter test integration_test/school_adapter_test.dart -d <指定模拟器>`。R8 XLS 使用 `connectedReleaseAndroidTest -PcampusReleaseParserTest=true` 隔离目标。`scripts/check_native_media.py` 运行八项原生媒体检查，覆盖录播、小窗 HLS 档位与合成直播起播和下播。完整参数、设备限制和隔离后重建正常包名规则见 [FLUTTER](FLUTTER.md#原生合成媒体检查)。
 
 液态玻璃底座：`flutter test --no-pub integration_test/liquid_glass_test.dart -d <指定模拟器>` 使用合成渐变背景，检查 Impeller 支持、两种尺寸/主题的采样方向与 Shader 相对普通滤镜的像素差异。测试应用直接构造公共组件，后续业务入口及物理真机性能另验。设备命令与宿主 Flutter 检查串行执行。
 
 控件设备场景为 `integration_test/liquid_glass_controls_test.dart`，仅写合成截图至应用临时目录。使用预构建测试包配合 `flutter drive --use-application-binary` 时须显式添加 `--keep-app-running`，该命令默认结束会卸载应用，正常包名测试可能清除本机课表及学校会话。结束后覆盖安装正常入口。
 
 焦点列表与图书馆专项分别为 `integration_test/liquid_glass_focus_test.dart` 和 `integration_test/liquid_glass_library_test.dart`。前者验证内容自然高度下的有界滤镜，后者复用宿主 FakeLibrarySeatReader 进入选座与预约票卡，断言0预约/取消调用及大字胶囊文字未省略。截图均为合成数据，不提交仓库。
+
+底栏固定常用入口专项为 `integration_test/pinned_dock_teaching_test.dart`，在隔离模拟器离线模式下使用合成教务会话覆盖 320dp 浅色 1.5x 与深色 2.0x、考试/成绩/体测三个固定入口的切换与移除、切入/横滑零联网零认证、人工主动连接查询以及离页/移除时在途释放。
 
 ## 输出与失败定位
 

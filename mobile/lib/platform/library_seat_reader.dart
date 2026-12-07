@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import '../config/network_policy.dart';
@@ -9,7 +10,8 @@ import '../domain/library_seats.dart';
 import '../domain/schedule.dart';
 import 'campus_login_navigation.dart';
 import 'library_seat_navigation.dart';
-import 'school_adapter.dart';
+import 'restricted_webview.dart';
+import 'session_epoch_guard.dart';
 
 enum LibraryReadFailure { login, unavailable }
 
@@ -37,29 +39,89 @@ class LibraryWriteResult {
   final String reason;
 }
 
-class LibrarySeatReader {
+class LibrarySeatReader with WidgetsBindingObserver {
   HeadlessInAppWebView? _view;
   Future<InAppWebViewController?>? _opening;
   HeadlessInAppWebView? _reuseView;
   Completer<bool>? _reuseDone;
+  Timer? _idleTimer;
+  VoidCallback? _stopSessionListener;
+  int _generation = 0;
+  int _activeRequests = 0;
+  bool _releaseWhenIdle = false;
   static const _document = '$_origin$_path';
   static const _origin = LibrarySeatPolicy.origin;
   static const _path = LibrarySeatPolicy.document;
 
-  Future<InAppWebViewController?> _open() async {
+  bool _isBackground(AppLifecycleState? state) =>
+      state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
+
+  Future<T> _useReader<T>(Future<T> Function() request) async {
+    _idleTimer?.cancel();
+    _idleTimer = null;
+    if (_stopSessionListener == null) {
+      final binding = WidgetsBinding.instance;
+      binding.addObserver(this);
+      _releaseWhenIdle = _isBackground(binding.lifecycleState);
+      _stopSessionListener = schoolSessionEpoch.listen(() {
+        // Session invalidation intentionally supersedes even in-flight work.
+        unawaited(_reclaim());
+      });
+    }
+    final generation = _generation;
+    _activeRequests++;
+    try {
+      return await request();
+    } finally {
+      _finishRequest(generation);
+    }
+  }
+
+  void _finishRequest(int generation) {
+    if (generation != _generation) return;
+    _activeRequests--;
+    if (_activeRequests != 0 || _opening == null) return;
+    if (_releaseWhenIdle) {
+      unawaited(_reclaim());
+    } else {
+      _idleTimer = Timer(LibrarySeatPolicy.idleViewTimeout, _requestReclaim);
+    }
+  }
+
+  void _requestReclaim() {
+    _idleTimer?.cancel();
+    _idleTimer = null;
+    _releaseWhenIdle = true;
+    if (_activeRequests == 0) unawaited(_reclaim());
+  }
+
+  Future<void> _reclaim() async {
+    try {
+      await reset();
+    } catch (_) {
+      // Detachment is synchronous. A native disposal failure must not prevent
+      // the next user action from opening a new reader.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_isBackground(state)) _requestReclaim();
+  }
+
+  @override
+  void didHaveMemoryPressure() => _requestReclaim();
+
+  Future<InAppWebViewController?> _open(int generation) async {
+    await ensureWebViewDebuggingDisabled();
+    if (generation != _generation) return null;
     final ready = Completer<InAppWebViewController?>();
     final view = HeadlessInAppWebView(
       initialUrlRequest: URLRequest(url: WebUri(_document)),
-      initialSettings: InAppWebViewSettings(
-        javaScriptEnabled: true,
-        useShouldOverrideUrlLoading: true,
-        allowContentAccess: false,
-        allowFileAccess: false,
-        javaScriptCanOpenWindowsAutomatically: false,
+      initialSettings: restrictedWebViewSettings(
         supportMultipleWindows: true,
-        thirdPartyCookiesEnabled: false,
-        isInspectable: false,
-        mixedContentMode: MixedContentMode.MIXED_CONTENT_NEVER_ALLOW,
+        // This inline document has no forms. Preserve the plugin default.
+        saveFormData: true,
       ),
       shouldOverrideUrlLoading: (_, request) async =>
           request.request.url?.toString() == _document
@@ -81,8 +143,7 @@ class LibrarySeatReader {
           ready.complete(null);
         }
       },
-      onReceivedServerTrustAuthRequest: (_, _) async =>
-          ServerTrustAuthResponse(action: ServerTrustAuthResponseAction.CANCEL),
+      onReceivedServerTrustAuthRequest: cancelWebViewServerTrust,
     );
     _view = view;
     await view.run();
@@ -95,8 +156,11 @@ class LibrarySeatReader {
   }
 
   Future<bool> tryReuseCampusSession() async {
-    await reset();
-    final revision = SchoolAdapter.sessionChanges.value;
+    final resetDone = reset();
+    final generation = _generation;
+    await resetDone;
+    if (generation != _generation) return false;
+    final revision = schoolSessionEpoch.capture();
     final done = Completer<bool>();
     Timer? poll;
     var document = 0;
@@ -119,7 +183,7 @@ class LibrarySeatReader {
       if (!identical(_reuseView, owner) ||
           done.isCompleted ||
           doc != document ||
-          revision != SchoolAdapter.sessionChanges.value) {
+          !schoolSessionEpoch.isCurrent(revision)) {
         return;
       }
       var ready = false;
@@ -136,7 +200,7 @@ class LibrarySeatReader {
       if (!identical(_reuseView, owner) ||
           done.isCompleted ||
           doc != document ||
-          revision != SchoolAdapter.sessionChanges.value) {
+          !schoolSessionEpoch.isCurrent(revision)) {
         return;
       }
       if (ready) {
@@ -168,25 +232,22 @@ class LibrarySeatReader {
       }
     }
 
-    SchoolAdapter.sessionChanges.addListener(sessionChanged);
+    final stopListening = schoolSessionEpoch.listen(sessionChanged);
     _reuseDone = done;
     try {
+      await ensureWebViewDebuggingDisabled();
+      if (!identical(_reuseDone, done) ||
+          done.isCompleted ||
+          !schoolSessionEpoch.isCurrent(revision)) {
+        return false;
+      }
       view = HeadlessInAppWebView(
         initialUrlRequest: URLRequest(
           url: WebUri(SchoolEndpoints.librarySeatHome),
         ),
-        initialSettings: InAppWebViewSettings(
-          javaScriptEnabled: true,
-          domStorageEnabled: true,
-          useShouldOverrideUrlLoading: true,
+        initialSettings: restrictedWebViewSettings(
           supportMultipleWindows: true,
-          allowFileAccess: false,
-          allowContentAccess: false,
-          thirdPartyCookiesEnabled: false,
           cacheEnabled: false,
-          saveFormData: false,
-          isInspectable: false,
-          mixedContentMode: MixedContentMode.MIXED_CONTENT_NEVER_ALLOW,
         ),
         shouldOverrideUrlLoading: (_, action) async {
           if (librarySeatNavigation(action.request.url?.toString())) {
@@ -196,16 +257,11 @@ class LibrarySeatReader {
           return NavigationActionPolicy.CANCEL;
         },
         onCreateWindow: (_, _) async => false,
-        onReceivedServerTrustAuthRequest: (_, _) async {
+        onReceivedServerTrustAuthRequest: (web, challenge) async {
           finish(false);
-          return ServerTrustAuthResponse(
-            action: ServerTrustAuthResponseAction.CANCEL,
-          );
+          return cancelWebViewServerTrust(web, challenge);
         },
-        onPermissionRequest: (_, request) async => PermissionResponse(
-          resources: request.resources,
-          action: PermissionResponseAction.DENY,
-        ),
+        onPermissionRequest: denyWebViewPermission,
         onLoadStart: (_, url) {
           if (!librarySeatNavigation(url?.toString())) {
             finish(false);
@@ -224,10 +280,10 @@ class LibrarySeatReader {
         },
       );
       _reuseView = view;
-      if (revision != SchoolAdapter.sessionChanges.value) return false;
+      if (!schoolSessionEpoch.isCurrent(revision)) return false;
       await view.run();
       if (!identical(_reuseView, view) ||
-          revision != SchoolAdapter.sessionChanges.value) {
+          !schoolSessionEpoch.isCurrent(revision)) {
         return false;
       }
       return await done.future.timeout(
@@ -237,7 +293,7 @@ class LibrarySeatReader {
     } catch (_) {
       return false;
     } finally {
-      SchoolAdapter.sessionChanges.removeListener(sessionChanged);
+      stopListening();
       poll?.cancel();
       if (!done.isCompleted) done.complete(false);
       if (identical(_reuseDone, done)) _reuseDone = null;
@@ -249,6 +305,17 @@ class LibrarySeatReader {
   }
 
   Future<void> reset() async {
+    _generation++;
+    _activeRequests = 0;
+    _idleTimer?.cancel();
+    _idleTimer = null;
+    _releaseWhenIdle = false;
+    final stopListening = _stopSessionListener;
+    if (stopListening != null) {
+      _stopSessionListener = null;
+      stopListening();
+      WidgetsBinding.instance.removeObserver(this);
+    }
     final view = _view;
     final reuseView = _reuseView;
     final reuseDone = _reuseDone;
@@ -265,8 +332,11 @@ class LibrarySeatReader {
     ]);
   }
 
-  Future<Map<String, dynamic>> _read(Map<String, Object> job) async {
-    final opening = _opening ??= _open();
+  Future<Map<String, dynamic>> _read(Map<String, Object> job) =>
+      _useReader(() => _readCommand(job));
+
+  Future<Map<String, dynamic>> _readCommand(Map<String, Object> job) async {
+    final opening = _opening ??= _open(_generation);
     final web = await opening.catchError((Object _) => null);
     if (web == null || !identical(_opening, opening)) {
       if (identical(_opening, opening)) await reset();
@@ -276,9 +346,7 @@ class LibrarySeatReader {
       final src = await rootBundle.loadString(LibrarySeatPolicy.readAsset);
       if (!identical(_opening, opening)) throw LibraryReadFailure.unavailable;
       final response = await web
-          .callAsyncJavaScript(
-            functionBody: _scriptWithCommand(src, job),
-          )
+          .callAsyncJavaScript(functionBody: _scriptWithCommand(src, job))
           .timeout(LibrarySeatPolicy.timeout + const Duration(seconds: 2));
       final value = response?.value;
       if (!identical(_opening, opening) ||
@@ -351,8 +419,11 @@ class LibrarySeatReader {
     'page': page,
   });
 
-  Future<LibraryWriteResult> _write(Map<String, Object> command) async {
-    final opening = _opening ??= _open();
+  Future<LibraryWriteResult> _write(Map<String, Object> command) =>
+      _useReader(() => _writeCommand(command));
+
+  Future<LibraryWriteResult> _writeCommand(Map<String, Object> command) async {
+    final opening = _opening ??= _open(_generation);
     final web = await opening.catchError((Object _) => null);
     if (web == null || !identical(_opening, opening)) {
       if (identical(_opening, opening)) await reset();
@@ -378,7 +449,8 @@ class LibrarySeatReader {
         return const LibraryWriteResult(LibraryWriteStatus.uncertain);
       }
       final payload = jsonDecode(value) as Map<String, dynamic>;
-      String field(String key) => payload[key] is String ? payload[key] as String : '';
+      String field(String key) =>
+          payload[key] is String ? payload[key] as String : '';
       switch (payload['status']) {
         case 'ok':
           return LibraryWriteResult(
@@ -409,7 +481,9 @@ class LibrarySeatReader {
     } catch (_) {
       if (identical(_opening, opening)) await reset();
       return LibraryWriteResult(
-        invoked ? LibraryWriteStatus.uncertain : LibraryWriteStatus.precheckFailed,
+        invoked
+            ? LibraryWriteStatus.uncertain
+            : LibraryWriteStatus.precheckFailed,
       );
     }
   }

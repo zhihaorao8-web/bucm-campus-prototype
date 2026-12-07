@@ -1,12 +1,15 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/domain/schedule.dart';
-import 'package:campus_schedule/ui/acrylic_surface.dart';
-import 'package:campus_schedule/ui/liquid_glass_surface.dart';
-import 'package:campus_schedule/ui/today_focus.dart';
-import 'package:campus_schedule/ui/app_theme.dart';
+import 'package:campus_schedule/ui/common/acrylic_surface.dart';
+import 'package:campus_schedule/ui/common/liquid_glass_surface.dart';
+import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
+import 'package:campus_schedule/ui/schedule/today_focus.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
 import 'support/memory_appearance.dart';
 import 'schedule_test.dart' show sample;
@@ -96,7 +99,7 @@ void main() {
         expect(find.text('有2门课程重叠'), findsOneWidget);
         expect(
           tester
-              .widget<LinearProgressIndicator>(
+              .widget<WavyProgressIndicator>(
                 find.byKey(const ValueKey('today-lesson-progress')),
               )
               .value,
@@ -119,7 +122,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('下一节课'), findsOneWidget);
         expect(find.text('30 分钟后开始'), findsOneWidget);
-        expect(find.byType(LinearProgressIndicator), findsNothing);
+        expect(find.byType(WavyProgressIndicator), findsNothing);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       },
@@ -267,6 +270,168 @@ void main() {
         expect(find.text(lesson.course.name), findsOneWidget, reason: mode);
         expect(tester.takeException(), isNull, reason: mode);
       }
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'wavy lesson progress animates smoothly in foreground and stops under reduced motion, hidden route, background, and boundary values',
+    (tester) async {
+      Future<void> mountWave({
+        required double value,
+        bool dark = false,
+        bool highContrast = false,
+        bool reduced = false,
+        bool visible = true,
+        bool ambientEnabled = true,
+      }) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              ambientMotionEnabledProvider.overrideWithValue(ambientEnabled),
+              appearanceRepositoryProvider.overrideWithValue(
+                MemoryAppearanceRepository(),
+              ),
+            ],
+            child: MaterialApp(
+              theme: appTheme(dark ? Brightness.dark : Brightness.light),
+              themeAnimationDuration: Duration.zero,
+              home: MediaQuery(
+                data: MediaQueryData(
+                  disableAnimations: reduced,
+                  highContrast: highContrast,
+                ),
+                child: TickerMode(
+                  enabled: visible,
+                  child: Scaffold(
+                    body: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: WavyProgressIndicator(
+                        key: const ValueKey('test-wavy-progress'),
+                        value: value,
+                        semanticsLabel: '当前授课分段进度',
+                        semanticsValue: '${(value * 100).round()}%',
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        if (reduced || !visible || !ambientEnabled) {
+          await tester.pumpAndSettle();
+        }
+      }
+
+      for (final dark in [false, true]) {
+        for (final highContrast in [false, true]) {
+          for (final value in [0.0, 0.5, 1.0]) {
+            await mountWave(
+              value: value,
+              dark: dark,
+              highContrast: highContrast,
+              reduced: true,
+            );
+            expect(find.byType(WavyProgressIndicator), findsOneWidget);
+            expect(tester.binding.transientCallbackCount, 0);
+            expect(tester.takeException(), isNull);
+          }
+        }
+      }
+
+      await tester.pumpWidget(const SizedBox());
+      await mountWave(value: 0.5);
+      final semantics = tester.getSemantics(
+        find.byKey(const ValueKey('test-wavy-progress')),
+      );
+      expect(semantics.label, '当前授课分段进度');
+      expect(semantics.value, '50%');
+
+      final wavePaint = find.descendant(
+        of: find.byType(WavyProgressIndicator),
+        matching: find.byType(CustomPaint),
+      );
+      final paintBoundary = tester.renderObject<RenderRepaintBoundary>(
+        find
+            .ancestor(of: wavePaint, matching: find.byType(RepaintBoundary))
+            .first,
+      );
+      PictureLayer picture() =>
+          paintBoundary.debugLayer!.firstChild! as PictureLayer;
+      Future<List<int>> pixels() async => (await tester.runAsync(() async {
+        final image = await paintBoundary.toImage();
+        try {
+          return (await image.toByteData())!.buffer.asUint8List();
+        } finally {
+          image.dispose();
+        }
+      }))!;
+
+      // A pump only renders a scheduled frame. In this fixture only the
+      // wave's timer can ask for paint between these simulated vsyncs.
+      await tester.pump();
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      final beforePixels = await pixels();
+      var lastPicture = picture();
+      var paints = 0;
+      for (var frame = 0; frame < 120; frame++) {
+        await tester.pump(const Duration(microseconds: 8333));
+        final nextPicture = picture();
+        if (!identical(lastPicture, nextPicture)) paints++;
+        lastPicture = nextPicture;
+        expect(tester.binding.transientCallbackCount, 0);
+      }
+      expect(paints, inInclusiveRange(29, 31));
+      expect(listEquals(beforePixels, await pixels()), isFalse);
+
+      double phase() => WavyProgressIndicator.debugPhase(
+        tester.element(find.byKey(const ValueKey('test-wavy-progress'))),
+      )!;
+      expect(tester.binding.transientCallbackCount, 0);
+      final phaseAfterOneSecond = phase();
+      expect(phaseAfterOneSecond, closeTo(1000 / 2400, .005));
+      await tester.pump(const Duration(milliseconds: 240));
+      expect(
+        ((phase() - phaseAfterOneSecond) % 1.0 + 1.0) % 1.0,
+        closeTo(240 / 2400, .01),
+      );
+      expect(tester.binding.transientCallbackCount, 0);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, 0);
+      final pausedPhase = phase();
+      lastPicture = picture();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(phase(), pausedPhase);
+      expect(picture(), same(lastPicture));
+      expect(tester.binding.transientCallbackCount, 0);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(
+        tester.binding.transientCallbackCount,
+        0,
+        reason: 'the resumed wave uses the steady timer, not a vsync ticker',
+      );
+      await tester.pump(const Duration(milliseconds: 240));
+      expect(
+        ((phase() - pausedPhase) % 1.0 + 1.0) % 1.0,
+        closeTo(240 / 2400, .01),
+      );
+      expect(tester.binding.transientCallbackCount, 0);
+
+      await mountWave(value: 0.5, visible: false);
+      expect(tester.binding.transientCallbackCount, 0);
+
+      await mountWave(value: 0.5, reduced: true);
+      expect(find.byType(WavyProgressIndicator), findsOneWidget);
+      expect(tester.binding.transientCallbackCount, 0);
+
+      await mountWave(value: 0.5, ambientEnabled: false);
+      expect(tester.binding.transientCallbackCount, 0);
+
       await tester.pumpWidget(const SizedBox());
     },
   );

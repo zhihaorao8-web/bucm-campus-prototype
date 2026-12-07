@@ -1,12 +1,24 @@
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
-import 'package:campus_schedule/ui/app_shell.dart';
-import 'package:campus_schedule/ui/app_theme.dart';
-import 'package:campus_schedule/ui/glass_navigation.dart';
-import 'package:campus_schedule/ui/liquid_glass_surface.dart';
+import 'package:campus_schedule/application/schedule_controller.dart';
+import 'package:campus_schedule/design/app_tokens.dart';
+import 'package:campus_schedule/design/backdrop_styles.dart';
+import 'package:campus_schedule/domain/library_seats.dart';
+import 'package:campus_schedule/platform/app_platform.dart';
+import 'package:campus_schedule/platform/library_seat_reader.dart';
+import 'package:campus_schedule/ui/shell/app_shell.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
+import 'package:campus_schedule/ui/shell/glass_navigation.dart';
+import 'package:campus_schedule/ui/common/liquid_glass_surface.dart';
+import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
+import 'support/memory_appearance.dart';
 import 'ui_test.dart' show app;
 import 'schedule_test.dart' show MemoryRepository;
 import 'week_grid_test.dart' show weeklyPreviewData;
@@ -30,6 +42,7 @@ void main() {
             MemoryRepository(weeklyPreviewData(DateTime.now())),
             dark: dark,
             scale: scale,
+            pinnedDockFeature: PinnedDockFeature.library,
           ),
         );
         await tester.pumpAndSettle();
@@ -64,14 +77,14 @@ void main() {
           expect(tester.getSize(target).height, closeTo(targetHeight, .5));
         }
         await tester.pumpAndSettle();
-        final settingsTitle = find.descendant(
+        final moreTitle = find.descendant(
           of: find.byKey(
-            const PageStorageKey('settings-page'),
+            const PageStorageKey('more-page'),
             skipOffstage: false,
           ),
           matching: find.text('登录校园账号', skipOffstage: false),
         );
-        final settingsY = tester.getTopLeft(settingsTitle).dy;
+        final moreY = tester.getTopLeft(moreTitle).dy;
         await tester.tap(find.byKey(const ValueKey('tab-0')));
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('tab-3')));
@@ -79,8 +92,8 @@ void main() {
         for (var frame = 0; frame < 13; frame++) {
           await tester.pump(const Duration(milliseconds: 20));
           expect(
-            tester.getTopLeft(settingsTitle).dy,
-            closeTo(settingsY, .5),
+            tester.getTopLeft(moreTitle).dy,
+            closeTo(moreY, .5),
             reason:
                 'Cold non-adjacent destination must already have its final insets',
           );
@@ -94,7 +107,11 @@ void main() {
       },
     );
   }
-  Future<void> mount(WidgetTester tester, {bool reduced = false}) async {
+  Future<void> mount(
+    WidgetTester tester, {
+    bool reduced = false,
+    PinnedDockFeature pinned = PinnedDockFeature.library,
+  }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -103,10 +120,36 @@ void main() {
       app(
         MemoryRepository(weeklyPreviewData(DateTime.now())),
         reduceMotion: reduced,
+        pinnedDockFeature: pinned,
       ),
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'vertical scroll changes header tint and reuses the actions list',
+    (tester) async {
+      await mount(tester);
+      final today = find.byKey(const PageStorageKey('today-page'));
+      final topBar = find.byKey(const ValueKey('topbar-0'));
+      final scroll = tester.widget<ListView>(today).controller!;
+      expect(
+        scroll.position.maxScrollExtent,
+        greaterThan(AppHeader.fadeDistance),
+      );
+      final initial = tester.widget<MiuixTopAppBar>(topBar);
+      var tint = initial.blurTintAlpha;
+
+      for (final fraction in [.25, .5, .75]) {
+        scroll.jumpTo(AppHeader.fadeDistance * fraction);
+        await tester.pump();
+        final updated = tester.widget<MiuixTopAppBar>(topBar);
+        expect(updated.blurTintAlpha, greaterThan(tint));
+        expect(identical(updated.actions, initial.actions), isTrue);
+        tint = updated.blurTintAlpha;
+      }
+    },
+  );
 
   testWidgets(
     'navigation moves content and dock together and retargets rapid taps',
@@ -348,6 +391,25 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
 
+      await tester.pumpWidget(
+        app(
+          MemoryRepository(weeklyPreviewData(DateTime.now())),
+          dark: true,
+          scale: 2.0,
+          pinnedDockFeature: PinnedDockFeature.library,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final pinnedLabels = GlassNavigation.labelsFor(PinnedDockFeature.library);
+      for (var i = 0; i < pinnedLabels.length; i++) {
+        final tabSize = tester.getSize(find.byKey(ValueKey('tab-$i')));
+        expect(tabSize.width, greaterThanOrEqualTo(48));
+        expect(tabSize.height, greaterThanOrEqualTo(48));
+        expect(find.text(pinnedLabels[i]), findsWidgets);
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+
       tester.view.physicalSize = const Size(600, 844);
       tester.view.devicePixelRatio = 1;
       var selected = 0;
@@ -399,4 +461,1102 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets(
+    'AppShell backdrop tracks swipe gestures, cancels cleanly, and converges on rapid retargeting',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      Future<void> mountShell({bool reduced = false}) async {
+        final container = ProviderContainer(
+          overrides: [
+            ambientMotionEnabledProvider.overrideWithValue(false),
+            repositoryProvider.overrideWithValue(
+              MemoryRepository(weeklyPreviewData(DateTime.now())),
+            ),
+            appearanceRepositoryProvider.overrideWithValue(
+              MemoryAppearanceRepository(
+                const AppearanceSettings(
+                  swipePages: true,
+                  backdropTheme: BackdropTheme.grainGradient,
+                  paperTexture: false,
+                  pinnedDockFeature: PinnedDockFeature.library,
+                ),
+              ),
+            ),
+            appInfoProvider.overrideWith(
+              (ref) async => const AppPlatformInfo(
+                version: 'test',
+                build: '7',
+                sdk: 36,
+                systemAccent: 0xff00897b,
+              ),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: appTheme(Brightness.light),
+              locale: const Locale('zh', 'CN'),
+              supportedLocales: const [Locale('zh', 'CN')],
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(disableAnimations: reduced),
+                child: MiuixThemeBridge(child: child!),
+              ),
+              home: const AppShell(),
+            ),
+          ),
+        );
+        await tester.runAsync(
+          () => container.read(
+            backdropProgramProvider(BackdropTheme.grainGradient).future,
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<List<int>> sampleBackdrop() async =>
+          (await tester.runAsync(() async {
+            final boundaryFinder = find.descendant(
+              of: find.byType(QuietBackdrop),
+              matching: find.byType(RepaintBoundary),
+            );
+            final render =
+                tester.renderObject(boundaryFinder.first)
+                    as RenderRepaintBoundary;
+            final image = await render.toImage();
+            final bytes = await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            );
+            final colors = <int>[];
+            for (final point in [
+              const Offset(.20, .20),
+              const Offset(.80, .35),
+              const Offset(.22, .72),
+              const Offset(.78, .82),
+            ]) {
+              final offset =
+                  ((point.dy * image.height).floor() * image.width +
+                      (point.dx * image.width).floor()) *
+                  4;
+              colors.addAll(bytes!.buffer.asUint8List(offset, 3));
+            }
+            image.dispose();
+            return colors;
+          }))!;
+
+      int diff(List<int> a, List<int> b) => [
+        for (var i = 0; i < a.length; i++) (a[i] - b[i]).abs(),
+      ].reduce((x, y) => x + y);
+
+      await mountShell();
+      final atTab0 = await sampleBackdrop();
+
+      // Partial horizontal swipe (<50%) tracks finger continuously and cancels cleanly.
+      final gesture = await tester.startGesture(const Offset(320, 600));
+      await gesture.moveBy(const Offset(-20, 0));
+      await tester.pump();
+      await gesture.moveBy(const Offset(-95, 0));
+      await tester.pump();
+      final duringDrag = await sampleBackdrop();
+      expect(
+        diff(atTab0, duringDrag),
+        greaterThan(8),
+        reason: 'Partial swipe must move backdrop live before crossing 50%',
+      );
+      await gesture.cancel();
+      await tester.pumpAndSettle();
+      final afterCancel = await sampleBackdrop();
+      expect(diff(atTab0, afterCancel), 0);
+      expect(tester.binding.transientCallbackCount, 0);
+
+      // Completed swipe settles on Tab 1.
+      await tester.fling(
+        find.byKey(const ValueKey('main-navigation-pager')),
+        const Offset(-310, 0),
+        900,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<GlassNavigation>(find.byType(GlassNavigation)).selected,
+        1,
+      );
+      final atTab1 = await sampleBackdrop();
+      expect(diff(atTab0, atTab1), greaterThan(16));
+      expect(tester.binding.transientCallbackCount, 0);
+
+      // Rapid taps interrupted by swipe then retargeted converge cleanly on Tab 2.
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      final midTo3 = await sampleBackdrop();
+      expect(diff(atTab1, midTo3), greaterThan(0));
+      await tester.tap(find.byKey(const ValueKey('tab-0')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      final midDrag = await tester.startGesture(const Offset(320, 600));
+      await midDrag.moveBy(const Offset(-20, 0));
+      await tester.pump();
+      await midDrag.moveBy(const Offset(-70, 0));
+      await tester.pump();
+      await midDrag.cancel();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<GlassNavigation>(find.byType(GlassNavigation)).selected,
+        2,
+      );
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+
+      // Reduced motion updates backdrop immediately with zero running tickers.
+      await mountShell(reduced: true);
+      final reducedTab0 = await sampleBackdrop();
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      final reducedTab3 = await sampleBackdrop();
+      expect(diff(reducedTab0, reducedTab3), greaterThan(16));
+      expect(tester.binding.transientCallbackCount, 0);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'AppShell prevents stale animateToPage completion from reversing backdrop and keeps interrupted drag handoff continuous',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final container = ProviderContainer(
+        overrides: [
+          ambientMotionEnabledProvider.overrideWithValue(false),
+          repositoryProvider.overrideWithValue(
+            MemoryRepository(weeklyPreviewData(DateTime.now())),
+          ),
+          appearanceRepositoryProvider.overrideWithValue(
+            MemoryAppearanceRepository(
+              const AppearanceSettings(
+                swipePages: true,
+                backdropTheme: BackdropTheme.grainGradient,
+                paperTexture: false,
+                pinnedDockFeature: PinnedDockFeature.library,
+              ),
+            ),
+          ),
+          appInfoProvider.overrideWith(
+            (ref) async => const AppPlatformInfo(
+              version: 'test',
+              build: '7',
+              sdk: 36,
+              systemAccent: 0xff00897b,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            locale: const Locale('zh', 'CN'),
+            supportedLocales: const [Locale('zh', 'CN')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            builder: (context, child) => MiuixThemeBridge(child: child!),
+            home: const AppShell(),
+          ),
+        ),
+      );
+      await tester.runAsync(
+        () => container.read(
+          backdropProgramProvider(BackdropTheme.grainGradient).future,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<List<int>> sampleBackdrop() async =>
+          (await tester.runAsync(() async {
+            final boundaryFinder = find.descendant(
+              of: find.byType(QuietBackdrop),
+              matching: find.byType(RepaintBoundary),
+            );
+            final render =
+                tester.renderObject(boundaryFinder.first)
+                    as RenderRepaintBoundary;
+            final image = await render.toImage();
+            final bytes = await image.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            );
+            final colors = <int>[];
+            for (final point in [
+              const Offset(.20, .20),
+              const Offset(.80, .35),
+              const Offset(.22, .72),
+              const Offset(.78, .82),
+            ]) {
+              final offset =
+                  ((point.dy * image.height).floor() * image.width +
+                      (point.dx * image.width).floor()) *
+                  4;
+              colors.addAll(bytes!.buffer.asUint8List(offset, 3));
+            }
+            image.dispose();
+            return colors;
+          }))!;
+
+      int diff(List<int> a, List<int> b) => [
+        for (var i = 0; i < a.length; i++) (a[i] - b[i]).abs(),
+      ].reduce((x, y) => x + y);
+
+      int backdropTab() =>
+          tester.widget<QuietBackdrop>(find.byType(QuietBackdrop)).tab;
+      GlassNavigation dock() =>
+          tester.widget<GlassNavigation>(find.byType(GlassNavigation));
+
+      final atTab0 = await sampleBackdrop();
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pumpAndSettle();
+      final atTab3 = await sampleBackdrop();
+      expect(diff(atTab0, atTab3), greaterThan(16));
+      await tester.tap(find.byKey(const ValueKey('tab-0')));
+      await tester.pumpAndSettle();
+
+      // 1. Repeated tap to same destination must not let stale animateToPage
+      //    clear _targetTab prematurely and reverse backdrop direction.
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(backdropTab(), 3);
+      expect(dock().selected, lessThan(3));
+      final mid1 = await sampleBackdrop();
+      expect(diff(mid1, atTab0), greaterThan(0));
+
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      expect(backdropTab(), 3);
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(backdropTab(), 3);
+      final mid2 = await sampleBackdrop();
+      expect(diff(mid2, atTab3), lessThan(diff(mid1, atTab3)));
+      expect(diff(mid2, atTab3), lessThan(diff(atTab0, atTab3)));
+      expect(diff(mid2, atTab0), greaterThan(diff(mid1, atTab0)));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(backdropTab(), 3);
+      }
+      await tester.pumpAndSettle();
+      expect(dock().selected, 3);
+      expect(dock().position, closeTo(3, .001));
+      expect(diff(await sampleBackdrop(), atTab3), 0);
+      expect(tester.binding.transientCallbackCount, 0);
+
+      // 2a. Timed rapid bounce-back 0 -> 3 -> 1 -> 3 keeps target on 3.
+      await tester.tap(find.byKey(const ValueKey('tab-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      await tester.tap(find.byKey(const ValueKey('tab-1')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 25));
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      expect(backdropTab(), 3);
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(backdropTab(), 3);
+      }
+      await tester.pumpAndSettle();
+      expect(dock().selected, 3);
+      expect(dock().position, closeTo(3, .001));
+      expect(diff(await sampleBackdrop(), atTab3), 0);
+      expect(tester.binding.transientCallbackCount, 0);
+
+      // 2b. Same-frame rapid bounce-back 0 -> 3 -> 1 -> 3 before microtasks flush.
+      await tester.tap(find.byKey(const ValueKey('tab-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 30));
+      await tester.tap(find.byKey(const ValueKey('tab-1')));
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      expect(backdropTab(), 3);
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(backdropTab(), 3);
+      }
+      await tester.pumpAndSettle();
+      expect(dock().selected, 3);
+      expect(dock().position, closeTo(3, .001));
+      expect(diff(await sampleBackdrop(), atTab3), 0);
+      expect(tester.binding.transientCallbackCount, 0);
+
+      // 3. End-to-end AppShell mid-tap interrupted by brief drag back to Tab 0
+      //    and released while handoff (<180ms) is still incomplete.
+      await tester.tap(find.byKey(const ValueKey('tab-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      final drag = await tester.startGesture(const Offset(60, 600));
+      await drag.moveBy(const Offset(25, 0));
+      await tester.pump();
+      await drag.moveBy(const Offset(950, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(dock().position, closeTo(0, .005));
+      expect(dock().selected, 0);
+      final beforeRelease = await sampleBackdrop();
+      expect(diff(beforeRelease, atTab0), greaterThan(6));
+
+      await drag.up();
+      await tester.pump();
+      final afterRelease = await sampleBackdrop();
+      expect(
+        diff(beforeRelease, afterRelease),
+        lessThanOrEqualTo(4),
+        reason:
+            'Releasing brief handoff drag at page 0.0 must not snap abruptly to Tab 0',
+      );
+      expect(diff(afterRelease, atTab0), greaterThan(6));
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+
+      await tester.pumpAndSettle();
+      expect(dock().selected, 0);
+      expect(dock().position, closeTo(0, .001));
+      expect(diff(await sampleBackdrop(), atTab0), 0);
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'AppShell page-switch speed boost covers tap, swipe, cancel, rapid bounce, and zero drag stacking',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final container = ProviderContainer(
+        overrides: [
+          repositoryProvider.overrideWithValue(
+            MemoryRepository(weeklyPreviewData(DateTime.now())),
+          ),
+          appearanceRepositoryProvider.overrideWithValue(
+            MemoryAppearanceRepository(
+              const AppearanceSettings(
+                swipePages: true,
+                backdropTheme: BackdropTheme.grainGradient,
+                paperTexture: false,
+                pinnedDockFeature: PinnedDockFeature.library,
+              ),
+            ),
+          ),
+          appInfoProvider.overrideWith(
+            (ref) async => const AppPlatformInfo(
+              version: 'test',
+              build: '7',
+              sdk: 36,
+              systemAccent: 0xff00897b,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            locale: const Locale('zh', 'CN'),
+            supportedLocales: const [Locale('zh', 'CN')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            builder: (context, child) => MiuixThemeBridge(child: child!),
+            home: AppShell(libraryReader: _MotionLibraryReader(() {})),
+          ),
+        ),
+      );
+      await tester.runAsync(
+        () => container.read(
+          backdropProgramProvider(BackdropTheme.grainGradient).future,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      ({double elapsedSeconds, double speedMultiplier, bool boostActive})
+      motion() => QuietBackdrop.debugMotionSnapshot(
+        tester.element(find.byType(QuietBackdrop)),
+      )!;
+      int backdropTab() =>
+          tester.widget<QuietBackdrop>(find.byType(QuietBackdrop)).tab;
+      GlassNavigation dock() =>
+          tester.widget<GlassNavigation>(find.byType(GlassNavigation));
+
+      expect(motion().boostActive, isFalse);
+      expect(motion().speedMultiplier, closeTo(1.0, .01));
+
+      // 1. Bottom-bar taps across all four tabs (0 -> 3 -> 2 -> 1 -> 0) boost cleanly and restore 1.0x.
+      for (final target in [3, 2, 1, 0]) {
+        final beforeSwitch = motion().elapsedSeconds;
+        await tester.tap(find.byKey(ValueKey('tab-$target')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(motion().boostActive, isTrue);
+        expect(
+          motion().speedMultiplier,
+          closeTo(AppMotion.ambientBoostMultiplier, .02),
+        );
+        expect(
+          tester.binding.transientCallbackCount,
+          greaterThan(0),
+          reason: 'the boost hands off to the full-frame vsync ticker',
+        );
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.pumpAndSettle();
+        final restored = motion();
+        expect(dock().selected, target);
+        expect(restored.boostActive, isFalse);
+        expect(restored.speedMultiplier, closeTo(1.0, .01));
+        expect(restored.elapsedSeconds, greaterThan(beforeSwitch));
+        expect(
+          tester.binding.transientCallbackCount,
+          0,
+          reason:
+              'after the boost and transition finish, motion returns to the '
+              'steady timer and the vsync ticker stops',
+        );
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(
+          motion().elapsedSeconds - restored.elapsedSeconds,
+          closeTo(.150, .01),
+        );
+        expect(tester.binding.transientCallbackCount, 0);
+      }
+
+      // 2. Horizontal swipe triggers at most once per drag, never stacks, and settles cleanly on cancel.
+      final drag = await tester.startGesture(const Offset(340, 600));
+      await drag.moveBy(const Offset(-25, 0));
+      await tester.pump();
+      var prevElapsed = motion().elapsedSeconds;
+      var sawSwipeBoost = false;
+      for (var i = 0; i < 4; i++) {
+        await drag.moveBy(const Offset(-35, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+        final snap = motion();
+        expect(snap.elapsedSeconds, greaterThanOrEqualTo(prevElapsed));
+        expect(
+          snap.speedMultiplier,
+          lessThanOrEqualTo(AppMotion.ambientBoostMultiplier + .01),
+        );
+        if (snap.boostActive) sawSwipeBoost = true;
+        prevElapsed = snap.elapsedSeconds;
+      }
+      expect(sawSwipeBoost, isTrue);
+      await drag.cancel();
+      for (var i = 0; i < 45; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(dock().selected, 0);
+      expect(dock().position, closeTo(0, .001));
+      await tester.pumpAndSettle();
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(motion().boostActive, isFalse);
+      expect(motion().speedMultiplier, closeTo(1.0, .01));
+
+      // 3. Fling swipe 0 -> 1, reading partial drag cancel, and single-shot swipe commit 1 -> 2.
+      await tester.fling(
+        find.byKey(const ValueKey('main-navigation-pager')),
+        const Offset(-310, 0),
+        900,
+      );
+      for (var i = 0; i < 45; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(dock().selected, 1);
+      expect(motion().boostActive, isFalse);
+      expect(motion().speedMultiplier, closeTo(1.0, .01));
+
+      final readingCancelDrag = await tester.startGesture(
+        const Offset(340, 600),
+      );
+      await readingCancelDrag.moveBy(const Offset(-25, 0));
+      await tester.pump();
+      await readingCancelDrag.moveBy(const Offset(-70, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(motion().boostActive, isTrue);
+      expect(
+        motion().speedMultiplier,
+        lessThanOrEqualTo(AppMotion.ambientBoostMultiplier + .01),
+      );
+      await readingCancelDrag.cancel();
+      for (var i = 0; i < 45; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(dock().selected, 1);
+      expect(motion().boostActive, isFalse);
+      expect(motion().speedMultiplier, closeTo(1.0, .01));
+
+      final singleShotDrag = await tester.startGesture(const Offset(340, 600));
+      await singleShotDrag.moveBy(const Offset(-25, 0));
+      await tester.pump();
+      await singleShotDrag.moveBy(const Offset(-240, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(motion().boostActive, isTrue);
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(motion().boostActive, isFalse);
+      await singleShotDrag.up();
+      await tester.pump();
+      expect(motion().boostActive, isFalse);
+      for (var i = 0; i < 35; i++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(dock().selected, 2);
+      expect(motion().boostActive, isFalse);
+      expect(motion().speedMultiplier, closeTo(1.0, .01));
+
+      // 4. Rapid bounce-back (0 -> 3 -> 1 -> 3) & repeated tap (0 -> 3 -> 3) stay capped & monotonic.
+      await tester.tap(find.byKey(const ValueKey('tab-0')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      await tester.tap(find.byKey(const ValueKey('tab-1')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 25));
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      expect(backdropTab(), 3);
+      prevElapsed = motion().elapsedSeconds;
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 40));
+        final snap = motion();
+        expect(backdropTab(), 3);
+        expect(snap.elapsedSeconds, greaterThanOrEqualTo(prevElapsed));
+        expect(
+          snap.speedMultiplier,
+          lessThanOrEqualTo(AppMotion.ambientBoostMultiplier + .01),
+        );
+        prevElapsed = snap.elapsedSeconds;
+      }
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(dock().selected, 3);
+      expect(motion().boostActive, isFalse);
+      expect(motion().speedMultiplier, closeTo(1.0, .01));
+
+      await tester.tap(find.byKey(const ValueKey('tab-0')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      expect(backdropTab(), 3);
+      expect(
+        motion().speedMultiplier,
+        lessThanOrEqualTo(AppMotion.ambientBoostMultiplier + .01),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(dock().selected, 3);
+      expect(motion().boostActive, isFalse);
+      expect(motion().speedMultiplier, closeTo(1.0, .01));
+
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    '3-slot default navigation supports tap, swipe, lens tracking and reduced motion',
+    (tester) async {
+      await mount(tester, pinned: PinnedDockFeature.none);
+      expect(find.byKey(const ValueKey('tab-2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tab-3')), findsNothing);
+      expect(
+        tester
+            .widget<Semantics>(find.byKey(const ValueKey('tab-2')))
+            .properties
+            .label,
+        '更多',
+      );
+
+      final dock = find.byType(GlassNavigation);
+      final lens = find.descendant(
+        of: dock,
+        matching: find.byKey(const ValueKey('dock-lens')),
+      );
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassNavigation>(dock).selected, 2);
+      expect(
+        tester.getCenter(lens).dx,
+        closeTo(tester.getCenter(find.byKey(const ValueKey('tab-2'))).dx, 1),
+      );
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AppShell)),
+      );
+      await container
+          .read(appearanceProvider.notifier)
+          .change((p) => p.copyWith(swipePages: true));
+      await tester.pumpAndSettle();
+      await tester.fling(
+        find.byKey(const ValueKey('main-navigation-pager')),
+        const Offset(310, 0),
+        900,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassNavigation>(dock).selected, 1);
+
+      await tester.pumpWidget(const SizedBox());
+      await mount(tester, reduced: true, pinned: PinnedDockFeature.none);
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pump();
+      expect(tester.widget<GlassNavigation>(dock).selected, 2);
+      expect(tester.widget<GlassNavigation>(dock).position, 2);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    '3<->4 dock remapping preserves PageController, scroll offsets, lazy library, swipe direction and fallback',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var areaCalls = 0;
+      final reader = _MotionLibraryReader(() => areaCalls++);
+      final appearanceRepo = MemoryAppearanceRepository(
+        const AppearanceSettings(
+          swipePages: true,
+          pinnedDockFeature: PinnedDockFeature.none,
+        ),
+      );
+
+      await tester.pumpWidget(
+        app(
+          MemoryRepository(weeklyPreviewData(DateTime.now())),
+          scale: 1.5,
+          libraryReader: reader,
+          appearanceRepository: appearanceRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AppShell)),
+      );
+      final dockFinder = find.byType(GlassNavigation);
+      final lensFinder = find.descendant(
+        of: dockFinder,
+        matching: find.byKey(const ValueKey('dock-lens')),
+      );
+
+      // Scroll Today, Schedule, and More to distinct offsets.
+      await tester.drag(
+        find.byKey(const PageStorageKey('today-page')),
+        const Offset(0, -180),
+      );
+      await tester.pumpAndSettle();
+      final todayOffset = tester
+          .widget<ListView>(find.byKey(const PageStorageKey('today-page')))
+          .controller!
+          .offset;
+      expect(todayOffset, greaterThan(50));
+
+      await tester.tap(find.byKey(const ValueKey('tab-1')));
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const PageStorageKey('timetable-page')),
+        const Offset(0, -160),
+      );
+      await tester.pumpAndSettle();
+      final scheduleOffset = tester
+          .widget<ScrollView>(
+            find.byKey(const PageStorageKey('timetable-page')),
+          )
+          .controller!
+          .offset;
+      expect(scheduleOffset, greaterThan(50));
+
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const PageStorageKey('more-page')),
+        const Offset(0, -150),
+      );
+      await tester.pumpAndSettle();
+      final moreOffset = tester
+          .widget<CustomScrollView>(
+            find.byKey(const PageStorageKey('more-page')),
+          )
+          .controller!
+          .offset;
+      expect(moreOffset, greaterThan(50));
+      expect(areaCalls, 0);
+
+      // Repeated 3 -> 4 -> 3 -> 4 remaps while on 更多 keep 更多 active and preserve offsets.
+      for (final nextPinned in [
+        PinnedDockFeature.library,
+        PinnedDockFeature.none,
+        PinnedDockFeature.library,
+      ]) {
+        await container
+            .read(appearanceProvider.notifier)
+            .change((v) => v.copyWith(pinnedDockFeature: nextPinned));
+        await tester.pumpAndSettle();
+        final expectedIndex = nextPinned == PinnedDockFeature.library ? 3 : 2;
+        final dock = tester.widget<GlassNavigation>(dockFinder);
+        expect(dock.selected, expectedIndex);
+        expect(dock.position, closeTo(expectedIndex.toDouble(), .001));
+        expect(tester.widget<QuietBackdrop>(find.byType(QuietBackdrop)).tab, 3);
+        expect(
+          tester.getCenter(lensFinder).dx,
+          closeTo(
+            tester.getCenter(find.byKey(const ValueKey('dock-tab-more'))).dx,
+            1,
+          ),
+        );
+        expect(
+          tester
+              .widget<CustomScrollView>(
+                find.byKey(const PageStorageKey('more-page')),
+              )
+              .controller!
+              .offset,
+          closeTo(moreOffset, .5),
+        );
+        expect(areaCalls, 0);
+      }
+
+      // Immediately tapping 图书馆 (tab-2) after 3 -> 4 must switch and lazily load once.
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassNavigation>(dockFinder).selected, 2);
+      expect(
+        tester
+            .widget<Semantics>(find.byKey(const ValueKey('tab-2')))
+            .properties
+            .selected,
+        isTrue,
+      );
+      expect(tester.widget<QuietBackdrop>(find.byType(QuietBackdrop)).tab, 2);
+      expect(areaCalls, 1);
+
+      // Swipe right from 图书馆 -> 课表, then left -> 图书馆 -> 更多.
+      await tester.fling(
+        find.byKey(const ValueKey('main-navigation-pager')),
+        const Offset(310, 0),
+        900,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassNavigation>(dockFinder).selected, 1);
+      expect(
+        tester
+            .widget<ScrollView>(
+              find.byKey(const PageStorageKey('timetable-page')),
+            )
+            .controller!
+            .offset,
+        closeTo(scheduleOffset, .5),
+      );
+
+      await tester.fling(
+        find.byKey(const ValueKey('main-navigation-pager')),
+        const Offset(-310, 0),
+        900,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassNavigation>(dockFinder).selected, 2);
+      expect(areaCalls, 1);
+
+      // Unpinning while currently on 图书馆 safely falls back to 更多 (index 2).
+      await container
+          .read(appearanceProvider.notifier)
+          .change((v) => v.copyWith(pinnedDockFeature: PinnedDockFeature.none));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('tab-3')), findsNothing);
+      expect(tester.widget<GlassNavigation>(dockFinder).selected, 2);
+      expect(
+        tester
+            .widget<Semantics>(find.byKey(const ValueKey('tab-2')))
+            .properties
+            .selected,
+        isTrue,
+      );
+      expect(tester.widget<QuietBackdrop>(find.byType(QuietBackdrop)).tab, 3);
+
+      // Swiping right from 更多 in 3-slot mode returns to 课表, then 今日.
+      await tester.fling(
+        find.byKey(const ValueKey('main-navigation-pager')),
+        const Offset(310, 0),
+        900,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassNavigation>(dockFinder).selected, 1);
+      await tester.tap(find.byKey(const ValueKey('tab-0')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ListView>(find.byKey(const PageStorageKey('today-page')))
+            .controller!
+            .offset,
+        closeTo(todayOffset, .5),
+      );
+
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'reduced motion 3<->4 dock remapping updates dock and backdrop instantly without exceptions',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var areaCalls = 0;
+      final reader = _MotionLibraryReader(() => areaCalls++);
+      final appearanceRepo = MemoryAppearanceRepository(
+        const AppearanceSettings(
+          swipePages: true,
+          pinnedDockFeature: PinnedDockFeature.none,
+        ),
+      );
+
+      await tester.pumpWidget(
+        app(
+          MemoryRepository(weeklyPreviewData(DateTime.now())),
+          reduceMotion: true,
+          libraryReader: reader,
+          appearanceRepository: appearanceRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pump();
+      final moreFinder = find.byKey(const PageStorageKey('more-page'));
+      await tester.drag(moreFinder, const Offset(0, -180));
+      await tester.pump();
+      final moreOffset = tester
+          .widget<CustomScrollView>(moreFinder)
+          .controller!
+          .offset;
+      expect(moreOffset, greaterThan(40));
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AppShell)),
+      );
+      final dockFinder = find.byType(GlassNavigation);
+      for (final nextPinned in [
+        PinnedDockFeature.library,
+        PinnedDockFeature.none,
+        PinnedDockFeature.library,
+      ]) {
+        await container
+            .read(appearanceProvider.notifier)
+            .change((v) => v.copyWith(pinnedDockFeature: nextPinned));
+        await tester.pump();
+        await tester.pump();
+        final expectedIndex = nextPinned == PinnedDockFeature.library ? 3 : 2;
+        final dock = tester.widget<GlassNavigation>(dockFinder);
+        expect(dock.selected, expectedIndex);
+        expect(dock.position, closeTo(expectedIndex.toDouble(), .001));
+        expect(tester.widget<QuietBackdrop>(find.byType(QuietBackdrop)).tab, 3);
+        expect(
+          tester.widget<CustomScrollView>(moreFinder).controller!.offset,
+          closeTo(moreOffset, .5),
+        );
+      }
+      expect(areaCalls, 0);
+
+      // Switch to 图书馆 under reduced motion, then unpin back to 3-slot default.
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pump();
+      expect(tester.widget<GlassNavigation>(dockFinder).selected, 2);
+      expect(tester.widget<GlassNavigation>(dockFinder).position, 2);
+      expect(areaCalls, 1);
+
+      await container
+          .read(appearanceProvider.notifier)
+          .change((v) => v.copyWith(pinnedDockFeature: PinnedDockFeature.none));
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('tab-3')), findsNothing);
+      expect(tester.widget<GlassNavigation>(dockFinder).selected, 2);
+      expect(tester.widget<GlassNavigation>(dockFinder).position, 2);
+      expect(tester.widget<QuietBackdrop>(find.byType(QuietBackdrop)).tab, 3);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    '4<->4 same-length replacements preserve scroll, backdrop and inactive pass-through across exam, grade and fitness',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      expect(GlassNavigation.labelsFor(PinnedDockFeature.none), [
+        '今日',
+        '课表',
+        '更多',
+      ]);
+      expect(GlassNavigation.labelsFor(PinnedDockFeature.library), [
+        '今日',
+        '课表',
+        '图书馆',
+        '更多',
+      ]);
+      expect(GlassNavigation.labelsFor(PinnedDockFeature.exam), [
+        '今日',
+        '课表',
+        '考试',
+        '更多',
+      ]);
+      expect(GlassNavigation.labelsFor(PinnedDockFeature.grade), [
+        '今日',
+        '课表',
+        '成绩',
+        '更多',
+      ]);
+      expect(GlassNavigation.labelsFor(PinnedDockFeature.fitness), [
+        '今日',
+        '课表',
+        '体测',
+        '更多',
+      ]);
+
+      var areaCalls = 0;
+      final reader = _MotionLibraryReader(() => areaCalls++);
+      final appearanceRepo = MemoryAppearanceRepository(
+        const AppearanceSettings(
+          swipePages: true,
+          pinnedDockFeature: PinnedDockFeature.library,
+        ),
+      );
+
+      await tester.pumpWidget(
+        app(
+          MemoryRepository(weeklyPreviewData(DateTime.now())),
+          libraryReader: reader,
+          appearanceRepository: appearanceRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AppShell)),
+      );
+      final dockFinder = find.byType(GlassNavigation);
+
+      // Pass-through 0 -> 3 and rapid interruption 0 -> 2 -> 3 -> 0 never triggers library loading.
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pump(const Duration(milliseconds: 25));
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pumpAndSettle();
+      expect(areaCalls, 0);
+
+      final moreFinder = find.byKey(const PageStorageKey('more-page'));
+      await tester.drag(moreFinder, const Offset(0, -150));
+      await tester.pumpAndSettle();
+      final moreOffset = tester
+          .widget<CustomScrollView>(moreFinder)
+          .controller!
+          .offset;
+      expect(moreOffset, greaterThan(40));
+
+      for (final (feature, id) in [
+        (PinnedDockFeature.exam, 'exam'),
+        (PinnedDockFeature.grade, 'grade'),
+        (PinnedDockFeature.fitness, 'fitness'),
+        (PinnedDockFeature.library, 'library'),
+      ]) {
+        await container
+            .read(appearanceProvider.notifier)
+            .change((v) => v.copyWith(pinnedDockFeature: feature));
+        await tester.pumpAndSettle();
+        expect(find.byKey(ValueKey('dock-tab-$id')), findsOneWidget);
+        expect(tester.widget<GlassNavigation>(dockFinder).selected, 3);
+        expect(tester.widget<QuietBackdrop>(find.byType(QuietBackdrop)).tab, 3);
+        expect(
+          tester.widget<CustomScrollView>(moreFinder).controller!.offset,
+          closeTo(moreOffset, .5),
+        );
+      }
+      expect(areaCalls, 0);
+
+      // Replacing active slot-2 feature falls back cleanly to 更多 and keeps new slot-2 inactive.
+      await container
+          .read(appearanceProvider.notifier)
+          .change((v) => v.copyWith(pinnedDockFeature: PinnedDockFeature.exam));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassNavigation>(dockFinder).selected, 2);
+
+      await container
+          .read(appearanceProvider.notifier)
+          .change(
+            (v) => v.copyWith(pinnedDockFeature: PinnedDockFeature.library),
+          );
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassNavigation>(dockFinder).selected, 3);
+      expect(tester.widget<QuietBackdrop>(find.byType(QuietBackdrop)).tab, 3);
+      expect(areaCalls, 0);
+
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+}
+
+class _MotionLibraryReader extends LibrarySeatReader {
+  _MotionLibraryReader(this._onAreas);
+
+  final VoidCallback _onAreas;
+
+  @override
+  Future<List<LibraryArea>> areas() async {
+    _onAreas();
+    return const [LibraryArea('32', '二层北区', '图书馆二层')];
+  }
+
+  @override
+  Future<List<LibrarySeat>> seats(String area, DateTime date) async => const [];
+
+  @override
+  Future<void> reset() async {}
 }

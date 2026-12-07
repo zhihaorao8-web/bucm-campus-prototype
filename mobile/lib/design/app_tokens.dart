@@ -46,8 +46,15 @@ abstract final class AppMotion {
   static const routeEnter = Duration(milliseconds: 280);
   static const routeExit = Duration(milliseconds: 220);
   static const ambient = Duration(seconds: 10);
-  static const ambientChange = Duration(milliseconds: 900);
+  static const ambientBoost = Duration(milliseconds: 400);
+  static const ambientBoostMultiplier = 1.9;
+  static const ambientChange = Duration(milliseconds: 560);
+  static const ambientHandoff = Duration(milliseconds: 180);
+  static const Curve ambientChangeCurve = Curves.ease;
+  static const libraryFloorPress = Duration(milliseconds: 110);
+  static const libraryZoneHighlight = Duration(milliseconds: 560);
   static const title = Duration(milliseconds: 1350);
+  static const wave = Duration(milliseconds: 2400);
   static const navigationCurve = Cubic(.23, 1, .32, 1);
   static const segmentCurve = Curves.easeOutCubic;
 }
@@ -57,6 +64,9 @@ abstract final class AppHeader {
   static const fadeDistance = 80.0;
   static const initialTint = .04;
   static const tintRange = .76;
+  static const routeMenuHeight = 32.0;
+  static const routeMenuMaxWidth = 156.0;
+  static const routeMenuFillAlpha = .08;
 
   static double tint(double offset, {bool opaque = false}) => opaque
       ? 1
@@ -95,7 +105,8 @@ abstract final class AppLiquidGlass {
   static const radius = 28.0;
   static const edgeDepth = 14.0;
   static const refraction = 5.0;
-  static const dockLensBlur = 3.0;
+  // The dock already blurs at sigma 24. The lens only refracts its edges.
+  static const dockLensBlur = 0.0;
   static const dockLensRadius = 32.0;
   static const segmentLensBlur = 3.0;
   static const segmentLensEdgeDepth = 8.0;

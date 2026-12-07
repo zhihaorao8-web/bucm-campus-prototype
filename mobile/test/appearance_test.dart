@@ -1,4 +1,4 @@
-import 'package:campus_schedule/ui/quiet_backdrop.dart';
+import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -10,10 +10,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/main.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/application/schedule_controller.dart';
+import 'package:campus_schedule/design/app_palette.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/app_platform.dart';
-import 'package:campus_schedule/ui/app_theme.dart';
-import 'package:campus_schedule/ui/interface_scale.dart';
+import 'package:campus_schedule/ui/common/app_icon_controls.dart';
+import 'package:campus_schedule/ui/common/app_icons.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
+import 'package:campus_schedule/ui/settings/appearance_page.dart';
+import 'package:campus_schedule/ui/common/interface_scale.dart';
 import 'schedule_test.dart' show MemoryRepository;
 import 'support/memory_appearance.dart';
 
@@ -40,15 +44,18 @@ void main() {
         swipePages: true,
         scale: 1.2,
         aurora: false,
+        backdropTheme: BackdropTheme.grainGradient,
+        lightBackdropTheme: BackdropTheme.peachSorbet,
+        darkBackdropTheme: BackdropTheme.inkOrbit,
         paperTexture: false,
         softCards: true,
         showWeekend: true,
       );
       await repo.save(settings);
-      expect(
-        (await FileAppearanceRepository(directory: folder).load()).toJson(),
-        settings.toJson(),
-      );
+      final reopened = await FileAppearanceRepository(directory: folder).load();
+      expect(reopened.toJson(), settings.toJson());
+      expect(reopened.backdropForBrightness(false), BackdropTheme.peachSorbet);
+      expect(reopened.backdropForBrightness(true), BackdropTheme.inkOrbit);
       final file = File('${folder.path}/appearance-v1.json');
       await file.writeAsString(jsonEncode({...settings.toJson(), 'scale': 7}));
       await expectLater(repo.load(), throwsFormatException);
@@ -61,12 +68,16 @@ void main() {
     () {
       final old = const AppearanceSettings(accent: 0xff00897b).toJson()
         ..remove('aurora')
+        ..remove('backdropTheme')
         ..remove('paperTexture')
         ..remove('softCards')
         ..remove('showWeekend');
       final loaded = AppearanceSettings.fromJson(old);
       expect(loaded.accent, 0xff00897b);
       expect(loaded.aurora, isTrue);
+      expect(loaded.backdropTheme, BackdropTheme.diffusion);
+      expect(loaded.lightBackdropTheme, isNull);
+      expect(loaded.darkBackdropTheme, isNull);
       expect(loaded.paperTexture, isTrue);
       expect(loaded.softCards, isFalse);
       expect(loaded.showWeekend, isFalse);
@@ -74,8 +85,26 @@ void main() {
         () => AppearanceSettings.fromJson({...old, 'aurora': 'true'}),
         throwsFormatException,
       );
+      expect(
+        () => AppearanceSettings.fromJson({...old, 'backdropTheme': 'invalid'}),
+        throwsFormatException,
+      );
     },
   );
+  test('saved Ink rings selections carry over to Emerald night', () {
+    final settings = const AppearanceSettings(
+      lightBackdropTheme: BackdropTheme.lagoon,
+    ).toJson();
+    for (final key in ['backdropTheme', 'darkBackdropTheme']) {
+      final loaded = AppearanceSettings.fromJson({
+        ...settings,
+        key: 'inkRings',
+      });
+      expect(loaded.backdropForBrightness(true), BackdropTheme.emeraldNight);
+      expect(loaded.backdropForBrightness(false), BackdropTheme.lagoon);
+      expect(loaded.toJson()[key], 'emeraldNight');
+    }
+  });
   test(
     'queued changes retain previous updates; failed writes retain published settings',
     () async {
@@ -154,6 +183,9 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final repo = MemoryAppearanceRepository();
+      var systemInfoReads = 0;
+      var systemAccent = 0xff00897b;
+      var systemVersion = '1';
       final container = ProviderContainer(
         overrides: [
           ambientMotionEnabledProvider.overrideWithValue(false),
@@ -161,10 +193,14 @@ void main() {
           repositoryProvider.overrideWithValue(
             MemoryRepository(const ScheduleData()),
           ),
-          appInfoProvider.overrideWith(
-            (ref) async =>
-                const AppPlatformInfo(sdk: 36, systemAccent: 0xff00897b),
-          ),
+          appInfoProvider.overrideWith((ref) async {
+            systemInfoReads++;
+            return AppPlatformInfo(
+              version: systemVersion,
+              sdk: 36,
+              systemAccent: systemAccent,
+            );
+          }),
         ],
       );
       addTearDown(container.dispose);
@@ -192,13 +228,28 @@ void main() {
       expect(systemBars().statusBarIconBrightness, Brightness.dark);
       expect(systemBars().systemNavigationBarIconBrightness, Brightness.dark);
       final manual = primary();
+      expect(systemInfoReads, 0);
       await controller.change((v) => v.copyWith(monet: true));
       await tester.pumpAndSettle();
       final system = primary();
       expect(system, isNot(manual));
+      final materialApp = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      systemVersion = '2';
+      container.invalidate(appInfoProvider);
+      await tester.pumpAndSettle();
+      expect(systemInfoReads, 2);
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp)),
+        same(materialApp),
+      );
+      systemAccent = 0xffc05072;
+      container.invalidate(appInfoProvider);
+      await tester.pumpAndSettle();
+      final newSystem = primary();
+      expect(newSystem, isNot(system));
       await controller.change((v) => v.copyWith(accent: 0xff7e57c2));
       await tester.pumpAndSettle();
-      expect(primary(), system);
+      expect(primary(), newSystem);
       await controller.change(
         (v) => v.copyWith(mode: ThemeMode.dark, blur: false, floating: false),
       );
@@ -234,15 +285,16 @@ void main() {
         tester.getSize(find.byType(Scaffold).first).width,
         closeTo(325, .1),
       );
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
       expect(
         tester
-            .widget<Semantics>(find.byKey(const ValueKey('tab-3')))
+            .widget<Semantics>(find.byKey(const ValueKey('tab-2')))
             .properties
             .selected,
         isTrue,
       );
+      expect(find.byKey(const ValueKey('tab-3')), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
@@ -278,7 +330,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('more-settings-button')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('外观设置'));
       await tester.pumpAndSettle();
@@ -301,7 +355,7 @@ void main() {
       expect(
         tester.getSemantics(blur),
         matchesSemantics(
-          label: '模糊\n启用顶栏和底栏的背景模糊',
+          label: '模糊\n顶栏与底栏',
           hasToggledState: true,
           isToggled: true,
           hasEnabledState: true,
@@ -315,7 +369,7 @@ void main() {
       expect(
         tester.getSemantics(blur),
         matchesSemantics(
-          label: '模糊\n启用顶栏和底栏的背景模糊',
+          label: '模糊\n顶栏与底栏',
           hasToggledState: true,
           hasEnabledState: true,
           isEnabled: true,
@@ -332,7 +386,7 @@ void main() {
       expect(
         tester.getSemantics(find.byKey(const ValueKey('appearance-液态玻璃'))),
         matchesSemantics(
-          label: '液态玻璃\n悬浮底栏的高光与半透明玻璃效果',
+          label: '液态玻璃\n需要开启模糊与悬浮底栏',
           hasToggledState: true,
           isToggled: true,
           hasEnabledState: true,
@@ -351,6 +405,12 @@ void main() {
         const Offset(140, 0),
       );
       await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('settings-route-应用设置')), findsOneWidget);
+      await tester.drag(
+        find.byKey(const ValueKey('edge-back-gesture')),
+        const Offset(140, 0),
+      );
+      await tester.pumpAndSettle();
       expect(
         tester
             .widget<BackdropFilter>(find.byKey(const ValueKey('dock-blur')))
@@ -361,19 +421,24 @@ void main() {
           .read(appearanceProvider.notifier)
           .change((v) => v.copyWith(swipeBack: false, swipePages: true));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('more-settings-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('edge-back-gesture')), findsNothing);
       await tester.tap(find.text('外观设置'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('edge-back-gesture')), findsNothing);
       await tester.tap(find.byTooltip('返回'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
       await tester.drag(
-        find.byKey(const PageStorageKey('settings-page')),
+        find.byKey(const PageStorageKey('more-page')),
         const Offset(260, 0),
       );
       await tester.pumpAndSettle();
       expect(
         tester
-            .widget<Semantics>(find.byKey(const ValueKey('tab-2')))
+            .widget<Semantics>(find.byKey(const ValueKey('tab-1')))
             .properties
             .selected,
         isTrue,
@@ -381,6 +446,203 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'appearance page selects backdrop theme, honors aurora toggle, updates phone preview dock, and fits 320dp 2.0x text',
+    (tester) async {
+      for (final (size, textScale, dark) in [
+        (const Size(390, 844), 1.0, false),
+        (const Size(320, 720), 2.0, true),
+      ]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = textScale;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+        final repo = MemoryAppearanceRepository();
+        repo.value = AppearanceSettings(
+          mode: dark ? ThemeMode.dark : ThemeMode.light,
+          backdropTheme: dark ? BackdropTheme.lagoon : BackdropTheme.diffusion,
+          lightBackdropTheme: dark ? BackdropTheme.lagoon : null,
+          darkBackdropTheme: dark ? null : BackdropTheme.inkOrbit,
+        );
+        final container = ProviderContainer(
+          overrides: [
+            ambientMotionEnabledProvider.overrideWithValue(false),
+            appearanceRepositoryProvider.overrideWithValue(repo),
+            repositoryProvider.overrideWithValue(
+              MemoryRepository(const ScheduleData()),
+            ),
+            appInfoProvider.overrideWith(
+              (ref) async => const AppPlatformInfo(sdk: 36, systemAccent: null),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        await container.read(appearanceProvider.future);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const CampusApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<MaterialApp>(find.byType(MaterialApp)).title,
+          '小杏er',
+        );
+
+        await tester.tap(find.byKey(const ValueKey('tab-2')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('more-settings-button')));
+        await tester.pumpAndSettle();
+        final entry = find.text('外观设置');
+        if (entry.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(
+            entry,
+            180,
+            scrollable: find
+                .descendant(
+                  of: find.byKey(const ValueKey('settings-route-应用设置')),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          );
+        }
+        await Scrollable.ensureVisible(tester.element(entry), alignment: .5);
+        await tester.pumpAndSettle();
+        await tester.tap(entry);
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(
+            of: find.byType(ThemePhonePreview),
+            matching: find.text('小杏er'),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(ThemePhonePreview),
+            matching: find.text('校园课表'),
+          ),
+          findsNothing,
+        );
+        List<AppIconData> previewDockIcons() => tester
+            .widgetList<AppIcon>(
+              find.descendant(
+                of: find.byType(ThemePhonePreview),
+                matching: find.byType(AppIcon),
+              ),
+            )
+            .map((icon) => icon.icon)
+            .toList();
+        expect(previewDockIcons(), [
+          AppIcons.sun,
+          AppIcons.calendarWeek,
+          AppIcons.grid,
+        ]);
+        await container
+            .read(appearanceProvider.notifier)
+            .change(
+              (v) => v.copyWith(pinnedDockFeature: PinnedDockFeature.library),
+            );
+        await tester.pumpAndSettle();
+        expect(previewDockIcons(), [
+          AppIcons.sun,
+          AppIcons.calendarWeek,
+          AppIcons.book,
+          AppIcons.grid,
+        ]);
+        for (final (feature, expectedIcon) in [
+          (PinnedDockFeature.exam, AppIcons.calendar),
+          (PinnedDockFeature.grade, AppIcons.book),
+          (PinnedDockFeature.fitness, AppIcons.clock),
+        ]) {
+          await container
+              .read(appearanceProvider.notifier)
+              .change((v) => v.copyWith(pinnedDockFeature: feature));
+          await tester.pumpAndSettle();
+          expect(previewDockIcons(), [
+            AppIcons.sun,
+            AppIcons.calendarWeek,
+            expectedIcon,
+            AppIcons.grid,
+          ]);
+        }
+
+        final themeRow = find.byKey(
+          const ValueKey('appearance-backdrop-theme'),
+        );
+        final scrollable = find
+            .descendant(
+              of: find.byKey(const ValueKey('settings-route-外观设置')),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.scrollUntilVisible(themeRow, 180, scrollable: scrollable);
+        await Scrollable.ensureVisible(tester.element(themeRow), alignment: .5);
+        await tester.pumpAndSettle();
+
+        expect(tester.widget<AppArrowPreference>(themeRow).enabled, isTrue);
+        expect(
+          find.descendant(of: themeRow, matching: find.text('柔和弥散')),
+          findsOneWidget,
+        );
+
+        await tester.tap(themeRow);
+        await tester.pumpAndSettle();
+        for (final theme in BackdropTheme.values) {
+          expect(
+            find.text(theme.label),
+            theme.supportsBrightness(dark) ? findsWidgets : findsNothing,
+          );
+        }
+        if (dark) {
+          expect(repo.value.backdropTheme, BackdropTheme.lagoon);
+        }
+        final other = repo.value.backdropForBrightness(!dark);
+        final selected = dark
+            ? BackdropTheme.emeraldNight
+            : BackdropTheme.blueSky;
+        await tester.ensureVisible(find.text(selected.label).last);
+        await tester.tap(find.text(selected.label).last);
+        await tester.pumpAndSettle();
+
+        expect(repo.value.backdropForBrightness(dark), selected);
+        expect(repo.value.backdropForBrightness(!dark), other);
+        expect(
+          find.descendant(of: themeRow, matching: find.text(selected.label)),
+          findsOneWidget,
+        );
+
+        final auroraRow = find.byKey(const ValueKey('appearance-左上角极光'));
+        await Scrollable.ensureVisible(
+          tester.element(auroraRow),
+          alignment: .5,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(auroraRow);
+        await tester.pumpAndSettle();
+
+        expect(repo.value.aurora, isFalse);
+        expect(tester.widget<AppArrowPreference>(themeRow).enabled, isFalse);
+        expect(
+          find.descendant(of: themeRow, matching: find.text('关闭柔光背景时停用')),
+          findsOneWidget,
+        );
+
+        await tester.tap(auroraRow);
+        await tester.pumpAndSettle();
+        expect(repo.value.aurora, isTrue);
+        expect(tester.widget<AppArrowPreference>(themeRow).enabled, isTrue);
+
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      }
     },
   );
 }

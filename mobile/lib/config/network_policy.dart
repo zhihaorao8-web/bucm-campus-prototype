@@ -42,6 +42,28 @@ abstract final class ImportPolicy {
   static const viewportTimeout = Duration(seconds: 3);
 }
 
+abstract final class TeachingQueryPolicy {
+  static const portalAsset = 'assets/teaching-portal.js';
+  static const timeout = Duration(seconds: 20);
+  static const pollInterval = Duration(milliseconds: 300);
+}
+
+abstract final class TeachingExamPolicy {
+  static const asset = 'assets/teaching-exam.js';
+  static const queryPath = '/jsxsd/xsks/xsksap_query';
+}
+
+abstract final class TeachingGradePolicy {
+  static const asset = 'assets/teaching-grade.js';
+  static const queryPath = '/jsxsd/kscj/cjcx_query';
+  static const officialPath = '/jsxsd/kscj/cjcx_frm';
+}
+
+abstract final class TeachingFitnessPolicy {
+  static const asset = 'assets/teaching-fitness.js';
+  static const queryPath = '/jsxsd/tncs/findTccj.do';
+}
+
 abstract final class LibrarySeatPolicy {
   static const _host = SchoolEndpoints.librarySeatHost;
   static const origin = 'https://$_host';
@@ -52,6 +74,7 @@ abstract final class LibrarySeatPolicy {
   static const bookingStatusFilter = '8582';
   static const timeout = Duration(seconds: 12);
   static const sessionReuseTimeout = Duration(seconds: 6);
+  static const idleViewTimeout = Duration(minutes: 2);
   static const maxRows = 2048;
   static const maxBodyBytes = 4 * 1024 * 1024;
 }

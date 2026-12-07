@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class AppPlatformInfo {
   const AppPlatformInfo({
-    this.name = '校园课表',
+    this.name = AppIdentity.displayName,
     this.version = '',
     this.build = '',
     this.sdk = 0,

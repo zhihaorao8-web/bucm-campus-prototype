@@ -1,6 +1,6 @@
 # 播放器检查与完整课时验收
 
-更新：2026-11-23。当前实现/来源见[PLAYER](../PLAYER.md)，测试分层见[TESTING](../TESTING.md)。历史构建/样本只在[STATUS](../STATUS.md)记录；实现、合成解码、真实短时播放、人工听音和完整课时不互相替代。本页是复用检查入口，不自动授权设备或学校操作。
+更新：2026-12-07。当前实现/来源见[PLAYER](../PLAYER.md)，测试分层见[TESTING](../TESTING.md)。历史构建/样本只在[STATUS](../STATUS.md)记录；实现、合成解码、真实短时播放、人工听音和完整课时不互相替代。本页是复用检查入口，不自动授权设备或学校操作。
 
 ## 可重复的本机合成检查
 
@@ -28,6 +28,8 @@ FFmpeg路径替换为本机文件。去掉`--device`只生成素材。运行时�
 | 关闭/恢复/画面交换 | 原生流集合、保留位置、复用流、移除播放器IDLE及最终集合清空 | Flutter触控已在真实学校视频上验收 |
 | 不同时长的双流 | 48秒PPT与60秒教师合成流，关闭/切换/恢复及重开后保持初始共同总时长 | 完整真实课时或未知时长来源已经验收 |
 | 资源错误 | 缺失本地资产错误码、暂停且不继续播放 | 学校认证/证书/网络错误已逐一真实复现 |
+| 主画面与小窗档位 | 双档 HLS 按角色切换，单档来源可回退 | 真机长时间功耗或真实来源的档位已验收 |
+| 合成直播 | 实时默认位置解码及清单关闭后停止 | 校方真实直播、长时间同步或断网恢复已验收 |
 
 测试完成后运行正常`flutter build apk --debug`，重新得到正常包名并检查测试HLS未进入应用包；要发布时另外按[发布规范](../VERSIONING.md)重新验证实际release包。不得用隔离包、debug或旧CI结果替代发布提交检查。运行中日志在本机构建输出保存，退出码不经管道掩盖；设备JUnit报告在`mobile/build/app/outputs/androidTest-results/connected/debug/`，不会据此自动宣称远程CI通过。
 
@@ -47,7 +49,7 @@ adb shell am instrument -w -e class cn.bucm.campus_schedule.AudioListeningProbe 
 adb shell am instrument -w -e class cn.bucm.campus_schedule.MediaListeningProbe#continuousAacThroughProductionGroup -e campusListen true cn.bucm.campus_schedule.mediatest.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-此项复用合成资产摘要校验、纹理及资源清理。首帧和单路音频格式就绪后推进 30 秒，检查实际播放状态与至少 28 秒进度。素材为连续低音量音调，区别于 PCM 的每秒停顿。音量太小导致无法试听时，可仅调整测试设备媒体音量后重放。默认七项检查只选择 `MediaPlaybackTest`，手动听音子类由验收者启动。
+此项复用合成资产摘要校验、纹理及资源清理。首帧和单路音频格式就绪后推进 30 秒，检查实际播放状态与至少 28 秒进度。素材为连续低音量音调，PCM 素材则每秒有停顿。音量太小导致无法试听时，可仅调整测试设备媒体音量后重放，确认听感后再记录人工结果。默认八项检查只选择 `MediaPlaybackTest`，手动听音子类由验收者启动。
 
 若合成音也异常，继续核对模拟器/宿主输出；若合成音清楚，再对照合成AAC与真实媒体。不能仅凭其中一项把原因定为学校素材或播放器。检查结束仍需重建正常debug，保持本人应用数据，不把隔离包当交付包。
 

@@ -3,12 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
-import 'ui/app_shell.dart';
-import 'ui/app_theme.dart';
+import 'ui/shell/app_shell.dart';
+import 'ui/common/app_theme.dart';
 import 'application/appearance_controller.dart';
+import 'config/runtime_config.dart';
 import 'platform/app_platform.dart';
-import 'ui/interface_scale.dart';
-import 'ui/app_icons.dart';
+import 'ui/common/interface_scale.dart';
+import 'ui/common/app_icons.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -46,9 +47,11 @@ class _CampusAppState extends ConsumerState<CampusApp>
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(currentAppearanceProvider);
-    final info = ref.watch(appInfoProvider).asData?.value;
+    final systemAccent = settings.monet
+        ? ref.watch(appInfoProvider.select((info) => info.value?.systemAccent))
+        : null;
     return MaterialApp(
-      title: '校园课表',
+      title: AppIdentity.displayName,
       debugShowCheckedModeBanner: false,
       locale: const Locale('zh', 'CN'),
       supportedLocales: const [Locale('zh', 'CN')],
@@ -57,12 +60,12 @@ class _CampusAppState extends ConsumerState<CampusApp>
       theme: appTheme(
         Brightness.light,
         settings: settings,
-        systemAccent: info?.systemAccent,
+        systemAccent: systemAccent,
       ),
       darkTheme: appTheme(
         Brightness.dark,
         settings: settings,
-        systemAccent: info?.systemAccent,
+        systemAccent: systemAccent,
       ),
       builder: (context, child) {
         final dark = Theme.of(context).brightness == Brightness.dark;

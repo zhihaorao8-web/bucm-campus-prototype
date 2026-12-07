@@ -1,12 +1,19 @@
+import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/domain/schedule.dart';
-import 'package:campus_schedule/ui/classroom_course_page.dart';
-import 'package:campus_schedule/ui/course_widgets.dart';
-import 'package:campus_schedule/ui/week_navigation.dart';
+import 'package:campus_schedule/ui/classroom/classroom_course_page.dart';
+import 'package:campus_schedule/ui/schedule/course_widgets.dart';
+import 'package:campus_schedule/ui/schedule/schedule_search_page.dart';
+import 'package:campus_schedule/ui/schedule/week_navigation.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
+import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
+import 'package:campus_schedule/ui/shell/school_clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'schedule_test.dart' show MemoryRepository, sample;
+import 'support/memory_appearance.dart';
 import 'ui_test.dart' show app;
 
 final _searchButton = find.byKey(const ValueKey('course-search-button'));
@@ -203,6 +210,58 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'search refreshes immediately after lesson end and data changes',
+    (tester) async {
+      _setViewport(tester, const Size(390, 844));
+      var now = DateTime(2026, 9, 7, 8);
+      final first = sample(id: 'a', name: '示例课', day: 1, weeks: '1');
+      final second = sample(id: 'b', name: '示例课', day: 2, weeks: '1');
+      final replacement = sample(id: 'c', name: '替换示例课', day: 1, weeks: '1');
+      final container = ProviderContainer.test(
+        overrides: [
+          schoolTimeSourceProvider.overrideWithValue(() => now),
+          ambientMotionEnabledProvider.overrideWithValue(false),
+          appearanceRepositoryProvider.overrideWithValue(
+            MemoryAppearanceRepository(),
+          ),
+        ],
+      );
+      Widget surface(ScheduleData data, {String? semester}) =>
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              builder: (context, child) => MiuixThemeBridge(child: child!),
+              home: ScheduleSearchPage(
+                semester: semester,
+                demoData: data,
+                onImport: () {},
+              ),
+            ),
+          );
+      Iterable<String> cardIds() => tester
+          .widgetList<CourseRow>(_searchCards)
+          .map((card) => card.event.course.id);
+      final data = ScheduleData(courses: [first, second], isDemo: true);
+      await tester.pumpWidget(surface(data));
+      await tester.enterText(_searchInput, '示例');
+      await tester.pump();
+      expect(cardIds(), ['a', 'b']);
+
+      now = DateTime(2026, 9, 7, 23);
+      await tester.pumpWidget(surface(data));
+      expect(cardIds(), ['b', 'a']);
+
+      final updated = ScheduleData(courses: [replacement], isDemo: true);
+      await tester.pumpWidget(surface(updated));
+      expect(cardIds(), ['c']);
+      await tester.pumpWidget(surface(updated, semester: '2025-2026-1'));
+      expect(_searchCards, findsNothing);
+      expect(find.text('尚未导入课表'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('large dark layout scrolls results above the keyboard at 320dp', (
     tester,

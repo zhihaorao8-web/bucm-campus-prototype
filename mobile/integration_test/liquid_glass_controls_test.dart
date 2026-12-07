@@ -1,11 +1,11 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:campus_schedule/application/appearance_controller.dart';
-import 'package:campus_schedule/ui/glass_navigation.dart';
-import 'package:campus_schedule/ui/app_theme.dart';
-import 'package:campus_schedule/ui/liquid_glass_surface.dart';
-import 'package:campus_schedule/ui/classroom_section_switch.dart';
-import 'package:campus_schedule/ui/week_navigation.dart';
+import 'package:campus_schedule/ui/shell/glass_navigation.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
+import 'package:campus_schedule/ui/common/liquid_glass_surface.dart';
+import 'package:campus_schedule/ui/classroom/classroom_section_switch.dart';
+import 'package:campus_schedule/ui/schedule/week_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,13 +32,18 @@ void main() {
             ProviderScope(
               overrides: [
                 currentAppearanceProvider.overrideWithValue(
-                  const AppearanceSettings(),
+                  const AppearanceSettings(
+                    pinnedDockFeature: PinnedDockFeature.library,
+                  ),
                 ),
                 liquidGlassProgramProvider.overrideWith((ref) async => program),
               ],
               child: MaterialApp(
                 builder: (context, child) => MiuixThemeBridge(
-                  child: Material(type: MaterialType.transparency, child: child!),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: child!,
+                  ),
                 ),
                 theme: ThemeData(
                   brightness: dark ? Brightness.dark : Brightness.light,

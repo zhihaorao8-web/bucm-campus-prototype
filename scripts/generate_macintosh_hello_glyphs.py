@@ -587,7 +587,7 @@ def build_char_data(ch: str) -> tuple[list[tuple[float, float, list[tuple[float,
 
 def main() -> None:
     root = Path(__file__).resolve().parents[1]
-    out_dart = root / "mobile/lib/ui/macintosh_hello_glyphs.g.dart"
+    out_dart = root / "mobile/lib/ui/common/macintosh_hello_glyphs.g.dart"
 
     lines: list[str] = [
         "// GENERATED CODE - DO NOT EDIT BY HAND.",

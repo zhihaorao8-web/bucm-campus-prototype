@@ -2,12 +2,12 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:campus_schedule/ui/app_icons.dart';
+import 'package:campus_schedule/ui/common/app_icons.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('all offline IconMCP SVGs decode and paint visible pixels', () async {
-    expect(AppIcons.values.length, 49);
+    expect(AppIcons.values.length, 50);
     for (final icon in AppIcons.values) {
       final picture = await vg.loadPicture(SvgAssetLoader(icon.asset), null);
       expect(picture.size, const Size(16, 16), reason: icon.name);

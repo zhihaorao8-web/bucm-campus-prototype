@@ -24,6 +24,7 @@ class ClassroomPlaybackProgressSession extends ChangeNotifier {
       _writeFailed = false,
       _saving = false;
   bool _saveAgain = false;
+  ClassroomPlaybackProgress? _lastWritten;
   int? choicePosition;
   String? warning;
   Timer? _timer;
@@ -116,27 +117,32 @@ class ClassroomPlaybackProgressSession extends ChangeNotifier {
       _saveAgain = true;
       return;
     }
+    final state = player.state;
     if (!_active ||
         blocked ||
         _writeFailed ||
         revision != store.revision ||
         player.failure != null ||
-        player.state.error != null ||
-        player.state.duration <= 0) {
+        state.error != null ||
+        state.duration <= 0) {
+      return;
+    }
+    final position = state.position.clamp(0, state.duration);
+    final lastWritten = _lastWritten;
+    if (lastWritten != null &&
+        lastWritten.position == position &&
+        lastWritten.duration == state.duration) {
       return;
     }
     _saving = true;
     try {
-      final state = player.state;
-      await store.save(
-        identity,
-        ClassroomPlaybackProgress(
-          position: state.position.clamp(0, state.duration),
-          duration: state.duration,
-          updatedAt: DateTime.now().toUtc(),
-        ),
-        revision: revision,
+      final progress = ClassroomPlaybackProgress(
+        position: position,
+        duration: state.duration,
+        updatedAt: DateTime.now().toUtc(),
       );
+      await store.save(identity, progress, revision: revision);
+      if (revision == store.revision) _lastWritten = progress;
     } catch (_) {
       _writeFailed = true;
       warning = '本机进度未能保存，播放不受影响。';

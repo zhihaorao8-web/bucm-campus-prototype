@@ -1,4 +1,4 @@
-import 'package:campus_schedule/ui/quiet_backdrop.dart';
+import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -10,6 +10,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:campus_schedule/main.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/config/network_policy.dart';
+import 'package:campus_schedule/config/runtime_config.dart';
 import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/data/classroom_library.dart';
@@ -18,15 +19,17 @@ import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
 import 'package:campus_schedule/platform/campus_native_login.dart';
 import 'package:campus_schedule/platform/school_adapter.dart';
-import 'package:campus_schedule/ui/app_icon_controls.dart';
-import 'package:campus_schedule/ui/app_icons.dart';
-import 'package:campus_schedule/ui/app_shell.dart';
-import 'package:campus_schedule/ui/campus_login_page.dart';
-import 'package:campus_schedule/ui/glass_navigation.dart';
-import 'package:campus_schedule/ui/project_info_page.dart';
-import 'package:campus_schedule/ui/settings_scaffold.dart';
-import 'package:campus_schedule/ui/course_surface.dart';
-import 'package:campus_schedule/ui/app_theme.dart';
+import 'package:campus_schedule/ui/auth/campus_login_page.dart';
+import 'package:campus_schedule/ui/common/acrylic_surface.dart';
+import 'package:campus_schedule/ui/common/app_icon_controls.dart';
+import 'package:campus_schedule/ui/common/app_icons.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
+import 'package:campus_schedule/ui/common/course_surface.dart';
+import 'package:campus_schedule/ui/settings/app_settings_page.dart';
+import 'package:campus_schedule/ui/settings/project_info_page.dart';
+import 'package:campus_schedule/ui/settings/settings_scaffold.dart';
+import 'package:campus_schedule/ui/shell/app_shell.dart';
+import 'package:campus_schedule/ui/shell/glass_navigation.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'schedule_test.dart' show MemoryRepository, sample;
 import 'support/campus_login_webview.dart';
@@ -36,13 +39,17 @@ import 'ui_test.dart' show app;
 Future<void> reveal(WidgetTester tester, Finder target) async {
   final list = find.byType(CustomScrollView).last;
   if (target.evaluate().isEmpty) {
-    await tester.scrollUntilVisible(
-      target,
-      180,
-      scrollable: find
-          .descendant(of: list, matching: find.byType(Scrollable))
-          .first,
-    );
+    final scrollable = find
+        .descendant(of: list, matching: find.byType(Scrollable))
+        .first;
+    final position = tester.state<ScrollableState>(scrollable).position;
+    if (position.pixels > position.minScrollExtent) {
+      position.jumpTo(position.minScrollExtent);
+      await tester.pump();
+    }
+    if (target.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(target, 180, scrollable: scrollable);
+    }
   }
   await Scrollable.ensureVisible(tester.element(target), alignment: .5);
   await tester.pumpAndSettle();
@@ -145,7 +152,7 @@ void main() {
   });
 
   testWidgets(
-    'settings login keeps the official page until teaching service is ready',
+    'More login keeps the official page until teaching service is ready',
     (tester) async {
       final platform = CampusLoginTestPlatform();
       final previous = InAppWebViewPlatform.instance;
@@ -161,7 +168,7 @@ void main() {
         app(MemoryRepository(const ScheduleData()), dark: true, scale: 2),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
       final login = find.text('登录校园账号');
       await reveal(tester, login);
@@ -206,7 +213,7 @@ void main() {
       view.controller.ready = true;
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
-      expect(find.text('校园账号登录成功，教务系统已可访问'), findsOneWidget);
+      expect(find.text('校园账号登录成功'), findsOneWidget);
       expect(
         tester.widget<SnackBar>(find.byType(SnackBar)).behavior,
         SnackBarBehavior.floating,
@@ -289,8 +296,9 @@ void main() {
         final repo = MemoryRepository(ScheduleData(courses: [course]));
         await tester.pumpWidget(app(repo));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('tab-3')));
+        await tester.tap(find.byKey(const ValueKey('tab-2')));
         await tester.pumpAndSettle();
+        await reveal(tester, find.text('导入或刷新课表'));
         await tester.tap(find.text('导入或刷新课表'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
@@ -524,7 +532,10 @@ void main() {
       const settings = AppearanceSettings();
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [currentAppearanceProvider.overrideWithValue(settings)],
+          overrides: [
+            ambientMotionEnabledProvider.overrideWithValue(false),
+            currentAppearanceProvider.overrideWithValue(settings),
+          ],
           child: MaterialApp(
             theme: appTheme(Brightness.dark, settings: settings),
             builder: (context, child) => MediaQuery(
@@ -589,18 +600,25 @@ void main() {
         app(MemoryRepository(const ScheduleData()), dark: true, scale: scale),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
       await tester.drag(
-        find.byKey(const PageStorageKey('settings-page')),
-        const Offset(0, -420),
+        find.byKey(const PageStorageKey('more-page')),
+        const Offset(0, -180),
       );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('more-settings-button')));
       await tester.pumpAndSettle();
       final appearance = find.text('外观设置');
       await reveal(tester, appearance);
       await Scrollable.ensureVisible(tester.element(appearance));
       await tester.pumpAndSettle();
-      final header = tester.getRect(find.byType(MiuixTopAppBar));
+      final header = tester.getRect(
+        find.descendant(
+          of: find.byType(AppSettingsPage),
+          matching: find.byType(MiuixTopAppBar),
+        ),
+      );
       expect(
         tester.getRect(appearance).top,
         greaterThanOrEqualTo(header.bottom),
@@ -629,9 +647,14 @@ void main() {
         glass: mode != 'no-glass',
         contrast: mode == 'contrast' ? 1 : 0,
       );
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [currentAppearanceProvider.overrideWithValue(settings)],
+          overrides: [
+            ambientMotionEnabledProvider.overrideWithValue(false),
+            currentAppearanceProvider.overrideWithValue(settings),
+          ],
           child: MaterialApp(
             theme: appTheme(Brightness.dark, settings: settings),
             builder: (context, child) => MediaQuery(
@@ -643,6 +666,7 @@ void main() {
             ),
             home: SettingsScaffold(
               title: '设置合成测试',
+              scrollController: scroll,
               children: [
                 for (var i = 0; i < 12; i++)
                   settingsGroup([ListTile(title: Text('设置项目 $i'))]),
@@ -672,17 +696,33 @@ void main() {
         tester.widget<MiuixTopAppBar>(header).blurTintAlpha,
         closeTo(.04, .001),
       );
+      scroll.jumpTo(40);
+      await tester.pumpAndSettle();
+      final midpoint = tester.widget<MiuixTopAppBar>(header);
+      expect(midpoint.blurTintAlpha, closeTo(.42, .001));
+      scroll.jumpTo(41);
+      await tester.pumpAndSettle();
+      expect(tester.widget<MiuixTopAppBar>(header), same(midpoint));
+
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      final saturated = tester.widget<MiuixTopAppBar>(header);
+      expect(saturated.blurTintAlpha, closeTo(.8, .001));
+      scroll.jumpTo(100);
+      await tester.pumpAndSettle();
+      expect(tester.widget<MiuixTopAppBar>(header), same(saturated));
+      scroll.jumpTo(0);
       await tester.pumpAndSettle();
       expect(
         tester.widget<MiuixTopAppBar>(header).blurTintAlpha,
-        closeTo(.8, .001),
+        closeTo(.04, .001),
       );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     });
   }
   test('build identity distinguishes unknown, clean and modified sources', () {
+    expect(const AppPlatformInfo().name, '小杏er');
     expect(const AppPlatformInfo().sourceLabel, '源码未知');
     expect(const AppPlatformInfo(source: 'untrusted text').sourceLabel, '源码未知');
     const sha = '0123456789abcdef0123456789abcdef01234567';
@@ -736,20 +776,31 @@ void main() {
       });
       await tester.pumpWidget(app(repo));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('schedule-sync-card')), findsOneWidget);
+      expect(find.text('导入或刷新课表'), findsOneWidget);
+      expect(find.text('更新时间未知'), findsOneWidget);
+      for (final removed in [
+        '体验合成示例',
+        '导入结果',
+        '合成导入摘要',
+        '外观设置',
+        '隐私与数据',
+        '登录与隐私',
+        '退出学校会话',
+        '清空本地课表',
+      ]) {
+        expect(find.text(removed), findsNothing);
+      }
+      await tester.tap(find.byKey(const ValueKey('more-settings-button')));
       await tester.pumpAndSettle();
       expect(find.text('外观设置'), findsOneWidget);
       expect(find.text('隐私与数据'), findsOneWidget);
-      expect(find.text('退出学校会话、管理本地课表'), findsOneWidget);
+      expect(find.text('学校会话与本地课表'), findsOneWidget);
       expect(find.text('登录与隐私'), findsNothing);
       expect(find.text('退出学校会话'), findsNothing);
       expect(find.text('清空本地课表'), findsNothing);
-      expect(find.byKey(const ValueKey('schedule-sync-card')), findsOneWidget);
-      expect(find.text('导入或刷新课表'), findsOneWidget);
-      expect(find.text('本学期更新时间未知，已保存的课表可离线查看'), findsOneWidget);
-      for (final removed in ['体验合成示例', '导入结果', '合成导入摘要']) {
-        expect(find.text(removed), findsNothing);
-      }
       await reveal(tester, find.byKey(const ValueKey('privacy-data-entry')));
       await tester.tap(find.byKey(const ValueKey('privacy-data-entry')));
       await tester.pumpAndSettle();
@@ -758,15 +809,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text(
-          '默认不保存校园账号密码。仅当你主动勾选“保存账号密码”并完成学校全部验证后，应用才会使用本机加密保存一组账密，不上传课表或凭据。',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.text(
-          '退出学校会话、清除已保存的校园账号密码与清空本地课表相互独立确认；退出学校会话时会一并清除已保存账密，但不删除离线课表。',
-        ),
+        find.text('勾选「保存账号密码」并完成学校全部验证后，账号密码才会加密保存在本机。课表与凭据不会上传。'),
         findsOneWidget,
       );
       expect(find.text('学校会话'), findsOneWidget);
@@ -870,34 +913,27 @@ void main() {
     },
   );
   testWidgets(
-    'project page uses package metadata and real links/copy with browser fallback',
+    'project page uses translucent credit and repository cards with direct links',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final links = <String>[];
-      String? copied;
+      var browserAvailable = false;
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(appChannel, (call) async {
         if (call.method == 'openProjectLink') {
           links.add(call.arguments as String);
-          if (call.arguments == 'repository') {
+          if (call.arguments == 'repository' && !browserAvailable) {
             throw PlatformException(code: 'NO_BROWSER');
           }
         }
         return null;
       });
-      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String;
-        }
-        return null;
-      });
       addTearDown(() {
         messenger.setMockMethodCallHandler(appChannel, null);
-        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
       });
       final container = ProviderContainer(
         overrides: [
@@ -926,7 +962,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('more-settings-button')));
       await tester.pumpAndSettle();
       await reveal(tester, find.byKey(const ValueKey('project-info-entry')));
       await tester.tap(find.text('项目信息'));
@@ -977,15 +1015,93 @@ void main() {
       await tester.tap(avatar);
       await tester.pumpAndSettle();
       expect(links, ['developer']);
-      await reveal(tester, find.text('bucm-campus-prototype'));
-      await tester.tap(find.text('bucm-campus-prototype'));
+      final repository = find.byKey(const ValueKey('project-card-repository'));
+      for (final (id, title, brandAsset) in [
+        ('developer', developerName, null),
+        ('chatgpt', 'ChatGPT', AppAssets.chatGptIcon),
+        ('gemini', 'Gemini', AppAssets.geminiIcon),
+        ('repository', 'bucm-campus-prototype', null),
+      ]) {
+        final card = find.byKey(ValueKey('project-card-$id'));
+        await reveal(tester, card);
+        expect(tester.widget(card), isA<AcrylicSurface>());
+        expect(
+          find.descendant(of: card, matching: find.text(title)),
+          findsOneWidget,
+        );
+        if (brandAsset != null) {
+          final logo = find.descendant(of: card, matching: find.byType(Image));
+          expect(logo, findsOneWidget);
+          final image = tester.widget<Image>(logo);
+          expect(image.image, AssetImage(brandAsset));
+          await tester.runAsync(
+            () => precacheImage(image.image, tester.element(logo)),
+          );
+          await tester.pump();
+          expect(
+            tester
+                .widget<RawImage>(
+                  find.descendant(of: logo, matching: find.byType(RawImage)),
+                )
+                .image,
+            isNotNull,
+          );
+        }
+      }
+      final tile = find.descendant(
+        of: repository,
+        matching: find.byType(ListTile),
+      );
+      expect(tester.getSize(tile).height, greaterThanOrEqualTo(48));
+      expect(find.text(AppLinks.repository), findsNothing);
+      expect(find.byKey(const ValueKey('copy-repository')), findsNothing);
+      await tester.tapAt(tester.getCenter(tile));
       await tester.pumpAndSettle();
       expect(links, ['developer', 'repository']);
-      expect(find.text('无法打开浏览器，可复制地址后访问'), findsOneWidget);
-      await reveal(tester, find.byKey(const ValueKey('copy-repository')));
-      await tester.tap(find.byKey(const ValueKey('copy-repository')));
+      expect(find.text('无法打开链接'), findsOneWidget);
+      browserAvailable = true;
+      await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
-      expect(copied, repositoryUrl);
+      await tester.tapAt(tester.getCenter(tile));
+      await tester.pumpAndSettle();
+      expect(links, ['developer', 'repository', 'repository']);
+      expect(find.text('无法打开链接'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'project info falls back to default display name when platform info fails',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ambientMotionEnabledProvider.overrideWithValue(false),
+            appearanceRepositoryProvider.overrideWithValue(
+              MemoryAppearanceRepository(),
+            ),
+            appInfoProvider.overrideWith(
+              (ref) async => throw PlatformException(code: 'NO_APP_INFO'),
+            ),
+          ],
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            locale: const Locale('zh', 'CN'),
+            supportedLocales: const [Locale('zh', 'CN')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            builder: (context, child) => MiuixThemeBridge(child: child!),
+            home: const ProjectInfoPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('小杏er'), findsOneWidget);
+      expect(find.text('校园课表'), findsNothing);
+      expect(find.text('重新读取版本信息'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
@@ -1001,7 +1117,9 @@ void main() {
         app(MemoryRepository(const ScheduleData()), dark: true, scale: 1.5),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('more-settings-button')));
       await tester.pumpAndSettle();
       await reveal(tester, find.text('外观设置'));
       await tester.tap(find.text('外观设置'));
@@ -1016,7 +1134,12 @@ void main() {
       await reveal(tester, find.byKey(const ValueKey('project-info-entry')));
       await tester.tap(find.text('项目信息'));
       await tester.pumpAndSettle();
-      await reveal(tester, find.byKey(const ValueKey('copy-repository')));
+      expect(find.text('小杏er'), findsOneWidget);
+      expect(find.text('校园课表'), findsNothing);
+      await reveal(
+        tester,
+        find.byKey(const ValueKey('project-card-repository')),
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
@@ -1130,24 +1253,25 @@ void main() {
       // 1. Empty schedule state
       await tester.pumpWidget(app(MemoryRepository(const ScheduleData())));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
 
-      final accountCard = find.byKey(const ValueKey('campus-account-card'));
+      final accountCard = find.byKey(
+        const ValueKey('more-campus-account-card'),
+      );
       final syncCard = find.byKey(const ValueKey('schedule-sync-card'));
-      final loginRow = find.byKey(const ValueKey('settings-campus-login'));
+      final loginRow = find.byKey(const ValueKey('more-campus-login'));
       final scheduleCta = find.byKey(
         const ValueKey('settings-import-schedule'),
       );
       final recordingsRow = find.byKey(
         const ValueKey('settings-import-recordings'),
       );
-      final appearanceText = find.text('外观设置');
 
       expect(accountCard, findsOneWidget);
       expect(syncCard, findsOneWidget);
       expect(find.text('课表与录播'), findsOneWidget);
-      expect(find.text('北京中医药大学统一身份认证 · 官方页面登录'), findsOneWidget);
+      expect(find.text('教务课表'), findsOneWidget);
       expect(find.text('尚未导入课表'), findsOneWidget);
       expect(find.text('从学校导入课表'), findsOneWidget);
       expect(find.text('请先导入本学期课表'), findsOneWidget);
@@ -1155,6 +1279,8 @@ void main() {
         find.descendant(of: syncCard, matching: recordingsRow),
         findsOneWidget,
       );
+      await reveal(tester, loginRow);
+      await reveal(tester, syncCard);
       expect(
         tester.getTopLeft(loginRow).dy,
         lessThan(tester.getTopLeft(syncCard).dy),
@@ -1163,27 +1289,34 @@ void main() {
         tester.getBottomLeft(scheduleCta).dy,
         lessThan(tester.getTopLeft(recordingsRow).dy),
       );
-      expect(
-        tester.getTopLeft(appearanceText).dy,
-        greaterThan(tester.getBottomLeft(syncCard).dy),
-      );
-      expect(rowEnabled('settings-campus-login'), isTrue);
+      expect(rowEnabled('more-campus-login'), isTrue);
       expect(tester.widget<FilledButton>(scheduleCta).onPressed, isNotNull);
       expect(rowEnabled('settings-import-recordings'), isFalse);
+
+      await tester.tap(find.byKey(const ValueKey('more-settings-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('登录校园账号'), findsNothing);
+      expect(find.text('外观设置'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
 
       // 2. Demo state disables account, schedule and recordings entries
       await tester.tap(find.byKey(const ValueKey('tab-0')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('先体验合成示例'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
+      await reveal(tester, syncCard);
       expect(find.text('退出示例后可通过学校官方页面登录'), findsOneWidget);
       expect(find.text('退出示例后导入本人课表'), findsOneWidget);
-      expect(find.text('退出示例后可导入本学期录播'), findsOneWidget);
-      expect(rowEnabled('settings-campus-login'), isFalse);
+      expect(find.text('请先退出示例'), findsOneWidget);
+      expect(rowEnabled('more-campus-login'), isFalse);
       expect(tester.widget<FilledButton>(scheduleCta).onPressed, isNull);
       expect(rowEnabled('settings-import-recordings'), isFalse);
+      await tester.tap(find.byKey(const ValueKey('more-settings-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('登录校园账号'), findsNothing);
       await tester.pumpWidget(const SizedBox());
 
       // 3. Populated schedule + canceled login + busy state
@@ -1197,20 +1330,22 @@ void main() {
       final repo = _PendingRepository(ScheduleData(courses: [sample()]));
       await tester.pumpWidget(app(repo));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
 
+      await reveal(tester, syncCard);
       expect(find.text('2026-2027-1 学期'), findsOneWidget);
       expect(find.text('导入或刷新课表'), findsOneWidget);
-      expect(find.text('汇总当前学期课程的轻新课堂录播'), findsOneWidget);
-      expect(rowEnabled('settings-campus-login'), isTrue);
+      expect(find.text('导入本学期录播'), findsOneWidget);
+      expect(rowEnabled('more-campus-login'), isTrue);
       expect(tester.widget<FilledButton>(scheduleCta).onPressed, isNotNull);
       expect(rowEnabled('settings-import-recordings'), isTrue);
 
       // Cancel campus login and verify busy state while CampusLoginPage is open
+      await reveal(tester, loginRow);
       await tester.tap(loginRow);
       await tester.pump();
-      expect(rowEnabled('settings-campus-login', skipOffstage: false), isFalse);
+      expect(rowEnabled('more-campus-login', skipOffstage: false), isFalse);
       expect(
         tester
             .widget<FilledButton>(
@@ -1236,8 +1371,8 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byType(CampusLoginPage), findsNothing);
-      expect(find.text('校园账号登录成功，教务系统已可访问'), findsNothing);
-      expect(rowEnabled('settings-campus-login'), isTrue);
+      expect(find.text('校园账号登录成功'), findsNothing);
+      expect(rowEnabled('more-campus-login'), isTrue);
       expect(tester.widget<FilledButton>(scheduleCta).onPressed, isNotNull);
       expect(rowEnabled('settings-import-recordings'), isTrue);
       expect(tester.takeException(), isNull);
@@ -1267,7 +1402,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('先体验合成示例'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('more-settings-button')));
       await tester.pumpAndSettle();
       await reveal(tester, find.byKey(const ValueKey('privacy-data-entry')));
       await tester.tap(find.byKey(const ValueKey('privacy-data-entry')));
@@ -1304,7 +1441,9 @@ void main() {
         ..fail = true;
       await tester.pumpWidget(app(repo));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('more-settings-button')));
       await tester.pumpAndSettle();
       await reveal(tester, find.byKey(const ValueKey('privacy-data-entry')));
       await tester.tap(find.byKey(const ValueKey('privacy-data-entry')));
@@ -1348,7 +1487,7 @@ void main() {
     },
   );
   testWidgets(
-    'settings stage 3 finalizes five-module order, omits library shortcut and round-trips all subpages',
+    'more hub and app settings organize modules and round-trip all subpages',
     (tester) async {
       tester.view.physicalSize = const Size(390, 1100);
       tester.view.devicePixelRatio = 1;
@@ -1368,21 +1507,32 @@ void main() {
         app(MemoryRepository(ScheduleData(courses: [sample()]))),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
 
-      for (final removed in [
-        '校园服务',
-        '图书馆座位预约',
-        '也可从底部“图书馆”栏直接进入',
-        '登录与隐私',
-        '外观',
-      ]) {
+      for (final removed in ['登录与隐私', '外观设置', '隐私与数据', '项目信息']) {
         expect(find.text(removed), findsNothing);
       }
 
+      expect(find.text('底栏常用入口'), findsNothing);
+      final servicesCard = find.byKey(
+        const ValueKey('teaching-exam-entry-card'),
+      );
+      final servicesTop = tester.getTopLeft(servicesCard).dy;
+      final libTop = tester
+          .getTopLeft(find.byKey(const ValueKey('more-library-seat')))
+          .dy;
+      final examTop = tester
+          .getTopLeft(find.byKey(const ValueKey('settings-teaching-exam')))
+          .dy;
+      final gradeTop = tester
+          .getTopLeft(find.byKey(const ValueKey('settings-teaching-grade')))
+          .dy;
+      final fitnessTop = tester
+          .getTopLeft(find.byKey(const ValueKey('settings-teaching-fitness')))
+          .dy;
       final accountTop = tester
-          .getTopLeft(find.byKey(const ValueKey('campus-account-card')))
+          .getTopLeft(find.byKey(const ValueKey('more-campus-account-card')))
           .dy;
       final syncCard = find.byKey(const ValueKey('schedule-sync-card'));
       final syncTop = tester.getTopLeft(syncCard).dy;
@@ -1392,27 +1542,43 @@ void main() {
       final recordingsTop = tester
           .getTopLeft(find.byKey(const ValueKey('settings-import-recordings')))
           .dy;
-      final appearanceTop = tester.getTopLeft(find.text('外观设置')).dy;
+
+      expect(accountTop, lessThan(servicesTop));
+      expect(libTop, lessThan(examTop));
+      expect(examTop, lessThan(gradeTop));
+      expect(gradeTop, lessThan(fitnessTop));
+      expect(tester.getBottomLeft(servicesCard).dy, lessThan(syncTop));
+      expect(accountTop, lessThan(syncTop));
+      expect(scheduleBottom, lessThan(recordingsTop));
+
+      await tester.tap(find.byKey(const ValueKey('more-settings-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('settings-route-应用设置')), findsOneWidget);
+      expect(find.text('登录校园账号'), findsNothing);
+      final appearanceTop = tester
+          .getTopLeft(find.byKey(const ValueKey('settings-appearance-entry')))
+          .dy;
       final privacyTop = tester
           .getTopLeft(find.byKey(const ValueKey('privacy-data-entry')))
           .dy;
       final projectEntry = find.byKey(const ValueKey('project-info-entry'));
       final projectTop = tester.getTopLeft(projectEntry).dy;
 
-      expect(accountTop, lessThan(syncTop));
-      expect(scheduleBottom, lessThan(recordingsTop));
-      expect(tester.getBottomLeft(syncCard).dy, lessThan(appearanceTop));
       expect(appearanceTop, lessThan(privacyTop));
       expect(privacyTop, lessThan(projectTop));
 
       for (final (trigger, routeKey) in [
-        (find.text('外观设置'), 'settings-route-外观设置'),
+        (
+          find.byKey(const ValueKey('settings-appearance-entry')),
+          'settings-route-外观设置',
+        ),
         (
           find.byKey(const ValueKey('privacy-data-entry')),
           'settings-route-隐私与数据',
         ),
         (projectEntry, 'settings-route-项目信息'),
       ]) {
+        await reveal(tester, trigger);
         await tester.tap(trigger);
         await tester.pumpAndSettle();
         expect(find.byKey(ValueKey(routeKey)), findsOneWidget);
@@ -1421,6 +1587,9 @@ void main() {
         expect(find.byKey(ValueKey(routeKey)), findsNothing);
       }
 
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const PageStorageKey('more-page')), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
@@ -1490,7 +1659,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('tab-3')));
+        await tester.tap(find.byKey(const ValueKey('tab-2')));
         await tester.pumpAndSettle();
 
         final expectedTranslucent = scenario.blur && !scenario.hc;
@@ -1499,9 +1668,52 @@ void main() {
         );
         expect(topBar.blurred, expectedTranslucent);
 
+        final moreSurface = find
+            .descendant(
+              of: find.byKey(const PageStorageKey('more-page')),
+              matching: find.byType(CourseSurface),
+            )
+            .first;
+        final moreBox =
+            tester
+                    .widget<DecoratedBox>(
+                      find
+                          .descendant(
+                            of: moreSurface,
+                            matching: find.byType(DecoratedBox),
+                          )
+                          .first,
+                    )
+                    .decoration
+                as BoxDecoration;
+        expect(moreBox.gradient != null, expectedTranslucent);
+        expect(moreBox.color != null, !expectedTranslucent);
+
+        final recEntry = find.byKey(
+          const ValueKey('settings-import-recordings'),
+        );
+        await reveal(tester, recEntry);
+        final headerRect = tester.getRect(
+          find.byKey(const ValueKey('topbar-3')),
+        );
+        final dockRect = tester.getRect(find.byType(GlassNavigation));
+        final recRect = tester.getRect(recEntry);
+        expect(recRect.top, greaterThanOrEqualTo(headerRect.bottom - .5));
+        expect(recRect.bottom, lessThanOrEqualTo(dockRect.top + .5));
+
+        await tester.tap(find.byKey(const ValueKey('more-settings-button')));
+        await tester.pumpAndSettle();
+        final settingsTopBar = find.descendant(
+          of: find.byType(AppSettingsPage),
+          matching: find.byType(MiuixTopAppBar),
+        );
+        expect(
+          tester.widget<MiuixTopAppBar>(settingsTopBar).blurred,
+          expectedTranslucent,
+        );
         final surface = find
             .descendant(
-              of: find.byKey(const PageStorageKey('settings-page')),
+              of: find.byType(AppSettingsPage),
               matching: find.byType(CourseSurface),
             )
             .first;
@@ -1522,13 +1734,12 @@ void main() {
 
         final projectEntry = find.byKey(const ValueKey('project-info-entry'));
         await reveal(tester, projectEntry);
-        final headerRect = tester.getRect(
-          find.byKey(const ValueKey('topbar-3')),
-        );
-        final dockRect = tester.getRect(find.byType(GlassNavigation));
+        final settingsHeaderRect = tester.getRect(settingsTopBar);
         final projectRect = tester.getRect(projectEntry);
-        expect(projectRect.top, greaterThanOrEqualTo(headerRect.bottom - .5));
-        expect(projectRect.bottom, lessThanOrEqualTo(dockRect.top + .5));
+        expect(
+          projectRect.top,
+          greaterThanOrEqualTo(settingsHeaderRect.bottom - .5),
+        );
 
         await tester.tap(projectEntry);
         await tester.pumpAndSettle();
@@ -1589,7 +1800,9 @@ void main() {
       Future<void> openPrivacyPage([MemoryRepository? customRepo]) async {
         await tester.pumpWidget(app(customRepo ?? repo));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('tab-3')));
+        await tester.tap(find.byKey(const ValueKey('tab-2')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('more-settings-button')));
         await tester.pumpAndSettle();
         await reveal(tester, find.byKey(const ValueKey('privacy-data-entry')));
         await tester.tap(find.byKey(const ValueKey('privacy-data-entry')));
@@ -1665,7 +1878,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('先体验合成示例'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('more-settings-button')));
       await tester.pumpAndSettle();
       await reveal(tester, find.byKey(const ValueKey('privacy-data-entry')));
       await tester.tap(find.byKey(const ValueKey('privacy-data-entry')));
@@ -1677,6 +1892,305 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets(
+    'top-bar settings return to origin; schedule shows search and sync',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        app(MemoryRepository(ScheduleData(courses: [sample()]))),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('today-settings-button')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppSettingsPage), findsOneWidget);
+      expect(find.byKey(const ValueKey('settings-route-应用设置')), findsOneWidget);
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppSettingsPage), findsNothing);
+      expect(
+        tester
+            .widget<Semantics>(find.byKey(const ValueKey('tab-0')))
+            .properties
+            .selected,
+        isTrue,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('tab-1')));
+      await tester.pumpAndSettle();
+      final scheduleTopBar = find.byKey(const ValueKey('topbar-1'));
+      expect(
+        find.descendant(of: scheduleTopBar, matching: find.byTooltip('应用设置')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: scheduleTopBar,
+          matching: find.byKey(const ValueKey('course-search-button')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: scheduleTopBar,
+          matching: find.byTooltip('导入或刷新课表'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: scheduleTopBar, matching: find.byTooltip('统一导入录播')),
+        findsNothing,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('more-settings-button')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppSettingsPage), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(AppSettingsPage), findsNothing);
+      expect(
+        tester
+            .widget<Semantics>(find.byKey(const ValueKey('tab-2')))
+            .properties
+            .selected,
+        isTrue,
+      );
+      expect(find.byKey(const PageStorageKey('more-page')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'page pin waits for persistence, preserves old selection on failure and can be retried',
+    (tester) async {
+      final appearanceRepo = _PendingAppearanceRepository();
+      await tester.pumpWidget(
+        app(
+          MemoryRepository(const ScheduleData()),
+          appearanceRepository: appearanceRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('more-library-seat')));
+      await tester.pumpAndSettle();
+      final pin = find.byKey(const ValueKey('dock-pin-library'));
+      expect(tester.widget<IconButton>(pin).isSelected, isFalse);
+      expect(tester.widget<IconButton>(pin).tooltip, '固定到底栏');
+
+      appearanceRepo.gate = Completer<void>();
+      await tester.tap(pin);
+      await tester.pump();
+      expect(tester.widget<IconButton>(pin).onPressed, isNull);
+      expect(appearanceRepo.saveCalls, 1);
+      expect(appearanceRepo.value.pinnedDockFeature, PinnedDockFeature.none);
+      appearanceRepo.fail = true;
+      appearanceRepo.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('未能保存固定项，请重试'), findsOneWidget);
+      expect(tester.widget<IconButton>(pin).isSelected, isFalse);
+
+      appearanceRepo.fail = false;
+      await tester.tap(pin);
+      await tester.pumpAndSettle();
+      expect(appearanceRepo.value.pinnedDockFeature, PinnedDockFeature.library);
+      expect(tester.widget<IconButton>(pin).isSelected, isTrue);
+      expect(tester.widget<IconButton>(pin).tooltip, '从底栏移除');
+      expect(find.text('图书馆座位预约'), findsOneWidget);
+
+      await tester.tap(pin);
+      await tester.pumpAndSettle();
+      expect(appearanceRepo.value.pinnedDockFeature, PinnedDockFeature.none);
+      expect(find.text('图书馆座位预约'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const PageStorageKey('more-page')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tab-3')), findsNothing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  );
+
+  for (final scenario in [
+    (
+      name: 'light-1.5x',
+      dark: false,
+      scale: 1.5,
+      hc: false,
+      reduce: false,
+      blur: true,
+    ),
+    (
+      name: 'dark-2.0x-hc-reduced',
+      dark: true,
+      scale: 2.0,
+      hc: true,
+      reduce: true,
+      blur: false,
+    ),
+  ]) {
+    testWidgets(
+      '320dp dock, page pin and settings preserve 48dp targets and semantics: ${scenario.name}',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          tester.view.physicalSize = const Size(320, 720);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+
+          final appearanceRepo = MemoryAppearanceRepository(
+            AppearanceSettings(
+              blur: scenario.blur,
+              glass: scenario.blur,
+              contrast: scenario.hc ? 1 : 0,
+              pinnedDockFeature: PinnedDockFeature.library,
+            ),
+          );
+          await tester.pumpWidget(
+            app(
+              MemoryRepository(ScheduleData(courses: [sample()])),
+              dark: scenario.dark,
+              scale: scenario.scale,
+              highContrast: scenario.hc,
+              reduceMotion: scenario.reduce,
+              appearanceRepository: appearanceRepo,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final todayBtnSize = tester.getSize(
+            find.byKey(const ValueKey('today-settings-button')),
+          );
+          expect(todayBtnSize.width, greaterThanOrEqualTo(48));
+          expect(todayBtnSize.height, greaterThanOrEqualTo(48));
+
+          for (var i = 0; i < 4; i++) {
+            final size = tester.getSize(find.byKey(ValueKey('tab-$i')));
+            expect(size.width, greaterThanOrEqualTo(48));
+            expect(size.height, greaterThanOrEqualTo(48));
+          }
+
+          await tester.tap(find.byKey(const ValueKey('tab-3')));
+          await tester.pumpAndSettle();
+          final moreBtnSize = tester.getSize(
+            find.byKey(const ValueKey('more-settings-button')),
+          );
+          expect(moreBtnSize.width, greaterThanOrEqualTo(48));
+          expect(moreBtnSize.height, greaterThanOrEqualTo(48));
+
+          await tester.tap(find.byKey(const ValueKey('tab-2')));
+          await tester.pumpAndSettle();
+          final pin = find.byKey(const ValueKey('dock-pin-library'));
+          expect(tester.getSize(pin).width, greaterThanOrEqualTo(48));
+          expect(tester.getSize(pin).height, greaterThanOrEqualTo(48));
+          expect(tester.getRect(pin).right, lessThanOrEqualTo(320.5));
+          expect(tester.widget<IconButton>(pin).tooltip, '从底栏移除');
+          await tester.tap(pin);
+          await tester.pumpAndSettle();
+          expect(
+            appearanceRepo.value.pinnedDockFeature,
+            PinnedDockFeature.none,
+          );
+          expect(find.byKey(const PageStorageKey('more-page')), findsOneWidget);
+
+          await tester.tap(find.byKey(const ValueKey('more-settings-button')));
+          await tester.pumpAndSettle();
+          for (final keyName in [
+            'settings-appearance-entry',
+            'privacy-data-entry',
+            'project-info-entry',
+          ]) {
+            final finder = find.byKey(ValueKey(keyName));
+            await reveal(tester, finder);
+            final rect = tester.getRect(finder);
+            expect(rect.height, greaterThanOrEqualTo(48));
+            expect(rect.right, lessThanOrEqualTo(320.5));
+          }
+
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox());
+        } finally {
+          semantics.dispose();
+        }
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.linux),
+    );
+  }
+
+  testWidgets(
+    'opening feature pages can replace the one pinned slot without changing pages',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final appearanceRepo = MemoryAppearanceRepository();
+      await tester.pumpWidget(
+        app(
+          MemoryRepository(ScheduleData(courses: [sample()])),
+          dark: true,
+          scale: 2,
+          highContrast: true,
+          reduceMotion: true,
+          appearanceRepository: appearanceRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      for (final (feature, entryKey) in [
+        (PinnedDockFeature.exam, 'settings-teaching-exam'),
+        (PinnedDockFeature.grade, 'settings-teaching-grade'),
+        (PinnedDockFeature.fitness, 'settings-teaching-fitness'),
+        (PinnedDockFeature.library, 'more-library-seat'),
+      ]) {
+        final entry = find.byKey(ValueKey(entryKey));
+        await reveal(tester, entry);
+        await tester.tap(entry);
+        await tester.pumpAndSettle();
+        final pin = find.byKey(ValueKey('dock-pin-${feature.name}'));
+        expect(tester.getSize(pin).width, greaterThanOrEqualTo(48));
+        expect(tester.getSize(pin).height, greaterThanOrEqualTo(48));
+        expect(tester.getRect(pin).right, lessThanOrEqualTo(320.5));
+        await tester.tap(pin);
+        await tester.pumpAndSettle();
+        expect(tester.widget<IconButton>(pin).isSelected, isTrue);
+        expect(appearanceRepo.value.pinnedDockFeature, feature);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(ValueKey('dock-tab-${feature.name}')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const ValueKey('tab-4')), findsNothing);
+      }
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  );
+}
+
+class _PendingAppearanceRepository extends MemoryAppearanceRepository {
+  _PendingAppearanceRepository();
+
+  Completer<void>? gate;
+  int saveCalls = 0;
+
+  @override
+  Future<void> save(AppearanceSettings next) async {
+    saveCalls++;
+    await gate?.future;
+    await super.save(next);
+  }
 }
 
 class _PendingRepository extends MemoryRepository {

@@ -17,6 +17,9 @@ import java.util.*;
  * no alternate source or diagnostic command is exposed to Flutter.
  */
 final class ClassroomPlayerGroup {
+    private static final int SMALL_WIDTH=640,SMALL_HEIGHT=360,SMALL_BITRATE=1_200_000;
+    private static final AudioAttributes MEDIA_AUDIO=new AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build();
     final Activity activity;
     final TextureRegistry textures;
     final DataSource.Factory dataSources;
@@ -72,10 +75,11 @@ final class ClassroomPlayerGroup {
         for(String kind:Arrays.asList(main,small))if(kind!=null&&!streams.containsKey(kind))streams.put(kind,new Stream(kind,position));
         for(Stream s:streams.values()) {
             boolean audible=s==master();
-            s.player.setTrackSelectionParameters(s.player.getTrackSelectionParameters().buildUpon()
+            s.player.setTrackSelectionParameters(s.videoParameters()
                     .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO,!audible).build());
-            s.player.setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),audible);
+            s.player.setAudioAttributes(MEDIA_AUDIO,audible);
             s.player.setVolume(audible?1:0);
+            s.resizeSurface(s.player.getVideoSize());
         }
     }
     Stream master(){return streams.containsKey("teacher")?streams.get("teacher"):streams.containsKey("student")?streams.get("student"):streams.get(main);}
@@ -121,8 +125,8 @@ final class ClassroomPlayerGroup {
         Throwable cause=failure;
         for(int i=0;i<8&&cause!=null;i++,cause=cause.getCause()) {
             if(cause instanceof ClassroomMediaTransport.Failure)category=((ClassroomMediaTransport.Failure)cause).code;
-            if(cause instanceof HlsPlaylistTracker.PlaylistStuckException||
-                    cause instanceof HlsPlaylistTracker.PlaylistResetException)category="PLAYLIST";
+            if(live&&(cause instanceof HlsPlaylistTracker.PlaylistStuckException||
+                    cause instanceof HlsPlaylistTracker.PlaylistResetException))category="PLAYLIST";
         }
         boolean retry="NETWORK".equals(category)||"PLAYLIST".equals(category)||
                 failure.errorCode==PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW;
@@ -176,23 +180,28 @@ final class ClassroomPlayerGroup {
         final ExoPlayer player;
         final TextureRegistry.SurfaceProducer surface;
         boolean firstFrame;
+        boolean surfaceAvailable=true;
         Stream(String kind,long position) {
             this.kind=kind;
-            surface=textures.createSurfaceProducer();surface.setSize(1280,720);
-            try {player=new ExoPlayer.Builder(activity).build();}
+            surface=textures.createSurfaceProducer();
+            try {
+                surface.setSize(isSmall()?SMALL_WIDTH:1280,isSmall()?SMALL_HEIGHT:720);
+                player=new ExoPlayer.Builder(activity).build();
+            }
             catch(RuntimeException failure){surface.release();throw failure;}
             try {
+                if(isSmall())player.setTrackSelectionParameters(videoParameters().build());
                 player.setVideoSurface(surface.getSurface());
                 surface.setCallback(new TextureRegistry.SurfaceProducer.Callback(){
-                    @Override public void onSurfaceAvailable(){player.setVideoSurface(surface.getSurface());}
-                    @Override public void onSurfaceCleanup(){pause();player.clearVideoSurface();}
+                    @Override public void onSurfaceAvailable(){surfaceAvailable=true;player.setVideoSurface(surface.getSurface());}
+                    @Override public void onSurfaceCleanup(){surfaceAvailable=false;firstFrame=false;pause();player.clearVideoSurface();}
                 });
                 player.addListener(new Player.Listener(){
                     @Override public void onPlaybackStateChanged(int state){if(state==Player.STATE_ENDED)pause();}
                     @Override public void onPlayWhenReadyChanged(boolean playing,int reason){
                         if(!playing&&reason==Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS)pause();
                     }
-                    @Override public void onVideoSizeChanged(VideoSize size){if(size.width>0&&size.height>0)surface.setSize(size.width,size.height);}
+                    @Override public void onVideoSizeChanged(VideoSize size){resizeSurface(size);}
                     @Override public void onRenderedFirstFrame(){firstFrame=true;}
                     @Override public void onPlayerError(PlaybackException failure){playbackError(failure);}
                 });
@@ -201,6 +210,33 @@ final class ClassroomPlayerGroup {
                 player.prepare();
             }catch(RuntimeException failure){surface.setCallback(null);player.release();surface.release();throw failure;}
         }
+
+        private boolean isSmall(){return kind.equals(small);}
+
+        private TrackSelectionParameters.Builder videoParameters() {
+            // Keep Media3's default fallback for a source with no fitting rendition.
+            return player.getTrackSelectionParameters().buildUpon()
+                    .setMaxVideoSize(isSmall()?SMALL_WIDTH:Integer.MAX_VALUE,
+                            isSmall()?SMALL_HEIGHT:Integer.MAX_VALUE)
+                    .setMaxVideoBitrate(isSmall()?SMALL_BITRATE:Integer.MAX_VALUE);
+        }
+
+        private void resizeSurface(VideoSize video) {
+            boolean known=video.width>0&&video.height>0;
+            int width=known?video.width:isSmall()?SMALL_WIDTH:1280;
+            int height=known?video.height:isSmall()?SMALL_HEIGHT:720;
+            if(isSmall()) {
+                double scale=Math.min(1.0,Math.min((double)SMALL_WIDTH/width,(double)SMALL_HEIGHT/height));
+                width=Math.max(1,(int)Math.round(width*scale));
+                height=Math.max(1,(int)Math.round(height*scale));
+            }
+            if(surface.getWidth()==width&&surface.getHeight()==height)return;
+            firstFrame=false;
+            surface.setSize(width,height);
+            // Flutter's ImageReader producer allocates the new surface on getSurface().
+            if(surfaceAvailable)player.setVideoSurface(surface.getSurface());
+        }
+
         void close(){surface.setCallback(null);player.release();surface.release();}
     }
 }

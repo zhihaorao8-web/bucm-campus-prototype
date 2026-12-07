@@ -11,5 +11,7 @@ abstract final class StoragePolicy {
   static const libraryBytes = 8 * 1024 * 1024;
   static const progressBytes = 2 * 1024 * 1024;
   static const appearanceBytes = 65536;
+  // Keep smaller local JSON operations on the caller's isolate.
+  static const jsonIsolateThresholdBytes = 128 * 1024;
   static const progressEntries = 2000;
 }

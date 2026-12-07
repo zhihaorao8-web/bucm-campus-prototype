@@ -5,7 +5,7 @@ import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/data/schedule_repository.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/school_adapter.dart';
-import 'package:campus_schedule/ui/week_grid.dart';
+import 'package:campus_schedule/ui/schedule/week_grid.dart';
 
 Course sample({
   String id = 'synthetic-1',
@@ -29,6 +29,18 @@ Course sample({
   'semester': term,
   'termStart': termStart,
 });
+
+class _CountingTeachingSegment extends TeachingSegment {
+  _CountingTeachingSegment(super.start, super.end);
+
+  int endReads = 0;
+
+  @override
+  String get end {
+    endReads++;
+    return super.end;
+  }
+}
 
 class MemoryRepository implements ScheduleRepository {
   MemoryRepository(this.value);
@@ -70,6 +82,161 @@ void main() {
     expect(next.first.activeAt(DateTime(2026, 9, 7, 10, 15)), isFalse);
     expect(next.first.activeAt(DateTime(2026, 9, 7, 10, 30)), isTrue);
     expect(next.first.activeAt(DateTime(2026, 9, 7, 11, 15)), isFalse);
+  });
+  group('next occurrence', () {
+    Occurrence? expectMatchesList(List<Course> courses, DateTime now) {
+      final remaining = nextOccurrences(courses, now);
+      final actual = nextOccurrence(courses, now);
+      if (remaining.isEmpty) {
+        expect(actual, isNull);
+        return actual;
+      }
+
+      final expected = remaining.first;
+      expect(actual, isNotNull);
+      expect(actual!.course, same(expected.course));
+      expect(actual.segment, same(expected.segment));
+      expect(actual.date, expected.date);
+      expect(actual.start, expected.start);
+      expect(actual.end, expected.end);
+      return actual;
+    }
+
+    test('uses the earliest valid segment and advances to actual weeks', () {
+      final odd = sample(
+        id: 'odd',
+        weeks: '7,1-5单',
+        segments: const [
+          TeachingSegment('08:30', '10:00'),
+          TeachingSegment('10:30', '11:15'),
+        ],
+      );
+      final even = sample(id: 'even', day: DateTime.tuesday, weeks: '4,2-4双');
+      final overlap = sample(
+        id: 'overlap',
+        weeks: '1',
+        segments: const [TeachingSegment('09:00', '10:30')],
+      );
+      final courses = [even, overlap, odd];
+
+      expect(
+        expectMatchesList(courses, DateTime(2026, 9, 7, 9, 15))?.segment,
+        same(odd.segments.first),
+      );
+      expect(
+        expectMatchesList(courses, DateTime(2026, 9, 7, 10))?.course,
+        same(overlap),
+      );
+      expect(
+        expectMatchesList(courses, DateTime(2026, 9, 7, 10, 30))?.segment,
+        same(odd.segments.last),
+      );
+      expect(
+        expectMatchesList(courses, DateTime(2026, 9, 7, 11, 15))?.date,
+        DateTime(2026, 9, 15),
+      );
+      expect(
+        expectMatchesList(courses, DateTime(2026, 9, 15, 10))?.date,
+        DateTime(2026, 9, 21),
+      );
+      expect(
+        expectMatchesList(courses, DateTime(2026, 10, 19, 11, 14))?.segment,
+        same(odd.segments.last),
+      );
+      expectMatchesList(courses, DateTime(2026, 10, 19, 11, 15));
+      expectMatchesList([], DateTime(2026, 9, 7));
+    });
+
+    test('crosses Beijing midnight and uses each course term start', () {
+      final previousTerm = sample(
+        id: 'previous-term',
+        term: '2025-2026-2',
+        termStart: '2026-08-31',
+        day: DateTime.sunday,
+        weeks: '1',
+        segments: const [TeachingSegment('23:30', '23:59')],
+      );
+      final currentTerm = sample(id: 'current-term', weeks: '1');
+      final courses = [currentTerm, previousTerm];
+      final beforeMidnight = schoolNow(DateTime.utc(2026, 9, 6, 15, 58));
+      final midnight = schoolNow(DateTime.utc(2026, 9, 6, 16));
+
+      for (final now in [beforeMidnight, beforeMidnight.toUtc()]) {
+        expect(expectMatchesList(courses, now)?.course, same(previousTerm));
+      }
+      for (final now in [midnight, midnight.toUtc()]) {
+        final event = expectMatchesList(courses, now);
+        expect(event?.course, same(currentTerm));
+        expect(event?.date, DateTime(2026, 9, 7));
+      }
+    });
+
+    test('retains the full list selection among many equal starts', () {
+      final courses = [
+        for (var index = 0; index < 64; index++)
+          sample(
+            id: 'tie-$index',
+            weeks: '1',
+            segments: const [
+              TeachingSegment('08:30', '10:00'),
+              TeachingSegment('10:30', '11:15'),
+            ],
+          ),
+      ];
+      expectMatchesList(courses, DateTime(2026, 9, 7, 8));
+      expectMatchesList(courses.reversed.toList(), DateTime(2026, 9, 7, 10));
+    });
+
+    test('skips other weeks when an earlier start displaces a tie', () {
+      final first = _CountingTeachingSegment('08:30', '10:00');
+      final second = _CountingTeachingSegment('10:30', '11:15');
+      final later = _CountingTeachingSegment('09:00', '10:00');
+      Course countedCourse(String id, List<TeachingSegment> segments) => Course(
+        id: id,
+        name: '合成课程',
+        teacher: '',
+        place: '',
+        day: DateTime.monday,
+        weeks: '1-30',
+        periods: [1, 2],
+        segments: segments,
+        semester: '2026-2027-1',
+        termStart: DateTime(2026, 9, 7),
+      );
+      final earliest = countedCourse('earliest', [first, second]);
+      final courses = [
+        countedCourse('later-a', [later]),
+        sample(
+          id: 'later-b',
+          weeks: '1-30',
+          segments: const [TeachingSegment('09:00', '10:00')],
+        ),
+        earliest,
+      ];
+      final now = DateTime(2026, 11, 9, 11, 15);
+      final actual = nextOccurrence(courses, now);
+      expect(
+        first.endReads + second.endReads + later.endReads,
+        lessThanOrEqualTo(6),
+      );
+      expect(actual?.course, same(earliest));
+      expect(actual?.segment, same(first));
+      expect(actual?.date, DateTime(2026, 11, 16));
+
+      final expected = nextOccurrences(courses, now).first;
+      expect(actual?.course, same(expected.course));
+      expect(actual?.segment, same(expected.segment));
+      expect(actual?.date, expected.date);
+    });
+
+    test('caches an immutable week set in the original iteration order', () {
+      final course = sample(weeks: '7,1-5单');
+      final weeks = course.weekSet;
+      expect(weeks, orderedEquals([7, 1, 3, 5]));
+      expect(() => weeks.clear(), throwsUnsupportedError);
+      expect(course.weekSet, same(weeks));
+      expect(course.maxWeek, 7);
+    });
   });
   group('semester course search', () {
     const semester = '2026-2027-1';

@@ -1,12 +1,12 @@
 # 两类Android安装包
 
-更新：2026-11-29。2026-11-12用户确认双包发布，0.27/0.3已执行；本页说明当前模式差异，发布前顺序/审批与版本规则统一见[VERSIONING](VERSIONING.md)，实际证据见[STATUS](STATUS.md)。不因此授权新发布。
+更新：2026-12-03。2026-11-12用户确认双包发布，0.27 至 0.61 已持续执行；本页说明当前模式差异，发布前顺序/审批与版本规则统一见[VERSIONING](VERSIONING.md)，实际证据见[STATUS](STATUS.md)。不因此授权新发布。
 
 | 项目 | debug测试包 | 正常使用包 |
 |---|---|---|
 | Flutter模式 | --debug | --release，保留R8压缩 |
 | 诊断 | kDebugMode且CAMPUS_TEST_DIAGNOSTICS=true时可采集/复制/清空；默认true | 不采集/不显示测试入口，即使误传true也硬关闭 |
-| 目录直取 | 源码默认false；0.3构建显式true | 0.3获确认后同样显式true，不随debug实验自动启用其他功能 |
+| 目录直取 | 源码默认false；0.3 起双包构建均显式传入true | 0.3 获确认起同样显式传入true，不随debug实验自动启用其他功能 |
 | 身份 | 与同次release相同精确源码、版本/code、正常包名及可信签名 | 日常使用；仍为预发布 |
 
 包名为cn.bucm.campus_schedule；同次双包便于覆盖切换并保留数据，但必须实际核对证书和升级路径，不能只凭版本相同保证可升级。当前兼容开发签名不是正式生产签名，CI临时签名预览不能替代可升级发布附件。源码开关与运行时实际访问路径类别不同。
@@ -14,6 +14,8 @@
 ## 当前构建入口
 
 [scripts/build_flutter_previews.ps1](../scripts/build_flutter_previews.ps1)在同一源码顺序构建debug/release，分别传入直取true及诊断true/false；保留成功/失败详细日志和退出码。不可并发刷新插件注册表。CI已分quality检查与受门禁控制的dual-preview任务；普通工作分支/PR不默认构建APK，main/发布候选或显式preview才顺序构建双包。构建后使用verify_apks.py核验，远端运行结果另记STATUS。
+
+当前发布入口生成通用 APK。Flutter 的 ABI 分包会给各架构添加 `versionCode` 偏移。启用分包分发前须确定后续通用包的覆盖升级版本号策略。[实包核验](STATUS.md#phase-3b-android-release)
 
 预览输出每次使用新的build/flutter-previews/<源码前8位>-<随机ID>/，日志在build/flutter-preview-logs/；避免旧包/旧成功元数据冒充本次产物。文件名沿用已发布规则：
 

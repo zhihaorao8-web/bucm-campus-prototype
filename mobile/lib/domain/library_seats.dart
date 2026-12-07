@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'schedule.dart';
 
 typedef LibraryHours = (int, int);
@@ -29,17 +31,20 @@ List<String> libraryBookingStatusLabels(int? status) {
 
 String formatClockMinutes(int minutes) {
   final clamped = minutes.clamp(0, 1439);
-  final h = (clamped ~/ 60).toString().padLeft(2, '0');
-  final m = (clamped % 60).toString().padLeft(2, '0');
+  return formatLibraryClock(clamped ~/ 60, clamped % 60);
+}
+
+String formatLibraryClock(int hour, int minute) {
+  final h = hour.toString().padLeft(2, '0');
+  final m = minute.toString().padLeft(2, '0');
   return '$h:$m';
 }
 
 String formatLibraryInterval(LibraryInterval interval) {
   final begin = schoolNow(interval.$1);
   final end = schoolNow(interval.$2);
-  String hhmm(DateTime dt) =>
-      '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
-  return '${hhmm(begin)}–${hhmm(end)}';
+  return '${formatLibraryClock(begin.hour, begin.minute)}–'
+      '${formatLibraryClock(end.hour, end.minute)}';
 }
 
 String formatLibraryDuration(int minutes) {
@@ -335,4 +340,85 @@ class LibraryBookingRequest {
             areaName.isEmpty ||
             booking.room == areaName);
   }
+}
+
+int libraryMinutesOnDate(DateTime utcInstant, DateTime date) {
+  final dt = schoolNow(utcInstant);
+  final diff = DateTime.utc(
+    dt.year,
+    dt.month,
+    dt.day,
+  ).difference(DateTime.utc(date.year, date.month, date.day)).inDays;
+  return diff * 1440 + dt.hour * 60 + dt.minute;
+}
+
+List<LibraryHours> normalizeLibraryHours(List<LibraryHours> windows) {
+  if (windows.isEmpty) return const [(510, 1320)];
+  final sorted = windows.where((w) => w.$1 < w.$2).toList()
+    ..sort((a, b) => a.$1.compareTo(b.$1));
+  if (sorted.isEmpty) return const [(510, 1320)];
+  final merged = <LibraryHours>[sorted.first];
+  for (final window in sorted.skip(1)) {
+    final last = merged.last;
+    if (window.$1 <= last.$2) {
+      merged[merged.length - 1] = (last.$1, math.max(last.$2, window.$2));
+    } else {
+      merged.add(window);
+    }
+  }
+  return merged;
+}
+
+List<LibraryHours> libraryBookedIntervalsOnDate(
+  LibrarySeat? seat,
+  DateTime date,
+  int windowStart,
+  int windowEnd,
+) {
+  if (seat == null || seat.reservations.isEmpty) return const [];
+  final raw = <LibraryHours>[];
+  for (final (begin, end) in seat.reservations) {
+    final start = math.max(windowStart, libraryMinutesOnDate(begin, date));
+    final finish = math.min(windowEnd, libraryMinutesOnDate(end, date));
+    if (start < finish) raw.add((start, finish));
+  }
+  if (raw.isEmpty) return const [];
+  raw.sort((a, b) => a.$1.compareTo(b.$1));
+  final merged = <LibraryHours>[raw.first];
+  for (final interval in raw.skip(1)) {
+    final last = merged.last;
+    if (interval.$1 <= last.$2) {
+      merged[merged.length - 1] = (last.$1, math.max(last.$2, interval.$2));
+    } else {
+      merged.add(interval);
+    }
+  }
+  return merged;
+}
+
+List<LibraryHours> libraryFreeGapsOnDate(
+  List<LibraryHours> openWindows,
+  List<LibraryHours> booked, {
+  required int minDuration,
+}) {
+  final gaps = <LibraryHours>[];
+  for (final (openStart, openEnd) in openWindows) {
+    var cursor = openStart;
+    for (final (bookedStart, bookedEnd) in booked) {
+      if (bookedEnd <= cursor) continue;
+      if (bookedStart >= openEnd) break;
+      if (bookedStart > cursor) {
+        final segmentEnd = math.min(bookedStart, openEnd);
+        if (segmentEnd - cursor >= minDuration) {
+          gaps.add((cursor, segmentEnd));
+        }
+      }
+      cursor = math.max(cursor, bookedEnd);
+      if (cursor >= openEnd) break;
+    }
+    if (openEnd - cursor >= minDuration) {
+      gaps.add((cursor, openEnd));
+    }
+  }
+  return gaps;
 }

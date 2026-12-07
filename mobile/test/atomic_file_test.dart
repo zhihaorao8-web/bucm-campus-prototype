@@ -1,4 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'package:campus_schedule/config/storage_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/data/local_files.dart';
 
@@ -10,6 +13,89 @@ void main() {
     file = await applicationFile('synthetic.json', directory: folder);
   });
   tearDown(() async => folder.delete(recursive: true));
+
+  test('JSON reader checks the byte limit before decoding', () async {
+    await file.writeAsString('{"value":"时"}');
+    final length = await file.length();
+    expect(
+      await readBoundedJson(file, maxBytes: length, tooLargeMessage: 'too big'),
+      {'value': '时'},
+    );
+    await expectLater(
+      readBoundedJson(file, maxBytes: length - 1, tooLargeMessage: 'too big'),
+      throwsA(
+        isA<FormatException>().having((e) => e.message, 'message', 'too big'),
+      ),
+    );
+    await file.writeAsString('invalid');
+    await expectLater(
+      readBoundedJson(file, maxBytes: length, tooLargeMessage: 'too big'),
+      throwsFormatException,
+    );
+  });
+
+  test('queue preserves call order and continues after a failure', () async {
+    final queue = SerialTaskQueue();
+    final started = Completer<void>();
+    final release = Completer<void>();
+    final calls = <String>[];
+    final first = queue.run(() async {
+      calls.add('first');
+      started.complete();
+      await release.future;
+      throw StateError('synthetic failure');
+    });
+    final failure = expectLater(first, throwsStateError);
+    final second = queue.run(() async => calls.add('second'));
+    final drained = queue.pending;
+
+    await started.future;
+    expect(calls, ['first']);
+    release.complete();
+    await failure;
+    await drained;
+    expect(calls, ['first', 'second']);
+    await second;
+  });
+
+  test(
+    'large JSON keeps UTF-8 byte limits and the staged commit guard',
+    () async {
+      final value = {'value': '合成\n"😀' * 16000};
+      final encoded = jsonEncode(value);
+      final size = utf8.encode(encoded).length;
+      expect(size, greaterThan(StoragePolicy.jsonIsolateThresholdBytes));
+      await file.writeAsString('synthetic previous');
+      await expectLater(
+        writeAtomicJson(file, value, sizeLimit: (size - 1, 'too big')),
+        throwsA(
+          isA<FormatException>().having((e) => e.message, 'message', 'too big'),
+        ),
+      );
+      expect(
+        await writeAtomicJson(
+          file,
+          value,
+          sizeLimit: (size, 'too big'),
+          canCommit: () {
+            expect(pendingFile(file).readAsStringSync(), encoded);
+            return false;
+          },
+        ),
+        isFalse,
+      );
+      expect(await file.readAsString(), 'synthetic previous');
+      expect(await pendingFile(file).exists(), isFalse);
+      expect(
+        await writeAtomicJson(file, value, sizeLimit: (size, 'too big')),
+        isTrue,
+      );
+      expect(
+        await readBoundedJson(file, maxBytes: size, tooLargeMessage: 'too big'),
+        value,
+      );
+    },
+  );
 
   test('successful replacement preserves text and removes staging', () async {
     await file.writeAsString('synthetic old');

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:campus_schedule/ui/classroom_seek_surface.dart';
+import 'package:campus_schedule/ui/classroom/classroom_seek_surface.dart';
 import 'classroom_controls_test.dart' show ControlsHarness;
 
 void main() {
@@ -21,7 +21,7 @@ void main() {
             child: ValueListenableBuilder<(int, int, bool)>(
               valueListenable: state,
               builder: (_, value, _) => ClassroomSeekSurface(
-                position: value.$1,
+                readPosition: () => state.value.$1,
                 duration: value.$2,
                 enabled: value.$3,
                 formatTime: (value) => '$value',

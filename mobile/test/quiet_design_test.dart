@@ -1,19 +1,58 @@
 import 'package:campus_schedule/design/app_tokens.dart';
-import 'package:campus_schedule/ui/acrylic_surface.dart';
-import 'package:campus_schedule/ui/course_surface.dart';
+import 'package:campus_schedule/ui/common/acrylic_surface.dart';
+import 'package:campus_schedule/ui/common/course_surface.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
-import 'package:campus_schedule/ui/glass_navigation.dart';
-import 'package:campus_schedule/ui/liquid_glass_surface.dart';
-import 'package:campus_schedule/ui/quiet_backdrop.dart';
-import 'package:campus_schedule/ui/app_theme.dart';
+import 'package:campus_schedule/ui/shell/glass_navigation.dart';
+import 'package:campus_schedule/ui/common/liquid_glass_surface.dart';
+import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'ui_test.dart' show app;
 import 'schedule_test.dart' show MemoryRepository;
 import 'week_grid_test.dart' show weeklyPreviewData;
 
 void main() {
+  testWidgets('quiet card keeps inset and foreground without clipping', (
+    tester,
+  ) async {
+    const margin = EdgeInsets.fromLTRB(7, 11, 13, 17);
+    const foreground = Color(0xff123456);
+    const content = ValueKey('quiet-card-content');
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: ThemeData(
+            colorScheme: const ColorScheme.light(onSurface: foreground),
+          ),
+          home: const Scaffold(
+            body: Center(
+              child: QuietCard(
+                insideMargin: margin,
+                child: SizedBox(key: content, width: 40, height: 30),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final card = find.byType(QuietCard);
+    final child = find.byKey(content);
+    for (final type in [MiuixCard, ClipRRect]) {
+      expect(
+        find.descendant(of: card, matching: find.byType(type)),
+        findsNothing,
+      );
+    }
+    expect(tester.getRect(card), margin.inflateRect(tester.getRect(child)));
+    final context = tester.element(child);
+    expect(DefaultTextStyle.of(context).style.color, foreground);
+    expect(IconTheme.of(context).color, foreground);
+  });
+
   for (final dark in [false, true]) {
     testWidgets(
       'shared surfaces honor live accessibility/preferences dark=$dark',
@@ -134,7 +173,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('paper-grain')), findsNothing);
       expect(find.byKey(const ValueKey('aurora-0')), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
@@ -148,121 +187,128 @@ void main() {
   });
 
   for (final dark in [false, true]) {
-    testWidgets(
-      'dock liquid lens honors glass, blur, floating, contrast and reduced motion dark=$dark',
-      (tester) async {
-        for (final mode in [
-          'normal',
-          'reduced',
-          'glass-off',
-          'blur-off',
-          'non-floating',
-          'app-contrast',
-          'system-contrast',
-        ]) {
-          final settings = AppearanceSettings(
-            blur: mode != 'blur-off',
-            glass: mode != 'glass-off',
-            floating: mode != 'non-floating',
-            contrast: mode == 'app-contrast' ? .5 : 0,
-          );
-          await tester.pumpWidget(
-            ProviderScope(
-              overrides: [
-                currentAppearanceProvider.overrideWithValue(settings),
-              ],
-              child: MaterialApp(
-                theme: appTheme(dark ? Brightness.dark : Brightness.light),
-                builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(context).copyWith(
-                    highContrast: mode == 'system-contrast',
-                    disableAnimations: mode == 'reduced',
+    for (final pinned in [PinnedDockFeature.none, PinnedDockFeature.library]) {
+      testWidgets(
+        'dock liquid lens honors glass, blur, floating, contrast and reduced motion dark=$dark pinned=$pinned',
+        (tester) async {
+          for (final mode in [
+            'normal',
+            'reduced',
+            'glass-off',
+            'blur-off',
+            'non-floating',
+            'app-contrast',
+            'system-contrast',
+          ]) {
+            final settings = AppearanceSettings(
+              blur: mode != 'blur-off',
+              glass: mode != 'glass-off',
+              floating: mode != 'non-floating',
+              contrast: mode == 'app-contrast' ? .5 : 0,
+              pinnedDockFeature: pinned,
+            );
+            await tester.pumpWidget(
+              ProviderScope(
+                overrides: [
+                  currentAppearanceProvider.overrideWithValue(settings),
+                ],
+                child: MaterialApp(
+                  theme: appTheme(dark ? Brightness.dark : Brightness.light),
+                  builder: (context, child) => MediaQuery(
+                    data: MediaQuery.of(context).copyWith(
+                      highContrast: mode == 'system-contrast',
+                      disableAnimations: mode == 'reduced',
+                    ),
+                    child: MiuixThemeBridge(child: child!),
                   ),
-                  child: MiuixThemeBridge(child: child!),
-                ),
-                home: Scaffold(
-                  bottomNavigationBar: GlassNavigation(
-                    selected: 1,
-                    onSelect: (_) {},
+                  home: Scaffold(
+                    bottomNavigationBar: GlassNavigation(
+                      selected: 1,
+                      onSelect: (_) {},
+                    ),
                   ),
                 ),
               ),
-            ),
-          );
-          await tester.pumpAndSettle();
+            );
+            await tester.pumpAndSettle();
 
-          final dockFilter = tester.widget<BackdropFilter>(
-            find.byKey(const ValueKey('dock-blur')),
-          );
-          final dockBlurred =
-              mode == 'normal' || mode == 'reduced' || mode == 'glass-off';
-          final liquidLens = mode == 'normal' || mode == 'reduced';
-          expect(dockFilter.enabled, dockBlurred, reason: mode);
+            final dockFilter = tester.widget<BackdropFilter>(
+              find.byKey(const ValueKey('dock-blur')),
+            );
+            final dockBlurred =
+                mode == 'normal' || mode == 'reduced' || mode == 'glass-off';
+            final liquidLens = mode == 'normal' || mode == 'reduced';
+            expect(dockFilter.enabled, dockBlurred, reason: mode);
 
-          final dockBox =
-              (dockFilter.child! as DecoratedBox).decoration as BoxDecoration;
-          expect(dockBox.gradient != null, liquidLens, reason: mode);
-          if (!dockBlurred) {
-            expect(dockBox.color!.a, 1, reason: mode);
-          } else if (mode == 'glass-off') {
-            expect(dockBox.color!.a, closeTo(.95, .001), reason: mode);
+            final dockBox =
+                (dockFilter.child! as DecoratedBox).decoration as BoxDecoration;
+            expect(dockBox.gradient != null, liquidLens, reason: mode);
+            if (!dockBlurred) {
+              expect(dockBox.color!.a, 1, reason: mode);
+            } else if (mode == 'glass-off') {
+              expect(dockBox.color!.a, closeTo(.95, .001), reason: mode);
+            }
+
+            if (liquidLens) {
+              expect(
+                find.byKey(const ValueKey('dock-lens')),
+                findsOneWidget,
+                reason: mode,
+              );
+              expect(
+                find.byType(LiquidGlassSurface),
+                findsOneWidget,
+                reason: mode,
+              );
+              expect(
+                find.byKey(const ValueKey('dock-lens-fallback')),
+                findsNothing,
+                reason: mode,
+              );
+              final lensFilter = tester.widget<BackdropFilter>(
+                find.descendant(
+                  of: find.byType(LiquidGlassSurface),
+                  matching: find.byType(BackdropFilter),
+                ),
+              );
+              expect(lensFilter.enabled, isTrue, reason: mode);
+              expect(
+                find.descendant(
+                  of: find.byType(LiquidGlassSurface),
+                  matching: find.text('课表'),
+                ),
+                findsNothing,
+                reason: mode,
+              );
+            } else {
+              expect(
+                find.byKey(const ValueKey('dock-lens')),
+                findsNothing,
+                reason: mode,
+              );
+              expect(
+                find.byType(LiquidGlassSurface),
+                findsNothing,
+                reason: mode,
+              );
+              final fallback = tester.widget<DecoratedBox>(
+                find.byKey(const ValueKey('dock-lens-fallback')),
+              );
+              final fallbackBox = fallback.decoration as BoxDecoration;
+              final contrastMode =
+                  mode == 'app-contrast' || mode == 'system-contrast';
+              expect(fallbackBox.border != null, contrastMode, reason: mode);
+            }
+
+            for (final label in GlassNavigation.labelsFor(pinned)) {
+              expect(find.text(label), findsOneWidget, reason: mode);
+            }
+            expect(tester.takeException(), isNull, reason: mode);
           }
-
-          if (liquidLens) {
-            expect(
-              find.byKey(const ValueKey('dock-lens')),
-              findsOneWidget,
-              reason: mode,
-            );
-            expect(
-              find.byType(LiquidGlassSurface),
-              findsOneWidget,
-              reason: mode,
-            );
-            expect(
-              find.byKey(const ValueKey('dock-lens-fallback')),
-              findsNothing,
-              reason: mode,
-            );
-            final lensFilter = tester.widget<BackdropFilter>(
-              find.descendant(
-                of: find.byType(LiquidGlassSurface),
-                matching: find.byType(BackdropFilter),
-              ),
-            );
-            expect(lensFilter.enabled, isTrue, reason: mode);
-            expect(
-              find.descendant(
-                of: find.byType(LiquidGlassSurface),
-                matching: find.text('课表'),
-              ),
-              findsNothing,
-              reason: mode,
-            );
-          } else {
-            expect(
-              find.byKey(const ValueKey('dock-lens')),
-              findsNothing,
-              reason: mode,
-            );
-            expect(find.byType(LiquidGlassSurface), findsNothing, reason: mode);
-            final fallback = tester.widget<DecoratedBox>(
-              find.byKey(const ValueKey('dock-lens-fallback')),
-            );
-            final fallbackBox = fallback.decoration as BoxDecoration;
-            final contrastMode =
-                mode == 'app-contrast' || mode == 'system-contrast';
-            expect(fallbackBox.border != null, contrastMode, reason: mode);
-          }
-
-          for (final label in GlassNavigation.labels) {
-            expect(find.text(label), findsOneWidget, reason: mode);
-          }
-          expect(tester.takeException(), isNull, reason: mode);
-        }
-        await tester.pumpWidget(const SizedBox());
-      },
-    );
+          await tester.pumpWidget(const SizedBox());
+        },
+      );
+    }
   }
 
   for (final dark in [false, true]) {

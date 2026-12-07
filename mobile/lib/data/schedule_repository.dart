@@ -1,8 +1,15 @@
-import 'local_files.dart';
-import '../config/storage_policy.dart';
-import 'dart:convert';
 import 'dart:io';
+
+import '../config/storage_policy.dart';
 import '../domain/schedule.dart';
+import 'local_files.dart';
+
+ScheduleData _decodeScheduleJson(Object? decoded) =>
+    ScheduleData.fromJson(decoded as Map<String, dynamic>);
+
+void _validateScheduleJson(Object? decoded) => _decodeScheduleJson(decoded);
+
+Map<String, dynamic> _encodeScheduleData(ScheduleData data) => data.toJson();
 
 abstract interface class ScheduleRepository {
   Future<ScheduleData> load();
@@ -19,6 +26,8 @@ abstract interface class RecoverableScheduleRepository
 class FileScheduleRepository implements RecoverableScheduleRepository {
   FileScheduleRepository({this.directory});
   final Directory? directory;
+  static const _tooLargeMessage = '课表缓存超出限制';
+
   Future<File> _file() =>
       applicationFile(StoragePolicy.scheduleFile, directory: directory);
 
@@ -29,14 +38,22 @@ class FileScheduleRepository implements RecoverableScheduleRepository {
     return _read(file);
   }
 
-  Future<ScheduleData> _read(File file) async {
-    if (await file.length() > StoragePolicy.scheduleBytes) {
-      throw const FormatException('课表缓存超出限制');
-    }
-    return ScheduleData.fromJson(
-      jsonDecode(await file.readAsString()) as Map<String, dynamic>,
-    );
-  }
+  Future<ScheduleData> _read(File file) => readBoundedDecoded(
+    file,
+    maxBytes: StoragePolicy.scheduleBytes,
+    tooLargeMessage: _tooLargeMessage,
+    decode: _decodeScheduleJson,
+  );
+
+  Future<List<int>> _readValidatedBytes(File file) => readValidatedJsonBytes(
+    file,
+    maxBytes: StoragePolicy.scheduleBytes,
+    tooLargeMessage: _tooLargeMessage,
+    validate: _validateScheduleJson,
+  );
+
+  static bool _shouldOffloadSchedule(ScheduleData data) =>
+      data.courses.length >= 64 || data.summary.length >= 16384;
 
   @override
   Future<ScheduleData?> loadBackup() async {
@@ -65,7 +82,7 @@ class FileScheduleRepository implements RecoverableScheduleRepository {
         await entry.delete();
       }
     }
-    await writeAtomicText(file, jsonEncode(const ScheduleData().toJson()));
+    await writeAtomicJson(file, const ScheduleData().toJson());
   }
 
   @override
@@ -74,11 +91,8 @@ class FileScheduleRepository implements RecoverableScheduleRepository {
     final file = await _file();
     if (await file.exists()) {
       try {
-        await _read(file);
-        await writeAtomicText(
-          File('${file.path}.backup'),
-          await file.readAsString(),
-        );
+        final bytes = await _readValidatedBytes(file);
+        await writeAtomicBytes(File('${file.path}.backup'), bytes);
       } on FormatException {
         await file.copy(
           '${file.path}.damaged-${DateTime.now().microsecondsSinceEpoch}',
@@ -89,6 +103,11 @@ class FileScheduleRepository implements RecoverableScheduleRepository {
         );
       }
     }
-    await writeAtomicText(file, jsonEncode(data.toJson()));
+    await writeAtomicEncoded(
+      file,
+      data,
+      encode: _encodeScheduleData,
+      offload: _shouldOffloadSchedule(data),
+    );
   }
 }

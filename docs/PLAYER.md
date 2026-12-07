@@ -1,6 +1,6 @@
 # 播放器实现与来源
 
-更新：2026-11-30。当前采用Android Media3 ExoPlayer/HLS 1.11.1、Flutter控件及自行实现的学校数据源。需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，组件规范见[DESIGN](../DESIGN.md)，验证和手动听音入口见[播放器验收](research/PLAYER_ACCEPTANCE.md)。
+更新：2026-12-07。当前采用 Android Media3 ExoPlayer/HLS 1.11.1、Flutter 控件（`mobile/lib/ui/classroom/`）及自行实现的学校数据源。需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，组件规范见[DESIGN](../DESIGN.md)，验证和手动听音入口见[播放器验收](research/PLAYER_ACCEPTANCE.md)。
 
 ## 录播职责与边界
 
@@ -13,6 +13,8 @@
 ## 已实现交互
 
 默认PPT主画面、教师小窗，学生画面按实际可用集合切换。小窗独立关闭/恢复、单指拖动、双指缩放、轻点交换，位置/尺寸仅本次保留并避开水印与控制区。
+
+Android `ClassroomPlayerGroup` 为小窗优先选择不超过 640×360、1.2 Mbps 的轨道，单一或无匹配档位的来源沿用 Media3 回退。主辅互换时即时更新轨道选择约束，主画面恢复可选高清档位。纹理按角色和视频比例更新尺寸。音频主时钟仍优先教师、其次学生、最后主画面，跨流同步阈值为 400 ms。
 
 主画面横竖屏均可左右滑动：以开始位置预览目标，整宽最多120秒且不超过短视频总长，松手只提交一次统一seek，保持播放/暂停；取消、多指、后台、时长变化或错误不提交。进度条拖动同步在画面中央显示目标/总时长和“松手跳转”。
 

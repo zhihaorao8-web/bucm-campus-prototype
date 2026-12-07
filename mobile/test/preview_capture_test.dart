@@ -1,4 +1,4 @@
-import 'package:campus_schedule/ui/quiet_backdrop.dart';
+import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 // Optional visual QA using synthetic data only. Not a school screenshot capture.
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -10,8 +10,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/domain/schedule.dart';
-import 'package:campus_schedule/ui/app_shell.dart';
-import 'package:campus_schedule/ui/app_theme.dart';
+import 'package:campus_schedule/ui/shell/app_shell.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'schedule_test.dart' show MemoryRepository;
 import 'week_grid_test.dart' show weeklyPreviewData;
 import 'support/memory_appearance.dart';
@@ -167,7 +167,7 @@ void main() {
         await tester.pumpAndSettle();
         await sampleTransition(
           'navfix-$label-direct',
-          () => tester.tap(find.byKey(const ValueKey('tab-3'))),
+          () => tester.tap(find.byKey(const ValueKey('tab-2'))),
         );
         await tester.tap(find.byKey(const ValueKey('tab-1')));
         await tester.pumpAndSettle();
@@ -213,7 +213,10 @@ void main() {
           await tester.tap(find.text('日'));
           await tester.pumpAndSettle();
           await capture('$name-day');
-          await tester.tap(find.byKey(const ValueKey('tab-3')));
+          await tester.tap(find.byKey(const ValueKey('tab-2')));
+          await tester.pumpAndSettle();
+          await capture('$name-more');
+          await tester.tap(find.byKey(const ValueKey('more-settings-button')));
           await tester.pumpAndSettle();
           await capture('$name-settings');
           await tester.tap(find.text('外观设置'));
@@ -239,7 +242,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     await capture('week-scrolled');
-    await tester.tap(find.byKey(const ValueKey('tab-3')));
+    await tester.tap(find.byKey(const ValueKey('tab-2')));
+    await tester.pumpAndSettle();
+    await capture('more');
+    await tester.tap(find.byKey(const ValueKey('more-settings-button')));
     await tester.pumpAndSettle();
     await capture('settings');
     final about = find.byKey(const ValueKey('project-info-entry'));
@@ -248,7 +254,7 @@ void main() {
       180,
       scrollable: find
           .descendant(
-            of: find.byKey(const PageStorageKey('settings-page')),
+            of: find.byKey(const ValueKey('settings-route-应用设置')),
             matching: find.byType(Scrollable),
           )
           .first,
@@ -286,7 +292,9 @@ void main() {
     await tester.tap(find.text('先体验合成示例'));
     await tester.pumpAndSettle();
     await capture('dark');
-    await tester.tap(find.byKey(const ValueKey('tab-3')));
+    await tester.tap(find.byKey(const ValueKey('tab-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('more-settings-button')));
     await tester.pumpAndSettle();
     final darkAbout = find.byKey(const ValueKey('project-info-entry'));
     await tester.scrollUntilVisible(
@@ -294,7 +302,7 @@ void main() {
       180,
       scrollable: find
           .descendant(
-            of: find.byKey(const PageStorageKey('settings-page')),
+            of: find.byKey(const ValueKey('settings-route-应用设置')),
             matching: find.byType(Scrollable),
           )
           .first,
@@ -387,12 +395,17 @@ void main() {
         highContrast: variant == 'contrast',
         reducedMotion: variant == 'reduced',
       );
-      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      await capture('stage4-more-$variant');
+      await tester.tap(find.byKey(const ValueKey('more-settings-button')));
       await tester.pumpAndSettle();
       await capture('stage4-settings-$variant');
       await tester.tap(find.text('外观设置'));
       await tester.pumpAndSettle();
       await capture('stage4-appearance-$variant');
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('返回'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('tab-0')));

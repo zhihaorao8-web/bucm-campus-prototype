@@ -1,11 +1,16 @@
-import 'local_files.dart';
-import '../config/classroom_limits.dart';
-import '../config/storage_policy.dart';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
+
+import '../config/classroom_limits.dart';
+import '../config/storage_policy.dart';
 import '../domain/classroom.dart';
 import '../domain/schedule.dart';
+import 'local_files.dart';
+
+const _tooLargeMessage = '录播目录文件过大';
 
 /// Complete metadata pages only. Media descriptors and credentials never enter
 /// this model or file. Incomplete imports cannot replace a previous archive.
@@ -82,6 +87,11 @@ class ClassroomArchive {
   ClassroomCourse get course => pages.first.course;
   int get total =>
       sources?.fold<int>(0, (n, v) => n + v.total) ?? pages.first.total;
+  late final _availability = total == 0
+      ? RecordingAvailability.empty
+      : pages.any((page) => page.records.any((record) => record.published))
+      ? RecordingAvailability.available
+      : RecordingAvailability.unpublished;
   int displayPage(RecordingPage page) =>
       pages.indexWhere(
         (v) => v.course.id == page.course.id && v.page == page.page,
@@ -124,8 +134,9 @@ class ClassroomArchive {
     return ClassroomArchive(
       List.unmodifiable(
         values.map(
-          (value) =>
-              RecordingPage.fromJson(Map<String, dynamic>.from(value as Map)),
+          (value) => _StoredRecordingPage.fromJson(
+            Map<String, dynamic>.from(value as Map),
+          ),
         ),
       ),
       DateTime.parse(json['importedAt'] as String),
@@ -133,13 +144,174 @@ class ClassroomArchive {
   }
 }
 
+// RecordingPage exposes a mutable list. Keep that list private in stored
+// snapshots while continuing to use its JSON validation and field whitelist.
+class _StoredRecordingPage extends RecordingPage {
+  _StoredRecordingPage.fromJson(super.json) : super.fromJson() {
+    _snapshot = UnmodifiableListView(super.records);
+  }
+
+  _StoredRecordingPage.snapshot(RecordingPage page)
+    : super.fromJson({
+        'course': page.course.toJson(),
+        'page': page.page,
+        'pageSize': page.pageSize,
+        'total': page.total,
+        'records': const [],
+      }) {
+    if (page.records.length > pageSize) {
+      throw const FormatException('录播分页信息不支持');
+    }
+    final records = page.records.map(_snapshotRecording).toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+    _snapshot = UnmodifiableListView(records);
+  }
+
+  List<ClassroomRecording>? _snapshot;
+
+  @override
+  List<ClassroomRecording> get records => _snapshot ?? super.records;
+}
+
+ClassroomRecording _snapshotRecording(ClassroomRecording record) {
+  final date = record.date;
+  if (classroomText(record.id).isEmpty || date.year.abs() < 1000) {
+    throw const FormatException('学校录播信息不完整');
+  }
+  classroomText(record.label);
+  classroomText(record.place);
+  if (record.runtimeType == ClassroomRecording &&
+      !date.isUtc &&
+      date == DateTime(date.year, date.month, date.day)) {
+    return record;
+  }
+  return ClassroomRecording(
+    id: record.id,
+    label: record.label,
+    date: DateTime(date.year, date.month, date.day),
+    place: record.place,
+    published: record.published,
+  );
+}
+
+ClassroomArchive _snapshotArchive(ClassroomArchive archive) {
+  if (archive.runtimeType != ClassroomArchive) {
+    return _snapshotArchive(ClassroomArchive.fromJson(archive.toJson()));
+  }
+  final importedAt = archive.importedAt.toUtc();
+  final sources = archive.sources;
+  if (sources != null) {
+    return ClassroomArchive.merge(
+      sources.map(_snapshotArchive).toList(),
+      importedAt,
+    );
+  }
+  if (archive.importedAt.isUtc &&
+      archive.pages.every((page) => page is _StoredRecordingPage)) {
+    return archive;
+  }
+  return ClassroomArchive([
+    for (final page in archive.pages)
+      if (page is _StoredRecordingPage)
+        page
+      else if (page.runtimeType == RecordingPage)
+        _StoredRecordingPage.snapshot(page)
+      else
+        _StoredRecordingPage.fromJson(page.toJson()),
+  ], importedAt);
+}
+
+String _nameKey(String semester, String name) =>
+    jsonEncode([semester, classroomName(name)]);
+
+class _LibraryIndex {
+  const _LibraryIndex(
+    this.exact,
+    this.byName,
+    this.exactAvailability,
+    this.nameAvailability,
+    this.totalRecords,
+  );
+
+  static const empty = _LibraryIndex({}, {}, {}, {}, 0);
+
+  factory _LibraryIndex.fromExact(Map<String, ClassroomArchive> entries) {
+    final byName = <String, ClassroomArchive>{};
+    final exactAvailability = <String, RecordingAvailability>{};
+    final nameAvailability = <String, RecordingAvailability>{};
+    var totalRecords = 0;
+    for (final entry in entries.entries) {
+      final archive = entry.value;
+      totalRecords += archive.total;
+      exactAvailability[entry.key] = archive._availability;
+      if (!archive.nameMatched) continue;
+      final name = _nameKey(archive.course.semester, archive.course.name);
+      final previous = byName[name];
+      if (previous == null ||
+          previous.importedAt.isBefore(archive.importedAt)) {
+        byName[name] = archive;
+        nameAvailability[name] = archive._availability;
+      }
+    }
+    return _LibraryIndex(
+      Map.unmodifiable(entries),
+      Map.unmodifiable(byName),
+      Map.unmodifiable(exactAvailability),
+      Map.unmodifiable(nameAvailability),
+      totalRecords,
+    );
+  }
+
+  final Map<String, ClassroomArchive> exact;
+  final Map<String, ClassroomArchive> byName;
+  final Map<String, RecordingAvailability> exactAvailability;
+  final Map<String, RecordingAvailability> nameAvailability;
+  final int totalRecords;
+}
+
+_LibraryIndex _decodeLibraryIndex(Object? decoded) {
+  final data = decoded as Map;
+  final entries = data['courses'];
+  if (!const {1, 2}.contains(data['schema']) ||
+      entries is! Map<String, dynamic> ||
+      entries.length > ClassroomLimits.localCourses) {
+    throw const FormatException('录播目录格式不支持');
+  }
+  return _LibraryIndex.fromExact({
+    for (final entry in entries.entries)
+      entry.key: ClassroomArchive.fromJson(entry.value as Map<String, dynamic>),
+  });
+}
+
+Map<String, dynamic> _encodeLibraryExact(Map<String, ClassroomArchive> exact) {
+  final snapshots = Map<ClassroomArchive, Map<String, Object?>>.identity();
+  return {
+    'schema': 2,
+    'courses': {
+      for (final entry in exact.entries)
+        entry.key: snapshots.putIfAbsent(entry.value, entry.value.toJson),
+    },
+  };
+}
+
+typedef _LibraryFileStat = ({bool exists, int size, int modifiedUs});
+
 class ClassroomLibrary {
   ClassroomLibrary({this.directory});
   static final shared = ClassroomLibrary();
   final Directory? directory;
-  Future<void> _tail = Future.value();
+  final _tasks = SerialTaskQueue();
   int _revision = 0;
   int get revision => _revision;
+  _LibraryIndex? _cachedIndex;
+  int? _cachedRevision;
+  _LibraryFileStat? _cachedStat;
+  ({_LibraryFileStat stat, Future<_LibraryIndex> result})? _inFlightLoad;
+  int _diskReadCount = 0;
+
+  @visibleForTesting
+  int get debugDiskReadCount => _diskReadCount;
+
   final changes = ValueNotifier<int>(0);
   void _changed() => changes.value++;
   static String key(Course course) => jsonEncode([
@@ -150,87 +322,112 @@ class ClassroomLibrary {
   Future<File> _file() =>
       applicationFile(StoragePolicy.libraryFile, directory: directory);
 
-  Future<Map<String, dynamic>> _read() async {
-    final file = await _file();
-    if (!await file.exists()) return {};
-    if (await file.length() > StoragePolicy.libraryBytes) {
-      throw const FormatException('录播目录文件过大');
+  Future<_LibraryFileStat> _readFileStat(File file) async =>
+      _fileStat(await file.stat());
+
+  _LibraryFileStat _fileStat(FileStat stat) =>
+      stat.type == FileSystemEntityType.notFound
+      ? (exists: false, size: 0, modifiedUs: 0)
+      : (
+          exists: true,
+          size: stat.size,
+          modifiedUs: stat.modified.microsecondsSinceEpoch,
+        );
+
+  Future<_LibraryIndex> _getIndex(
+    File file, {
+    required int expectedRevision,
+  }) async {
+    final stat = await _readFileStat(file);
+    if (expectedRevision != _revision) return _LibraryIndex.empty;
+    final cached = _cachedIndex;
+    if (cached != null &&
+        _cachedRevision == expectedRevision &&
+        _cachedStat == stat) {
+      return cached;
     }
-    final data = jsonDecode(await file.readAsString()) as Map;
-    if (!const {1, 2}.contains(data['schema']) ||
-        data['courses'] is! Map ||
-        (data['courses'] as Map).length > ClassroomLimits.localCourses) {
-      throw const FormatException('录播目录格式不支持');
+    final inFlight = _inFlightLoad;
+    if (inFlight != null && inFlight.stat == stat) return inFlight.result;
+
+    final load = (stat: stat, result: _readIndex(file, stat));
+    _inFlightLoad = load;
+    try {
+      final index = await load.result;
+      if (expectedRevision == _revision && _inFlightLoad == load) {
+        _cache(index, expectedRevision, stat);
+      }
+      return index;
+    } finally {
+      if (_inFlightLoad == load) _inFlightLoad = null;
     }
-    return Map<String, dynamic>.from(data['courses'] as Map);
+  }
+
+  Future<_LibraryIndex> _readIndex(File file, _LibraryFileStat stat) async {
+    if (!stat.exists) return _LibraryIndex.empty;
+    if (stat.size > StoragePolicy.libraryBytes) {
+      throw const FormatException(_tooLargeMessage);
+    }
+    _diskReadCount++;
+    return readBoundedDecoded(
+      file,
+      maxBytes: StoragePolicy.libraryBytes,
+      tooLargeMessage: _tooLargeMessage,
+      decode: _decodeLibraryIndex,
+    );
+  }
+
+  void _cache(_LibraryIndex index, int revision, _LibraryFileStat stat) {
+    _cachedIndex = index;
+    _cachedRevision = revision;
+    _cachedStat = stat;
+    _inFlightLoad = null;
+  }
+
+  void _invalidateIndex() {
+    _cachedIndex = null;
+    _cachedRevision = null;
+    _cachedStat = null;
+    _inFlightLoad = null;
   }
 
   Future<ClassroomArchive?> lookup(Course course) async {
     final revision = _revision;
-    await _tail;
-    final values = await _read();
-    var value = values[key(course)];
-    if (value == null) {
-      final sameName =
-          values.values
-              .map(
-                (v) => ClassroomArchive.fromJson(
-                  Map<String, dynamic>.from(v as Map),
-                ),
-              )
-              .where((v) => v.nameMatched && v.course.matches(course))
-              .toList()
-            ..sort((a, b) => b.importedAt.compareTo(a.importedAt));
-      value = sameName.firstOrNull?.toJson();
-    }
-    if (value == null) return null;
-    final archive = ClassroomArchive.fromJson(
-      Map<String, dynamic>.from(value as Map),
-    );
-    return revision == _revision && archive.course.matches(course)
+    await _tasks.pending;
+    if (revision != _revision) return null;
+    final index = await _getIndex(await _file(), expectedRevision: revision);
+    final archive =
+        index.exact[key(course)] ??
+        index.byName[_nameKey(course.semester, course.name)];
+    return revision == _revision &&
+            archive != null &&
+            archive.course.matches(course)
         ? archive
         : null;
   }
 
-  /// One local file read for an entire timetable. Missing entries stay unknown.
+  /// Project the current directory snapshot onto the supplied timetable.
   Future<Map<String, RecordingAvailability>> availability(
     List<Course> courses,
   ) async {
     final revision = _revision;
-    await _tail;
-    final values = await _read();
-    final exact = <String, ClassroomArchive>{};
-    final names = <String, ClassroomArchive>{};
-    String nameKey(Course course) =>
-        jsonEncode([course.semester, classroomName(course.name)]);
-    for (final entry in values.entries) {
-      final archive = ClassroomArchive.fromJson(
-        Map<String, dynamic>.from(entry.value as Map),
-      );
-      exact[entry.key] = archive;
-      if (archive.nameMatched) {
-        final key = jsonEncode([
-          archive.course.semester,
-          classroomName(archive.course.name),
-        ]);
-        if (names[key] == null ||
-            names[key]!.importedAt.isBefore(archive.importedAt)) {
-          names[key] = archive;
-        }
-      }
-    }
+    await _tasks.pending;
+    if (revision != _revision) return const {};
+    final index = await _getIndex(await _file(), expectedRevision: revision);
     final output = <String, RecordingAvailability>{};
     for (final course in courses) {
       if (course.dataSource == 'synthetic') continue;
-      final archive = exact[key(course)] ?? names[nameKey(course)];
-      if (archive == null || !archive.course.matches(course)) continue;
-      output[key(course)] = archive.total == 0
-          ? RecordingAvailability.empty
-          : archive.pages.any(
-              (page) => page.records.any((record) => record.published),
-            )
-          ? RecordingAvailability.available
-          : RecordingAvailability.unpublished;
+      final storageKey = key(course);
+      final exact = index.exact[storageKey];
+      if (exact != null) {
+        if (exact.course.matches(course)) {
+          output[storageKey] = index.exactAvailability[storageKey]!;
+        }
+        continue;
+      }
+      final name = _nameKey(course.semester, course.name);
+      if (index.byName[name]?.course.matches(course) ?? false) {
+        output[storageKey] = index.nameAvailability[name]!;
+      }
     }
     return revision == _revision ? Map.unmodifiable(output) : const {};
   }
@@ -240,7 +437,7 @@ class ClassroomLibrary {
     ClassroomArchive archive, {
     required int revision,
   }) {
-    final operation = _tail.then((_) async {
+    return _tasks.run(() async {
       if (revision != _revision) return;
       if ((archive.nameMatched
               ? !archive.course.matches(course)
@@ -248,54 +445,82 @@ class ClassroomLibrary {
           course.dataSource == 'synthetic') {
         throw const FormatException();
       }
-      final values = await _read();
-      final safe = ClassroomArchive.fromJson(archive.toJson());
-      for (final key in values.keys.toList()) {
-        final previous = ClassroomArchive.fromJson(
-          Map<String, dynamic>.from(values[key] as Map),
-        );
-        if (previous.course.semester == safe.course.semester &&
-            (safe.nameMatched
-                ? classroomName(previous.course.name) ==
-                      classroomName(safe.course.name)
-                : previous.course.id == safe.course.id)) {
-          values[key] = safe.toJson();
+      final file = await _file();
+      final current = await _getIndex(file, expectedRevision: revision);
+      if (revision != _revision) return;
+      final safe = _snapshotArchive(archive);
+      if (revision != _revision) return;
+      final safeCourse = safe.course;
+      final safeName = safe.nameMatched ? classroomName(safeCourse.name) : null;
+      final nextExact = Map.of(current.exact);
+      for (final entry in current.exact.entries) {
+        final previousCourse = entry.value.course;
+        if (previousCourse.semester == safeCourse.semester &&
+            (safeName != null
+                ? classroomName(previousCourse.name) == safeName
+                : previousCourse.id == safeCourse.id)) {
+          nextExact[entry.key] = safe;
         }
       }
-      values[key(course)] = safe.toJson();
-      final content = jsonEncode({'schema': 2, 'courses': values});
-      if (utf8.encode(content).length > StoragePolicy.libraryBytes) {
-        throw const FormatException('录播目录文件过大');
+      nextExact[key(course)] = safe;
+      if (nextExact.length > ClassroomLimits.localCourses) {
+        throw const FormatException('录播目录格式不支持');
       }
-      final file = await _file();
-      if (await writeAtomicText(
-        file,
-        content,
-        canCommit: () => revision == _revision,
-      )) {
-        _changed();
-      }
+      await _writeIndex(file, nextExact, revision);
     });
-    _tail = operation.catchError((Object _) {});
-    return operation;
   }
 
   Future<void> remove(Course course) {
-    final operation = _tail.then((_) async {
-      final values = await _read();
-      if (values.remove(key(course)) == null) return;
+    final revision = _revision;
+    return _tasks.run(() async {
+      if (revision != _revision) return;
       final file = await _file();
-      await writeAtomicText(file, jsonEncode({'schema': 2, 'courses': values}));
-      _changed();
+      final current = await _getIndex(file, expectedRevision: revision);
+      final storageKey = key(course);
+      if (revision != _revision || !current.exact.containsKey(storageKey)) {
+        return;
+      }
+      final nextExact = Map.of(current.exact)..remove(storageKey);
+      await _writeIndex(file, nextExact, revision);
     });
-    _tail = operation.catchError((Object _) {});
-    return operation;
+  }
+
+  Future<void> _writeIndex(
+    File file,
+    Map<String, ClassroomArchive> exact,
+    int revision,
+  ) async {
+    final next = _LibraryIndex.fromExact(exact);
+    _LibraryFileStat? stagedStat;
+    if (await writeAtomicEncoded(
+      file,
+      next.exact,
+      encode: _encodeLibraryExact,
+      offload: next.exact.length >= 4 || next.totalRecords >= 64,
+      sizeLimit: (StoragePolicy.libraryBytes, _tooLargeMessage),
+      canCommit: () {
+        if (revision != _revision) return false;
+        stagedStat = _fileStat(pendingFile(file).statSync());
+        return true;
+      },
+    )) {
+      final stat = await _readFileStat(file);
+      if (revision != _revision) return;
+      // Only cache the file we staged, even if an external replacement won
+      // the race between rename and the stat of the destination.
+      if (stat.exists && stat == stagedStat) {
+        _cache(next, revision, stat);
+      } else {
+        _invalidateIndex();
+      }
+      _changed();
+    }
   }
 
   Future<void> clear() {
     _revision++;
-    _changed();
-    final operation = _tail.then((_) async {
+    _invalidateIndex();
+    final operation = _tasks.run(() async {
       final file = await _file();
       final obsolete = File(
         '${file.parent.path}/${StoragePolicy.obsoleteLinksFile}',
@@ -309,7 +534,7 @@ class ClassroomLibrary {
         if (await target.exists()) await target.delete();
       }
     });
-    _tail = operation.catchError((Object _) {});
+    _changed();
     return operation;
   }
 }

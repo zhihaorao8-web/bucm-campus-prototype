@@ -117,7 +117,8 @@ class Course {
   final List<TeachingSegment> segments;
   final DateTime termStart;
   final bool online;
-  Set<int> get weekSet => parseWeeks(weeks);
+  late final Set<int> weekSet = Set<int>.unmodifiable(parseWeeks(weeks));
+  late final List<int> _chronologicalWeeks = weekSet.toList()..sort();
   int get maxWeek => weekSet.reduce(math.max);
   int weekAt(DateTime date) => (calendarDays(date, termStart) / 7).floor() + 1;
   bool occursOn(DateTime date) =>
@@ -237,6 +238,48 @@ List<Occurrence> nextOccurrences(Iterable<Course> courses, DateTime now) =>
         courses,
       ).where((event) => event.end.isAfter(now)).toList()
       ..sort((a, b) => a.start.compareTo(b.start));
+
+/// Returns the first remaining occurrence with the ordering of [nextOccurrences].
+Occurrence? nextOccurrence(Iterable<Course> courses, DateTime now) {
+  final courseList = courses is List<Course>
+      ? courses
+      : courses.toList(growable: false);
+  // Occurrence builds its timestamps with the local DateTime constructor.
+  final today = now.toLocal();
+  Occurrence? earliest;
+  DateTime? earliestStart;
+  var hasEarliestTie = false;
+
+  for (final course in courseList) {
+    final todayOffset = calendarDays(today, course.termStart);
+    for (final week in course._chronologicalWeeks) {
+      final offset = (week - 1) * 7 + course.day - 1;
+      if (offset < todayOffset) continue;
+
+      final date = calendarAdd(course.termStart, offset);
+      var hasRemainingSegment = false;
+      for (final segment in course.segments) {
+        final event = Occurrence(course, segment, date);
+        if (!event.end.isAfter(now)) continue;
+
+        hasRemainingSegment = true;
+        final start = event.start;
+        final bestStart = earliestStart;
+        if (bestStart == null || start.isBefore(bestStart)) {
+          earliest = event;
+          earliestStart = start;
+          hasEarliestTie = false;
+        } else if (start.isAtSameMomentAs(bestStart)) {
+          hasEarliestTie = true;
+        }
+      }
+      if (hasRemainingSegment) break;
+    }
+  }
+
+  // List.sort is unstable, so the full list determines which tied event wins.
+  return hasEarliestTie ? nextOccurrences(courseList, now).first : earliest;
+}
 
 /// Finds course names in [semester] and groups their daily cards by date.
 /// Pass [now] in school wall-clock time. Dates with remaining classes come

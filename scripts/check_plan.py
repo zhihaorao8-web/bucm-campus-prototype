@@ -7,11 +7,13 @@ import re
 MODULES = ('docs', 'schedule', 'storage', 'classroom', 'player', 'ui', 'adapter', 'tooling')
 FLUTTER_TESTS = {
     'adapter': ('schedule', 'classroom_policy', 'library_seat_navigation', 'library_seat_queries',
-                'campus_login_contract', 'campus_login_native'),
+                'campus_login_contract', 'campus_login_native', 'teaching_exam_session', 'teaching_grade_session',
+                'teaching_fitness_session', 'restricted_webview'),
     'schedule': ('schedule', 'schedule_difference', 'schedule_freshness', 'schedule_search',
                  'today_focus', 'week_grid', 'week_stack', 'weekday_tabs', 'course_colors'),
     'storage': ('atomic_file', 'schedule_recovery', 'classroom_library',
-                'classroom_playback_progress', 'appearance'),
+                'classroom_playback_progress', 'appearance',
+                'pinned_dock_preference'),
     'classroom': ('classroom_model', 'classroom_matching', 'classroom_name_merge',
                   'classroom_import_collection', 'classroom_import_progress', 'classroom_coordinator',
                   'classroom_api_reader', 'classroom_direct_import', 'classroom_page',
@@ -24,7 +26,8 @@ FLUTTER_TESTS = {
     'ui': ('ui', 'settings', 'appearance', 'quiet_design', 'liquid_glass', 'atmosphere', 'artistic_title',
            'app_icons', 'navigation_motion', 'schedule_motion', 'course_interaction',
            'classroom_ui_polish', 'quote_service', 'library_seat_queries', 'campus_login_forms',
-           'campus_login_native', 'school_loading_view'),
+           'campus_login_native', 'school_loading_view', 'teaching_exam_page', 'teaching_grade_page',
+           'teaching_fitness_page'),
 }
 DIRECT_TESTS = ('test/classroom_api_reader_test.dart', 'test/classroom_direct_import_test.dart')
 DEBUG_FLOWS = {
@@ -63,7 +66,8 @@ JAVA_SOURCES = {
     'ClassroomMediaTest': ('ClassroomMediaTransport',),
 }
 NODE_TESTS = {
-    'adapter': ('extract-test', 'school-viewport-test', 'export-nav-test', 'coverage-check-test', 'library-seat-read-test', 'library-seat-write-test'),
+    'adapter': ('extract-test', 'school-viewport-test', 'export-nav-test', 'coverage-check-test', 'teaching-exam-test',
+                'teaching-grade-test', 'teaching-fitness-test', 'library-seat-read-test', 'library-seat-write-test'),
     'classroom': ('classroom-test', 'recording-api-test', 'recording-api-bridge-test', 'classroom-entry-test',
                   'classroom-live-test'),
     'player': ('classroom-player-test',),
@@ -174,7 +178,7 @@ def make_plan(root, modules=(), changed=None, legacy=False, direct=False, all_ch
                 module = ('player' if path.endswith('/classroom-player.js') else
                           'classroom' if Path(path).name in ('classroom.js', 'classroom-entry.js', 'classroom-live.js',
                                                              'recording-api-bridge.js', 'recording-api.cjs')
-                          else 'adapter' if Path(path).name in ('extract.js', 'school-viewport.js', 'export-nav.js', 'coverage-check.js', 'library-seat-read.js', 'library-seat-write.js') else None)
+                          else 'adapter' if Path(path).name in ('extract.js', 'school-viewport.js', 'export-nav.js', 'coverage-check.js', 'teaching-exam.js', 'teaching-portal.js', 'teaching-grade.js', 'teaching-fitness.js', 'library-seat-read.js', 'library-seat-write.js') else None)
                 if module:
                     selected.add(module)
                 else:
