@@ -10,6 +10,12 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## 2026-12-08 轻新课堂直播合入 main 全量验证
+
+- 合并候选 `a7a9c922f0da25a07bbd2bedcbb752732dc14428` 同步了直播分支 `zhihaorao8-web/research-qingxin-live-integration@0efba89` 与 `origin/main@14673cb`。Glisse 底栏已按授权通过 [PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) 合入 `main@14673cb`。
+- 在干净候选上执行 `python scripts/check.py --all --flutter C:/studentsAPP/build/toolchain/flutter/bin/flutter.bat`，28 个宿主步骤，全部退出 0。Flutter 默认组 705 通过 / 15 跳过 / 0 失败（70 套），目录直取组 23 通过 / 0 跳过 / 0 失败（2 套）；Java 编译及 5 套、Node 15 套、Python 37 项、50 个离线 SVG 图标、1 个显式合成 JSON 示例和 473 个 Markdown 本地文件链接目标全部通过。`flutter analyze --no-pub` 与另行执行的 `flutter analyze --no-pub integration_test/` 均为 0 问题。全量报告为 `build/checks/report-78dc68166c5b4020841c52b5654fef62.json`，验证后工作树干净。
+- Android 版本保持 `0.63 / code23`，Flutter 版本为 `0.63.0+23`。真实校方活跃直播的 `queryVideoInfo`、`getWaterMarkStatus(type=1)`、首帧与听音、三路切换、断线恢复、自然下播及物理 Android 真机整版验收，待有真实直播课时验证。阶段 4A/4B 的模拟器与预览包证据见下文。
+
 ## 2026-12-08 底栏液态玻璃重构全量验证与 PR 准备
 
 - 工作分支 `codex/glisse-liquid-glass-dock` 的 LG-1（`e0d9f0c`）、LG-2（`8fc9b6d`）、LG-3（`84f51ac` / `479ddbb`）和 LG-4（`b6b5273`）均已获用户审核通过。远端 `zhihaorao8-web/research-qingxin-live-integration` 维持 `0efba89`。
