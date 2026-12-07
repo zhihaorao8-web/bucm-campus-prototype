@@ -9,6 +9,7 @@ import '../../domain/schedule.dart';
 import '../common/app_icon_controls.dart';
 import '../common/app_icons.dart';
 import 'classroom_connection_card.dart';
+import 'classroom_live_panel.dart';
 import 'classroom_recording_timeline.dart';
 import 'classroom_section_switch.dart';
 import '../common/course_interaction.dart';
@@ -27,6 +28,7 @@ class ClassroomNativeView extends StatelessWidget {
     required this.scroll,
     required this.section,
     required this.onSection,
+    required this.livePanel,
     required this.synthetic,
     required this.busy,
     required this.loading,
@@ -59,6 +61,7 @@ class ClassroomNativeView extends StatelessWidget {
   final ScrollController scroll;
   final int section;
   final ValueChanged<int> onSection;
+  final ClassroomLivePanel livePanel;
   final bool synthetic;
   final bool busy;
   final bool loading;
@@ -183,26 +186,7 @@ class ClassroomNativeView extends StatelessWidget {
                     ),
                     const SizedBox(height: 16),
                     if (section == 1)
-                      QuietCard(
-                        cornerRadius: 22,
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpace.comfortable),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              AppIcon(
-                                AppIcons.mediaLibrary,
-                                size: 22,
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 12),
-                              const Expanded(child: Text('学校直播暂未开放')),
-                            ],
-                          ),
-                        ),
-                      )
+                      livePanel
                     else ...[
                       if (!synthetic)
                         if (recordings == null && (busy || loading))

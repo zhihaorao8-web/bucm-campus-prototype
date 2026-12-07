@@ -91,7 +91,7 @@ void main() {
   }
   for (final dark in [false, true]) {
     testWidgets(
-      'course secondary page preserves details and live placeholder dark=$dark',
+      'course secondary page preserves details and sample live state dark=$dark',
       (tester) async {
         tester.view.physicalSize = const Size(320, 740);
         tester.view.devicePixelRatio = 1;
@@ -137,7 +137,7 @@ void main() {
         expect(opened, isTrue);
         await tester.tap(find.text('直播'));
         await tester.pumpAndSettle();
-        expect(find.textContaining('学校直播暂未开放'), findsOneWidget);
+        expect(find.text('示例课程不连接学校直播'), findsOneWidget);
         expect(find.text('连接学校录播'), findsNothing);
         expect(tester.takeException(), isNull);
       },

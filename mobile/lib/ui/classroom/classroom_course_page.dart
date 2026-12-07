@@ -9,6 +9,7 @@ import '../../application/classroom_connection_coordinator.dart';
 import '../../application/classroom_connection_status.dart';
 import '../../application/classroom_import_coordinator.dart';
 import '../../application/classroom_import_progress.dart';
+import '../../application/classroom_live_controller.dart';
 import '../../application/classroom_playback_preparation.dart';
 import '../../config/classroom_limits.dart';
 import '../../config/network_policy.dart';
@@ -21,6 +22,7 @@ import '../../platform/campus_login_navigation.dart';
 import '../../platform/campus_native_login.dart';
 import '../../platform/classroom_access.dart';
 import '../../platform/classroom_api_reader.dart';
+import '../../platform/classroom_live_reader.dart';
 import '../../platform/classroom_page_scripts.dart';
 import '../../platform/classroom_player.dart';
 import '../../platform/classroom_policy.dart';
@@ -30,6 +32,7 @@ import '../../platform/session_epoch_guard.dart';
 import '../../platform/test_diagnostics.dart';
 import '../auth/campus_login_page.dart';
 import 'classroom_bulk_import_view.dart';
+import 'classroom_live_panel.dart';
 import 'classroom_native_view.dart';
 import 'classroom_player_page.dart';
 import 'classroom_player_route.dart';
@@ -53,6 +56,11 @@ class ClassroomCoursePage extends StatefulWidget {
     this.onImportResult,
     this.progressStore,
     this.transitionTag,
+    this.liveReader,
+    this.liveNow,
+    this.livePlaybackChannel,
+    this.liveSignIn,
+    this.onOpenLiveCourseCenter,
   });
   final Course course;
   final Object? transitionTag;
@@ -63,6 +71,11 @@ class ClassroomCoursePage extends StatefulWidget {
   final List<Course>? importCourses;
   final ValueChanged<ClassroomConnectionStatus>? onImportResult;
   final ClassroomPlaybackProgressStore? progressStore;
+  final ClassroomLiveReader? liveReader;
+  final DateTime Function()? liveNow;
+  final MethodChannel? livePlaybackChannel;
+  final Future<bool> Function(BuildContext)? liveSignIn;
+  final VoidCallback? onOpenLiveCourseCenter;
   @override
   State<ClassroomCoursePage> createState() => _ClassroomCoursePageState();
 }
@@ -81,8 +94,15 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   int get generation => connection.generation;
   final scripts = ClassroomPageScripts();
   int playbackGeneration = 0;
-  bool showWeb = false,
-      busy = false,
+  bool _showWeb = false;
+  bool get showWeb => _showWeb;
+  set showWeb(bool visible) {
+    if (visible == _showWeb) return;
+    _showWeb = visible;
+    if (visible) _cancelLive();
+  }
+
+  bool busy = false,
       loading = false,
       rememberedAttempted = false,
       manualWeb = false;
@@ -103,6 +123,12 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   ClassroomRecording? queuedPlayback;
   bool playbackLoginAttempted = false, campusLoginOpen = false;
   bool directoryLoginAttempted = false;
+  bool _liveCourseCenter = false;
+  ClassroomLiveController? _liveController;
+  MethodChannel get _liveChannel =>
+      widget.livePlaybackChannel ?? classroomPlaybackChannel;
+  final GlobalKey liveWatchButtonKey = GlobalKey();
+  int _liveEntryRevision = 0;
   int playbackSession = 0;
   GlobalKey? playbackButton;
   bool playbackReducedMotion = false;
@@ -140,6 +166,8 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   bool restored = false, validateRestored = false, freshReadPending = false;
 
   bool get synthetic => localCourse.dataSource == 'synthetic';
+  bool get _canUseLive =>
+      mounted && foreground && section == 1 && !synthetic && !browserVisible;
 
   VoidCallback? _stopSessionListener;
 
@@ -522,6 +550,9 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _stopSessionListener?.call();
+    _liveController
+      ?..removeListener(_liveChanged)
+      ..dispose();
     for (final tab in tabs) {
       tab.loadTimer?.cancel();
     }
@@ -597,7 +628,14 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   Future<void> connect([
     ClassroomAccess mode = ClassroomAccess.automatic,
     bool revealWeb = false,
-  ]) async {
+  ]) => _connect(mode, revealWeb);
+
+  Future<void> _connect(
+    ClassroomAccess mode,
+    bool revealWeb, {
+    bool liveCourseCenter = false,
+  }) async {
+    _liveCourseCenter = liveCourseCenter;
     directoryLoginAttempted = false;
     fetchedAt = null;
     readProgress.reset();
@@ -607,7 +645,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     needsCatalog = false;
     restored = false;
     authVisible = false;
-    automaticEntry = true;
+    automaticEntry = !liveCourseCenter;
     automaticPath = mode == ClassroomAccess.automatic;
     playbackGeneration++;
     unawaited(
@@ -642,17 +680,18 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
           mode == ClassroomAccess.automatic &&
           decision.mode == ClassroomAccess.direct;
       entry = switch ((mode, decision.mode)) {
+        _ when liveCourseCenter => SchoolEndpoints.classroomCourses,
         (ClassroomAccess.automatic, ClassroomAccess.direct) => classroomProbe,
         (ClassroomAccess.direct, _)
             when playbackLoginAttempted && queuedPlayback != null =>
           SchoolEndpoints.classroomCourses,
         _ => decision.url,
       };
-      message = decision.message;
+      message = liveCourseCenter ? '轻新课堂 · HTTPS 直连' : decision.message;
       showWeb = entry != null;
       manualWeb = revealWeb && showWeb;
       authVisible = showWeb;
-      busy = showWeb;
+      busy = showWeb && !liveCourseCenter;
       loading = showWeb;
       if (showWeb) {
         tabs.add(ClassroomSchoolTab(purpose: ClassroomTabPurpose.browse));
@@ -721,6 +760,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     if (web == null ||
         directoryLoginAttempted ||
         campusLoginOpen ||
+        section != 0 ||
         Uri.tryParse(entry ?? '')?.host != SchoolEndpoints.classroomHost) {
       return;
     }
@@ -729,6 +769,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     bool current({bool returned = false}) =>
         mounted &&
         foreground &&
+        section == 0 &&
         (returned || generation == ticket) &&
         schoolSessionEpoch.isCurrent(revision) &&
         tabs.isNotEmpty &&
@@ -810,6 +851,8 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   }
 
   void schoolSessionCleared() {
+    _liveEntryRevision++;
+    _liveCourseCenter = false;
     archive = null;
     recordings = null;
     stopPlaybackRecovery(ClassroomConnectionPhase.paused, '学校会话已清除，请重新连接录播。');
@@ -817,7 +860,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
 
   Future<void> recoverQueuedPlayback() async {
     final record = queuedPlayback;
-    if (record == null || campusLoginOpen) return;
+    if (record == null || campusLoginOpen || section != 0) return;
     if (playbackLoginAttempted) {
       stopPlaybackRecovery(
         ClassroomConnectionPhase.authentication,
@@ -904,6 +947,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     if (!mounted ||
         !foreground ||
         campusLoginOpen ||
+        _liveCourseCenter ||
         tab.loadTimedOut ||
         tab.purpose == ClassroomTabPurpose.playback) {
       return;
@@ -915,6 +959,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     foreground = state == AppLifecycleState.resumed;
     if (!foreground) {
+      _liveEntryRevision++;
       connection.advance();
       connection.cancelPoll();
       for (final tab in tabs) {
@@ -1306,7 +1351,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
       recordings = archive!.pages.first;
       selected = recordings!.course;
     }
-    if (recordings != null) {
+    if (recordings != null && !_liveCourseCenter) {
       tabs.trimTabs((recordTab + 1).clamp(0, tabs.length), cache);
       active = recordTab;
     } else {
@@ -1316,6 +1361,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
       selected = null;
     }
     setState(() {
+      _liveCourseCenter = false;
       showWeb = false;
       manualWeb = false;
       busy = false;
@@ -1345,6 +1391,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     loading: loading,
     busy: busy,
     message: message,
+    courseCenterOnly: _liveCourseCenter,
     webBack: webBack,
     retryCurrent: retryCurrent,
     closeWeb: closeWeb,
@@ -1363,6 +1410,118 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     onReceivedError: onReceivedError,
   );
 
+  void _liveChanged() {
+    if (_canUseLive) setState(() {});
+  }
+
+  void _cancelLive() {
+    _liveEntryRevision++;
+    _liveController?.cancel();
+  }
+
+  void _selectSection(int next) {
+    if (section == next) return;
+    setState(() => section = next);
+    if (next == 0) {
+      _cancelLive();
+      return;
+    }
+    if (synthetic) return;
+    final controller = _liveController ??= ClassroomLiveController(
+      course: localCourse,
+      date: widget.date,
+      reader: widget.liveReader,
+      now: widget.liveNow,
+      channel: _liveChannel,
+    )..addListener(_liveChanged);
+    if (controller.phase == ClassroomLivePhase.idle) {
+      unawaited(_refreshLive());
+    }
+  }
+
+  Future<void> _refreshLive({bool signInOnAuthentication = false}) async {
+    if (!_canUseLive) return;
+    await _liveController?.refresh(
+      signIn: signInOnAuthentication ? _signInForLive : null,
+    );
+  }
+
+  Future<bool> _signInForLive() async {
+    if (!_canUseLive || campusLoginOpen) return false;
+    campusLoginOpen = true;
+    final revision = _liveEntryRevision;
+    try {
+      final available =
+          await (widget.liveSignIn?.call(context) ??
+              openCampusLogin(
+                context,
+                target: CampusLoginTarget.classroom,
+                reason: '登录后查看本节课堂直播',
+                recoverSavedCredentials: false,
+              ));
+      return available && _canUseLive && revision == _liveEntryRevision;
+    } finally {
+      campusLoginOpen = false;
+    }
+  }
+
+  Future<void> _signInFromLivePanel() async {
+    if (await _signInForLive()) await _refreshLive();
+  }
+
+  Future<void> _watchLive() async {
+    final liveController = _liveController;
+    if (!_canUseLive ||
+        liveController == null ||
+        liveController.phase != ClassroomLivePhase.ready) {
+      return;
+    }
+    final initialOrigin = playbackButtonRect(
+      liveWatchButtonKey,
+      Navigator.of(context),
+    );
+    final revision = _liveEntryRevision;
+    final channel = liveController.channel;
+    final prepared = await liveController.watch(signIn: _signInForLive);
+    if (prepared == null) return;
+    if (!mounted || !_canUseLive || revision != _liveEntryRevision) {
+      await channel
+          .invokeMethod<void>('dispose', {'session': prepared.session})
+          .catchError((Object _) {});
+      return;
+    }
+    final navigator = Navigator.of(context);
+    final colors = Theme.of(context).colorScheme;
+    final title = localCourse.name;
+    final origin =
+        playbackButtonRect(liveWatchButtonKey, navigator) ?? initialOrigin;
+    final playerController = ClassroomPlayerController(
+      prepared,
+      channel: channel,
+    );
+    await navigator.push(
+      ClassroomPlayerRoute(
+        origin: origin,
+        color: colors.primary,
+        iconColor: colors.onPrimary,
+        reducedMotion: MediaQuery.disableAnimationsOf(context),
+        builder: (_) =>
+            ClassroomPlayerPage(title: title, controller: playerController),
+      ),
+    );
+  }
+
+  Future<void> _openLiveCourseCenter() async {
+    if (!_canUseLive) return;
+    _cancelLive();
+    final open = widget.onOpenLiveCourseCenter;
+    if (open != null) {
+      open();
+      return;
+    }
+    await _connect(ClassroomAccess.direct, true, liveCourseCenter: true);
+  }
+
   Widget native() => bulk
       ? importNative()
       : ClassroomNativeView(
@@ -1373,7 +1532,18 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
           onDetails: () => widget.onDetails(context),
           scroll: scroll,
           section: section,
-          onSection: (i) => setState(() => section = i),
+          onSection: _selectSection,
+          livePanel: ClassroomLivePanel(
+            phase: _liveController?.phase ?? ClassroomLivePhase.idle,
+            synthetic: synthetic,
+            slot: _liveController?.currentSlot,
+            watchButtonKey: liveWatchButtonKey,
+            onRefresh: () => _refreshLive(signInOnAuthentication: true),
+            onWatch: _watchLive,
+            onSignIn: _signInFromLivePanel,
+            onOpenCourseCenter: _openLiveCourseCenter,
+            onCancel: _cancelLive,
+          ),
           synthetic: synthetic,
           busy: busy,
           loading: loading,

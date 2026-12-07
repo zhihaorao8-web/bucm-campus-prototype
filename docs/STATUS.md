@@ -10,6 +10,13 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## 2026-12-07 轻新课堂直播阶段 3B 入口集成
+
+- 阶段 3B 提交基于 `437956992cf1dbf069d8eaee071bd52a3aadf230`。首次切入直播才查询，示例课程零查询。可见校园登录关闭保存账密自动提交，回跳最多续接一次。切页、打开官方 HTTPS 直连课程中心或销毁页面会取消在途操作，迟到的原生会话释放一次。
+- 新增 12 项直播入口 Widget 测试。使用固定 Flutter SDK 的工具快照运行课堂和播放器模块及直取专项，静态分析零问题，Flutter 默认组 232 项通过、8 项条件跳过，直取组 23 项通过；Java 媒体检查和六组 Node 检查通过。认证恢复链路的默认组 114 项和直取组 23 项通过，零跳过。
+- 执行 `python scripts/check.py --module tooling` 退出码 0，37 项 Python 测试全部通过，图标和示例检查通过，报告为 `build/checks/report-9bbfc1b1b7aa47af868fe6dfaa5f0d8b.json`。工作进程的 `flutter.bat` 启动子 PowerShell 时被宿主沙箱拒绝，Flutter 检查使用同一固定 SDK 的 `dart.exe` 和 `flutter_tools.snapshot`。
+- ADB 无在线设备。模拟器视觉实看、合并后运行 `check_native_media.py` 的八项 Android 媒体检查、真实校方直播和水印播放均留待分项 4 验证。
+
 ## 2026-12-07 轻新课堂直播阶段 3A 实现与验证
 
 - `classroom_live_reader.dart` 使用 `ensureWebViewDebuggingDisabled` 和 `restrictedWebViewSettings`，准备失败时拒绝读取。`classroom_live_controller.dart` 监听 `schoolSessionEpoch`，通过只读 `currentSlot` 提供当前场次。`classroom_player.dart` 的 `stopLiveForBackground()` 停止轮询、忽略迟到结果并仅释放一次直播会话。`classroom_player_page.dart` 加入直播模式并修正浅色主题下的全屏控件对比度。
