@@ -62,12 +62,16 @@ void main() {
                         textScaler: TextScaler.linear(scale),
                         disableAnimations: true,
                       ),
-                      child: RepaintBoundary(
-                        key: capture,
-                        child: LibrarySeatQueryPage(
-                          key: UniqueKey(),
-                          reader: reader,
-                          now: () => DateTime(2099, 10, 10, 9),
+                      child: LiquidGlassCaptureScope(
+                        boundaryKey: capture,
+                        pixelRatio: 2,
+                        child: RepaintBoundary(
+                          key: capture,
+                          child: LibrarySeatQueryPage(
+                            key: UniqueKey(),
+                            reader: reader,
+                            now: () => DateTime(2099, 10, 10, 9),
+                          ),
                         ),
                       ),
                     ),

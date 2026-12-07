@@ -35,27 +35,29 @@ void main() {
                   brightness: dark ? Brightness.dark : Brightness.light,
                 ),
                 home: Center(
-                  child: RepaintBoundary(
-                    key: capture,
-                    child: SizedBox(
-                      width: width,
-                      height: 100,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          const DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [Colors.red, Colors.blue],
+                  child: LiquidGlassCaptureScope(
+                    boundaryKey: capture,
+                    pixelRatio: 1,
+                    child: RepaintBoundary(
+                      key: capture,
+                      child: SizedBox(
+                        width: width,
+                        height: 100,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            const DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [Colors.red, Colors.blue],
+                                ),
                               ),
                             ),
-                          ),
-                          const LiquidGlassSurface(
-                            child: SizedBox.expand(),
-                          ),
-                        ],
+                            const LiquidGlassSurface(child: SizedBox.expand()),
+                          ],
+                        ),
                       ),
                     ),
                   ),

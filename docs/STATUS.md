@@ -1,6 +1,6 @@
 # 当前验证概览
 
-更新：2026-12-07。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2026-12-08。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
 ## 当前总览
 
@@ -9,6 +9,108 @@
 | 最新公开发布 | Android 预发布 **小杏er `0.63 / code23`**（`v0.63@520c36f` 基于 `6f0451b`）。[0.63 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.63) |
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
+
+## 2026-12-08 底栏液态玻璃重构全量验证与 PR 准备
+
+- 工作分支 `codex/glisse-liquid-glass-dock` 的 LG-1（`e0d9f0c`）、LG-2（`8fc9b6d`）、LG-3（`84f51ac` / `479ddbb`）和 LG-4（`b6b5273`）均已获用户审核通过。远端 `zhihaorao8-web/research-qingxin-live-integration` 维持 `0efba89`。
+- 在 `b6b5273` 使用 Flutter `3.47.9` 执行 `python scripts/check.py --all`，27 个宿主步骤全部通过，0 失败。`flutter analyze --no-pub` 和另行执行的 `flutter analyze --no-pub integration_test/` 均为 0 问题。默认 Flutter 套件 656 通过 / 15 跳过 / 0 失败，启用目录直取专项 23 通过 / 0 跳过 / 0 失败。Java 编译及 5 套测试、Node 14 套测试、Python 37 项工具测试、图标校验和合成样本标记检查全部通过，Markdown 444 个本地文件链接目标通过、0 错误。本地报告为 `build/checks/report-1e60e0a9b7c9483dbf89f51a6c65d4bc.json`，验证后工作树干净。
+- 版本保持 `0.63 / code23`。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) 的精确 HEAD 通过远端 `quality` 检查，已按授权合入 `main@14673cb`。真实学校认证会话手工验证及后续版本发布均待用户对应授权。
+
+## 2026-12-08 底栏液态玻璃重构 LG-4
+
+- 工作分支为 `codex/glisse-liquid-glass-dock`。LG-3（`84f51ac` / `479ddbb`）已获用户审核通过，`zhihaorao8-web/research-qingxin-live-integration` 保持在 `0efba89`。
+- 在 `mobile/lib/design/app_tokens.dart` 与 `mobile/lib/ui/shell/glass_navigation.dart` 完成四项 P2 调整。
+  1. 抬升玻璃模式由 `_DockGlassTabTarget` 接管页签目标，消除 `MiuixPressable` 原有的 `0.10` 按压蒙层，保留点击光标、键盘焦点框和 `Enter`、`Space`、`NumpadEnter` 激活。不透明、普通模糊与减少动画模式继续使用 `MiuixPressable(feedbackType: MiuixPressFeedbackType.none)`。
+  2. 浅色静止选中胶囊由黑色 `0.09` 调为 `0.115`，深色保持白色 `0.16`。
+  3. 浅色抬升透镜的外边框与贴合微阴影由 `.08` 和 `.06` 分别降至 `.045`。浅色外投影维持 `.16`，深色外边框与外投影保持 `.22` 和 `.34`。
+  4. 用 `ValueNotifier<int?>` `_previewIndex` 在指针目标跨席时刷新图标与文字配色，并将预览页签的字重设为 `w600`。页签行位于 `_lensMotion` 的静态子树，120 Hz 弹簧推进不会逐帧重建。`Semantics.selected` 跟随已提交选项。横向拖动中竖向移出会取消拖动、收回透镜、清除预览高亮，选择回调为零。
+- 使用项目锁定的 Flutter `3.47.9`（framework `c197ca5199`、engine `89c39edfdf`）和 Dart `3.13.7`。`mobile/test/liquid_glass_test.dart` 与 `mobile/test/navigation_motion_test.dart` 补齐令牌、输入、材质回退和拖动预览断言。4 个源码与测试文件的 `dart format --output=none --set-exit-if-changed` 通过（`0 changed`），定向及全包 `flutter analyze --no-pub` 均为零问题。
+  - 默认宿主渲染器覆盖 `liquid_glass`、`navigation_motion`、`course_interaction`、`quiet_design`、`atmosphere`、`ui`、`artistic_title`、`settings` 共 8 套，**142 通过 / 6 按着色器能力跳过 / 0 失败**，包含本轮单独复跑通过的两项定向用例。Windows Impeller 运行 `--enable-impeller test/liquid_glass_test.dart test/navigation_motion_test.dart`，**47 通过 / 0 跳过 / 0 失败**。
+  - `Pixel_8_API_36`（`emulator-5554`，无头运行，1080×2400，Android 16 / API 36）运行 `flutter test --no-pub integration_test/liquid_glass_controls_test.dart -d emulator-5554`，取图复跑增加 `--no-uninstall`。两次均为 **2 通过 / 0 跳过 / 0 失败**，浅／深色各 1.0x 和 2.0x 四组控件均达到 `lift=1.000`。`LG3_LABEL_INK` 浅色两次均为 `407/408`，深色首次 `419/421`、取图复跑 `420/421`。本轮未操作物理真机 `8560efd2`。
+  - 独立目检覆盖全部 12 张合成截屏（8 张 640×880 控件图及 4 张 780×1688 满屏背景图，保存在仓库外本地 scratch 目录），**95/100 通过，0 P0 / 0 P1**，确认 P2-1 至 P2-4 均达到预期。3 项轻微观察均不阻塞验收。其中 `ClassroomSectionSwitch` 在 320 dp、2.0x 字号下预设「我的…」省略，320 dp、2.0x 字号下窄栏抬升透镜右缘微贴邻格，浅色静止胶囊在深色卡片滤镜底色上的对比度偏弱。取图后通过 `adb -s emulator-5554 emu kill` 关闭模拟器。
+- 已同步 [DESIGN.md](../DESIGN.md)。`python scripts/check.py --module docs` 检查 **444** 个本地文件链接目标，零错误。`git diff --check` 通过。
+- 本轮范围限于静态光学令牌与交互目标层。`liquid_glass.frag` 与离屏 `BackdropFilter` 采样结构沿用 LG-3 实现，真机 `25102RKBEC` 的 120 Hz Vulkan 性能与坐标采用 LG-3 验证基线。真实学校认证会话手测、`python scripts/check.py --all` 全量检查、PR 及版本发布待 LG-4 用户审核通过后按对应授权推进。
+
+## 2026-12-07 底栏液态玻璃重构 LG-3
+
+- 工作分支为 `codex/glisse-liquid-glass-dock`。LG-2（`8fc9b6d`）已获用户审核通过，`zhihaorao8-web/research-qingxin-live-integration` 保持在 `0efba89`。
+- 在 `Pixel_8_API_36`（`emulator-5554`，x86_64，Android 16 / API 36，1080×2400、420 dpi、60 Hz，Flutter 3.47.9 Impeller OpenGLES）实测定位并修复以下问题。
+  - 坐标探针证实 `BackdropFilter` 传入的 `FlutterFragCoord().xy` 是渲染目标像素坐标，`u_size` 是整画布输入纹理尺寸，模糊路径可包含扩边。着色器 `mobile/shaders/liquid_glass.frag` 新增 `u_originPx`（槽位 19–20）与 `u_dpr`（槽位 21）。`mobile/lib/ui/common/liquid_glass_surface.dart` 改用 `BackdropFilter.filterConfig` 在绘制期解析并缓存滤镜，通过 `LiquidGlassCaptureScope` 对齐离屏坐标，通过 `ScrollPosition` 标记重绘。对应单测与 4 套 Android 集成测试已更新。
+  - 依据 v1/v2 截屏目检，改用 `_OuterRRectShadowPainter` 和 `PathFillType.evenOdd` 将投影裁剪到抬升透镜外，消除内部自阴影污染。深色静止胶囊使用白色 0.16，深色活跃页签图标与文字以 28% 权重向白色混合。`dockLiftedUnderThreshold` 下调至 0.35。大字号高度增量改为 `(scale(13) - 13) * 1.25` 并限制在 0–28 dp，2.0x 较上一公式增加约 3.25 dp。
+  - v3 合成截屏目检评分 92/100（满屏静止与拖动 95/100，0 P0 / 0 P1）。截屏保存在仓库外本地 scratch 目录。抬升态「课表」标签高对比度边缘保留浅色 408/408、深色 421/421，深色由 v2 的 285/421 提升至 100%。四组控件场景均测得满抬升 `lift=1.000`。另记录 1 项可选 P2 优化，即静止长按首席时 `MiuixPressable` 默认 0.10 按压遮罩。
+- Stage 2B 在着色器、公共底座及全部 4 套集成测试更新后，`impellerc.exe` 四目标（SkSL / GLES / GLES3 / Vulkan）均退出 0。Android Impeller 在 `Pixel_8_API_36` 串行通过 `liquid_glass_test.dart`（1/1）、`liquid_glass_controls_test.dart`（2/2）、`liquid_glass_focus_test.dart`（1/1）、`liquid_glass_library_test.dart`（1/1）。
+- Stage 2C 最后更新外裁剪投影、暗色亮度、阈值和控件测试持帧后，`dart format --output=none --set-exit-if-changed` 通过，`flutter analyze --no-pub` 零问题。默认渲染器 8 套（92 通过 / 6 按着色器能力跳过 / 0 失败）、Windows Impeller 2 套（46 通过 / 0 跳过 / 0 失败）和 `Pixel_8_API_36` 的 `liquid_glass_controls_test.dart`（2/2）复跑通过。着色器、`liquid_glass_surface.dart` 与其余三套 Android 集成测试源码均沿用 Stage 2B 验证版本。
+- Stage 2C 控件拖动窗口的 Debug `FrameTiming` 观测中，`dark=false` 记录 48 帧，UI p50/p95 为 2.31/3.42 ms，Raster p50/p95 为 7.48/16.78 ms。`dark=true` 记录 48 帧，UI p50/p95 为 2.28/3.12 ms，Raster p50/p95 为 9.02/17.52 ms。数据来自 x86_64 60 Hz Debug 模拟器，**不代表物理真机 120 Hz 性能**。
+- 已同步更新 `DESIGN.md`。仓库根目录运行 `python scripts/check.py --module docs` 检查 442 个本地文件链接目标，零错误。`git diff --check` 通过。
+- 在授权物理真机 `25102RKBEC`（`8560efd2`，Android 17 / API 37、HyperOS `OS4.0.8.0.XPMCNXM`、`1200×2608` @ `120.00001 Hz`）完成 **Impeller Vulkan** 合成对照。包级 `dumpsys gpu` 显示 `vulkanEngineNames: android framework, Impeller` 和 `createdVulkanSwapchain = 1`。
+  - 基线 A（`main@07a3f73aaf266853ab1b6678b236f4ff2efb1ef3`）包名为 `cn.bucm.campus_schedule.gradebase`，仅 ARM64 Release，大小 `20,844,785 B`，SHA-256 为 `8c0cbe030a7ca088a16688aa7da5799b2223e806a7a00e3d26a18668c3907133`。
+  - 候选 B（`codex/glisse-liquid-glass-dock@84f51ac01da10d5f7b1082571ab8da06d5789181`）包名为 `cn.bucm.campus_schedule.gradecurrent`，仅 ARM64 Release，大小 `20,849,265 B`，SHA-256 为 `402630f889bd20ffc9b699525bc6b7c8e055807f498a1e1ce9f82f8add23ac7b`。
+  - HyperOS 以 `INSTALL_FAILED_USER_RESTRICTED` 拒绝 ADB 安装后，由用户从 `Download/lg3-phys/` 手动安装两包，随后复核装后 SHA-256。正式包 `cn.bucm.campus_schedule` 全程保留。
+- 使用 400 张合成成绩卡片，按 **A1 → B1 → B2 → A2** 顺序配对，轮间冷却 15 s，电池温度为 `29.8–30.6 °C`。应用启动、滚动和浅深色拖动的 16 次 Flutter 读数均为 `120.00 Hz`，20 次 SurfaceFlinger 读数均为 `120.00001 Hz`。每轮从应用启动前实时采集 `flutter:I` 日志，计时窗口内无并行 `screencap`。桌面空闲时的 60 Hz 切回 120 Hz 后才开始冷启动采样。逐轮原始记录和图像文件清单见本地 `C:\studentsAPP\build\lg3-phys\results\lg3-phys-P2-report.md`。表中帧占比差值单位为百分点（pp）。
+
+  **浅色滚动**
+
+  | 指标 | A1 | B1 | B2 | A2 | A 均值 | B 均值 | B − A |
+  | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+  | UI p50（ms） | 0.466 | 0.457 | 0.429 | 0.461 | 0.4635 | 0.443 | -0.0205 |
+  | UI p95（ms） | 1.847 | 1.661 | 1.466 | 1.676 | 1.7615 | 1.5635 | -0.1980 |
+  | UI p99（ms） | 2.315 | 2.358 | 2.138 | 2.072 | 2.1935 | 2.248 | +0.0545 |
+  | Raster p50（ms） | 2.581 | 2.442 | 2.428 | 2.515 | 2.548 | 2.435 | -0.113 |
+  | Raster p95（ms） | 4.289 | 3.062 | 2.912 | 3.286 | 3.7875 | 2.987 | -0.8005 |
+  | Raster p99（ms） | 9.755 | 6.988 | 6.231 | 7.154 | 8.4545 | 6.6095 | -1.8450 |
+  | 超 8.333 ms 帧占比 | 1.114% | 0.831% | 0.831% | 0.831% | 0.973% | 0.831% | -0.142 pp |
+  | 有效帧率（fps） | 119.09 | 119.79 | 119.77 | 119.79 | 119.44 | 119.78 | +0.34 |
+  | 帧数 | 359 | 361 | 361 | 361 | 360 | 361 | +1 |
+
+  **浅色拖动（`tab 0 → tab 2`，1,200 ms）**
+
+  | 指标 | A1 | B1 | B2 | A2 | A 均值 | B 均值 | B − A |
+  | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+  | UI p50（ms） | 0.445 | 0.958 | 0.922 | 0.558 | 0.5015 | 0.940 | +0.4385 |
+  | UI p95（ms） | 0.949 | 4.263 | 4.653 | 0.978 | 0.9635 | 4.458 | +3.4945 |
+  | UI p99（ms） | 1.286 | 7.771 | 8.311 | 1.076 | 1.181 | 8.041 | +6.860 |
+  | Raster p50（ms） | 2.597 | 2.657 | 2.628 | 2.587 | 2.592 | 2.6425 | +0.0505 |
+  | Raster p95（ms） | 8.348 | 3.634 | 6.009 | 7.625 | 7.9865 | 4.8215 | -3.1650 |
+  | Raster p99（ms） | 15.039 | 10.980 | 10.785 | 9.944 | 12.4915 | 10.8825 | -1.6090 |
+  | 超 8.333 ms 帧占比 | 5.051% | 3.318% | 3.865% | 5.000% | 5.025% | 3.591% | -1.434 pp |
+  | 有效帧率（fps） | 53.75 | 114.17 | 111.99 | 54.57 | 54.16 | 113.08 | +58.92 |
+  | 帧数 | 99 | 211 | 207 | 100 | 99.5 | 209 | +109.5 |
+
+  **深色拖动（`tab 0 → tab 2`，1,200 ms）**
+
+  | 指标 | A1 | B1 | B2 | A2 | A 均值 | B 均值 | B − A |
+  | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+  | UI p50（ms） | 0.556 | 1.004 | 0.934 | 0.575 | 0.5655 | 0.969 | +0.4035 |
+  | UI p95（ms） | 0.786 | 3.485 | 3.336 | 0.939 | 0.8625 | 3.4105 | +2.5480 |
+  | UI p99（ms） | 0.948 | 7.533 | 4.147 | 0.983 | 0.9655 | 5.840 | +4.8745 |
+  | Raster p50（ms） | 2.563 | 2.625 | 2.598 | 2.570 | 2.5665 | 2.6115 | +0.0450 |
+  | Raster p95（ms） | 7.548 | 5.275 | 3.230 | 7.080 | 7.314 | 4.2525 | -3.0615 |
+  | Raster p99（ms） | 10.189 | 10.863 | 10.375 | 10.237 | 10.213 | 10.619 | +0.406 |
+  | 超 8.333 ms 帧占比 | 2.970% | 3.791% | 2.347% | 3.960% | 3.465% | 3.069% | -0.396 pp |
+  | 有效帧率（fps） | 54.37 | 114.15 | 115.24 | 54.37 | 54.37 | 114.69 | +60.32 |
+  | 帧数 | 101 | 211 | 213 | 101 | 101 | 212 | +111 |
+
+- 同一滑动手势下，A 保持在 tab 0，拖动窗口产生 99–101 帧，帧间隔 p95 约 33.30 ms。B 通过弹簧逐帧更新 `liftedLens` 并切到 tab 2，产生 207–213 帧，帧间隔 p95 约 8.33 ms，有效帧率为 113.08–114.69 fps。有效帧率反映各自的绘制负载，两版面板均为 120 Hz。B 的浅色滚动 Raster p95 降低 21.1%，浅色和深色拖动分别降低 39.6% 和 41.9%。拖动 UI p95 增加约 2.55–3.49 ms，两种主题的 B 均值仍低于 8.33 ms。
+- 10 张 `1200×2608` 真机 Vulkan PNG 均在仓库外保存并完成目检，评分 **94/100，通过（0 P0 / 0 P1 / 3 项轻微 P2 润色建议）**。在 `dpr=3.0` 下，采样与控件坐标 1:1 对齐，未见倒置、偏移或黑块裁切，候选截图消除了基线的文字渗漏。静止、抬升（tab 0）和中段悬停（tab 1）的文字与图标清晰。抬升与悬停透镜显示 `1.06x` 放大、边缘折射及外投影，未见内部自阴影。三项轻微 P2 建议为浅色静止胶囊右界偏柔、浅色抬升折射内环略有浅灰描边感，以及拖动悬停时目标页签尚未提前变蓝。
+- 已卸载 `gradebase` 与 `gradecurrent` 并删除 `/sdcard/Download/lg3-phys`，`ls` 确认目录不存在，`pm list packages campus_schedule` 仅余 `cn.bucm.campus_schedule`。正式包路径 `/data/app/~~IQAgBwHp2K8IJwGuDXAAfQ==/cn.bucm.campus_schedule-5bYbjKRIiSNAQwFkf1oITg==/base.apk` 和 SHA-256 `997d4de0775b87eac362261fe6fd21bc0173a86363138980a3d9519000298ce4` 一致。固定显示设置复核一致，自动亮度由 `20` 随环境变化至 `18`，清理后面板仍为 `120.00001 Hz`。
+- 模拟器与物理真机 `25102RKBEC`（120 Hz Impeller Vulkan）合成对照及视觉验收均已完成，当前等待用户审核。真实学校认证会话手工验证、可选 P2 润色（长按按压遮罩、浅色静止界线及抬升内环微调）、`--all` 全量检查、PR 与版本发布均待后续阶段及用户对应授权。
+
+## 2026-12-07 底栏液态玻璃重构 LG-2
+
+- 工作分支为 `codex/glisse-liquid-glass-dock`。LG-1（`e0d9f0c`）已获用户审核通过，`zhihaorao8-web/research-qingxin-live-integration` 保持在 `0efba89`。
+- `mobile/lib/design/app_tokens.dart` 集中定义光学与弹簧参数，`mobile/lib/ui/shell/glass_navigation.dart` 接入双状态底栏。`mobile/test/course_interaction_test.dart` 和 `mobile/test/quiet_design_test.dart` 覆盖共享材质与降级，`mobile/test/navigation_motion_test.dart` 覆盖按压、三席与四席拖动、取消与单次提交、无障碍、遮蔽暂停及 Impeller 合成。
+- 静止底栏用单个 `BackdropFilter` 绘制单 Pass `LiquidGlassSurface`，采用 `dockBlur = 11.0`、`alongTopBottom` 边缘高光及 0.5 逻辑像素描边。静止选区 `dock-lens` 为无 `BackdropFilter` 的胶囊。按压或拖动时，`liftedLens` 作为兄弟层绘制在标签行上方，模糊为 0，完全抬起时为 1.04 倍放大、折射 12、色散 0.16，并使用双带边缘高光、随指针位置变化的径向高光及零嵌套 `BackdropFilter`。
+- `_DockSpring` 用单个持续运行的 Ticker 按闭式弹簧解推进位移与抬升。面向 60 Hz 或 120 Hz 连续拖动，重设目标时保留计时与速度，避开 `AnimationController.animateWith` 反复重启 Ticker 的问题。`_onPointerMove` 与 `_withinTrackHeight` 取消垂直移出，`BackdropSuspensionScope` 在遮蔽期间暂停滤镜，减少动画时 `TickerMode` 静音标签反馈，材质按 `AppVisualPolicy` 降级。
+- 固定 SDK 对 5 个 Dart 文件的格式检查通过，`flutter analyze --no-pub` 零问题。默认渲染器 8 套共 92 项通过、5 项按着色器滤镜能力跳过、0 项失败。Windows Impeller 2 套共 45 项通过、0 项跳过、0 项失败。仓库根目录的 `python scripts/check.py --module docs` 检查 441 个本地文件链接目标，零错误。`git diff --check` 通过。
+- LG-2 待用户审核。LG-3 的 `Pixel_8_API_36` 模拟器及经授权的 Android 真机视觉与 120 Hz 性能验收、`integration_test/liquid_glass*_test.dart`、`DESIGN.md` 同步，以及 `--all`、PR 和发布均待后续阶段及用户授权。
+
+## 2026-12-07 底栏液态玻璃重构 LG-1
+
+- 从 `origin/main@07a3f73aaf266853ab1b6678b236f4ff2efb1ef3` 创建 `codex/glisse-liquid-glass-dock`，保留 `v0.63` 发布基线。`zhihaorao8-web/research-qingxin-live-integration` 保持在 `0efba89`。
+- 更新 `mobile/shaders/liquid_glass.frag` 的圆弧边缘折射、色散、色彩和高光，在 `mobile/lib/ui/common/liquid_glass_surface.dart` 绑定光学参数，在 `mobile/lib/design/app_tokens.dart` 添加底栏和抬升透镜令牌。`mobile/test/liquid_glass_test.dart` 覆盖参数、回退及 Impeller 滤镜缓存。[0kzh/glisse MIT 归属](THIRD_PARTY.md)
+- Shader 的 19 个浮点槽位（0–18）依次为 `u_size`、`u_logicalSize`、`u_radius`、`u_depth`、`u_refraction`、`u_dispersion`、`u_saturation`、`u_gain`、`u_tint`、`u_rimLight`、`u_zoom`，采样器 `u_input` 使用索引 0。`LiquidGlassRimStyle` 支持 `diagonal`、`alongTopBottom`、`liftedLens`。`rimLighting` 用乘法和平方根规避移动 GPU 上零底数的 `pow` 路径，`_ShaderFilterKey` 覆盖所有光学 uniform。
+- 固定 SDK 的 `impellerc` 编译 SkSL、GLES、GLES3 和 Vulkan 四个目标通过，三个 Dart 文件的 `dart format --output=none --set-exit-if-changed` 检查通过，`flutter analyze --no-pub` 零问题。默认渲染器下，`liquid_glass_test.dart`、`navigation_motion_test.dart`、`atmosphere_test.dart` 和 `ui_test.dart` 共 70 项通过、4 项按着色器滤镜能力跳过。Windows 用 `--enable-impeller test/liquid_glass_test.dart` 验证，19 项通过、0 项跳过。仓库根目录的 `python scripts/check.py --module docs` 和 `git diff --check` 通过。
+- LG-1 待用户审核。LG-2 负责 `GlassNavigation` 底栏接入，LG-3 负责 Android 模拟器和经授权的真机视觉及 120 Hz 性能验收。`--all` 全量检查、创建 PR 和发布等待各自授权。
 
 ## 2026-12-07 轻新课堂直播阶段 4 模拟器与预览包验收
 

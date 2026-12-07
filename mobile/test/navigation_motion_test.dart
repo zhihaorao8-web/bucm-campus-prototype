@@ -14,10 +14,12 @@ import 'package:campus_schedule/domain/library_seats.dart';
 import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/platform/library_seat_reader.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
+import 'package:campus_schedule/ui/common/app_icons.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/shell/glass_navigation.dart';
 import 'package:campus_schedule/ui/common/liquid_glass_surface.dart';
 import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
+import 'package:campus_schedule/ui/common/visual_policy.dart';
 import 'support/memory_appearance.dart';
 import 'ui_test.dart' show app;
 import 'schedule_test.dart' show MemoryRepository;
@@ -1541,6 +1543,516 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  for (final dark in [false, true]) {
+    testWidgets(
+      'resting Glisse dock renders one liquid glass surface with dock optics dark=$dark',
+      (tester) async {
+        await _pumpStandaloneDock(tester, dark: dark);
+        final dock = find.byType(GlassNavigation);
+        final surfaceFinder = find.descendant(
+          of: dock,
+          matching: find.byType(LiquidGlassSurface),
+        );
+        expect(surfaceFinder, findsOneWidget);
+        final surface = tester.widget<LiquidGlassSurface>(surfaceFinder);
+        expect(surface.blurKey, const ValueKey('dock-blur'));
+        expect(surface.blur, AppLiquidGlass.dockBlur);
+        expect(surface.edgeDepth, AppLiquidGlass.dockEdgeDepth);
+        expect(surface.refraction, AppLiquidGlass.dockRefraction);
+        expect(surface.dispersion, AppLiquidGlass.dockDispersion);
+        expect(surface.saturation, AppLiquidGlass.dockSaturation(dark));
+        expect(surface.gain, AppLiquidGlass.dockGain(dark));
+        expect(surface.tint, AppLiquidGlass.dockTint(dark));
+        expect(surface.rimShine, AppLiquidGlass.dockRimShine(dark));
+        expect(surface.rimStyle, LiquidGlassRimStyle.alongTopBottom);
+
+        expect(find.byKey(const ValueKey('dock-lens')), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('dock-lens')),
+            matching: find.byType(BackdropFilter),
+          ),
+          findsNothing,
+        );
+        expect(find.byKey(const ValueKey('dock-lifted-lens')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('dock-lifted-lens-blur')),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  testWidgets(
+    'press and hold lifts, grows and never nests the optical lens, then cancels vertically',
+    (tester) async {
+      final harness = await _pumpStandaloneDock(tester, dark: false);
+      final dock = find.byType(GlassNavigation);
+      final restingLens = find.byKey(const ValueKey('dock-lens'));
+      final liftedLens = find.byKey(const ValueKey('dock-lifted-lens'));
+      final liftedLensBlur = find.byKey(
+        const ValueKey('dock-lifted-lens-blur'),
+      );
+
+      final restingRect = tester.getRect(restingLens);
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('tab-0'))),
+      );
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(liftedLens, findsOneWidget);
+      expect(liftedLensBlur, findsOneWidget);
+      expect(
+        find.descendant(of: dock, matching: find.byType(LiquidGlassSurface)),
+        findsNWidgets(2),
+      );
+      expect(
+        find.descendant(
+          of: find.byType(BackdropFilter),
+          matching: find.byType(BackdropFilter),
+        ),
+        findsNothing,
+      );
+
+      final liftedSurface = tester.widget<LiquidGlassSurface>(
+        find.descendant(
+          of: liftedLens,
+          matching: find.byType(LiquidGlassSurface),
+        ),
+      );
+      expect(liftedSurface.blur, AppLiquidGlass.dockLensBlur);
+      expect(liftedSurface.rimStyle, LiquidGlassRimStyle.liftedLens);
+      expect(liftedSurface.zoom, greaterThan(1.0));
+      expect(liftedSurface.dispersion, greaterThan(0.0));
+      expect(liftedSurface.refraction, greaterThan(0.0));
+      expect(liftedSurface.rimShine, greaterThan(0.0));
+
+      final liftedRect = tester.getRect(liftedLens);
+      expect(liftedRect.width, greaterThan(restingRect.width));
+      expect(liftedRect.height, greaterThan(restingRect.height));
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(liftedLens, findsNothing);
+      expect(liftedLensBlur, findsNothing);
+      expect(
+        find.descendant(of: dock, matching: find.byType(LiquidGlassSurface)),
+        findsOneWidget,
+      );
+      expect(tester.binding.transientCallbackCount, 0);
+
+      final tab2Center = tester.getCenter(find.byKey(const ValueKey('tab-2')));
+      final holdTab2 = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('tab-2'))),
+      );
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(liftedLens, findsOneWidget);
+      expect(tester.getCenter(liftedLens).dx, closeTo(tab2Center.dx, 3));
+      await holdTab2.up();
+      await tester.pumpAndSettle();
+      expect(harness.selected, 2);
+      expect(tester.getCenter(restingLens).dx, closeTo(tab2Center.dx, 1));
+
+      harness.selectCalls.clear();
+      final cancelGesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('tab-0'))),
+      );
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(liftedLens, findsOneWidget);
+      await cancelGesture.moveBy(const Offset(0, -100));
+      await tester.pump();
+      await cancelGesture.up();
+      await tester.pumpAndSettle();
+      expect(harness.selected, 2);
+      expect(harness.selectCalls, isEmpty);
+      expect(liftedLens, findsNothing);
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'lifted glass omits touch overlays and supports tap and keyboard activation',
+    (tester) async {
+      final harness = await _pumpStandaloneDock(tester, dark: false);
+      final dock = find.byType(GlassNavigation);
+      final pressables = find.descendant(
+        of: dock,
+        matching: find.byType(MiuixPressable),
+      );
+      final today = find.byKey(const ValueKey('dock-tab-today'));
+      final decoration = find.descendant(
+        of: today,
+        matching: find.byType(DecoratedBox),
+      );
+      expect(pressables, findsNothing);
+      expect(
+        tester.widget<DecoratedBox>(decoration).decoration,
+        const BoxDecoration(),
+      );
+
+      final hold = await tester.startGesture(tester.getCenter(today));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.byKey(const ValueKey('dock-lifted-lens')), findsOneWidget);
+      expect(pressables, findsNothing);
+      expect(
+        tester.widget<DecoratedBox>(decoration).decoration,
+        const BoxDecoration(),
+      );
+      expect(harness.selectCalls, isEmpty);
+      await hold.cancel();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('dock-tab-schedule')));
+      await tester.pumpAndSettle();
+      expect(harness.selectCalls, [1]);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      final focusDecoration =
+          tester.widget<DecoratedBox>(decoration).decoration as BoxDecoration;
+      expect(focusDecoration.borderRadius, isNotNull);
+      expect(focusDecoration.border, isNotNull);
+      expect(focusDecoration.color, isNull);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
+      await tester.pumpAndSettle();
+      expect(harness.selectCalls, [1, 0, 1, 2]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'horizontal drag previews 3 slots, preserves semantics and commits exactly once',
+    (tester) async {
+      final harness = await _pumpStandaloneDock(tester, dark: false);
+      final liftedLens = find.byKey(const ValueKey('dock-lifted-lens'));
+      final restingLens = find.byKey(const ValueKey('dock-lens'));
+
+      final tab0Center = tester.getCenter(find.byKey(const ValueKey('tab-0')));
+      final tab1Center = tester.getCenter(find.byKey(const ValueKey('tab-1')));
+      final tab2Center = tester.getCenter(find.byKey(const ValueKey('tab-2')));
+      final colors = Theme.of(
+        tester.element(find.byType(GlassNavigation)),
+      ).colorScheme;
+
+      Text label(int index) => tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(ValueKey('tab-$index')),
+          matching: find.byType(Text),
+        ),
+      );
+
+      void expectTabSelection(int visual, int committed) {
+        for (var i = 0; i < 3; i++) {
+          final tab = find.byKey(ValueKey('tab-$i'));
+          final icon = tester.widget<AppIcon>(
+            find.descendant(of: tab, matching: find.byType(AppIcon)),
+          );
+          final color = i == visual ? colors.primary : colors.onSurfaceVariant;
+          expect(icon.color, color);
+          expect(label(i).style!.color, color);
+          expect(
+            label(i).style!.fontWeight,
+            i == visual ? FontWeight.w600 : FontWeight.w400,
+          );
+          expect(
+            tester.widget<Semantics>(tab).properties.selected,
+            committed == i,
+          );
+        }
+      }
+
+      expectTabSelection(0, 0);
+      final verticalExit = await tester.startGesture(tab0Center);
+      await verticalExit.moveTo(tab1Center);
+      await tester.pump();
+      expectTabSelection(1, 0);
+      await verticalExit.moveBy(const Offset(0, -100));
+      await tester.pump();
+      expectTabSelection(0, 0);
+      expect(harness.selectCalls, isEmpty);
+      await verticalExit.up();
+      await tester.pumpAndSettle();
+      expect(harness.selectCalls, isEmpty);
+
+      final gesture = await tester.startGesture(tab0Center);
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 40));
+      }
+      expect(liftedLens, findsOneWidget);
+
+      final delta = tab2Center - tab0Center;
+      const steps = 10.0;
+      var previousCenterX = tester.getCenter(liftedLens).dx;
+      for (var i = 0; i < steps; i++) {
+        await gesture.moveBy(delta / steps);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        final centerX = tester.getCenter(liftedLens).dx;
+        expect(centerX, greaterThanOrEqualTo(previousCenterX - .001));
+        previousCenterX = centerX;
+        if (i == 4) expectTabSelection(1, 0);
+      }
+      expect(previousCenterX, greaterThan(tab1Center.dx));
+      expect(liftedLens, findsOneWidget);
+      expectTabSelection(2, 0);
+      expect(harness.selectCalls, isEmpty);
+      final labelBeforeSettling = label(2);
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(label(2), same(labelBeforeSettling));
+      }
+      expect(tester.getCenter(liftedLens).dx, closeTo(tab2Center.dx, 3));
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(harness.selectCalls, [2]);
+      expect(harness.selected, 2);
+      expectTabSelection(2, 2);
+      expect(liftedLens, findsNothing);
+      expect(tester.getCenter(restingLens).dx, closeTo(tab2Center.dx, 1));
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'horizontal drag scrubs the 4-slot AppShell dock and cancels without selecting',
+    (tester) async {
+      await mount(tester, pinned: PinnedDockFeature.library);
+      final dock = find.byType(GlassNavigation);
+      final liftedLens = find.byKey(const ValueKey('dock-lifted-lens'));
+
+      final tab0Center = tester.getCenter(find.byKey(const ValueKey('tab-0')));
+      final tab3Center = tester.getCenter(find.byKey(const ValueKey('tab-3')));
+
+      final gesture = await tester.startGesture(tab0Center);
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 40));
+      }
+      expect(liftedLens, findsOneWidget);
+
+      final delta = tab3Center - tab0Center;
+      const steps = 12.0;
+      for (var i = 0; i < steps; i++) {
+        await gesture.moveBy(delta / steps);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassNavigation>(dock).selected, 3);
+      expect(tester.widget<GlassNavigation>(dock).position, closeTo(3.0, .001));
+      expect(liftedLens, findsNothing);
+      expect(tester.binding.transientCallbackCount, 0);
+
+      final cancelGesture = await tester.startGesture(tab3Center);
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 40));
+      }
+      expect(liftedLens, findsOneWidget);
+      final beforeCancelCenterX = tester.getCenter(liftedLens).dx;
+      await cancelGesture.moveBy(const Offset(-60, 0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      await cancelGesture.moveBy(const Offset(-60, 0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(liftedLens, findsOneWidget);
+      expect(tester.getCenter(liftedLens).dx, lessThan(beforeCancelCenterX));
+      await cancelGesture.cancel();
+      await tester.pumpAndSettle();
+      expect(tester.widget<GlassNavigation>(dock).selected, 3);
+      expect(liftedLens, findsNothing);
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'reduced motion never lifts the lens and still selects immediately',
+    (tester) async {
+      final harness = await _pumpStandaloneDock(
+        tester,
+        dark: false,
+        disableAnimations: true,
+      );
+      final liftedLens = find.byKey(const ValueKey('dock-lifted-lens'));
+
+      expect(
+        find.descendant(
+          of: find.byType(GlassNavigation),
+          matching: find.byType(MiuixPressable),
+        ),
+        findsNWidgets(3),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('tab-0'))),
+      );
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(liftedLens, findsNothing);
+      expect(tester.binding.transientCallbackCount, 0);
+      await gesture.moveBy(const Offset(120, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(liftedLens, findsNothing);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(tester.binding.transientCallbackCount, 0);
+
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pump();
+      expect(harness.selected, 2);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'degraded glass, blur, floating and high-contrast modes never lift the lens',
+    (tester) async {
+      final degraded = <AppearanceSettings>[
+        const AppearanceSettings(glass: false),
+        const AppearanceSettings(blur: false),
+        const AppearanceSettings(floating: false),
+        const AppearanceSettings(contrast: 1),
+      ];
+      for (final settings in degraded) {
+        await _pumpStandaloneDock(tester, dark: false, settings: settings);
+        final liftedLens = find.byKey(const ValueKey('dock-lifted-lens'));
+        expect(
+          find.descendant(
+            of: find.byType(GlassNavigation),
+            matching: find.byType(MiuixPressable),
+          ),
+          findsNWidgets(3),
+        );
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byKey(const ValueKey('tab-0'))),
+        );
+        for (var i = 0; i < 3; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(liftedLens, findsNothing);
+        await gesture.up();
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox());
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'BackdropSuspensionScope suspends dock and lifted lens filters while held',
+    (tester) async {
+      final harness = await _pumpStandaloneDock(tester, dark: false);
+      final liftedLens = find.byKey(const ValueKey('dock-lifted-lens'));
+      final dockBlur = find.byKey(const ValueKey('dock-blur'));
+      final liftedBlur = find.byKey(const ValueKey('dock-lifted-lens-blur'));
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('tab-0'))),
+      );
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(liftedLens, findsOneWidget);
+      expect(tester.widget<BackdropFilter>(dockBlur).enabled, isTrue);
+      expect(tester.widget<BackdropFilter>(liftedBlur).enabled, isTrue);
+
+      harness.setSuspended(true);
+      await tester.pump();
+      expect(tester.widget<BackdropFilter>(dockBlur).enabled, isFalse);
+      expect(tester.widget<BackdropFilter>(liftedBlur).enabled, isFalse);
+
+      harness.setSuspended(false);
+      await tester.pump();
+      expect(tester.widget<BackdropFilter>(dockBlur).enabled, isTrue);
+      expect(tester.widget<BackdropFilter>(liftedBlur).enabled, isTrue);
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(liftedLens, findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'Impeller Glisse dock and lifted lens compose shader filters for both modes',
+    (tester) async {
+      final program = await tester.runAsync(
+        () => ui.FragmentProgram.fromAsset(AppLiquidGlass.shaderAsset),
+      );
+      expect(program, isNotNull);
+
+      void expectFilter(String key, Matcher description) {
+        final finder = find.byKey(ValueKey(key));
+        final filter = tester.widget<BackdropFilter>(finder);
+        expect(filter.filter, isNull);
+        expect(filter.filterConfig!.debugShortDescription, description);
+        final renderFilter = tester.renderObject<RenderBackdropFilter>(finder);
+        final layer = renderFilter.layer;
+        expect(layer?.filter?.debugShortDescription, description);
+      }
+
+      for (final dark in [false, true]) {
+        final harness = await _pumpStandaloneDock(
+          tester,
+          dark: dark,
+          program: program,
+        );
+        expectFilter('dock-blur', endsWith(' -> shader'));
+
+        final tab0Center = tester.getCenter(
+          find.byKey(const ValueKey('tab-0')),
+        );
+        final tab2Center = tester.getCenter(
+          find.byKey(const ValueKey('tab-2')),
+        );
+        final gesture = await tester.startGesture(tab0Center);
+        for (var i = 0; i < 3; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expectFilter('dock-lifted-lens-blur', equals('shader'));
+
+        final delta = tab2Center - tab0Center;
+        const steps = 10.0;
+        for (var i = 0; i < steps; i++) {
+          await gesture.moveBy(delta / steps);
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(harness.selected, 2);
+        expect(find.byKey(const ValueKey('dock-lifted-lens')), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+    skip: !ui.ImageFilter.isShaderFilterSupported,
+  );
 }
 
 class _MotionLibraryReader extends LibrarySeatReader {
@@ -1559,4 +2071,74 @@ class _MotionLibraryReader extends LibrarySeatReader {
 
   @override
   Future<void> reset() async {}
+}
+
+class _DockHarness {
+  int selected = 0;
+  final List<int> selectCalls = <int>[];
+  bool suspended = false;
+  StateSetter? _setState;
+
+  void onSelect(int value) {
+    selectCalls.add(value);
+    selected = value;
+  }
+
+  void setSuspended(bool value) {
+    suspended = value;
+    _setState?.call(() {});
+  }
+}
+
+Future<_DockHarness> _pumpStandaloneDock(
+  WidgetTester tester, {
+  required bool dark,
+  AppearanceSettings settings = const AppearanceSettings(),
+  bool disableAnimations = false,
+  ui.FragmentProgram? program,
+}) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  final harness = _DockHarness();
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        currentAppearanceProvider.overrideWithValue(settings),
+        if (program != null) ...[
+          liquidGlassSupportedProvider.overrideWithValue(true),
+          liquidGlassProgramProvider.overrideWith((ref) async => program),
+        ],
+      ],
+      child: MaterialApp(
+        theme: appTheme(
+          dark ? Brightness.dark : Brightness.light,
+          settings: settings,
+        ),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(disableAnimations: disableAnimations),
+          child: MiuixThemeBridge(child: child!),
+        ),
+        home: Scaffold(
+          bottomNavigationBar: StatefulBuilder(
+            builder: (context, setState) {
+              harness._setState = setState;
+              return BackdropSuspensionScope(
+                suspended: harness.suspended,
+                child: GlassNavigation(
+                  selected: harness.selected,
+                  onSelect: (value) => setState(() => harness.onSelect(value)),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return harness;
 }

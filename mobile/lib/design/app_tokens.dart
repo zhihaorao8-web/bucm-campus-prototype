@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide SpringDescription;
+import 'package:flutter/physics.dart';
 
 /// Primitive scale. Use semantic/component aliases below where the role is known.
 abstract final class AppSpace {
@@ -105,7 +106,7 @@ abstract final class AppLiquidGlass {
   static const radius = 28.0;
   static const edgeDepth = 14.0;
   static const refraction = 5.0;
-  // The dock already blurs at sigma 24. The lens only refracts its edges.
+  // The dock shell blurs the backdrop; the lifted lens refracts without extra inner blur.
   static const dockLensBlur = 0.0;
   static const dockLensRadius = 32.0;
   static const segmentLensBlur = 3.0;
@@ -114,6 +115,101 @@ abstract final class AppLiquidGlass {
   static const focusEdgeDepth = 8.0;
   static const focusRefraction = 1.5;
   static const lensBorderWidth = .85;
+
+  static const rimLineWidth = 1.25;
+  static const rimGlowWidth = 7.0;
+
+  static const dockBlur = 11.0;
+  static const dockEdgeDepth = 14.0;
+  static const dockRefraction = 5.0;
+  static const dockDispersion = .12;
+
+  static double dockSaturation(bool dark) => dark ? 1.7 : 1.95;
+  static double dockGain(bool dark) => dark ? 1.1 : 1.0;
+  static Color dockTint(bool dark) => dark
+      ? const Color.from(
+          alpha: .35,
+          red: 110 / 255,
+          green: 110 / 255,
+          blue: 110 / 255,
+        )
+      : const Color.from(
+          alpha: .58,
+          red: 252 / 255,
+          green: 252 / 255,
+          blue: 252 / 255,
+        );
+  static double dockRimShine(bool dark) => dark ? .38 : .55;
+
+  static const liftedLensEdgeDepth = 7.0;
+  static const liftedLensRefraction = 12.0;
+  static const liftedLensDispersion = .16;
+  static const liftedLensZoom = 1.06;
+  // Total width and height added at full lift, as in Glisse's icon tab bar.
+  static const liftedLensGrowX = 24.0;
+  static const liftedLensGrowY = 16.0;
+
+  static const dockSlideSpring = SpringDescription(
+    mass: 1,
+    stiffness: 1024,
+    damping: 58.9,
+  );
+  static const dockLiftSpring = SpringDescription(
+    mass: 1,
+    stiffness: 676,
+    damping: 47.8,
+  );
+  static const dockDragSlideSpring = SpringDescription(
+    mass: 1,
+    stiffness: 2500,
+    damping: 94.0,
+  );
+  static const dockDragLiftSpring = SpringDescription(
+    mass: 1,
+    stiffness: 576,
+    damping: 44.2,
+  );
+  static const dockLiftedUnderThreshold = 0.35;
+  static const dockLiftedActiveThreshold = 0.01;
+
+  static double liftedLensRimShine(bool dark) => dark ? .72 : .90;
+
+  static Color dockHairline(bool dark) => dark
+      ? Colors.white.withValues(alpha: .12)
+      : Colors.black.withValues(alpha: .08);
+
+  static const liftedLensTint = Color.from(
+    alpha: .06,
+    red: 1,
+    green: 1,
+    blue: 1,
+  );
+  static const liftedLensBorderWidth = .5;
+
+  static Color liftedLensBorder(bool dark, double lift) => dark
+      ? Colors.white.withValues(alpha: .22 * lift)
+      : Colors.black.withValues(alpha: .045 * lift);
+
+  static List<BoxShadow> liftedLensShadows(bool dark, double lift) => [
+    if (!dark)
+      BoxShadow(
+        color: Colors.black.withValues(alpha: .045 * lift),
+        blurRadius: 3,
+        offset: const Offset(0, 1),
+      ),
+    BoxShadow(
+      color: Colors.black.withValues(alpha: (dark ? .34 : .16) * lift),
+      blurRadius: 16,
+      offset: const Offset(0, 6),
+    ),
+  ];
+
+  static Color dockRestingSelection(bool dark) => dark
+      ? Colors.white.withValues(alpha: .16)
+      : Colors.black.withValues(alpha: .115);
+
+  static double dockHeight(TextScaler textScaler) =>
+      70.0 + ((textScaler.scale(13) - 13) * 1.25).clamp(0.0, 28.0);
 
   static List<Color> lensFill(bool dark, Color accent) => dark
       ? [
