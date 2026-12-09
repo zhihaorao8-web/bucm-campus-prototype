@@ -49,9 +49,9 @@ function slot(row) {
 function media(value) {
   if (typeof value !== 'string' || value.length > 8192) throw new Error('invalid');
   const url = new URL(value);
-  const rawPath = value.match(/^https:\/\/[^/?#]+(\/[^?#]*)/)?.[1] || '';
-  if (url.origin !== 'https://qxkt3.bucm.edu.cn' || url.username || url.password ||
-      url.hash || !rawPath.startsWith('/live/') || !rawPath.endsWith('.m3u8') ||
+  const rawPath = value.match(/^https:\/\/[^/?#\\]+(\/[^?#]*)/)?.[1] || '';
+  if (!/^https:\/\/qxkt[1-4]\.bucm\.edu\.cn$/.test(url.origin) || url.username || url.password ||
+      value.includes('#') || !rawPath.startsWith('/live/') || !rawPath.endsWith('.m3u8') ||
       /%2e|%2f|%5c|\\|(?:^|\/)\.{1,2}(?:\/|$)/i.test(rawPath)) {
     throw new Error('invalid');
   }

@@ -27,6 +27,7 @@ import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Real Media3 H264/AAC decoding, from generated assets in this test APK only. */
 @RunWith(AndroidJUnit4.class)
@@ -242,13 +243,41 @@ public class MediaPlaybackTest {
             return spec.withUri(android.net.Uri.parse("asset:///"+name));
         });
         create(playlist,playlist,factory,true);
-        main(()->{group.play();return null;});
+        await("both live windows ready near the default position",()->ready()&&
+                group.master().player.isCurrentMediaItemLive()&&group.master().player.getCurrentPosition()>45000);
+        AtomicInteger corrections=new AtomicInteger();
+        main(()->{
+            group.master().player.seekTo(47000);
+            group.streams.get("ppt").player.seekTo(45000);
+            return null;
+        });
+        await("two-second live offset before playback",()->{
+            long clock=group.master().player.getCurrentLiveOffset();
+            long smallOffset=group.streams.get("ppt").player.getCurrentLiveOffset();
+            return ready()&&clock!=C.TIME_UNSET&&smallOffset!=C.TIME_UNSET&&
+                    Math.abs(smallOffset-clock-2000)<100;
+        });
+        main(()->{
+            group.streams.get("ppt").player.addListener(new Player.Listener(){
+                @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition,
+                        Player.PositionInfo newPosition,int reason) {
+                    if(reason==Player.DISCONTINUITY_REASON_SEEK)corrections.incrementAndGet();
+                }
+            });
+            group.play();
+            return null;
+        });
+        await("continuous dual-stream live playback",()->{
+            assertEquals("Two-second live offset must not cause a corrective seek",0,corrections.get());
+            return ready()&&group.streams.get("ppt").player.getCurrentPosition()>48000&&
+                    group.master().player.getCurrentPosition()>50000;
+        });
+        main(()->{group.liveEdge();return null;});
         await("first frames near live edge",()->ready()&&group.master().player.isCurrentMediaItemLive()&&
                 group.master().player.getCurrentPosition()>45000&&Boolean.TRUE.equals(group.snapshot().get("playing")));
         main(()->{
             assertEquals(0,group.duration());assertSingleAudio();
             try{group.seek(0);fail("Unexpected live seek");}catch(IllegalStateException expected){}
-            group.liveEdge();
             closed.set(true);
             return null;
         });

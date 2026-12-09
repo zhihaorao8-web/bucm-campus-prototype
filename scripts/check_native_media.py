@@ -53,6 +53,9 @@ def generate(ffmpeg):
         end = lines.index(parts[-6]) - 1
         (staging / 'short.m3u8').write_text('\n'.join(lines[:end]) + '\n#EXT-X-ENDLIST\n', encoding='utf-8')
         live = [line for line in lines if line not in ('#EXT-X-PLAYLIST-TYPE:VOD', '#EXT-X-ENDLIST')]
+        # Give Media3 a live-offset clock for the dual-stream synchronization check.
+        live.insert(live.index('#EXT-X-MEDIA-SEQUENCE:0') + 1,
+                    '#EXT-X-PROGRAM-DATE-TIME:2020-01-01T00:00:00.000Z')
         (staging / 'live-start.m3u8').write_text('\n'.join(live) + '\n', encoding='utf-8')
         (staging / 'live-end.m3u8').write_text('\n'.join(live) + '\n#EXT-X-ENDLIST\n', encoding='utf-8')
         _, hd_parts = render_rendition(ffmpeg, staging, '960x540',

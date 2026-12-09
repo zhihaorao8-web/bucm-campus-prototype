@@ -47,6 +47,8 @@ Glisse 底栏经用户审核及远端 `quality` 验证，已按授权合入。[P
 - **分项 4 已推进至阶段 4A/4B，模拟器与预览包验收完成。** 在 `419fd1aac2b0cfe9738559b4d458f13d44ca86be` 上完成 `check.py --changed --dry-run`，Android 16 `Pixel_8_API_36`（`emulator-5554`）8/8 隔离原生媒体检查（`check_native_media.py`），正常包（`cn.bucm.campus_schedule`，Android `0.63 / code23`）双预览 APK 构建与 `verify_apks.py`，以及 `emulator-5554` 上的只读真实校方非直播核验（直播页签查询、刷新、HTTPS 直连官方课程中心打开与返回、浅／深色布局，0 崩溃、0 Flutter 异常）。[阶段 4A/4B 验证](STATUS.md#2026-12-07-轻新课堂直播阶段-4-模拟器与预览包验收)
 - **分项 4 仍待验证。** 真实校方活跃直播会话（`queryVideoInfo`、`getWaterMarkStatus(type=1)`、首帧与听音、三路画面切换、断线恢复、自然下播）、物理 Android 真机整版验收，待实际开播后验证。合并树的 `--all` 全量检查已通过。[合并验证](STATUS.md#2026-12-08-轻新课堂直播合入-main-全量验证)。[底层实现记录](STATUS.md#2026-11-30-轻新课堂直播底层实现)
 
+- **0.64 播放修复 Item 1。** 在 `codex/live-playback-fixes` 修复直播四节点校验和双流周期性缓冲。宿主检查覆盖课堂与播放器，Android 隔离合成媒体用例覆盖双流偏移、起播和下播。完成检查与推送后，将短路径工作树交接给 Item 2。真实校方直播仍待复验。
+
 ## 0.63 发布与主线同步
 
 - `v0.63` 已公开预发布。开发签名双包与校验文件已逐项比对 GitHub 回读结果。[发布说明](releases/0.63.md) · [发布验证](STATUS.md#063-发布验证)

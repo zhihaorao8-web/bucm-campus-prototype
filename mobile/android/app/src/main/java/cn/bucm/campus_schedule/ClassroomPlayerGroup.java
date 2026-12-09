@@ -18,6 +18,10 @@ import java.util.*;
  */
 final class ClassroomPlayerGroup {
     private static final int SMALL_WIDTH=640,SMALL_HEIGHT=360,SMALL_BITRATE=1_200_000;
+    private static final long LIVE_DRIFT_MS=3_000;
+    private static final long LIVE_SYNC_INTERVAL_MS=7_000;
+    private static final long LIVE_EDGE_MARGIN_MS=4_000;
+    private static final long LIVE_MIN_IMPROVEMENT_MS=1_000;
     private static final AudioAttributes MEDIA_AUDIO=new AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build();
     final Activity activity;
@@ -59,6 +63,7 @@ final class ClassroomPlayerGroup {
     }
     void liveEdge() {
         if(!live||error!=null||ended())throw new IllegalStateException();
+        resetLiveSync();
         for(Stream stream:streams.values())stream.player.seekToDefaultPosition();
     }
     void setSpeed(float next) {
@@ -81,6 +86,7 @@ final class ClassroomPlayerGroup {
             s.player.setVolume(audible?1:0);
             s.resizeSurface(s.player.getVideoSize());
         }
+        if(live)resetLiveSync();
     }
     Stream master(){return streams.containsKey("teacher")?streams.get("teacher"):streams.containsKey("student")?streams.get("student"):streams.get(main);}
     void pause(){want=false;activity.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);for(Stream s:streams.values())s.player.pause();}
@@ -108,16 +114,39 @@ final class ClassroomPlayerGroup {
                 if(stream!=clock&&Math.abs(stream.player.getCurrentPosition()-position)>400)stream.player.seekTo(position);
             return;
         }
-        // Each HLS rendition can have a different moving window origin.
+        // Independent HLS feeds can differ by a segment even during steady playback.
         long offset=clock.player.getCurrentLiveOffset(),now=SystemClock.elapsedRealtime();
         if(offset==C.TIME_UNSET||now<nextLiveSync)return;
-        nextLiveSync=now+2000;
+        nextLiveSync=now+LIVE_SYNC_INTERVAL_MS;
         for(Stream stream:streams.values()) {
+            if(stream==clock||stream.liveSyncBackedOff)continue;
             ExoPlayer player=stream.player;
-            long other=player.getCurrentLiveOffset(),length=player.getDuration();
-            if(stream==clock||other==C.TIME_UNSET||length<=0||!player.isCurrentMediaItemSeekable())continue;
+            long other=player.getCurrentLiveOffset();
+            if(other==C.TIME_UNSET)continue;
             long drift=other-offset;
-            if(Math.abs(drift)>750)player.seekTo(Math.max(0,Math.min(length-1,player.getCurrentPosition()+drift)));
+            long remainingDrift=Math.abs(drift);
+            long previousDrift=stream.liveDriftBeforeSeek;
+            stream.liveDriftBeforeSeek=0;
+            if(remainingDrift<=LIVE_DRIFT_MS)continue;
+            if(previousDrift>0&&previousDrift-remainingDrift<LIVE_MIN_IMPROVEMENT_MS) {
+                // A persistent offset can come from the upstream playlists or keyframes.
+                stream.liveSyncBackedOff=true;
+                continue;
+            }
+            long position=player.getCurrentPosition();
+            long length=player.getDuration();
+            long target=position+drift;
+            if(!player.isCurrentMediaItemSeekable()||length<=LIVE_EDGE_MARGIN_MS||
+                    target<0||target>length-LIVE_EDGE_MARGIN_MS)continue;
+            stream.liveDriftBeforeSeek=remainingDrift;
+            player.seekTo(target);
+        }
+    }
+    private void resetLiveSync() {
+        nextLiveSync=0;
+        for(Stream stream:streams.values()) {
+            stream.liveDriftBeforeSeek=0;
+            stream.liveSyncBackedOff=false;
         }
     }
     private void playbackError(PlaybackException failure) {
@@ -179,6 +208,8 @@ final class ClassroomPlayerGroup {
         final String kind;
         final ExoPlayer player;
         final TextureRegistry.SurfaceProducer surface;
+        private long liveDriftBeforeSeek;
+        private boolean liveSyncBackedOff;
         boolean firstFrame;
         boolean surfaceAvailable=true;
         Stream(String kind,long position) {

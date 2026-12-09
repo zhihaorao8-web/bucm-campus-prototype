@@ -1,6 +1,6 @@
 # 当前验证概览
 
-更新：2026-12-08。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2026-12-09。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
 ## 当前总览
 
@@ -10,6 +10,12 @@
 | 0.64 的主线起点 | `main@a44b0fc` 包含 Glisse 液态玻璃底栏和轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32) |
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
+
+## 2026-12-09 0.64 直播播放修复 Item 1
+
+- 直播清单和分片允许四个课堂媒体节点的 HTTPS 443。直播播放组每 7 秒检查偏移，偏移超过 3 秒时才考虑校正，自动跳转目标与窗口尾部至少相隔 4 秒。若下一次检查仍超阈值且偏移未缩小至少 1 秒，暂停该流的自动校正，切换画面或「回到实时」时重置。
+- 课堂和播放器宿主检查通过。Java 媒体传输和 6 组 Node 合成测试通过，31 个 Flutter 测试文件共 232 项通过、8 项条件跳过，两项 Flutter 静态分析均无问题。宿主报告为 `build/checks/report-5348df6497f7411c926605d37a5ae8fd.json`。
+- Android 16 `Pixel_8_API_36` 的隔离 Media3 检查 8/8 通过，包含双流出现 2 秒偏移后继续播放且未触发校正跳转、实时起播与清单关闭后停止。证据见本地 `build/native-media-summary.json`。修复后的真实校方直播与物理 Android 真机仍待复验。
 
 ## 0.64 发布验证
 
