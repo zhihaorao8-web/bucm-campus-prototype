@@ -188,4 +188,24 @@ void main() {
     await h.close(tester);
     semantics.dispose();
   });
+
+  testWidgets(
+    'small window paints border in foreground and centers label with close button',
+    (tester) async {
+      final h = ControlsHarness();
+      h.data.addAll({'playing': false, 'wanted': false});
+      await h.open(tester);
+      final frame = tester.widget<DecoratedBox>(
+        find.byKey(const ValueKey('classroom-small-window-frame')),
+      );
+      expect(frame.position, DecorationPosition.foreground);
+      final labelRect = tester.getRect(find.text('教师'));
+      final closeRect = tester.getRect(find.byTooltip('关闭小窗'));
+      expect(
+        (labelRect.center.dy - closeRect.center.dy).abs(),
+        lessThanOrEqualTo(2.0),
+      );
+      await h.close(tester);
+    },
+  );
 }

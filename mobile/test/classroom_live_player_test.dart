@@ -656,9 +656,85 @@ void main() {
           find.byKey(const ValueKey('fullscreen-controls-panel')),
           findsOneWidget,
         );
+        expect(
+          tester
+              .widget<Material>(
+                find.byKey(const ValueKey('fullscreen-transparent-controls')),
+              )
+              .type,
+          MaterialType.transparency,
+        );
         expect(tester.takeException(), isNull);
         await h.close(tester);
       });
     }
   }
+
+  testWidgets(
+    'non-fullscreen landscape clamps video height so live controls stay on screen',
+    (tester) async {
+      final h = LiveHarness(liveSnapshot(playing: true, wanted: true));
+      await h.open(tester, size: const Size(914, 411));
+      final viewportRect = tester.getRect(
+        find.byKey(const ValueKey('classroom-player-viewport')),
+      );
+      final liveEdgeRect = tester.getRect(
+        find.byKey(const ValueKey('classroom-live-edge')),
+      );
+      expect(viewportRect.height, lessThan(260));
+      expect(liveEdgeRect.bottom, lessThanOrEqualTo(411));
+      expect(tester.takeException(), isNull);
+      await h.close(tester);
+    },
+  );
+
+  testWidgets(
+    'live error state uses theme error color in portrait and overlay',
+    (tester) async {
+      final dark = LiveHarness(liveSnapshot(error: 'NETWORK'));
+      dark.brightness = Brightness.dark;
+      await dark.open(tester);
+      final darkStatus = tester.widget<Text>(find.text('暂不可播'));
+      final darkNotice = tester.widget<Text>(
+        find.byKey(const ValueKey('classroom-live-notice')),
+      );
+      final darkError = Theme.of(
+        tester.element(find.text('暂不可播')),
+      ).colorScheme.error;
+      expect(darkStatus.style?.color, darkError);
+      expect(darkNotice.style?.color, darkError);
+      await dark.close(tester);
+
+      final light = LiveHarness(liveSnapshot(error: 'NETWORK'));
+      light.brightness = Brightness.light;
+      await light.open(tester);
+      final lightError = Theme.of(
+        tester.element(find.text('暂不可播')),
+      ).colorScheme.error;
+      expect(tester.widget<Text>(find.text('暂不可播')).style?.color, lightError);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('classroom-live-notice')))
+            .style
+            ?.color,
+        lightError,
+      );
+
+      await tester.tap(find.text('横屏'));
+      await tester.pumpAndSettle();
+      final overlayTheme = Theme.of(tester.element(find.text('暂不可播')));
+      final overlayError = overlayTheme.colorScheme.error;
+      expect(overlayTheme.brightness, Brightness.dark);
+      expect(overlayError, isNot(equals(lightError)));
+      expect(tester.widget<Text>(find.text('暂不可播')).style?.color, overlayError);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('classroom-live-notice')))
+            .style
+            ?.color,
+        overlayError,
+      );
+      await light.close(tester);
+    },
+  );
 }
