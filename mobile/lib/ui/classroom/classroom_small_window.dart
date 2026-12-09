@@ -173,8 +173,14 @@ class _ClassroomSmallWindowState extends State<ClassroomSmallWindow> {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(AppRadius.small),
           child: DecoratedBox(
+            key: const ValueKey('classroom-small-window-frame'),
+            position: DecorationPosition.foreground,
             decoration: BoxDecoration(
-              border: Border.all(color: Colors.white54, width: 2),
+              borderRadius: BorderRadius.circular(AppRadius.small),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: .36),
+                width: 1.5,
+              ),
             ),
             child: Stack(
               fit: StackFit.expand,
@@ -200,15 +206,30 @@ class _ClassroomSmallWindowState extends State<ClassroomSmallWindow> {
                 ),
                 if (widget.showControls)
                   Positioned(
-                    left: 6,
-                    top: 4,
+                    left: 8,
+                    top: 0,
+                    height: AppLayout.minTap,
                     child: IgnorePointer(
-                      child: Text(
-                        widget.label,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: AppType.smallLabel,
-                          backgroundColor: Colors.black54,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Colors.black54,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              widget.label,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: AppType.smallLabel,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),

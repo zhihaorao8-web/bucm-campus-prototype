@@ -91,45 +91,33 @@ class ClassroomLivePanel extends StatelessWidget {
             icon: AppIcons.refresh,
             onPressed: onRefresh,
           ),
-          AppActionButton(
-            key: _openCenterKey,
-            label: '打开官方课程中心',
-            icon: AppIcons.globe,
-            outlined: true,
-            onPressed: onOpenCourseCenter,
-          ),
+          _openCourseCenterButton(context),
         ],
       ),
       ClassroomLivePhase.upcoming => _buildStatusCard(
         icon: AppIcons.clock,
         title: '本节直播尚未开始',
         subtitle: '今日已匹配到本课程安排，请在上课时段内重新查询。',
-        actions: _requeryActions(),
+        actions: _requeryActions(context),
       ),
       ClassroomLivePhase.ended => _buildStatusCard(
         icon: AppIcons.mediaLibrary,
         title: '本节直播已结束',
         subtitle: '今日对应场次已下播，可切换至「录播」查看课程回放。',
-        actions: _requeryActions(),
+        actions: _requeryActions(context),
       ),
       ClassroomLivePhase.noMatch => _buildStatusCard(
         icon: AppIcons.search,
         title: '今日暂无匹配直播',
         subtitle: '仅支持查看当日且与当前课表名称、学期和时段一致的直播场次。',
-        actions: _requeryActions(),
+        actions: _requeryActions(context),
       ),
       ClassroomLivePhase.ambiguous => _buildStatusCard(
         icon: AppIcons.swapHorizontal,
         title: '存在多场同名直播',
         subtitle: '当前时段存在多条同名场次无法唯一确定，请打开官方课程中心手动选择。',
         actions: [
-          AppActionButton(
-            key: _openCenterKey,
-            label: '打开官方课程中心',
-            icon: AppIcons.globe,
-            prominent: true,
-            onPressed: onOpenCourseCenter,
-          ),
+          _openCourseCenterButton(context, prominent: true),
           AppActionButton(
             key: _refreshKey,
             label: '重新查询',
@@ -143,7 +131,7 @@ class ClassroomLivePanel extends StatelessWidget {
         icon: AppIcons.info,
         title: '暂无直播观看权限',
         subtitle: '学校平台返回当前账号无本场直播观看权限。',
-        actions: _requeryActions(),
+        actions: _requeryActions(context),
       ),
       ClassroomLivePhase.unavailable => _buildStatusCard(
         icon: AppIcons.sync,
@@ -157,19 +145,31 @@ class ClassroomLivePanel extends StatelessWidget {
             prominent: true,
             onPressed: onRefresh,
           ),
-          AppActionButton(
-            key: _openCenterKey,
-            label: '打开官方课程中心',
-            icon: AppIcons.globe,
-            outlined: true,
-            onPressed: onOpenCourseCenter,
-          ),
+          _openCourseCenterButton(context),
         ],
       ),
     };
   }
 
-  List<Widget> _requeryActions() => [
+  AppActionButton _openCourseCenterButton(
+    BuildContext context, {
+    bool prominent = false,
+  }) {
+    final compact =
+        MediaQuery.sizeOf(context).width <= 360 &&
+        MediaQuery.textScalerOf(context).scale(AppType.label) >= 22;
+    return AppActionButton(
+      key: _openCenterKey,
+      label: '打开官方课程中心',
+      icon: AppIcons.globe,
+      prominent: prominent,
+      outlined: !prominent,
+      horizontalInset: compact ? AppSpace.sm : null,
+      onPressed: onOpenCourseCenter,
+    );
+  }
+
+  List<Widget> _requeryActions(BuildContext context) => [
     AppActionButton(
       key: _refreshKey,
       label: '重新查询',
@@ -177,13 +177,7 @@ class ClassroomLivePanel extends StatelessWidget {
       outlined: true,
       onPressed: onRefresh,
     ),
-    AppActionButton(
-      key: _openCenterKey,
-      label: '打开官方课程中心',
-      icon: AppIcons.globe,
-      outlined: true,
-      onPressed: onOpenCourseCenter,
-    ),
+    _openCourseCenterButton(context),
   ];
 
   Widget _buildLoading(
@@ -254,13 +248,7 @@ class ClassroomLivePanel extends StatelessWidget {
                   outlined: true,
                   onPressed: onRefresh,
                 ),
-                AppActionButton(
-                  key: _openCenterKey,
-                  label: '打开官方课程中心',
-                  icon: AppIcons.globe,
-                  outlined: true,
-                  onPressed: onOpenCourseCenter,
-                ),
+                _openCourseCenterButton(context),
               ],
             ),
           ],
@@ -301,13 +289,7 @@ class ClassroomLivePanel extends StatelessWidget {
                   prominent: true,
                   onPressed: onSignIn,
                 ),
-                AppActionButton(
-                  key: _openCenterKey,
-                  label: '打开官方课程中心',
-                  icon: AppIcons.globe,
-                  outlined: true,
-                  onPressed: onOpenCourseCenter,
-                ),
+                _openCourseCenterButton(context),
               ],
             ),
           ],
@@ -342,6 +324,18 @@ class ClassroomLivePanel extends StatelessWidget {
   );
 }
 
+/// Boosts dark-mode accent contrast on dark tinted/elevated surfaces so status
+/// pills, icons and session timestamps keep WCAG AA contrast without altering
+/// light mode or high-contrast fallbacks (aligned with DESIGN.md dark dock tint).
+Color _liveAccent(ThemeData theme, {required bool highContrast}) {
+  final colors = theme.colorScheme;
+  if (highContrast) return colors.onSurface;
+  if (theme.brightness == Brightness.dark) {
+    return Color.lerp(colors.primary, Colors.white, .34)!;
+  }
+  return colors.primary;
+}
+
 /// Header row shared by every non-loading card: a rounded icon badge plus a
 /// weight-600 title, matching [ClassroomConnectionCard]'s directory header.
 class _PanelHeader extends StatelessWidget {
@@ -354,8 +348,9 @@ class _PanelHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final highContrast = MediaQuery.highContrastOf(context);
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Container(
           width: 40,
@@ -365,7 +360,11 @@ class _PanelHeader extends StatelessWidget {
             color: colors.primaryContainer.withValues(alpha: .78),
             borderRadius: BorderRadius.circular(13),
           ),
-          child: AppIcon(icon, size: 20, color: colors.primary),
+          child: AppIcon(
+            icon,
+            size: 20,
+            color: _liveAccent(theme, highContrast: highContrast),
+          ),
         ),
         const SizedBox(width: AppSpace.md),
         Expanded(
@@ -410,10 +409,13 @@ class _LiveReadyPill extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final highContrast = MediaQuery.highContrastOf(context);
-    final dotColor = highContrast ? colors.onSurface : colors.primary;
+    final accent = _liveAccent(theme, highContrast: highContrast);
+    final dotColor = accent;
     final textColor = highContrast
         ? colors.onSurface
-        : colors.onPrimaryContainer;
+        : (theme.brightness == Brightness.dark
+              ? accent
+              : colors.onPrimaryContainer);
     return Align(
       alignment: Alignment.centerLeft,
       child: DecoratedBox(
@@ -471,6 +473,7 @@ class _SlotMeta extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final highContrast = MediaQuery.highContrastOf(context);
     final people = [
       if (slot.teacher.trim().isNotEmpty) slot.teacher.trim(),
       if (slot.room.trim().isNotEmpty) slot.room.trim(),
@@ -491,7 +494,8 @@ class _SlotMeta extends StatelessWidget {
             Text(
               '${slot.begin}–${slot.end}',
               style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.primary,
+                color: _liveAccent(theme, highContrast: highContrast),
+                fontWeight: FontWeight.w600,
                 fontFeatures: tabularTime,
               ),
             ),

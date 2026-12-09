@@ -51,13 +51,24 @@ public final class ClassroomMediaTest {
         check(!ClassroomMediaTransport.allowed("https://webvpn.bucm.edu.cn"+ClassroomMediaTransport.VPN_MEDIA+"%2e%2e/other"));
         for(String bad:new String[]{"http://qxkt4.bucm.edu.cn:8880/x","https://qxkt4.bucm.edu.cn/x","https://qhz.bucm.edu.cn:8880/x","https://qhz.bucm.edu.cn.evil.test/x","https://u:p@qhz.bucm.edu.cn/x","https://webvpn.bucm.edu.cn/https/arbitrary/x","file:///x","https://qhz.bucm.edu.cn/a/../x","https://qhz.bucm.edu.cn/%2e%2e/x",MEDIA+"#secret"}) check(!ClassroomMediaTransport.allowed(bad));
         String live="https://qxkt3.bucm.edu.cn/live/synthetic/index.m3u8";
-        String segment="https://qxkt3.bucm.edu.cn:443/live/synthetic/segment.ts";
-        check(ClassroomMediaTransport.allowedLive(live));
-        check(ClassroomMediaTransport.allowedLive(segment));
-        check(!ClassroomMediaTransport.allowed(live));
-        for(String bad:new String[]{MEDIA,QHZ,live.replace("qxkt3","qxkt4"),
-                live.replace(".edu.cn/",".edu.cn:8880/"),live.replace("/live/","/vod/"),
-                live.replace("/synthetic/","/%2e%2e/"),live.replace(".m3u8",".key")})
+        for(int node=1;node<=4;node++) {
+            String origin="https://qxkt"+node+".bucm.edu.cn";
+            for(String port:new String[]{"",":443"}) {
+                String base=origin+port+"/live/synthetic/";
+                check(ClassroomMediaTransport.allowedLive(base+"index.m3u8?fixture=1"));
+                check(ClassroomMediaTransport.allowedLive(base+"segment.ts"));
+                check(!ClassroomMediaTransport.allowed(base+"index.m3u8"));
+            }
+        }
+        for(String bad:new String[]{MEDIA,QHZ,live.replace("qxkt3","qxkt5"),
+                live.replace("qxkt3.bucm.edu.cn","qxkt2.bucm.edu.cn:8880"),
+                live.replace("https:","http:"),live.replace("bucm.edu.cn","bucm.edu.cn.example.test"),
+                live.replace("qxkt3.bucm.edu.cn","media.example.test"),live.replace("https://","https://u:p@"),
+                live.replace("/live/","/vod/"),live.replace(".m3u8",".key"),live.replace(".m3u8",".flv"),
+                live.replace("/synthetic/","/./"),live.replace("/synthetic/","/../"),
+                live.replace("/synthetic/","/%2E%2e/"),live.replace("/synthetic/","/%2f/"),
+                live.replace("/synthetic/","/%5C/"),live.replace("/synthetic/","/nested\\path/"),
+                live+"#invalid",live+"#"})
             check(!ClassroomMediaTransport.allowedLive(bad));
         Fake liveRedirect=new Fake(live,new byte[0]);liveRedirect.status=302;liveRedirect.location=MEDIA;
         ClassroomMediaTransport liveTransport=new ClassroomMediaTransport(url->null,url->{

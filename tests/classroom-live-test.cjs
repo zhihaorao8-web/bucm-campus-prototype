@@ -61,10 +61,26 @@ async function run({action = 'prepare', permitted = true, row = table,
   assert.equal((await run({mark: {}}))[0].state, 'watermark');
   assert.equal((await run({address: center.replace('qhz.', 'other.')}))[1].length, 0);
   assert.equal((await run({framed: true}))[1].length, 0);
+  for (const node of [1, 2, 3, 4]) {
+    const origin = 'https://qxkt' + node + '.bucm.edu.cn';
+    const path = '/live/synthetic/index.m3u8?fixture=1';
+    for (const port of ['', ':443']) {
+      const [result] = await run({stream: origin + port + path});
+      assert.equal(result.state, 'ready');
+      assert.deepEqual(result.sources, [{kind: 'teacher', url: origin + path}]);
+    }
+  }
   for (const stream of [
-    live.replace('https:', 'http:'), live.replace('qxkt3', 'qxkt4'),
-    live.replace('.edu.cn/', '.edu.cn:8880/'), live.replace('/live/', '/other/'),
-    live.replace('/synthetic/', '/%2e%2e/'), live + '#invalid',
-  ]) assert.notEqual((await run({stream}))[0].state, 'ready');
+    live.replace('https:', 'http:'), live.replace('qxkt3', 'qxkt5'),
+    live.replace('qxkt3.bucm.edu.cn', 'qxkt2.bucm.edu.cn:8880'),
+    live.replace('bucm.edu.cn', 'bucm.edu.cn.example.test'),
+    live.replace('qxkt3.bucm.edu.cn', 'media.example.test'),
+    live.replace('https://', 'https://user:pass@'),
+    live.replace('/live/', '/other/'), live.replace('.m3u8', '.flv'),
+    live.replace('.m3u8', '.ts'), live.replace('.edu.cn/', '.edu.cn\\other/'),
+    ...['.', '..', '%2E%2e', '%2f', '%5C', 'nested\\path']
+      .map(part => live.replace('/synthetic/', '/' + part + '/')),
+    live + '#invalid', live + '#',
+  ]) assert.notEqual((await run({stream}))[0].state, 'ready', stream);
   console.log('Classroom live request and permission boundary passed.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
