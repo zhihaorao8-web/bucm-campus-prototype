@@ -105,7 +105,7 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 | 短时页面/诊断 | `ClassroomSessionCache`和`TestDiagnostics`只在内存；诊断200条，debug硬门控 |
 | 公共网页脚本 | 根`assets/`为维护源，包括recording-api.cjs；prepare复制到Flutter/原生资产 |
 | Java共享核心 | `src/cn/bucm/campusprobe/`的`ScheduleParser`、`CourseTimes`、`CourseImportPlan`、`AcademicTerm`、`ExportWorkbook`、`SchoolExport`、`ClassroomMediaTransport`共7个文件 |
-| 生成资源 | `scripts/prepare_flutter.py`复制到被忽略的Flutter资产、原生共享源码、libs/许可目录；修改维护源后重新prepare，不编辑副本 |
+| 生成资源 | [构建输入清单](../scripts/flutter_sources.py) 供 `prepare_flutter.py` 和 `check_plan.py` 共用，准备前校验脚本和共享源码，复制至被忽略的 Flutter 资产、Android 资产及共享源码目录。依赖与许可仍从锁定来源生成，不编辑副本 |
 | 图标/字形 | 图标源与许可在`design/icons/iconmcp/`；`ui/common/app_icons.g.dart`、`ui/common/macintosh_hello_glyphs.g.dart`由各自生成工具维护 |
 
 旧Java页面、提醒接收器、根构建器和专用res已移除，历史保留在codex/legacy-java-prototype；当前宿主在mobile/android。根Manifest仅为版本元数据；检查工具的JDK定位函数在scripts/java_tools.py，不依赖旧构建器。

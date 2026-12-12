@@ -15,7 +15,7 @@
 
 ## 架构优化协作看板
 
-**AO-6E 跨页与主壳已实现，等待用户审核。** AO-7 尚未开始。所有任务先在 `codex/architecture-optimization` 集成和验证，起点为 `main@23f200a`（0.64 / code24）。不自动合入 main、发版或改版本。
+**AO-7 原生通道与构建资源检查进行中。** 所有任务先在 `codex/architecture-optimization` 集成和验证，起点为 `main@23f200a`（0.64 / code24）。不自动合入 main、发版或改版本。
 
 [任务单、分工与交接模板](ARCHITECTURE_PLAN.md) · [审查证据与验证缺口](STATUS.md#2026-12-12-架构审查) · [协作规范](PROJECT_MANAGEMENT.md)
 
@@ -30,8 +30,8 @@
 | [AO-6B](ARCHITECTURE_PLAN.md#ao-6) | 校园登录单次恢复判断 | AO-6A 已审核通过 | Codex 负责应用层、登录页接入与验证 | [已审核通过](STATUS.md#ao-6b-校园登录单次恢复)，`a85769a` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48956185565) |
 | [AO-6C](ARCHITECTURE_PLAN.md#ao-6) | 图书馆预约、取消确认与写后查单 | AO-6B 已审核通过 | Codex 负责控制器、页面接入与验证 | [已审核通过](STATUS.md#ao-6c-图书馆确认与写后查单)，`2b59351` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48958011897) |
 | [AO-6D](ARCHITECTURE_PLAN.md#ao-6) | 课表导入步骤、轮询取消与学期起点 | AO-6C 已审核通过 | Codex 负责协调器、页面接入与验证 | [已审核通过](STATUS.md#ao-6d-课表导入与学期起点)，`00dcc80` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48963200263) |
-| [AO-6E](ARCHITECTURE_PLAN.md#ao-6) | 课程跳转、共用分段控件与主壳固定入口同步 | AO-6D 已审核通过 | Codex 负责组合入口、共享控件、导航与验证 | [已实现，待审核](STATUS.md#ao-6e-跨页与主壳) |
-| [AO-7](ARCHITECTURE_PLAN.md#ao-7) | 原生通道职责与构建资源检查 | 相关通道契约稳定 | 未分派 | 未开始 |
+| [AO-6E](ARCHITECTURE_PLAN.md#ao-6) | 课程跳转、共用分段控件与主壳固定入口同步 | AO-6D 已审核通过 | Codex 负责组合入口、共享控件、导航与验证 | [已审核通过](STATUS.md#ao-6e-跨页与主壳)，`111b7c4` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48965743426) |
+| [AO-7](ARCHITECTURE_PLAN.md#ao-7) | 原生通道职责与构建资源检查 | AO-6E 已审核通过 | Codex 负责清单、原生处理器与验证 | [资源检查完成，继续原生通道](STATUS.md#ao-7-原生通道与构建资源) |
 
 由集成负责人维护此表。按序逐阶段确认，前置条件满足不代表获准开工。派单时填写实际负责人和分项，完成后附 [STATUS](STATUS.md) 证据链接、提交及审核结论。已有真机跨天等独立待验事项仍按原计划跟踪。
 

@@ -65,7 +65,7 @@ python scripts/check.py --module docs --module tooling
 - Dart按本地import/export/part（含条件URI和测试辅助文件）计算反向传递依赖。只运行受影响的现有测试，源码没有测试消费者或删除路径无法映射时回退全部宿主检查。
 - [选测脚本](../scripts/check_plan.py) 在生成计划时检查 `mobile/lib` 和 `mobile/test`。同库 `part` 合并后检查导入环，改动分片仍选中所属库的消费者。领域层可使用纯配置，禁止经导入或转导出依赖 Flutter、`dart:ui` 或其他本地层。检查在 `--dry-run` 和 CI 生成计划时同样生效。
 - 跨 `ui/` 子目录引用（指向 `common/` 除外）和直接引用 `*_test.dart` 的存量文件对分别见 `_UI_IMPORTS` 与 `_TEST_IMPORTS`。删除旧引用时同步移除对应例外。新增引用优先提取共享组件或测试助手，不能用当前工作树自动覆盖基线。运行 `python scripts/check.py --module tooling` 验证规则，Flutter 分析另行检查 Dart 语法与类型。
-- 已知Java/网页脚本映射到对应模块；Java/JS改动额外扩展到Dart接口消费者。学校解析器变更可能影响大部分页面，扩大范围是有意行为。
+- [构建输入清单](../scripts/flutter_sources.py) 按用途登记 Flutter 脚本、Android 播放器脚本及共享 Java 核心。新增时同步配置和测试映射。选测前核对维护源，不依赖生成副本。Flutter 脚本在 `flutter.assets` 下逐行列出，并在 `mobile/lib/config/` 用静态常量声明。Java/JS 改动额外扩展到 Dart 接口消费者。
 - 未知文件、共享配置、工具链/依赖锁及原生宿主保守回退全部宿主检查，输出原因；不靠文件名猜测可以跳过。新增/删除测试若未登记则报错要求维护映射。
 - Markdown改动只做文档检查；纯文档不触发应用回归。没有改动时输出空计划并成功，但仍执行注册表一致性检查。
 - `--module`是开发者明确选择的集合，不自动补齐所有消费者；公共接口或跨模块变更优先用`--changed`查看影响，也可组合模块。

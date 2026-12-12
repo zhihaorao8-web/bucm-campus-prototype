@@ -11,6 +11,13 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## AO-7 原生通道与构建资源
+
+2026-12-12，基线 `codex/architecture-optimization@111b7c4`。回退时按分项逆序撤销，保留根目录共享源码、现有通道名和版本。
+
+- **资源契约**。[清单](../scripts/flutter_sources.py) 供准备脚本和选测共用。核对源文件、pubspec、Dart 配置、播放器加载路径和宿主测试映射。合成缺项及错配用例通过，实际 prepare 后 15 份 Flutter 脚本、1 份 Android 脚本、7 个共享 Java 核心与维护源逐字节一致。
+- **资源分项检查**。对照 `111b7c4` 和 `origin/main` 预览选测。`--module tooling --module adapter --module player` 通过 48 项工具测试、Java、Node、静态分析和 252 项 Flutter 测试，1 项跳过。
+
 ## AO-6E 跨页与主壳
 
 2026-12-12，基线 `codex/architecture-optimization@00dcc80`。[主壳](../mobile/lib/ui/shell/app_shell.dart) 和搜索路由通过[同一打开动作](../mobile/lib/ui/shell/course_routes.dart)进入课程。课程信息抽屉与 [AppSectionSwitch](../mobile/lib/ui/common/app_section_switch.dart) 移至公共层，保留原键、语义和材质降级。依赖检查移除课表与课堂相互引用、图书馆引用课堂分段控件这三条例外。

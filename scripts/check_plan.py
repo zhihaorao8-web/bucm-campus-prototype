@@ -5,6 +5,8 @@ from pathlib import Path
 import posixpath
 import re
 
+from scripts.flutter_sources import ANDROID_SCRIPTS, FLUTTER_SCRIPTS, JAVA_DIR, SHARED_JAVA, validate_sources
+
 MODULES = ('docs', 'schedule', 'storage', 'classroom', 'player', 'ui', 'adapter', 'tooling')
 FLUTTER_TESTS = {
     'adapter': ('schedule', 'classroom_policy', 'library_seat_navigation', 'library_seat_queries',
@@ -101,6 +103,16 @@ def validate_inventory(root):
         actual = {p.name for p in (root / 'tests').glob('*' + suffix)}
         if actual != expected | helper:
             raise ValueError(f'Update host module registry for {suffix}: {sorted(actual ^ (expected | helper))}')
+    validate_sources(root)
+    for module in set(SHARED_JAVA.values()):
+        tested = {name for suite in JAVA_TESTS.get(module, ()) for name in JAVA_SOURCES[suite]}
+        assigned = {name for name, owner in SHARED_JAVA.items() if owner == module}
+        if tested != assigned:
+            raise ValueError(f'Update shared Java registry for {module}: {sorted(tested ^ assigned)}')
+    for name, module in (FLUTTER_SCRIPTS | ANDROID_SCRIPTS).items():
+        suite = 'teaching-exam-test' if name == 'teaching-portal.js' else Path(name).stem + '-test'
+        if suite not in NODE_TESTS.get(module, ()):
+            raise ValueError(f'No Node test for {name} in {module}: {suite}')
 
 
 # Exact direct edges at AO-3A (16635e7). Remove an exception when its
@@ -321,16 +333,14 @@ def make_plan(root, modules=(), changed=None, legacy=False, direct=False, all_ch
                     continue
                 selected.update(MODULES)
                 reasons.append(f'Unmapped/deleted Dart file: {path}; select all host checks')
-            elif (path.startswith('src/cn/bucm/campusprobe/') and path.endswith('.java')
-                  and Path(path).stem in {name for values in JAVA_SOURCES.values() for name in values}):
-                module = 'player' if path.endswith('/ClassroomMediaTransport.java') else 'adapter'
+            elif (Path(path).parent.as_posix() == JAVA_DIR and path.endswith('.java')
+                  and Path(path).stem in SHARED_JAVA):
+                module = SHARED_JAVA[Path(path).stem]
                 selected.add(module)
                 manual.add(DEVICE_NOTES[module])
             elif path.startswith('assets/') and path.endswith(('.js', '.cjs')):
-                module = ('player' if path.endswith('/classroom-player.js') else
-                          'classroom' if Path(path).name in ('classroom.js', 'classroom-entry.js', 'classroom-live.js',
-                                                             'recording-api-bridge.js', 'recording-api.cjs')
-                          else 'adapter' if Path(path).name in ('extract.js', 'school-viewport.js', 'export-nav.js', 'coverage-check.js', 'teaching-exam.js', 'teaching-portal.js', 'teaching-grade.js', 'teaching-fitness.js', 'library-seat-read.js', 'library-seat-write.js') else None)
+                name = path.removeprefix('assets/')
+                module = FLUTTER_SCRIPTS.get(name) or ANDROID_SCRIPTS.get(name)
                 if module:
                     selected.add(module)
                 else:
