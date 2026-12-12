@@ -8,7 +8,7 @@ import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/domain/teaching_exam.dart';
 import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
-import 'package:campus_schedule/platform/school_adapter.dart';
+import 'package:campus_schedule/platform/session_epoch_guard.dart';
 import 'package:campus_schedule/platform/teaching_exam_session.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
 import 'package:campus_schedule/ui/common/app_icon_controls.dart';
@@ -48,9 +48,10 @@ class _FakeTeachingExamSession extends ChangeNotifier
        _currentRecords = records,
        _currentSourceStatuses = sourceStatuses,
        _currentOfficialEntry = officialEntry {
-    SchoolAdapter.sessionChanges.addListener(_onSchoolSessionChanged);
+    _stopSessionListener = schoolSessionEpoch.listen(_onSchoolSessionChanged);
   }
 
+  late final VoidCallback _stopSessionListener;
   TeachingExamStatus _currentStatus;
   CampusLoginTarget _currentTarget;
   List<String> _currentTerms;
@@ -195,7 +196,7 @@ class _FakeTeachingExamSession extends ChangeNotifier
   @override
   void dispose() {
     disposed = true;
-    SchoolAdapter.sessionChanges.removeListener(_onSchoolSessionChanged);
+    _stopSessionListener();
     super.dispose();
   }
 }

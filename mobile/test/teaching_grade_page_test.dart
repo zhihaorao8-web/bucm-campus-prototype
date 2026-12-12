@@ -12,7 +12,8 @@ import 'package:campus_schedule/domain/teaching_grade.dart';
 import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
 import 'package:campus_schedule/platform/campus_native_login.dart';
-import 'package:campus_schedule/platform/school_adapter.dart';
+import 'package:campus_schedule/platform/session_epoch_guard.dart';
+import 'package:campus_schedule/application/school_session_controller.dart';
 import 'package:campus_schedule/platform/teaching_grade_session.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
 import 'package:campus_schedule/ui/common/app_icon_controls.dart';
@@ -51,9 +52,10 @@ class _FakeTeachingGradeSession extends ChangeNotifier
        _currentSelectedTerm = selectedTerm,
        _currentRecords = records,
        _currentOfficialEntry = officialEntry {
-    SchoolAdapter.sessionChanges.addListener(_onSchoolSessionChanged);
+    _stopSessionListener = schoolSessionEpoch.listen(_onSchoolSessionChanged);
   }
 
+  late final VoidCallback _stopSessionListener;
   TeachingQueryStatus _currentStatus;
   CampusLoginTarget _currentTarget;
   List<String> _currentTerms;
@@ -185,7 +187,7 @@ class _FakeTeachingGradeSession extends ChangeNotifier
   @override
   void dispose() {
     disposed = true;
-    SchoolAdapter.sessionChanges.removeListener(_onSchoolSessionChanged);
+    _stopSessionListener();
     super.dispose();
   }
 }
@@ -742,7 +744,7 @@ void main() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(paths, (_) async => folder!.path);
       messenger.setMockMethodCallHandler(
-        SchoolAdapter.channel,
+        CampusNativeLogin.schoolChannel,
         (_) async => null,
       );
       messenger.setMockMethodCallHandler(
@@ -751,12 +753,17 @@ void main() {
       );
       addTearDown(() async {
         messenger.setMockMethodCallHandler(paths, null);
-        messenger.setMockMethodCallHandler(SchoolAdapter.channel, null);
+        messenger.setMockMethodCallHandler(
+          CampusNativeLogin.schoolChannel,
+          null,
+        );
         messenger.setMockMethodCallHandler(CampusNativeLogin.channel, null);
         if (folder!.existsSync()) await folder.delete(recursive: true);
       });
 
-      await tester.runAsync(() => SchoolAdapter().clearSession());
+      await tester.runAsync(
+        tester.container().read(schoolSessionControllerProvider).clearSession,
+      );
       await tester.pumpAndSettle();
       expect(card0, findsNothing);
       expect(

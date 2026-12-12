@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
 
-import 'school_adapter.dart';
+final _schoolSessionChanges = ValueNotifier(0);
+final schoolSessionEpoch = SessionEpochGuard(_schoolSessionChanges);
 
-final schoolSessionEpoch = SessionEpochGuard(SchoolAdapter.sessionChanges);
+/// Only full logout invalidates the school session, before any asynchronous work.
+void invalidateSchoolSession() => _schoolSessionChanges.value++;
 
 /// Tracks the session revision without owning or changing the session.
 class SessionEpochGuard {

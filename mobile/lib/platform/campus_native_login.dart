@@ -142,9 +142,10 @@ class CampusNativeLogin {
   static Future<void> clear() =>
       _queueClear(() => channel.invokeMethod<void>('clear'));
 
-  static Future<void> clearWithSession(
-    Future<void> Function() clearNativeSession,
-  ) => _queueClear(clearNativeSession);
+  static const schoolChannel = MethodChannel(AppChannels.school);
+
+  static Future<void> clearWithSession() =>
+      _queueClear(() => schoolChannel.invokeMethod<void>('clearSession'));
 
   static Future<void> _queueClear(Future<void> Function() action) {
     _revision++;

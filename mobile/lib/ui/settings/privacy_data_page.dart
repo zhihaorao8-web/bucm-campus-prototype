@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/schedule_controller.dart';
+import '../../application/school_session_controller.dart';
 import '../../design/app_tokens.dart';
 import '../../platform/campus_native_login.dart';
-import '../../platform/school_adapter.dart';
 import '../common/app_controls.dart';
 import '../common/app_icon_controls.dart';
 import '../common/app_icons.dart';
@@ -131,7 +131,7 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
     await _runAction(() async {
       String? issue;
       try {
-        await SchoolAdapter().clearSession();
+        await ref.read(schoolSessionControllerProvider).clearSession();
       } on SessionClearFailure catch (failure) {
         issue = _logoutFailure(failure);
       } catch (_) {

@@ -11,7 +11,7 @@ import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/classroom_live_reader.dart';
 import 'package:campus_schedule/platform/classroom_player.dart';
 import 'package:campus_schedule/platform/restricted_webview.dart';
-import 'package:campus_schedule/platform/school_adapter.dart';
+import 'package:campus_schedule/platform/session_epoch_guard.dart';
 
 import 'classroom_player_test.dart' show snapshot;
 
@@ -256,7 +256,6 @@ void main() {
   });
 
   test('a school session change cancels and ignores a late list', () async {
-    final changes = SchoolAdapter.sessionChanges as ValueNotifier<int>;
     final reader = FakeLiveReader();
     final result = Completer<Map<String, dynamic>>();
     final controller = ClassroomLiveController(
@@ -269,7 +268,7 @@ void main() {
     expect(controller.phase, ClassroomLivePhase.loading);
     final cancellations = reader.cancellations;
 
-    changes.value++;
+    invalidateSchoolSession();
     expect(reader.cancellations, cancellations + 1);
     expect(controller.phase, ClassroomLivePhase.idle);
     result.complete({
@@ -282,7 +281,7 @@ void main() {
 
     controller.dispose();
     final afterDispose = reader.cancellations;
-    changes.value++;
+    invalidateSchoolSession();
     expect(reader.cancellations, afterDispose);
   });
 

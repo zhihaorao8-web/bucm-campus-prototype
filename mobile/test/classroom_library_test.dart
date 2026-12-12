@@ -7,7 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/data/classroom_library.dart';
 import 'package:campus_schedule/domain/classroom.dart';
 import 'package:campus_schedule/domain/schedule.dart';
-import 'package:campus_schedule/platform/school_adapter.dart';
+import 'package:campus_schedule/platform/campus_native_login.dart';
+import 'package:campus_schedule/application/school_session_controller.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:campus_schedule/ui/classroom/classroom_course_page.dart';
 import 'support/sample_course.dart';
 import 'support/memory_classroom_library.dart';
@@ -81,21 +83,26 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     var attempts = 0;
     messenger.setMockMethodCallHandler(paths, (_) async => directory.path);
-    messenger.setMockMethodCallHandler(SchoolAdapter.channel, (_) async {
+    messenger.setMockMethodCallHandler(CampusNativeLogin.schoolChannel, (
+      _,
+    ) async {
       if (++attempts == 1) throw PlatformException(code: 'CREDENTIAL_CLEAR');
       return null;
     });
     addTearDown(() {
       messenger.setMockMethodCallHandler(paths, null);
-      messenger.setMockMethodCallHandler(SchoolAdapter.channel, null);
+      messenger.setMockMethodCallHandler(CampusNativeLogin.schoolChannel, null);
     });
+    final session = ProviderContainer.test().read(
+      schoolSessionControllerProvider,
+    );
     final shared = ClassroomLibrary.shared;
     final revision = shared.revision;
     final catalog = ClassroomArchive.merge([archive()], DateTime.utc(2031));
     await shared.save(local, catalog, revision: revision);
     expect(await shared.lookup(local), isNotNull);
     await expectLater(
-      SchoolAdapter().clearSession(),
+      session.clearSession(),
       throwsA(isA<SessionClearFailure>()),
     );
     await shared.save(local, catalog, revision: revision);
@@ -104,7 +111,7 @@ void main() {
       await File('${directory.path}/${StoragePolicy.libraryFile}').exists(),
       isFalse,
     );
-    await SchoolAdapter().clearSession();
+    await session.clearSession();
     expect(attempts, 2);
     expect(await shared.lookup(local), isNull);
   });

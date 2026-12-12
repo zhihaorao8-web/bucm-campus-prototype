@@ -5,6 +5,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../application/classroom_stores.dart';
 import '../../platform/classroom_player.dart';
 import '../../data/classroom_playback_progress.dart';
 import '../../application/classroom_playback_progress_session.dart';
@@ -152,7 +154,12 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
       progress = ClassroomPlaybackProgressSession(
         player: player,
         identity: widget.identity!,
-        store: widget.progressStore ?? ClassroomPlaybackProgressStore.shared,
+        store:
+            widget.progressStore ??
+            ProviderScope.containerOf(
+              context,
+              listen: false,
+            ).read(classroomProgressStoreProvider),
         canPlay: () => foreground,
       );
     }

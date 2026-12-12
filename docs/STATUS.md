@@ -11,6 +11,15 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## AO-4 会话代次与清理协调
+
+2026-12-12，基线 `codex/architecture-optimization@e24b00b`。改动前复跑 AO-2 的校园登录、目录、进度和设置四个套件，106 项通过。[退出协调器](../mobile/lib/application/school_session_controller.dart) 接管退出操作，课表适配器仅处理下载、校验和 DOM 解析。保留原生通道、凭据队列、页面文档与单次操作的失效条件，未改动存储格式、登录用途或重试交互。
+
+- **回归**。录播角标、观看进度、设置三个套件共 71 项通过。替换目录和进度仓库后，课程页仍读取正确来源的续播位置。退出立即清空角标，监听者重入和原生回执等待期间的重复调用共用同一次清理。模拟进度同步失败与网页清理失败并存，确认目录成功、其他两项失败且可再次退出。仅清凭据不改变学校会话代次，仅清课表不改变会话及凭据代次。
+- **具名检查**。`auth-recovery` 默认 122 项、直取 23 项通过，`schedule-import` 28 项通过，`storage` 70 项通过。各套件有重叠。
+- **影响检查**。`python scripts/check.py --changed --base e24b00b` 的文档与 Flutter 分析通过。默认 51 个文件覆盖教务、图书馆、录播、设置等，598 项通过、8 项跳过，另跑目录直取 23 项通过。对照 `origin/main` 的选测预览包含全部宿主模块。
+- **验收边界**。仅用合成数据、临时目录和模拟通道。未执行设备、真实学校会话或 Keystore、Cookie、WebStorage 实际清理验收。
+
 ## AO-3 测试助手与依赖检查
 
 2026-12-12，3A 基线 `codex/architecture-optimization@9d0cc04`。从 `schedule_test.dart` 分别移出 `sample` 和 `MemoryRepository`，更新全部 32 个引用方。逐文件与基线比对，71 个测试入口的测试正文和两个助手实现未变。测试入口之间的直接引用从 74 条降至 42 条，涉及的引用方从 46 个降至 30 个。

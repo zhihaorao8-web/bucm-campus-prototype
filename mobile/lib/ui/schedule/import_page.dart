@@ -14,6 +14,7 @@ import '../../domain/schedule.dart';
 import '../../platform/campus_login_navigation.dart';
 import '../../platform/restricted_webview.dart';
 import '../../platform/school_adapter.dart';
+import '../../platform/school_urls.dart';
 import '../../platform/session_epoch_guard.dart';
 import '../../platform/classroom_session_cache.dart';
 import '../../platform/webview_identity.dart';

@@ -18,7 +18,7 @@ import 'package:campus_schedule/data/classroom_playback_progress.dart';
 import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
 import 'package:campus_schedule/platform/campus_native_login.dart';
-import 'package:campus_schedule/platform/school_adapter.dart';
+import 'package:campus_schedule/platform/session_epoch_guard.dart';
 import 'package:campus_schedule/ui/auth/campus_login_page.dart';
 import 'package:campus_schedule/ui/common/acrylic_surface.dart';
 import 'package:campus_schedule/ui/common/app_icon_controls.dart';
@@ -767,7 +767,9 @@ void main() {
         reads++;
         return hasSaved;
       });
-      messenger.setMockMethodCallHandler(SchoolAdapter.channel, (call) async {
+      messenger.setMockMethodCallHandler(CampusNativeLogin.schoolChannel, (
+        call,
+      ) async {
         expect(call.method, 'clearSession');
         sessionClears++;
         if (sessionClears == 1) {
@@ -789,7 +791,10 @@ void main() {
       addTearDown(() {
         messenger.setMockMethodCallHandler(paths, null);
         messenger.setMockMethodCallHandler(CampusNativeLogin.channel, null);
-        messenger.setMockMethodCallHandler(SchoolAdapter.channel, null);
+        messenger.setMockMethodCallHandler(
+          CampusNativeLogin.schoolChannel,
+          null,
+        );
         folder.deleteSync(recursive: true);
       });
       await tester.pumpWidget(app(repo));
@@ -935,6 +940,8 @@ void main() {
       expect(find.text('已清除本机学校会话'), findsOneWidget);
       expect(find.textContaining('点此重试'), findsNothing);
       final confirmedExits = sessionClears;
+      final sessionRevision = schoolSessionEpoch.capture();
+      final credentialRevision = CampusNativeLogin.revision;
 
       final sessionControl = find.ancestor(
         of: find.text('退出学校会话'),
@@ -976,6 +983,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(repo.value.courses, isEmpty);
       expect(sessionClears, confirmedExits);
+      expect(schoolSessionEpoch.capture(), sessionRevision);
+      expect(CampusNativeLogin.revision, credentialRevision);
       expect(tester.widget<MiuixBasicComponent>(clearControl).enabled, isFalse);
       expect(find.text('当前没有已保存的本地课表'), findsOneWidget);
 
@@ -1859,7 +1868,9 @@ void main() {
         }
         return null;
       });
-      messenger.setMockMethodCallHandler(SchoolAdapter.channel, (call) async {
+      messenger.setMockMethodCallHandler(CampusNativeLogin.schoolChannel, (
+        call,
+      ) async {
         if (call.method == 'clearSession') {
           sessionClears++;
         }
@@ -1868,7 +1879,10 @@ void main() {
       addTearDown(() async {
         messenger.setMockMethodCallHandler(paths, null);
         messenger.setMockMethodCallHandler(CampusNativeLogin.channel, null);
-        messenger.setMockMethodCallHandler(SchoolAdapter.channel, null);
+        messenger.setMockMethodCallHandler(
+          CampusNativeLogin.schoolChannel,
+          null,
+        );
         if (folder!.existsSync()) await folder.delete(recursive: true);
       });
 
@@ -1895,6 +1909,8 @@ void main() {
       await tester.pumpWidget(const SizedBox());
 
       // 1. Cancel keeps saved credentials; confirm clears only credentials.
+      final sessionRevision = schoolSessionEpoch.capture();
+      final credentialRevision = CampusNativeLogin.revision;
       hasSaved = true;
       await openPrivacyPage();
       expect(tester.widget<AppArrowPreference>(credRow).enabled, isTrue);
@@ -1926,6 +1942,8 @@ void main() {
       await tester.tap(find.text('确认清除'));
       await tester.pumpAndSettle();
       expect(credentialClears, 1);
+      expect(schoolSessionEpoch.capture(), sessionRevision);
+      expect(CampusNativeLogin.revision, credentialRevision + 1);
       expect(sessionClears, 0);
       expect(repo.value.courses.length, 1);
       expect(find.text('已清除已保存的校园账号密码'), findsOneWidget);

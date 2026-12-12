@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/data/schedule_repository.dart';
 import 'package:campus_schedule/domain/schedule.dart';
-import 'package:campus_schedule/platform/school_adapter.dart';
+import 'package:campus_schedule/platform/school_urls.dart';
 import 'package:campus_schedule/ui/schedule/week_grid.dart';
 import 'support/sample_course.dart';
 import 'support/memory_schedule_repository.dart';

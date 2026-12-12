@@ -7,7 +7,9 @@ import 'package:campus_schedule/data/classroom_library.dart';
 import 'package:campus_schedule/data/classroom_playback_progress.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
 import 'package:campus_schedule/platform/campus_native_login.dart';
-import 'package:campus_schedule/platform/school_adapter.dart';
+import 'package:campus_schedule/platform/session_epoch_guard.dart';
+import 'package:campus_schedule/application/school_session_controller.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:campus_schedule/ui/auth/campus_login_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -161,7 +163,9 @@ _installChannelMocks() {
       _ => null,
     };
   });
-  messenger.setMockMethodCallHandler(SchoolAdapter.channel, (call) async {
+  messenger.setMockMethodCallHandler(CampusNativeLogin.schoolChannel, (
+    call,
+  ) async {
     schoolCalls.add(call.method);
     return null;
   });
@@ -169,7 +173,7 @@ _installChannelMocks() {
     messenger.setMockMethodCallHandler(paths, null);
     messenger.setMockMethodCallHandler(CampusNativeLogin.channel, null);
     messenger.setMockMethodCallHandler(CampusNativeLogin.actionsChannel, null);
-    messenger.setMockMethodCallHandler(SchoolAdapter.channel, null);
+    messenger.setMockMethodCallHandler(CampusNativeLogin.schoolChannel, null);
     if (folder.existsSync()) folder.deleteSync(recursive: true);
   });
 
@@ -490,10 +494,16 @@ void main() {
     void refresh() => refreshed = CampusNativeLogin.hasSaved();
     CampusNativeLogin.changes.addListener(refresh);
     addTearDown(() => CampusNativeLogin.changes.removeListener(refresh));
-    await CampusNativeLogin.clearWithSession(() async {
-      events.add('clearSession');
-      saved = false;
-    });
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(CampusNativeLogin.schoolChannel, (
+          call,
+        ) async {
+          expect(call.method, 'clearSession');
+          events.add('clearSession');
+          saved = false;
+          return null;
+        });
+    await CampusNativeLogin.clearWithSession();
     expect(await refreshed, isFalse);
     expect(events, ['clearSession', 'hasSaved']);
   });
@@ -506,14 +516,19 @@ void main() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       var attempts = 0;
       String? failure;
-      messenger.setMockMethodCallHandler(SchoolAdapter.channel, (call) async {
+      messenger.setMockMethodCallHandler(CampusNativeLogin.schoolChannel, (
+        call,
+      ) async {
         attempts++;
         if (failure != null) {
           throw PlatformException(code: failure, message: 'synthetic-detail');
         }
         return null;
       });
-      final epoch = SchoolAdapter.sessionChanges.value;
+      final session = ProviderContainer.test().read(
+        schoolSessionControllerProvider,
+      );
+      final epoch = schoolSessionEpoch.capture();
       final revision = CampusNativeLogin.revision;
       const errors = {
         'CREDENTIAL_CLEAR': NativeSessionClear.credentialsFailed,
@@ -524,8 +539,8 @@ void main() {
       for (final entry in errors.entries) {
         failure = entry.key;
         final next = attempts + 1;
-        final clearing = SchoolAdapter().clearSession();
-        expect(SchoolAdapter.sessionChanges.value, epoch + next);
+        final clearing = session.clearSession();
+        expect(schoolSessionEpoch.capture(), epoch + next);
         expect(CampusNativeLogin.revision, revision + next);
         await expectLater(
           clearing,
@@ -543,7 +558,7 @@ void main() {
         );
       }
       failure = null;
-      await SchoolAdapter().clearSession();
+      await session.clearSession();
       expect(attempts, errors.length + 1);
       expect(
         await CampusNativeLogin.save(
@@ -1079,7 +1094,9 @@ void main() {
       await tester.pump();
 
       await tester.runAsync(() async {
-        final clearFuture = SchoolAdapter().clearSession();
+        final clearFuture = ProviderContainer.test()
+            .read(schoolSessionControllerProvider)
+            .clearSession();
         saveGate.complete();
         await clearFuture;
       });
@@ -2282,7 +2299,9 @@ void main() {
       // 6. School session clear while takeForRecovery is pending.
       final sessionRun = await startPendingRecovery();
       await tester.runAsync(() async {
-        final clearSessionFuture = SchoolAdapter().clearSession();
+        final clearSessionFuture = ProviderContainer.test()
+            .read(schoolSessionControllerProvider)
+            .clearSession();
         sessionRun.gate.complete(syntheticPair);
         await clearSessionFuture;
       });

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/classroom_bulk_import_queue.dart';
 import '../../application/classroom_connection_coordinator.dart';
@@ -11,6 +12,7 @@ import '../../application/classroom_import_coordinator.dart';
 import '../../application/classroom_import_progress.dart';
 import '../../application/classroom_live_controller.dart';
 import '../../application/classroom_playback_preparation.dart';
+import '../../application/classroom_stores.dart';
 import '../../config/classroom_limits.dart';
 import '../../config/network_policy.dart';
 import '../../config/runtime_config.dart';
@@ -44,7 +46,7 @@ part 'classroom_webview_events.dart';
 
 /// Course UI reuses the official WebView session for bounded entry navigation
 /// and metadata. Direct recovery uses the scoped campus login route.
-class ClassroomCoursePage extends StatefulWidget {
+class ClassroomCoursePage extends ConsumerStatefulWidget {
   const ClassroomCoursePage({
     super.key,
     required this.course,
@@ -77,10 +79,11 @@ class ClassroomCoursePage extends StatefulWidget {
   final Future<bool> Function(BuildContext)? liveSignIn;
   final VoidCallback? onOpenLiveCourseCenter;
   @override
-  State<ClassroomCoursePage> createState() => _ClassroomCoursePageState();
+  ConsumerState<ClassroomCoursePage> createState() =>
+      _ClassroomCoursePageState();
 }
 
-class _ClassroomCoursePageState extends State<ClassroomCoursePage>
+class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     with WidgetsBindingObserver {
   void _updatePage(VoidCallback update) => setState(update);
 
@@ -116,7 +119,10 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   bool foreground = true;
   final cache = ClassroomSessionCache.shared;
   late int cacheRevision;
-  late final library = widget.library ?? ClassroomLibrary.shared;
+  late final ClassroomLibrary library =
+      widget.library ?? ref.read(classroomLibraryProvider);
+  late final ClassroomPlaybackProgressStore progressStore =
+      widget.progressStore ?? ref.read(classroomProgressStoreProvider);
   late final ClassroomImportCoordinator importCoordinator;
   int get libraryRevision => importCoordinator.revision;
   ClassroomArchive? archive;
@@ -488,7 +494,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
           library: library,
           probe: widget.probe,
           onImportResult: (value) => outcome = value,
-          progressStore: widget.progressStore,
+          progressStore: progressStore,
         ),
       ),
     );
@@ -1233,7 +1239,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
               courseId: targetCourse,
               recordId: record.id,
             ),
-            progressStore: widget.progressStore,
+            progressStore: progressStore,
           ),
         ),
       );
@@ -1608,6 +1614,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
         builder: (_) => ClassroomCoursePage(
           course: course,
           library: library,
+          progressStore: progressStore,
           onDetails: (context) => showCourseInformation(context, course),
         ),
       ),

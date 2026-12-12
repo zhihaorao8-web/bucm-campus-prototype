@@ -11,7 +11,8 @@ import 'package:campus_schedule/domain/library_seats.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/campus_native_login.dart';
 import 'package:campus_schedule/platform/library_seat_reader.dart';
-import 'package:campus_schedule/platform/school_adapter.dart';
+import 'package:campus_schedule/platform/session_epoch_guard.dart';
+import 'package:campus_schedule/application/school_session_controller.dart';
 import 'package:campus_schedule/ui/common/acrylic_surface.dart';
 import 'package:campus_schedule/ui/common/app_icon_controls.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
@@ -561,8 +562,7 @@ void main() {
     final stale = expectLater(read, throwsA(LibraryReadFailure.unavailable));
     await tester.pump();
     // Publish the same epoch notification as sign-out, without touching storage.
-    final changes = SchoolAdapter.sessionChanges as ValueNotifier<int>;
-    changes.value++;
+    invalidateSchoolSession();
     expect(initial.disposals, 1);
     expect(await reader.areas(), isEmpty);
     final current = platform.views.last;
@@ -1479,12 +1479,15 @@ void main() {
       const paths = MethodChannel('plugins.flutter.io/path_provider');
       messenger.setMockMethodCallHandler(paths, (_) async => folder!.path);
       messenger.setMockMethodCallHandler(
-        SchoolAdapter.channel,
+        CampusNativeLogin.schoolChannel,
         (_) async => null,
       );
       addTearDown(() async {
         messenger.setMockMethodCallHandler(paths, null);
-        messenger.setMockMethodCallHandler(SchoolAdapter.channel, null);
+        messenger.setMockMethodCallHandler(
+          CampusNativeLogin.schoolChannel,
+          null,
+        );
         await folder!.delete(recursive: true);
       });
 
@@ -1538,8 +1541,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('恢复后座位'), findsOneWidget);
 
-      // Step 3: global SchoolAdapter.clearSession clears seats and shows prompt.
-      await tester.runAsync(() => SchoolAdapter().clearSession());
+      // Step 3: school logout clears seats and shows prompt.
+      await tester.runAsync(
+        tester.container().read(schoolSessionControllerProvider).clearSession,
+      );
       await tester.pumpAndSettle();
       expect(find.text('恢复后座位'), findsNothing);
       expect(find.text('学校会话已清除'), findsOneWidget);
@@ -4189,12 +4194,15 @@ void main() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(paths, (_) async => folder!.path);
       messenger.setMockMethodCallHandler(
-        SchoolAdapter.channel,
+        CampusNativeLogin.schoolChannel,
         (call) async => null,
       );
       addTearDown(() async {
         messenger.setMockMethodCallHandler(paths, null);
-        messenger.setMockMethodCallHandler(SchoolAdapter.channel, null);
+        messenger.setMockMethodCallHandler(
+          CampusNativeLogin.schoolChannel,
+          null,
+        );
         await folder!.delete(recursive: true);
       });
 
@@ -4224,7 +4232,9 @@ void main() {
       await tester.tap(find.text('登录校园账号'));
       await tester.pump();
 
-      await tester.runAsync(() => SchoolAdapter().clearSession());
+      await tester.runAsync(
+        tester.container().read(schoolSessionControllerProvider).clearSession,
+      );
       reuseCompleter.complete(true);
       await tester.pumpAndSettle();
 
