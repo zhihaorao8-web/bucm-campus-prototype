@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../application/app_update_controller.dart';
 import '../../design/app_tokens.dart';
 import '../common/app_icon_controls.dart';
 import '../common/app_icons.dart';
+import '../common/app_update_sheet.dart';
 import '../common/course_surface.dart';
 import 'appearance_page.dart';
 import 'privacy_data_page.dart';
@@ -10,7 +13,7 @@ import 'project_info_page.dart';
 import 'settings_scaffold.dart';
 
 /// Application appearance, data management, and project information.
-class AppSettingsPage extends StatelessWidget {
+class AppSettingsPage extends ConsumerWidget {
   const AppSettingsPage({
     super.key,
     required this.demo,
@@ -21,8 +24,9 @@ class AppSettingsPage extends StatelessWidget {
   final VoidCallback onScheduleCleared;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = Theme.of(context).colorScheme;
+    final update = ref.watch(appUpdateProvider);
     return SettingsScaffold(
       title: '应用设置',
       children: [
@@ -73,7 +77,12 @@ class AppSettingsPage extends StatelessWidget {
           child: AppArrowPreference(
             key: const ValueKey('project-info-entry'),
             title: '项目信息',
-            startAction: const AppIcon(AppIcons.info),
+            summary: appUpdateSettingsSummary(update),
+            startAction: AppUpdateBadgeIcon(
+              icon: AppIcons.info,
+              hasBadge: update.hasBadge,
+              badgeKey: const ValueKey('settings-project-info-badge'),
+            ),
             onClick: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const ProjectInfoPage()),
             ),

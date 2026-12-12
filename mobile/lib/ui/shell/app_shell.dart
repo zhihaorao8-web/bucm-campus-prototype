@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_miuix/miuix.dart';
 
+import '../../application/app_update_controller.dart';
 import '../../application/schedule_controller.dart';
 import '../../application/recording_badge_provider.dart';
 import '../../application/appearance_controller.dart';
@@ -17,6 +18,7 @@ import '../../platform/campus_login_navigation.dart';
 import '../auth/campus_login_page.dart';
 import '../common/app_controls.dart';
 import '../common/app_icons.dart';
+import '../common/app_update_sheet.dart';
 import '../common/navigation_motion.dart';
 import '../common/visual_policy.dart';
 import '../schedule/course_widgets.dart';
@@ -50,6 +52,7 @@ typedef _HeaderActionsKey = ({
   bool highContrast,
   bool canRunTeaching,
   bool isActive,
+  bool hasUpdateBadge,
 });
 
 enum AppDestination {
@@ -161,6 +164,9 @@ class _AppShellState extends ConsumerState<AppShell>
   bool _scrubbing = false;
   bool _animatingToTarget = false;
   bool _openingSettings = false;
+  bool _updateSheetOpen = false;
+  int _autoUpdateToken = 0;
+  AppLifecycleState _lifecycleState = AppLifecycleState.resumed;
   bool daily = false, demo = false, busy = false;
   double? _tabDrag;
   double _dockBottomInset = 0;
@@ -227,6 +233,8 @@ class _AppShellState extends ConsumerState<AppShell>
   @override
   void initState() {
     super.initState();
+    _lifecycleState =
+        WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
     _destinations = _destinationsFor(
       ref.read(currentAppearanceProvider).pinnedDockFeature,
     );
@@ -237,10 +245,14 @@ class _AppShellState extends ConsumerState<AppShell>
       currentAppearanceProvider.select((value) => value.pinnedDockFeature),
       (_, next) => _syncDestinations(next),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_runAutomaticUpdateCheck());
+    });
   }
 
   @override
   void dispose() {
+    _autoUpdateToken++;
     _backdropScrubbing.dispose();
     _scheduleDate.dispose();
     navigation.dispose();
@@ -329,10 +341,80 @@ class _AppShellState extends ConsumerState<AppShell>
     });
   }
 
+  double get _noticeBottomInset =>
+      (_dockBottomInset - MediaQuery.paddingOf(context).bottom).clamp(
+        0.0,
+        200.0,
+      );
+
+  bool _canPresentAutomaticUpdate() {
+    if (!mounted || _updateSheetOpen) return false;
+    if (_lifecycleState != AppLifecycleState.resumed) return false;
+    final bindingState = WidgetsBinding.instance.lifecycleState;
+    if (bindingState != null && bindingState != AppLifecycleState.resumed) {
+      return false;
+    }
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return false;
+    const allowedDestinations = {
+      AppDestination.today,
+      AppDestination.schedule,
+      AppDestination.more,
+    };
+    if (!allowedDestinations.contains(_currentDestination)) return false;
+    if (_targetDestination != null ||
+        busy ||
+        _scrubbing ||
+        _tabDrag != null ||
+        _backdropScrubbing.value ||
+        _remapping ||
+        _animatingToTarget ||
+        _openingSettings ||
+        demo) {
+      return false;
+    }
+    final stored = ref.read(scheduleProvider);
+    if (stored.isLoading || stored.hasError || !stored.hasValue) return false;
+    final update = ref.read(appUpdateProvider);
+    return update.hasBadge && update.autoEnabled && update.manifest != null;
+  }
+
+  Future<void> _runAutomaticUpdateCheck() async {
+    if (!mounted || demo || _lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    final bindingState = WidgetsBinding.instance.lifecycleState;
+    if (bindingState != null && bindingState != AppLifecycleState.resumed) {
+      return;
+    }
+    final token = ++_autoUpdateToken;
+    bool shouldShow;
+    try {
+      shouldShow = await ref
+          .read(appUpdateProvider.notifier)
+          .check(automatic: true);
+    } catch (_) {
+      return;
+    }
+    if (!mounted || !shouldShow || token != _autoUpdateToken) return;
+    if (!_canPresentAutomaticUpdate()) return;
+    _updateSheetOpen = true;
+    try {
+      await showAppUpdateSheet(context, noticeBottomInset: _noticeBottomInset);
+    } finally {
+      _updateSheetOpen = false;
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final wasResumed = _lifecycleState == AppLifecycleState.resumed;
+    _lifecycleState = state;
     if (state == AppLifecycleState.resumed) {
       ref.read(recordingBadgeKeysProvider.notifier).refresh();
+      unawaited(_runAutomaticUpdateCheck());
+    } else if (wasResumed) {
+      _autoUpdateToken++;
+      ref.read(appUpdateProvider.notifier).background();
     }
   }
 
@@ -340,8 +422,7 @@ class _AppShellState extends ConsumerState<AppShell>
     context,
     text,
     success: success,
-    bottomInset: (_dockBottomInset - MediaQuery.paddingOf(context).bottom)
-        .clamp(0.0, 200.0),
+    bottomInset: _noticeBottomInset,
   );
   void selectTerm(String? value) => setState(() {
     selectedSemester = value;
@@ -352,11 +433,16 @@ class _AppShellState extends ConsumerState<AppShell>
     _selectScheduleWeek(0);
     selectedSemester = null;
   });
-  void startDemo() => setState(() {
-    demo = true;
-    selectedSemester = null;
-    _selectScheduleWeek(0);
-  });
+  void startDemo() {
+    _autoUpdateToken++;
+    ref.read(appUpdateProvider.notifier).background();
+    setState(() {
+      demo = true;
+      selectedSemester = null;
+      _selectScheduleWeek(0);
+    });
+  }
+
   void _selectScheduleWeek(int week) {
     _scheduleDate.value = (week: week, day: _scheduleDate.value.day);
   }
@@ -527,6 +613,9 @@ class _AppShellState extends ConsumerState<AppShell>
   Widget _buildShell(BuildContext context) {
     final stored = ref.watch(scheduleProvider);
     final appearance = ref.watch(currentAppearanceProvider);
+    final hasUpdateBadge = ref.watch(
+      appUpdateProvider.select((value) => value.hasBadge),
+    );
     final destinations = _destinations;
     final manualSwipe =
         appearance.swipePages && MediaQuery.disableAnimationsOf(context);
@@ -690,6 +779,7 @@ class _AppShellState extends ConsumerState<AppShell>
                             destinations[index],
                             stored,
                             appearance,
+                            hasUpdateBadge,
                           ),
                           content: (insets) => navigationPage(
                             destinations[index],
@@ -722,17 +812,23 @@ class _AppShellState extends ConsumerState<AppShell>
     AppDestination destination,
     AsyncValue<ScheduleData> stored,
     AppearanceSettings appearance,
+    bool hasUpdateBadge,
   ) {
     final hasValue = stored.hasValue;
     final highContrast = AppVisualPolicy.of(context, appearance).highContrast;
     final canRunTeaching = _canRunTeachingDestination(destination);
     final isActive = _isDestinationActive(destination);
+    final showSettingsBadge =
+        hasUpdateBadge &&
+        (destination == AppDestination.today ||
+            destination == AppDestination.more);
     final key = (
       hasValue: hasValue,
       demo: demo,
       highContrast: highContrast,
       canRunTeaching: canRunTeaching,
       isActive: isActive,
+      hasUpdateBadge: showSettingsBadge,
     );
     final cachedKey = _headerActionsKey[destination];
     if (cachedKey == key) {
@@ -797,13 +893,26 @@ class _AppShellState extends ConsumerState<AppShell>
       if (destination == AppDestination.today ||
           destination == AppDestination.more)
         Tooltip(
-          message: '应用设置',
-          child: MiuixIconButton(
-            key: ValueKey('${destination.id}-settings-button'),
-            minWidth: AppLayout.minTap,
-            minHeight: AppLayout.minTap,
-            onPressed: openAppSettings,
-            child: const AppIcon(AppIcons.sliders),
+          message: showSettingsBadge ? '应用设置，有可用更新' : '应用设置',
+          excludeFromSemantics: true,
+          child: Semantics(
+            container: true,
+            excludeSemantics: true,
+            button: true,
+            enabled: true,
+            label: showSettingsBadge ? '应用设置，有可用更新' : '应用设置',
+            onTap: openAppSettings,
+            child: MiuixIconButton(
+              key: ValueKey('${destination.id}-settings-button'),
+              minWidth: AppLayout.minTap,
+              minHeight: AppLayout.minTap,
+              onPressed: openAppSettings,
+              child: AppUpdateBadgeIcon(
+                icon: AppIcons.sliders,
+                hasBadge: showSettingsBadge,
+                badgeKey: ValueKey('${destination.id}-settings-update-badge'),
+              ),
+            ),
           ),
         ),
       if (destination.pin case final feature?) DockPinButton(feature),
@@ -818,8 +927,14 @@ class _AppShellState extends ConsumerState<AppShell>
     AppDestination destination,
     AsyncValue<ScheduleData> stored,
     AppearanceSettings appearance,
+    bool hasUpdateBadge,
   ) {
-    final actions = _headerActionsFor(destination, stored, appearance);
+    final actions = _headerActionsFor(
+      destination,
+      stored,
+      appearance,
+      hasUpdateBadge,
+    );
     return HeaderTintBuilder(
       scroll: scrollFor(destination),
       builder: (context, tint) => BackdropTransitionBuilder(

@@ -41,7 +41,7 @@ python scripts/check.py --module docs --module tooling
 | tooling | 检查调度Python回归、图标、示例标记 | 无 |
 | update | Python 工具回归，合成双包报告与本地文件校验 | `update_manifest_test.dart` 启动 Python 和 JDK，以临时 P-256 密钥贯通签名、原生 Java 验签和 Dart 解析，覆盖版本、重放与 URL 边界 |
 
-更新检查运行 `python scripts/check.py --module update --module docs`，可加 `--flutter` 指定已准备的固定 SDK。需 Python 3.12（Windows 为 `python`，其他平台为 `python3`）及带 keytool 的 JDK 17+。不读取开发者密钥，不请求 CNB，不启动设备。宿主 JVM 验签通过与 Android 实机通道验证分开记录。
+更新检查运行 `python scripts/check.py --module update --module docs`，可加 `--flutter` 指定已准备的固定 SDK。需 Python 3.12（Windows 为 `python`，其他平台为 `python3`）及带 keytool 的 JDK 17+。不读取开发者密钥，不请求 CNB，不启动设备。宿主 JVM 验签通过与 Android 实机通道验证分开记录。 界面回归纳入 `ui` 模块，也可在 `mobile/` 单跑 `flutter test --no-pub test/app_update_ui_test.dart test/settings_test.dart`。
 
 `app_update_controller_test.dart` 使用合成响应和临时目录验证节流、串行写入、缓存重验、跳过恢复、重放、取消与重定向拒绝。隔离 Android 模拟器的 L3 验签使用以下步骤。先准备已核准的 Debug APK 公开签名证书摘要 `$signer`，确保根目录 build 已存在。脚本创建临时密钥并销毁，输出只含公开配置和合成信封。文件只供本次测试。
 
