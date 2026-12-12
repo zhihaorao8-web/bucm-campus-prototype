@@ -11,6 +11,20 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## AO-3 测试助手与依赖检查
+
+2026-12-12，3A 基线 `codex/architecture-optimization@9d0cc04`。从 `schedule_test.dart` 分别移出 `sample` 和 `MemoryRepository`，更新全部 32 个引用方。逐文件与基线比对，71 个测试入口的测试正文和两个助手实现未变。测试入口之间的直接引用从 74 条降至 42 条，涉及的引用方从 46 个降至 30 个。
+
+| 单文件变更输入 | 拆分前默认文件数 | 拆分后默认文件数 | 目录直取专项文件数 |
+|---|---:|---:|---:|
+| `ui/schedule/week_grid.dart` | 37 | 21 | 2 → 0 |
+| `application/schedule_controller.dart` | 37 | 22 | 2 → 0 |
+| `domain/schedule.dart` | 51 | 51 | 2 → 2 |
+
+前两份新清单均为原清单的子集，领域模型清单逐项相同。默认 70 个测试文件、直取 2 个文件的注册清单均未改变。以上是选测范围，未测量耗时或覆盖率变化。
+
+- **3A 检查**。`python scripts/check.py --changed --base 9d0cc04` 因修改了独立预览入口而回退全部宿主检查。工具测试 37 项通过，Flutter 分析无问题，默认 715 通过、15 跳过，直取 23 通过。单独加载 `preview_capture_test.dart` 成功，未启用截图开关，预览用例按配置跳过。
+
 ## AO-2 退出学校会话
 
 2026-12-12，2A 基线 `codex/architecture-optimization@6b417b1`。沿用会话失效、录播仓库代次和凭据串行队列。等待目录、进度和原生结果后再报告失败，禁止从单项错误推断其他数据是否保留。Android 网页清理在发起和回调中发生异常时返回 `WEBVIEW_CLEAR`，不传递原始异常。凭据清理先入队再通知状态监听者。

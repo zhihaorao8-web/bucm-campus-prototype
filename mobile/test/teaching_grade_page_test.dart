@@ -32,7 +32,7 @@ import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'schedule_test.dart' show MemoryRepository;
+import 'support/memory_schedule_repository.dart';
 import 'support/campus_login_webview.dart';
 import 'support/memory_appearance.dart';
 

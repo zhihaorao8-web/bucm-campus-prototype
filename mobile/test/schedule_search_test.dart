@@ -12,7 +12,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'schedule_test.dart' show MemoryRepository, sample;
+import 'support/sample_course.dart';
+import 'support/memory_schedule_repository.dart';
 import 'support/memory_appearance.dart';
 import 'ui_test.dart' show app;
 

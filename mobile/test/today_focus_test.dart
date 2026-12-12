@@ -12,7 +12,7 @@ import 'package:campus_schedule/ui/schedule/today_focus.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
 import 'support/memory_appearance.dart';
-import 'schedule_test.dart' show sample;
+import 'support/sample_course.dart';
 
 final date = DateTime(2026, 11, 13);
 Occurrence event(String start, String end, [String id = 'a']) => Occurrence(

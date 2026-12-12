@@ -8,7 +8,7 @@ import 'package:campus_schedule/ui/schedule/weekday_tabs.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/ui/schedule/course_widgets.dart';
-import 'schedule_test.dart' show MemoryRepository;
+import 'support/memory_schedule_repository.dart';
 import 'ui_test.dart' show app;
 import 'week_grid_test.dart' show weeklyPreviewData;
 

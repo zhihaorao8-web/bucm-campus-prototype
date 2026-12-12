@@ -12,7 +12,7 @@ import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
-import 'schedule_test.dart' show MemoryRepository;
+import 'support/memory_schedule_repository.dart';
 import 'week_grid_test.dart' show weeklyPreviewData;
 import 'support/memory_appearance.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';

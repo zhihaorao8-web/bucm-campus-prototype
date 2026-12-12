@@ -16,7 +16,7 @@ import 'package:campus_schedule/ui/schedule/week_navigation.dart';
 import 'package:campus_schedule/ui/schedule/week_grid.dart';
 import 'package:campus_schedule/ui/shell/today_tab_page.dart';
 import 'ui_test.dart' show app;
-import 'schedule_test.dart' show MemoryRepository;
+import 'support/memory_schedule_repository.dart';
 import 'week_grid_test.dart' show weeklyPreviewData;
 
 class _CountedCourse extends Course {

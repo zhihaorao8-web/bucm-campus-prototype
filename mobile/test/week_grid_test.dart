@@ -13,7 +13,7 @@ import 'package:campus_schedule/ui/common/course_surface.dart';
 import 'package:campus_schedule/ui/schedule/week_grid.dart';
 import 'package:campus_schedule/ui/schedule/course_widgets.dart';
 
-import 'schedule_test.dart' show MemoryRepository;
+import 'support/memory_schedule_repository.dart';
 import 'ui_test.dart' show app;
 import 'support/memory_appearance.dart';
 

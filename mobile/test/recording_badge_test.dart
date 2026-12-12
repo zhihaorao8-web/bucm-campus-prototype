@@ -19,7 +19,7 @@ import 'package:campus_schedule/ui/common/app_icons.dart';
 import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'package:campus_schedule/ui/shell/school_clock.dart';
 import 'package:campus_schedule/main.dart';
-import 'schedule_test.dart' show sample;
+import 'support/sample_course.dart';
 
 enum _BadgeMode { playable, unpublished, empty }
 

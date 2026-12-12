@@ -23,7 +23,8 @@ import 'package:campus_schedule/ui/classroom/classroom_course_page.dart';
 import 'package:campus_schedule/ui/schedule/week_navigation.dart';
 
 import 'support/memory_appearance.dart';
-import 'schedule_test.dart' show MemoryRepository, sample;
+import 'support/sample_course.dart';
+import 'support/memory_schedule_repository.dart';
 import 'week_grid_test.dart' show weeklyPreviewData;
 
 Widget frame(

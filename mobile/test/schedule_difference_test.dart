@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/domain/schedule.dart';
-import 'schedule_test.dart' show sample;
+import 'support/sample_course.dart';
 
 void main() {
   test('generated ids and source counts do not imply a timetable change', () {

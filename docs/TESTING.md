@@ -60,6 +60,7 @@ python scripts/check.py --module docs --module tooling
 
 ## 按变更选择
 
+- 合成课表样本 `sample` 由 [sample_course.dart](../mobile/test/support/sample_course.dart) 提供，内存课表仓库 `MemoryRepository` 由 [memory_schedule_repository.dart](../mobile/test/support/memory_schedule_repository.dart) 提供。按需导入共享助手，避免借用其他测试入口引入无关的页面或存储依赖。
 - base先解析为Git提交，再取merge-base；分支改动、暂存/未暂存及未忽略新增文件取并集。重命名按旧路径删除+新路径新增处理，避免漏测旧消费者。无法解析base或无共同祖先直接失败，不当作无变更。
 - Dart按本地import/export/part（含条件URI和测试辅助文件）计算反向传递依赖。只运行受影响的现有测试，源码没有测试消费者或删除路径无法映射时回退全部宿主检查。
 - 已知Java/网页脚本映射到对应模块；Java/JS改动额外扩展到Dart接口消费者。学校解析器变更可能影响大部分页面，扩大范围是有意行为。

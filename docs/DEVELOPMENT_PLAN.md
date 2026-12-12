@@ -15,15 +15,15 @@
 
 ## 架构优化协作看板
 
-**AO-2 已实现，等待用户审核。** AO-3 尚未开始。所有任务先在 `codex/architecture-optimization` 集成和验证，起点为 `main@23f200a`（0.64 / code24）。不自动合入 main、发版或改版本。
+**AO-2 已通过审核，当前为 AO-3。** 先隔离课表测试助手，再检查依赖边界。所有任务先在 `codex/architecture-optimization` 集成和验证，起点为 `main@23f200a`（0.64 / code24）。不自动合入 main、发版或改版本。
 
 [任务单、分工与交接模板](ARCHITECTURE_PLAN.md) · [审查证据与验证缺口](STATUS.md#2026-12-12-架构审查) · [协作规范](PROJECT_MANAGEMENT.md)
 
 | 阶段 | 交付目标 | 前置 | 负责人 / 在办分项 | 当前状态 |
 |---|---|---|---|---|
 | [AO-1](ARCHITECTURE_PLAN.md#ao-1) | 录播准备异常时释放原生会话 | 计划已通过 | Codex 集成与修复 | [已实现](STATUS.md#ao-1-录播会话释放)，`6b417b1` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48929807401) |
-| [AO-2](ARCHITECTURE_PLAN.md#ao-2) | 退出部分失败的反馈与重试 | 用户已指定处理 | Codex 负责清理逻辑、隐私页与验证 | [2A 清理结果与 2B 页面反馈已实现，待审核](STATUS.md#ao-2-退出学校会话) |
-| [AO-3](ARCHITECTURE_PLAN.md#ao-3) | 测试助手隔离与依赖检查 | 默认接 AO-2，可独立排期 | 未分派 | 未开始 |
+| [AO-2](ARCHITECTURE_PLAN.md#ao-2) | 退出部分失败的反馈与重试 | 用户已指定处理 | Codex 负责清理逻辑、隐私页与验证 | [已审核通过](STATUS.md#ao-2-退出学校会话)，`9d0cc04` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48931803025) |
+| [AO-3](ARCHITECTURE_PLAN.md#ao-3) | 测试助手隔离与依赖检查 | AO-2 审核通过 | Codex 负责测试与工具 | [3A 助手已拆分](STATUS.md#ao-3-测试助手与依赖检查)，3B 待接入 |
 | [AO-4](ARCHITECTURE_PLAN.md#ao-4) | 会话代次、清理协调与适配器解耦 | AO-2 的失败回归已锁定 | 未分派 | 未开始 |
 | [AO-5](ARCHITECTURE_PLAN.md#ao-5) | 教务查询结果绑定试点 | AO-4 的会话接口稳定 | 未分派 | 未开始 |
 | [AO-6](ARCHITECTURE_PLAN.md#ao-6) | 按业务拆分状态与跨页依赖 | AO-5 试点审核 | 未分派 | 未开始 |

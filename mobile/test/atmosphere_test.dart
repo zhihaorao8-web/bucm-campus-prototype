@@ -22,7 +22,7 @@ import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/platform/library_seat_reader.dart';
 import 'support/memory_appearance.dart';
 import 'ui_test.dart' show app;
-import 'schedule_test.dart' show MemoryRepository;
+import 'support/memory_schedule_repository.dart';
 import 'week_grid_test.dart' show weeklyPreviewData;
 
 class _AtmosphereLibraryReader extends LibrarySeatReader {

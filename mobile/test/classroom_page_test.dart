@@ -6,7 +6,7 @@ import 'package:campus_schedule/platform/classroom_access.dart';
 import 'package:campus_schedule/ui/classroom/classroom_course_page.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
-import 'schedule_test.dart' show sample;
+import 'support/sample_course.dart';
 import 'support/memory_appearance.dart';
 
 // Render a synthetic login surface without a browser or school credentials.

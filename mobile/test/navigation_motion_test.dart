@@ -22,7 +22,7 @@ import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'package:campus_schedule/ui/common/visual_policy.dart';
 import 'support/memory_appearance.dart';
 import 'ui_test.dart' show app;
-import 'schedule_test.dart' show MemoryRepository;
+import 'support/memory_schedule_repository.dart';
 import 'week_grid_test.dart' show weeklyPreviewData;
 
 void main() {

@@ -8,7 +8,8 @@ import 'package:campus_schedule/ui/common/course_surface.dart';
 import 'package:campus_schedule/ui/common/navigation_motion.dart';
 import 'package:campus_schedule/ui/schedule/week_grid.dart';
 import 'package:campus_schedule/ui/schedule/week_navigation.dart';
-import 'schedule_test.dart' show MemoryRepository, sample;
+import 'support/sample_course.dart';
+import 'support/memory_schedule_repository.dart';
 import 'ui_test.dart' show app;
 import 'week_grid_test.dart' show weeklyPreviewData;
 
