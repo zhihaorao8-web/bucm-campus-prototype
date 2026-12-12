@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../application/teaching_query_controller.dart';
 import '../../data/appearance_repository.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/teaching_grade.dart';
@@ -116,17 +117,17 @@ class TeachingGradePage extends StatelessWidget {
 
   TeachingQuerySliverResults _buildGradeResults(
     BuildContext context, {
-    required TeachingGradeSession session,
-    required String selectedTerm,
+    required TeachingQueryResult<TeachingGrade> result,
     required AppVisualPolicy policy,
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final selectedTerm = result.term;
     final filterLabel = formatTeachingGradeTerm(selectedTerm);
     final headerTitle = selectedTerm.isEmpty
         ? '全部学期课程成绩'
         : '$selectedTerm 课程成绩';
-    final records = session.records;
+    final records = result.records;
 
     SliverList buildList({required bool stacked}) => SliverList.builder(
       itemCount: records.length,

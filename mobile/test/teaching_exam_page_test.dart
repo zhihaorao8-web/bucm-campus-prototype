@@ -71,6 +71,7 @@ class _FakeTeachingExamSession extends ChangeNotifier
 
   void _onSchoolSessionChanged() {
     if (disposed) return;
+    requestId = null;
     _currentTerms = const [];
     _currentSelectedTerm = null;
     _currentRecords = const [];
@@ -148,8 +149,9 @@ class _FakeTeachingExamSession extends ChangeNotifier
   }
 
   @override
-  Future<void> connect(CampusLoginTarget target) async {
+  Future<void> connect(CampusLoginTarget target, {Object? requestId}) async {
     if (disposed) return;
+    this.requestId = requestId ?? Object();
     connectCalls.add(target);
     _currentTarget = target;
     _currentTerms = const [];
@@ -166,8 +168,12 @@ class _FakeTeachingExamSession extends ChangeNotifier
   }
 
   @override
-  Future<void> query(String term) async {
+  Object? requestId;
+
+  @override
+  Future<void> query(String term, {Object? requestId}) async {
     if (disposed) return;
+    this.requestId = requestId ?? Object();
     queryCalls.add(term);
     _currentSelectedTerm = term;
     _currentRecords = const [];
@@ -182,6 +188,7 @@ class _FakeTeachingExamSession extends ChangeNotifier
   @override
   void cancel() {
     if (disposed) return;
+    requestId = null;
     cancelCalls++;
     _currentTerms = const [];
     _currentSelectedTerm = null;
@@ -1037,6 +1044,7 @@ void main() {
       );
       expect(find.textContaining('未发布'), findsNothing);
 
+      final completeRequest = session.requestId;
       // Step 3: partial failure (early unavailable, finalExam results).
       await tester.tap(
         find.byKey(const ValueKey('teaching-exam-query-button')),
@@ -1073,6 +1081,19 @@ void main() {
         find.byKey(const ValueKey('teaching-exam-open-official')),
         findsOneWidget,
       );
+
+      // A late response for the same term cannot remove the source warning
+      // or replace just the records of the newer partial result.
+      session.requestId = completeRequest;
+      session.emit(
+        status: TeachingExamStatus.results,
+        records: [_sampleExams.first],
+        sourceStatuses: const {},
+      );
+      await tester.pumpAndSettle();
+      expect(partialCard, findsOneWidget);
+      expect(find.text('合成中药学'), findsOneWidget);
+      expect(find.text('合成中医基础理论（提前）'), findsNothing);
 
       // Step 4: partial failure (early results, finalExam login).
       await tester.tap(

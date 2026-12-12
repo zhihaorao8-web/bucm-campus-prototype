@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../application/teaching_query_controller.dart';
 import '../../data/appearance_repository.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/teaching_exam.dart';
@@ -76,9 +77,9 @@ String _examFailureReason(TeachingExamStatus status) => switch (status) {
 };
 
 List<(TeachingExamCategory, TeachingExamStatus)> _failedExamSources(
-  TeachingExamSession session,
+  TeachingQueryResult<TeachingExam> result,
 ) {
-  final statuses = session.sourceStatuses;
+  final statuses = result.sourceStatuses;
   return [
     for (final category in TeachingExamCategory.values)
       if (statuses[category] == TeachingExamStatus.unavailable ||
@@ -144,11 +145,9 @@ class TeachingExamPage extends StatelessWidget {
 
   TeachingQueryCustomNotice? _buildExamStatusNotice(
     BuildContext context, {
-    required TeachingExamSession session,
+    required TeachingQueryResult<TeachingExam>? result,
     required TeachingExamStatus status,
     required CampusLoginTarget target,
-    required String? selectedTerm,
-    required String? displayedResultTerm,
     required bool isBusy,
     required bool canRetryQuery,
     required VoidCallback onQuery,
@@ -156,10 +155,11 @@ class TeachingExamPage extends StatelessWidget {
     required VoidCallback onLogin,
     required VoidCallback? onOpenOfficial,
   }) {
-    final failedSources = _failedExamSources(session);
+    if (result == null) return null;
+    final failedSources = _failedExamSources(result);
     if (failedSources.isEmpty) return null;
     if (status == TeachingExamStatus.results) {
-      final records = session.records;
+      final records = result.records;
       return TeachingQueryCustomNotice(
         includesOfficialAction: true,
         child: Column(
@@ -167,7 +167,7 @@ class TeachingExamPage extends StatelessWidget {
           children: [
             _buildResultsHeader(
               context,
-              term: displayedResultTerm ?? selectedTerm ?? '',
+              term: result.term,
               count: records.length,
             ),
             const SizedBox(height: AppSpace.md),
@@ -191,7 +191,7 @@ class TeachingExamPage extends StatelessWidget {
       return null;
     }
 
-    final statuses = session.sourceStatuses;
+    final statuses = result.sourceStatuses;
     final emptySources = [
       for (final category in TeachingExamCategory.values)
         if (statuses[category] == TeachingExamStatus.empty)
@@ -315,15 +315,14 @@ class TeachingExamPage extends StatelessWidget {
 
   TeachingQuerySliverResults _buildExamResults(
     BuildContext context, {
-    required TeachingExamSession session,
-    required String selectedTerm,
+    required TeachingQueryResult<TeachingExam> result,
     required AppVisualPolicy policy,
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final records = session.records;
-    final statuses = session.sourceStatuses;
-    final failedSources = _failedExamSources(session);
+    final records = result.records;
+    final statuses = result.sourceStatuses;
+    final failedSources = _failedExamSources(result);
     final emptySources = [
       for (final category in TeachingExamCategory.values)
         if (statuses[category] == TeachingExamStatus.empty)
@@ -355,7 +354,7 @@ class TeachingExamPage extends StatelessWidget {
           SliverToBoxAdapter(
             child: _buildResultsHeader(
               context,
-              term: selectedTerm,
+              term: result.term,
               count: records.length,
               emptySources: emptySources,
             ),

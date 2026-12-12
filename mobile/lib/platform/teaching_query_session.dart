@@ -100,6 +100,11 @@ class TeachingQuerySession<T> extends ChangeNotifier {
   List<String> get terms => _terms;
   String? get selectedTerm => _selectedTerm;
   List<T> get records => _records;
+  Map<Enum, TeachingQueryStatus> get sourceStatuses => const {};
+
+  /// Identity of the operation that owns these fields, not the WebView lifetime.
+  Object? get requestId => _requestId;
+  Object? _requestId;
 
   @protected
   Map<String, Object?> get queryMetadata => _queryMetadata;
@@ -145,6 +150,7 @@ class TeachingQuerySession<T> extends ChangeNotifier {
   }
 
   void _clear() {
+    _requestId = null;
     _stop();
     _terms = const [];
     _selectedTerm = null;
@@ -179,13 +185,14 @@ class TeachingQuerySession<T> extends ChangeNotifier {
             teachingExamVpnServiceLogin(address));
   }
 
-  Future<void> connect(CampusLoginTarget target) async {
+  Future<void> connect(CampusLoginTarget target, {Object? requestId}) async {
     if (_disposed ||
         (target != CampusLoginTarget.teaching &&
             target != CampusLoginTarget.vpn)) {
       return;
     }
     _clear();
+    _requestId = requestId ?? Object();
     _target = target;
     final generation = _generation;
     _set(TeachingQueryStatus.loading);
@@ -425,7 +432,7 @@ class TeachingQuerySession<T> extends ChangeNotifier {
         : const {'status': 'waiting'};
   }
 
-  Future<void> query(String term) async {
+  Future<void> query(String term, {Object? requestId}) async {
     final web = _web;
     final address = _queryAddress;
     if (_disposed ||
@@ -436,10 +443,13 @@ class TeachingQuerySession<T> extends ChangeNotifier {
       return;
     }
     final generation = _generation;
+    final request = _requestId = requestId ?? Object();
     _selectedTerm = term;
     _records = const [];
     _queryMetadata = const {};
     _set(TeachingQueryStatus.loading);
+    bool current() => _active(generation) && identical(request, _requestId);
+    if (!current()) return;
     try {
       final result = await _evaluate(
         web,
@@ -447,7 +457,7 @@ class TeachingQuerySession<T> extends ChangeNotifier {
         'query',
         term,
       ).timeout(TeachingQueryPolicy.timeout);
-      if (!_active(generation)) return;
+      if (!current()) return;
       final metadata = result['sources'];
       if (metadata is Map) {
         _queryMetadata = Map.unmodifiable(Map<String, Object?>.from(metadata));
@@ -471,12 +481,14 @@ class TeachingQuerySession<T> extends ChangeNotifier {
           _set(TeachingQueryStatus.unsupported);
       }
     } on TimeoutException {
-      if (_active(generation)) {
+      if (current()) {
         _clear();
+        // The failure still belongs to this request, even after discarding the DOM.
+        _requestId = request;
         _set(TeachingQueryStatus.unavailable);
       }
     } catch (_) {
-      if (_active(generation)) {
+      if (current()) {
         _queryMetadata = const {};
         _set(TeachingQueryStatus.unsupported);
       }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../application/teaching_query_controller.dart';
 import '../../data/appearance_repository.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/teaching_fitness_result.dart';
@@ -109,13 +110,12 @@ class TeachingFitnessPage extends StatelessWidget {
 
   TeachingQuerySliverResults _buildFitnessResults(
     BuildContext context, {
-    required TeachingFitnessSession session,
-    required String selectedTerm,
+    required TeachingQueryResult<TeachingFitnessResult> result,
     required AppVisualPolicy policy,
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final records = session.records;
+    final records = result.records;
 
     SliverList buildList({required bool stacked}) => SliverList.builder(
       itemCount: records.length,
@@ -154,7 +154,7 @@ class TeachingFitnessPage extends StatelessWidget {
                 Semantics(
                   header: true,
                   child: Text(
-                    '$selectedTerm 体测成绩',
+                    '${result.term} 体测成绩',
                     style: theme.textTheme.titleMedium,
                   ),
                 ),

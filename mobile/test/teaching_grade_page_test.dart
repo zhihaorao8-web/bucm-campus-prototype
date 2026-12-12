@@ -74,6 +74,7 @@ class _FakeTeachingGradeSession extends ChangeNotifier
 
   void _onSchoolSessionChanged() {
     if (disposed) return;
+    requestId = null;
     _currentTerms = const [];
     _currentSelectedTerm = null;
     _currentRecords = const [];
@@ -142,8 +143,9 @@ class _FakeTeachingGradeSession extends ChangeNotifier
   }
 
   @override
-  Future<void> connect(CampusLoginTarget target) async {
+  Future<void> connect(CampusLoginTarget target, {Object? requestId}) async {
     if (disposed) return;
+    this.requestId = requestId ?? Object();
     connectCalls.add(target);
     _currentTarget = target;
     _currentTerms = const [];
@@ -159,8 +161,15 @@ class _FakeTeachingGradeSession extends ChangeNotifier
   }
 
   @override
-  Future<void> query(String term) async {
+  Map<Enum, TeachingQueryStatus> get sourceStatuses => const {};
+
+  @override
+  Object? requestId;
+
+  @override
+  Future<void> query(String term, {Object? requestId}) async {
     if (disposed) return;
+    this.requestId = requestId ?? Object();
     queryCalls.add(term);
     _currentSelectedTerm = term;
     _currentRecords = const [];
@@ -174,6 +183,7 @@ class _FakeTeachingGradeSession extends ChangeNotifier
   @override
   void cancel() {
     if (disposed) return;
+    requestId = null;
     cancelCalls++;
     _currentTerms = const [];
     _currentSelectedTerm = null;
@@ -286,6 +296,58 @@ const _sampleGrades = <TeachingGrade>[
 ];
 
 void main() {
+  testWidgets('an earlier all-terms request cannot replace the latest grades', (
+    tester,
+  ) async {
+    final session = _FakeTeachingGradeSession();
+    session.onConnect = (_) async => session.emit(
+      status: TeachingQueryStatus.ready,
+      terms: const ['', '2026-2027-1'],
+      selectedTerm: '',
+    );
+    session.onQuery = (_) async => session.emit(
+      status: TeachingQueryStatus.results,
+      records: [_sampleGrades[session.queryCalls.length - 1]],
+    );
+    await tester.pumpWidget(
+      _wrapPage(TeachingGradePage(sessionFactory: () => session)),
+    );
+    await tester.pumpAndSettle();
+    final query = find.byKey(const ValueKey('teaching-grade-query-button'));
+    await tester.tap(query);
+    await tester.pumpAndSettle();
+    final first = session.requestId;
+    expect(find.text('合成中医基础理论'), findsOneWidget);
+    await tester.tap(query);
+    await tester.pumpAndSettle();
+    expect(session.queryCalls, ['', '']);
+    expect(session.requestId, isNot(same(first)));
+    expect(find.text('合成方剂学'), findsOneWidget);
+
+    // A missing term is not the all-terms value, even with a matching ID.
+    session.emit(
+      status: TeachingQueryStatus.empty,
+      clearSelectedTerm: true,
+      records: const [],
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('合成方剂学'), findsOneWidget);
+
+    session.requestId = first;
+    session.emit(
+      status: TeachingQueryStatus.results,
+      selectedTerm: '',
+      records: [_sampleGrades.first],
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('合成中医基础理论'), findsNothing);
+    expect(find.text('合成方剂学'), findsOneWidget);
+    session.emit(status: TeachingQueryStatus.unsupported, records: const []);
+    await tester.pumpAndSettle();
+    expect(find.text('合成方剂学'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   // Shared queues must be created outside each widget test's FakeAsync zone.
   setUpAll(() {
     expect(ClassroomLibrary.shared.revision, 0);

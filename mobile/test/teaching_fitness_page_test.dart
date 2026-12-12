@@ -73,6 +73,7 @@ class _FakeTeachingFitnessSession extends ChangeNotifier
 
   void _onSchoolSessionChanged() {
     if (disposed) return;
+    requestId = null;
     _currentTerms = const [];
     _currentSelectedTerm = null;
     _currentRecords = const [];
@@ -141,8 +142,9 @@ class _FakeTeachingFitnessSession extends ChangeNotifier
   }
 
   @override
-  Future<void> connect(CampusLoginTarget target) async {
+  Future<void> connect(CampusLoginTarget target, {Object? requestId}) async {
     if (disposed) return;
+    this.requestId = requestId ?? Object();
     connectCalls.add(target);
     _currentTarget = target;
     _currentTerms = const [];
@@ -158,8 +160,15 @@ class _FakeTeachingFitnessSession extends ChangeNotifier
   }
 
   @override
-  Future<void> query(String term) async {
+  Map<Enum, TeachingQueryStatus> get sourceStatuses => const {};
+
+  @override
+  Object? requestId;
+
+  @override
+  Future<void> query(String term, {Object? requestId}) async {
     if (disposed) return;
+    this.requestId = requestId ?? Object();
     queryCalls.add(term);
     _currentSelectedTerm = term;
     _currentRecords = const [];
@@ -173,6 +182,7 @@ class _FakeTeachingFitnessSession extends ChangeNotifier
   @override
   void cancel() {
     if (disposed) return;
+    requestId = null;
     cancelCalls++;
     _currentTerms = const [];
     _currentSelectedTerm = null;

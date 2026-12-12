@@ -74,8 +74,9 @@ class _SyntheticTeachingSession<T> extends ChangeNotifier {
   String get officialEntry => _target.entry;
   bool allowsNavigation(String? address) => _target.allows(address);
 
-  Future<void> connect(CampusLoginTarget target) async {
+  Future<void> connect(CampusLoginTarget target, {Object? requestId}) async {
     if (disposed) return;
+    this.requestId = requestId ?? Object();
     connectCalls.add(target);
     _target = target;
     _records = const [];
@@ -86,8 +87,13 @@ class _SyntheticTeachingSession<T> extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> query(String term) async {
+  Map<Enum, TeachingQueryStatus> get sourceStatuses => const {};
+
+  Object? requestId;
+
+  Future<void> query(String term, {Object? requestId}) async {
     if (disposed) return;
+    this.requestId = requestId ?? Object();
     queryCalls.add(term);
     _selectedTerm = term;
     final found = recordsByTerm[term] ?? const [];
@@ -101,6 +107,7 @@ class _SyntheticTeachingSession<T> extends ChangeNotifier {
 
   void cancel() {
     if (disposed) return;
+    requestId = null;
     _terms = const [];
     _selectedTerm = null;
     _records = const [];

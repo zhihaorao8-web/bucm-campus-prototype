@@ -11,6 +11,16 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## AO-5 教务查询结果绑定
+
+2026-12-12，基线 `codex/architecture-optimization@e44e805`。考试、成绩、体测共用[应用层查询控制器](../mobile/lib/application/teaching_query_controller.dart)。结果列表和来源提示改为读取同一份快照。保留原有手动查询、登录及官方页回退、考试部分成功、成绩按视口构建和语义索引。未改变校方脚本、认证用途或网络白名单。
+
+- **合成复现**。连续两次查询全部学期，再让合成会话发出第一次请求的结果，原页面显示了旧记录。新增成绩回归在改动前失败，改动后通过。另验证缺失学期不能代替全部学期、旧错误不能覆盖新成绩、旧考试来源不能撤下当前部分失败提示，以及取消连接立即废弃请求标识。
+- **定向检查**。考试、成绩、体测的会话与页面六套加 `navigation_motion`，改动前 76 通过、1 跳过。迁移时六项 WebVPN 场景发现预设线路被忽略，恢复独立页的初始线路后重跑，77 通过、1 跳过。跳过项为依赖 Impeller 的底栏滤镜测试。Flutter 静态分析通过。
+- **隔离模拟器**。在本阶段提交前的工作树构建 Debug 测试包，使用 Android 16 专用模拟器，开启飞行模式并确认无默认网络。`integration_test/pinned_dock_teaching_test.dart` 两项通过，覆盖 320dp 浅色 1.5 倍与深色 2 倍文字、固定和替换三个教务入口、切入零自动连接、手动连接与查询、离开后释放会话及移除。测试包已卸载，临时模拟器已回收。
+- **影响检查**。变更包含集成测试，按 `e44e805` 和 `origin/main` 两个基线预览均选中全部宿主模块。执行 `python scripts/check.py --changed --base e44e805`，文档、Java、Node、工具测试 44 项及静态分析通过，Flutter 默认 717 通过、15 跳过，目录直取专项 23 通过。
+- **验收边界**。未使用真实学校会话，未在真机或校方页面验证。合成通知能复现页面绑定问题，不能推断真实服务发生重复响应的频率。
+
 ## AO-4 会话代次与清理协调
 
 2026-12-12，基线 `codex/architecture-optimization@e24b00b`。改动前复跑 AO-2 的校园登录、目录、进度和设置四个套件，106 项通过。[退出协调器](../mobile/lib/application/school_session_controller.dart) 接管退出操作，课表适配器仅处理下载、校验和 DOM 解析。保留原生通道、凭据队列、页面文档与单次操作的失效条件，未改动存储格式、登录用途或重试交互。
