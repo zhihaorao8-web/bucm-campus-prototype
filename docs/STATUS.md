@@ -11,12 +11,20 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## 架构优化合并准备
+
+2026-12-12，目标 `main@23f200a`，工作分支 `codex/architecture-optimization`。复核时远端与本地均为 `6704de2`，领先 17 个提交、落后 0 个。模拟合并树与该提交相同，`git diff --check` 通过。以下结果对应合并准备记录写入前的提交。最终提交与目标基线、合并状态、预览和 CI 以 PR 核对为准。
+
+- **宿主回归**。对照 `origin/main` 预览选测，覆盖全部 8 个模块。运行 `python scripts/check.py --all`，文档、50 项工具测试、图标与样本、Java、Node、静态分析通过。Flutter 默认组 759 项通过、16 项跳过，目录直取专项另有 24 项通过。在 `mobile/` 运行 `flutter analyze --no-pub integration_test/` 无问题。
+- **设备与构建**。沿用 [AO-7 隔离模拟器证据](#ao-7-原生通道与构建资源)。本次复核 `5edb9fc` 的正常包名预览双包，文件长度、来源和 SHA-256 与本地核验记录相符。该提交至 `6704de2` 仅涉及文档、检查脚本与测试，应用源码和版本未变。未重跑设备测试，未在设备模拟退出部分失败，未新增真机、学校会话或实播验收。
+- **回退与停止点**。合入前保留工作分支，可在 PR 上暂停集成。若后续合入后需要整体撤回，以合入前主线为对照，按实际合入方式另提回退 PR，复核会话清理、播放、导入和 Android 通道。保留主线后续提交及已发布标签，不重写历史。
+
 ## 项目文档治理
 
 2026-12-12，基线 `codex/architecture-optimization@f090ab7`。对照 [0.64 发布说明](releases/0.64.md)、发布附件元数据与课堂入口，区分直连直播已交付和[活跃场次、物理真机待验](DEVELOPMENT_PLAN.md#轻新课堂直播)。对照隐私页补齐退出部分失败与重试说明。按实际脚本和开关默认值核对双包参数、隔离测试与 CI 选测范围。历史发布、原始需求和既有验收证据保留原貌。
 
 - [文档检查](../scripts/check.py)增加同页、跨文件标题链接校验。[合成用例](../tests/test_check.py)覆盖中文编码、重复标题、父目录引用、失效锚点、代码围栏和外链跳过。首次运行因沙箱拒绝访问临时目录失败，随后在沙箱外重跑 `python scripts/check.py --module docs --module tooling`，文档、50 项工具测试、图标与示例检查通过。
-- `--changed --base f090ab7 --dry-run` 在仅修改 Markdown 时选中 `docs`，加入共享检查脚本和测试后选择全部宿主检查。全量结果以本次推送的精确提交 CI 为准。未构建 APK，未操作设备、学校会话或逐一核验外部链接。
+- `--changed --base f090ab7 --dry-run` 在仅修改 Markdown 时选中 `docs`，加入共享检查脚本和测试后选择全部宿主检查。[`6704de2` 分支 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48971877292) 通过。未构建 APK，未操作设备、学校会话或逐一核验外部链接。
 
 ## 项目架构设计规范
 
