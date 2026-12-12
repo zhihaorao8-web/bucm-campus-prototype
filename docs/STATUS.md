@@ -11,11 +11,18 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## 项目文档治理
+
+2026-12-12，基线 `codex/architecture-optimization@f090ab7`。对照 [0.64 发布说明](releases/0.64.md)、发布附件元数据与课堂入口，区分直连直播已交付和[活跃场次、物理真机待验](DEVELOPMENT_PLAN.md#轻新课堂直播)。对照隐私页补齐退出部分失败与重试说明。按实际脚本和开关默认值核对双包参数、隔离测试与 CI 选测范围。历史发布、原始需求和既有验收证据保留原貌。
+
+- [文档检查](../scripts/check.py)增加同页、跨文件标题链接校验。[合成用例](../tests/test_check.py)覆盖中文编码、重复标题、父目录引用、失效锚点、代码围栏和外链跳过。首次运行因沙箱拒绝访问临时目录失败，随后在沙箱外重跑 `python scripts/check.py --module docs --module tooling`，文档、50 项工具测试、图标与示例检查通过。
+- `--changed --base f090ab7 --dry-run` 在仅修改 Markdown 时选中 `docs`，加入共享检查脚本和测试后选择全部宿主检查。全量结果以本次推送的精确提交 CI 为准。未构建 APK，未操作设备、学校会话或逐一核验外部链接。
+
 ## 项目架构设计规范
 
 2026-12-12，以 `codex/architecture-optimization@5edb9fc` 为源码基线。将现有分层、状态归属、异步提交与清理条件、认证和跨语言边界整理到[项目架构设计规范](ARCHITECTURE_STANDARDS.md)，并接入开发流程。保留[架构索引](ARCHITECTURE.md)作为实现和测试入口。仅更新文档，未改变业务、认证策略或阶段审核状态。
 
-对照 Dart 依赖图、控制器和原生通道核对职责。`--changed --base 5edb9fc --dry-run` 仅选中文档，`python scripts/check.py --module docs` 和 `git diff --check` 通过。另核对本次新增或修改行的 68 处本地链接（含 9 个标题锚点）及规范中 4 张表的列数。未重跑应用或设备测试。
+对照 Dart 依赖图、控制器和原生通道核对职责。`--changed --base 5edb9fc --dry-run` 仅选中文档，`python scripts/check.py --module docs` 和 `git diff --check` 通过。另核对本次新增或修改行的 68 处本地链接（含 9 个标题锚点）及规范中 4 张表的列数。本地未重跑应用或设备测试。推送后 [`f090ab7` 分支 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48970126607) 按整条分支的变更执行并通过。
 
 ## AO-7 原生通道与构建资源
 

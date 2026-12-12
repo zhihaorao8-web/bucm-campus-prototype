@@ -35,28 +35,73 @@ def changed_files(root, base):
     return sorted(result), ancestor
 
 
+def markdown_lines(text):
+    """Keep line numbers, but exclude examples inside fenced code blocks."""
+    fence = None
+    for number, line in enumerate(text.splitlines(), 1):
+        if fence:
+            marker = line.strip()
+            if marker.startswith(fence) and not marker.strip(fence[0]):
+                fence = None
+        elif opening := re.match(r' {0,3}(```+|~~~+)', line):
+            fence = opening[1]
+        else:
+            yield number, line
+
+
+def markdown_anchors(lines):
+    """GitHub-style fragments for the repository's ATX headings."""
+    anchors = set()
+    for _, line in lines:
+        if heading := re.match(r' {0,3}#{1,6}\s+(.+)', line):
+            title = re.sub(r'\s+#+$', '', heading[1].strip())
+            title = re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', title)
+            base = re.sub(r'[^\w -]', '', title.lower()).replace(' ', '-')
+            anchor = base
+            suffix = 0
+            while anchor in anchors:
+                suffix += 1
+                anchor = f'{base}-{suffix}'
+            anchors.add(anchor)
+    return anchors
+
+
 def check_docs(root=ROOT):
     # Only repository documents; never traverse ignored captures/caches.
+    root = root.resolve()
     tracked = subprocess.check_output(['git', 'ls-files', '-z', '--', '*.md'], cwd=root)
     untracked = subprocess.check_output(
         ['git', 'ls-files', '--others', '--exclude-standard', '-z', '--', '*.md'], cwd=root)
     paths = sorted(set(p.decode('utf-8') for p in (tracked + untracked).split(b'\0') if p))
-    broken, count = [], 0
+    broken, count, fragments = [], 0, 0
+    documents = {}
     for name in paths:
         path = root / name
         if not path.exists():
             continue  # A staged/unstaged deletion is not a document to read.
-        text = path.read_text(encoding='utf-8-sig')
-        for match in re.finditer(r'\[[^\]]*\]\((<[^>]+>|[^\s)]+)(?:\s+[^)]*)?\)', text):
-            target = match.group(1).strip('<>').split('#')[0]
-            if not target or re.match(r'[a-zA-Z][\w+.-]*:', target) or target.startswith('/'):
-                continue
-            count += 1
-            if not (path.parent / unquote(target)).exists():
-                broken.append(f'{name}:{text.count(chr(10), 0, match.start()) + 1}: {target}')
+        documents[path] = list(markdown_lines(path.read_text(encoding='utf-8-sig')))
+    anchors = {path: markdown_anchors(lines) for path, lines in documents.items()}
+    link = re.compile(r'\[[^\]]*\]\((<[^>]+>|[^\s)]+)(?:\s+[^)]*)?\)')
+    for path, lines in documents.items():
+        for number, line in lines:
+            for match in link.finditer(line):
+                href = match[1].strip('<>')
+                target, _, fragment = href.partition('#')
+                if re.match(r'[a-zA-Z][\w+.-]*:', target) or target.startswith('/'):
+                    continue
+                dest = (path.parent / unquote(target)).resolve() if target else path
+                if target:
+                    count += 1
+                if fragment and dest in anchors:
+                    fragments += 1
+                    valid = unquote(fragment) in anchors[dest]
+                else:
+                    valid = dest.exists()
+                if not valid:
+                    broken.append(f'{path.relative_to(root)}:{number}: {href}')
     if broken:
         raise ValueError('Missing Markdown targets:\n' + '\n'.join(broken))
-    print(f'Markdown: {count} local file targets; anchors and remote URLs not checked.', flush=True)
+    print(f'Markdown: {count} local paths, {fragments} heading links; remote URLs not checked.', flush=True)
 
 
 def check_examples():

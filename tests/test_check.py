@@ -252,6 +252,33 @@ class SelectionTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'lost.md'):
                     check.check_docs(root)
 
+    def test_document_checker_resolves_local_and_cross_file_headings(self):
+        with synthetic_directory() as folder:
+            root = Path(folder)
+            (root / 'README.md').write_text(
+                '# CI 与构建\n[本页](#ci-与构建) [重复](docs/new.md#%E8%AF%BE-1)\n'
+                '[外链](https://example.org/#unknown)\n```md\n[示例](missing.md)\n```\n',
+                encoding='utf-8')
+            (root / 'docs').mkdir()
+            (root / 'docs/new.md').write_text(
+                '## 课！\n## 课！ ##\n[返回](../README.md#ci-与构建)', encoding='utf-8')
+            with patch.object(check.subprocess, 'check_output', side_effect=[b'README.md\0', b'docs/new.md\0']):
+                with redirect_stdout(StringIO()) as output:
+                    check.check_docs(root)
+                self.assertIn('3 heading links', output.getvalue())
+
+    def test_document_checker_reports_stale_headings_including_fenced_examples(self):
+        with synthetic_directory() as folder:
+            root = Path(folder)
+            (root / 'README.md').write_text(
+                '~~~md\n## Sample\n~~~\n[broken](#sample)\n[old](new.md#old)', encoding='utf-8')
+            (root / 'new.md').write_text('## New', encoding='utf-8')
+            with patch.object(check.subprocess, 'check_output', side_effect=[b'README.md\0new.md\0', b'']):
+                with self.assertRaises(ValueError) as error:
+                    check.check_docs(root)
+                self.assertIn('README.md:4: #sample', str(error.exception))
+                self.assertIn('README.md:5: new.md#old', str(error.exception))
+
 
 class GitScopeTest(unittest.TestCase):
     def test_merge_base_rename_deletion_local_and_untracked(self):

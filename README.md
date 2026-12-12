@@ -195,7 +195,7 @@ flowchart LR
 > **认证与数据保护底线**
 > - 本人在 App 原生校园登录页或学校官方页面完成认证。主动勾选并完成校方验证后，App 才在 Android Keystore 保护下保存一组账密，可在「隐私与数据」独立清除。录播和图书馆仅在本人前台查看且需要重新认证时，使用保存的账密提交一次。验证码仅用于本次验证，认证不经开发者服务器。
 > - 始终保持正常 TLS 校验、逐跳域名与媒体路径检查；自动网络路径按服务可达性判断，**不读取 Wi-Fi 名称**或申请位置权限。
-> - 课表、录播目录及续播元数据保存在本机。退出学校会话会清除保存的账密、录播上下文与续播进度，同时保留离线课表。
+> - 课表、录播目录及续播元数据保存在本机。成功退出学校会话后，已保存的账密、录播上下文与续播进度会清除，离线课表保留。若提示「退出未完成」，部分数据可能已清除。请再次点击「退出学校会话」并确认重试。
 > - 测试诊断仅在 `debug` 包内存中保留阶段、类别、计数和耗时，不含学校地址、课程或认证内容，不自动上传。
 
 ### 验证状态概览
@@ -268,9 +268,13 @@ AndroidManifest.xml          应用唯一版本来源
 
 | 类别 | 文档入口 |
 |---|---|
-| **需求与进度** | [生效需求](docs/PROJECT_BRIEF.md) · [当前开发进度](docs/DEVELOPMENT_PLAN.md) · [验证证据](docs/STATUS.md) · [长期项目管理规范](docs/PROJECT_MANAGEMENT.md) |
-| **设计与架构** | [项目架构设计规范](docs/ARCHITECTURE_STANDARDS.md) · [架构与复用索引](docs/ARCHITECTURE.md) · [界面与交互规范](DESIGN.md) · [图标系统](docs/ICON_SYSTEM.md) · [课堂协议与恢复](docs/CLASSROOM.md) · [播放器与来源](docs/PLAYER.md) |
-| **开发与发布** | [开发入口](docs/DEVELOPMENT.md) · [Flutter 开发说明](docs/FLUTTER.md) · [分层测试](docs/TESTING.md) · [双包规范](docs/BUILD_VARIANTS.md) · [版本规范](docs/VERSIONING.md) · [工程优化台账](docs/MAINTENANCE_PLAN.md) · [第三方许可](docs/THIRD_PARTY.md) |
+| **需求与进度** | [生效需求与授权](docs/PROJECT_BRIEF.md) · [开发进度与公开版本](docs/DEVELOPMENT_PLAN.md) · [验证证据](docs/STATUS.md) · [架构优化任务单](docs/ARCHITECTURE_PLAN.md) |
+| **设计与架构** | [项目架构设计规范](docs/ARCHITECTURE_STANDARDS.md) · [架构与复用索引](docs/ARCHITECTURE.md) · [界面与交互规范](DESIGN.md) · [图标系统](docs/ICON_SYSTEM.md) · [品牌素材](design/branding/README.md) |
+| **业务规则** | [课程时间](docs/COURSE_TIME_RULES.md) · [课堂协议与恢复](docs/CLASSROOM.md) · [播放器与来源](docs/PLAYER.md) |
+| **开发与协作** | [开发入口](docs/DEVELOPMENT.md) · [Flutter 工程](mobile/README.md) · [维护说明](AGENTS.md) · [项目管理与文档分工](docs/PROJECT_MANAGEMENT.md#文档与证据分工) · [PR 模板](.github/PULL_REQUEST_TEMPLATE.md) |
+| **构建与验证** | [Android 构建与专项验证](docs/FLUTTER.md) · [分层测试](docs/TESTING.md) · [测试版诊断](docs/TEST_DIAGNOSTICS.md) · [双包规范](docs/BUILD_VARIANTS.md) · [版本规范](docs/VERSIONING.md) · [第三方许可](docs/THIRD_PARTY.md) |
+| **调研与验收方法** | [教务查询调研](docs/research/TEACHING_QUERIES.md) · [会话跨天验证](docs/research/SESSION_LONGEVITY_TEST.md) · [播放器验收](docs/research/PLAYER_ACCEPTANCE.md) |
+| **版本与历史资料** | [更新日志](CHANGELOG.md) · [历版说明与复盘](docs/releases/) · [原始需求](docs/requirements/) · [A–F 优化台账](docs/MAINTENANCE_PLAN.md) · [早期 UI 验证](docs/research/UI_VALIDATION.md) |
 
 </details>
 
