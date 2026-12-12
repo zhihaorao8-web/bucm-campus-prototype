@@ -1,4 +1,4 @@
-import 'school_adapter.dart';
+import 'school_urls.dart';
 
 /// Main documents stay on the existing school/explicit authentication boundary.
 /// HTTPS media on the observed school node is a subresource, not a login target.

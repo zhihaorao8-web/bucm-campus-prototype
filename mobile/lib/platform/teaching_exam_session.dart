@@ -19,6 +19,7 @@ class TeachingExamSession extends TeachingQuerySession<TeachingExam> {
         ),
       );
 
+  @override
   Map<TeachingExamCategory, TeachingExamStatus> get sourceStatuses => {
     for (final category in TeachingExamCategory.values)
       for (final status in TeachingExamStatus.values)

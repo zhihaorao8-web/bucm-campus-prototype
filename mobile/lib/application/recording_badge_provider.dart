@@ -4,11 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/classroom_library.dart';
 import '../domain/schedule.dart';
+import 'classroom_stores.dart';
 import 'schedule_controller.dart';
-
-final classroomLibraryProvider = Provider<ClassroomLibrary>(
-  (ref) => ClassroomLibrary.shared,
-);
 
 final recordingBadgeKeysProvider =
     NotifierProvider.autoDispose<RecordingBadgeController, Set<String>>(

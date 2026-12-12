@@ -1,12 +1,9 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/schedule_controller.dart';
+import '../../application/school_session_controller.dart';
 import '../../design/app_tokens.dart';
 import '../../platform/campus_native_login.dart';
-import '../../platform/school_adapter.dart';
 import '../common/app_controls.dart';
 import '../common/app_icon_controls.dart';
 import '../common/app_icons.dart';
@@ -31,12 +28,14 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
   bool _busy = false;
   bool? _hasSavedCredentials;
   bool _checkingCredentials = true;
+  late Future<void> _credentialCheck;
+  String? _logoutIssue;
 
   @override
   void initState() {
     super.initState();
     CampusNativeLogin.changes.addListener(_onCredentialsChanged);
-    unawaited(_refreshSavedCredentials());
+    _credentialCheck = _refreshSavedCredentials();
   }
 
   @override
@@ -46,35 +45,28 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
   }
 
   void _onCredentialsChanged() {
-    if (mounted) unawaited(_refreshSavedCredentials());
+    if (!mounted) return;
+    setState(() => _checkingCredentials = true);
+    _credentialCheck = _refreshSavedCredentials();
   }
 
   Future<void> _refreshSavedCredentials() async {
     final expected = CampusNativeLogin.revision;
+    bool? saved;
     try {
-      final saved = await CampusNativeLogin.hasSaved();
-      if (!mounted || expected != CampusNativeLogin.revision) return;
-      setState(() {
-        _hasSavedCredentials = saved;
-        _checkingCredentials = false;
-      });
-    } on MissingPluginException {
-      if (!mounted || expected != CampusNativeLogin.revision) return;
-      setState(() {
-        _hasSavedCredentials = false;
-        _checkingCredentials = false;
-      });
+      saved = await CampusNativeLogin.hasSaved();
     } catch (_) {
-      if (!mounted || expected != CampusNativeLogin.revision) return;
-      setState(() {
-        _hasSavedCredentials = null;
-        _checkingCredentials = false;
-      });
+      // No status receipt. Keep the independent clear action available.
     }
+    if (!mounted || expected != CampusNativeLogin.revision) return;
+    setState(() {
+      _hasSavedCredentials = saved;
+      _checkingCredentials = false;
+    });
   }
 
   Future<void> _runAction(Future<void> Function() action) async {
-    if (_busy) return;
+    if (!mounted || _busy) return;
     setState(() => _busy = true);
     try {
       await action();
@@ -115,6 +107,19 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
       ) ??
       false;
 
+  String _logoutFailure(SessionClearFailure failure) {
+    final items = [
+      if (!failure.libraryCleared) '录播目录',
+      if (!failure.progressCleared) '观看进度',
+      if (failure.native == NativeSessionClear.credentialsFailed) '已保存的账密',
+      if (failure.native == NativeSessionClear.webViewFailed) '网页会话',
+    ];
+    if (failure.native == NativeSessionClear.unknown) {
+      return items.isEmpty ? '无法确认学校会话是否已清除' : '退出和录播数据清理未完成';
+    }
+    return '${items.join('、')}清理未完成';
+  }
+
   Future<void> _clearSession() async {
     if (!await _confirm(
       title: '退出学校会话？',
@@ -124,13 +129,26 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
       return;
     }
     await _runAction(() async {
-      await SchoolAdapter().clearSession();
-      if (mounted) {
-        setState(() {
-          _hasSavedCredentials = false;
-          _checkingCredentials = false;
-        });
+      String? issue;
+      try {
+        await ref.read(schoolSessionControllerProvider).clearSession();
+      } on SessionClearFailure catch (failure) {
+        issue = _logoutFailure(failure);
+      } catch (_) {
+        issue = '无法确认学校会话是否已清除';
+      }
+      if (!mounted) return;
+      // The credential listener queues this read behind native cleanup.
+      await _credentialCheck;
+      if (!mounted) return;
+      if (issue == null && _hasSavedCredentials != false) {
+        issue = _hasSavedCredentials == true ? '已保存的账密清理未完成' : '无法确认账密是否已清除';
+      }
+      setState(() => _logoutIssue = issue);
+      if (issue == null) {
         showAppNotice(context, '已清除本机学校会话');
+      } else {
+        showAppNotice(context, '退出未完成，部分数据可能已清除。请再次点击「退出学校会话」重试。');
       }
     });
   }
@@ -236,7 +254,9 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
           AppArrowPreference(
             key: const ValueKey('privacy-clear-session'),
             title: '退出学校会话',
-            summary: '保留离线课表，清除录播目录、本机观看进度与已保存账密',
+            summary: _logoutIssue == null
+                ? '保留离线课表，清除录播目录、本机观看进度与已保存账密'
+                : '$_logoutIssue，点此重试',
             enabled: !_busy,
             startAction: const AppIcon(AppIcons.logOut),
             onClick: _clearSession,
@@ -253,6 +273,8 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
             title: '清除已保存的校园账号密码',
             summary: _checkingCredentials
                 ? '正在检查本机保存状态'
+                : _hasSavedCredentials == null
+                ? '无法确认本机保存状态，仍可单独清除账密'
                 : _hasSavedCredentials == false
                 ? '当前没有已保存的校园账号密码'
                 : '仅清除本机加密保存的账密，保留当前学校会话与离线课表',

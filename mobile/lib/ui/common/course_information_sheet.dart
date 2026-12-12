@@ -3,7 +3,7 @@ import 'package:flutter_miuix/miuix.dart';
 
 import '../../design/app_tokens.dart';
 import '../../domain/schedule.dart';
-import '../common/course_surface.dart';
+import 'course_surface.dart';
 
 String courseLocation(Course course) => course.place.isNotEmpty
     ? course.place

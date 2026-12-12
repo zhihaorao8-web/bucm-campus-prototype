@@ -4,31 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/data/schedule_repository.dart';
 import 'package:campus_schedule/domain/schedule.dart';
-import 'package:campus_schedule/platform/school_adapter.dart';
+import 'package:campus_schedule/platform/school_urls.dart';
 import 'package:campus_schedule/ui/schedule/week_grid.dart';
-
-Course sample({
-  String id = 'synthetic-1',
-  String name = '合成课程',
-  String teacher = '示例教师',
-  String place = '示例楼',
-  String term = '2026-2027-1',
-  String termStart = '2026-09-07',
-  int day = DateTime.monday,
-  String weeks = '1-16',
-  List<TeachingSegment> segments = const [TeachingSegment('08:30', '10:00')],
-}) => Course.fromJson({
-  'id': id,
-  'name': name,
-  'teacher': teacher,
-  'place': place,
-  'day': day,
-  'weeks': weeks,
-  'periods': [1, 2],
-  'segments': segments.map((s) => s.toJson()).toList(),
-  'semester': term,
-  'termStart': termStart,
-});
+import 'support/sample_course.dart';
+import 'support/memory_schedule_repository.dart';
 
 class _CountingTeachingSegment extends TeachingSegment {
   _CountingTeachingSegment(super.start, super.end);
@@ -39,19 +18,6 @@ class _CountingTeachingSegment extends TeachingSegment {
   String get end {
     endReads++;
     return super.end;
-  }
-}
-
-class MemoryRepository implements ScheduleRepository {
-  MemoryRepository(this.value);
-  ScheduleData value;
-  bool fail = false;
-  @override
-  Future<ScheduleData> load() async => value;
-  @override
-  Future<void> save(ScheduleData next) async {
-    if (fail) throw const FileSystemException('Synthetic write failure');
-    value = next;
   }
 }
 

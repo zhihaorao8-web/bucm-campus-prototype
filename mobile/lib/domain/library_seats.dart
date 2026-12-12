@@ -332,7 +332,7 @@ class LibraryBookingRequest {
   DateTime get weekEnd => calendarAdd(weekBegin, 6);
 
   bool matchesBooking(LibraryBooking booking, {String bookingId = ''}) {
-    if (bookingId.isNotEmpty) return booking.id == bookingId;
+    if (bookingId.isNotEmpty && booking.id != bookingId) return false;
     return booking.seat == seatLabel &&
         booking.begin == beginTimestamp &&
         booking.end == endTimestamp &&

@@ -7,7 +7,9 @@ import 'package:campus_schedule/data/classroom_library.dart';
 import 'package:campus_schedule/data/classroom_playback_progress.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
 import 'package:campus_schedule/platform/campus_native_login.dart';
-import 'package:campus_schedule/platform/school_adapter.dart';
+import 'package:campus_schedule/platform/session_epoch_guard.dart';
+import 'package:campus_schedule/application/school_session_controller.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:campus_schedule/ui/auth/campus_login_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -161,7 +163,9 @@ _installChannelMocks() {
       _ => null,
     };
   });
-  messenger.setMockMethodCallHandler(SchoolAdapter.channel, (call) async {
+  messenger.setMockMethodCallHandler(CampusNativeLogin.schoolChannel, (
+    call,
+  ) async {
     schoolCalls.add(call.method);
     return null;
   });
@@ -169,7 +173,7 @@ _installChannelMocks() {
     messenger.setMockMethodCallHandler(paths, null);
     messenger.setMockMethodCallHandler(CampusNativeLogin.channel, null);
     messenger.setMockMethodCallHandler(CampusNativeLogin.actionsChannel, null);
-    messenger.setMockMethodCallHandler(SchoolAdapter.channel, null);
+    messenger.setMockMethodCallHandler(CampusNativeLogin.schoolChannel, null);
     if (folder.existsSync()) folder.deleteSync(recursive: true);
   });
 
@@ -477,6 +481,98 @@ void main() {
     expect(CampusNativeLogin.parseProbe({'form': 'other'}), isNull);
     expect(CampusNativeLogin.parseProbe(null), isNull);
   });
+
+  test('logout observers read credentials after the native clear', () async {
+    final mocks = _installChannelMocks();
+    var saved = true;
+    final events = <String>[];
+    mocks.setHandler((call) async {
+      events.add(call.method);
+      return saved;
+    });
+    late Future<bool> refreshed;
+    void refresh() => refreshed = CampusNativeLogin.hasSaved();
+    CampusNativeLogin.changes.addListener(refresh);
+    addTearDown(() => CampusNativeLogin.changes.removeListener(refresh));
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(CampusNativeLogin.schoolChannel, (
+          call,
+        ) async {
+          expect(call.method, 'clearSession');
+          events.add('clearSession');
+          saved = false;
+          return null;
+        });
+    await CampusNativeLogin.clearWithSession();
+    expect(await refreshed, isFalse);
+    expect(events, ['clearSession', 'hasSaved']);
+  });
+
+  test(
+    'logout reports only acknowledged native steps and accepts retry',
+    () async {
+      final mocks = _installChannelMocks();
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var attempts = 0;
+      String? failure;
+      messenger.setMockMethodCallHandler(CampusNativeLogin.schoolChannel, (
+        call,
+      ) async {
+        attempts++;
+        if (failure != null) {
+          throw PlatformException(code: failure, message: 'synthetic-detail');
+        }
+        return null;
+      });
+      final session = ProviderContainer.test().read(
+        schoolSessionControllerProvider,
+      );
+      final epoch = schoolSessionEpoch.capture();
+      final revision = CampusNativeLogin.revision;
+      const errors = {
+        'CREDENTIAL_CLEAR': NativeSessionClear.credentialsFailed,
+        'WEBVIEW_PREPARE': NativeSessionClear.webViewFailed,
+        'WEBVIEW_CLEAR': NativeSessionClear.webViewFailed,
+        'OTHER': NativeSessionClear.unknown,
+      };
+      for (final entry in errors.entries) {
+        failure = entry.key;
+        final next = attempts + 1;
+        final clearing = session.clearSession();
+        expect(schoolSessionEpoch.capture(), epoch + next);
+        expect(CampusNativeLogin.revision, revision + next);
+        await expectLater(
+          clearing,
+          throwsA(
+            isA<SessionClearFailure>()
+                .having((e) => e.native, 'native', entry.value)
+                .having((e) => e.libraryCleared, 'directory', isTrue)
+                .having((e) => e.progressCleared, 'progress', isTrue)
+                .having(
+                  (e) => e.toString(),
+                  'message',
+                  isNot(contains('synthetic-detail')),
+                ),
+          ),
+        );
+      }
+      failure = null;
+      await session.clearSession();
+      expect(attempts, errors.length + 1);
+      expect(
+        await CampusNativeLogin.save(
+          const CampusCredentials(
+            account: _syntheticAccount,
+            password: _syntheticPassword,
+          ),
+          revision: revision,
+        ),
+        isFalse,
+      );
+      expect(mocks.credentialCalls, isEmpty);
+    },
+  );
 
   test(
     'credential serial queue blocks stale revisions and isolates errors',
@@ -998,7 +1094,9 @@ void main() {
       await tester.pump();
 
       await tester.runAsync(() async {
-        final clearFuture = SchoolAdapter().clearSession();
+        final clearFuture = ProviderContainer.test()
+            .read(schoolSessionControllerProvider)
+            .clearSession();
         saveGate.complete();
         await clearFuture;
       });
@@ -2014,6 +2112,63 @@ void main() {
       );
       expect(find.text('账号或密码错误，请修改密码后重试。'), findsOneWidget);
       expect(mocks.credentialCalls, isEmpty);
+      // A later clean document on this route must not override manual fallback.
+      errorView.controller.executeAsync = (_, _) => {
+        'form': 'password',
+        'error': 'none',
+      };
+      errorView.visit(_classroomCas);
+      await tester.pumpAndSettle();
+      expect(mocks.credentialCalls, isEmpty);
+      expect(
+        find.byKey(const ValueKey('campus-login-password-form')),
+        findsOneWidget,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'recovery expiring in the credential queue cannot read or retry later',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+      final gate = Completer<bool>();
+      mocks.setHandler((call) async {
+        if (call.method == 'hasSaved') return gate.future;
+        return null;
+      });
+      final view = await _openPage(
+        tester,
+        platform,
+        <bool>[],
+        target: CampusLoginTarget.library,
+        recoverSavedCredentials: true,
+      );
+      final blockingRead = CampusNativeLogin.hasSaved();
+      var submissions = 0;
+      view.controller.executeAsync = (_, args) {
+        if (args['account'] != null) submissions++;
+        return {'form': 'password', 'error': 'none'};
+      };
+      view.visit(_libraryCas, loaded: false);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('正在读取并自动登录'), findsOneWidget);
+      await tester.pump(CampusLoginPolicy.asyncReadinessTimeout);
+      await tester.pump();
+      final password = find.byKey(const ValueKey('campus-login-password-form'));
+      expect(password, findsOneWidget);
+      gate.complete(true);
+      await tester.pump();
+      expect(await blockingRead, isTrue);
+      view.visit(_libraryCas);
+      await tester.pumpAndSettle();
+      expect(mocks.credentialCalls.map((call) => call.method), ['hasSaved']);
+      expect(submissions, 0);
+      expect(password, findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
     },
@@ -2201,7 +2356,9 @@ void main() {
       // 6. School session clear while takeForRecovery is pending.
       final sessionRun = await startPendingRecovery();
       await tester.runAsync(() async {
-        final clearSessionFuture = SchoolAdapter().clearSession();
+        final clearSessionFuture = ProviderContainer.test()
+            .read(schoolSessionControllerProvider)
+            .clearSession();
         sessionRun.gate.complete(syntheticPair);
         await clearSessionFuture;
       });

@@ -30,18 +30,41 @@ class ClassroomImportCollection {
       _matches = List.unmodifiable(matches);
       _index = 0;
       _sources.clear();
-    } else if (matches.map((c) => c.id).join('\u0000') !=
-        _matches!.map((c) => c.id).join('\u0000')) {
+    } else if (matches.length != _matches!.length ||
+        matches.indexed.any(
+          (entry) => !_sameSource(entry.$2, _matches![entry.$1]),
+        )) {
       throw const FormatException('同名课程目录已变化');
     }
-    while (_index < _matches!.length && _completed.containsKey(nextSource.id)) {
-      _sources.add(_completed[nextSource.id]!);
+    _reuseCompleted();
+  }
+
+  bool _sameSource(ClassroomCourse a, ClassroomCourse b) =>
+      a.id == b.id &&
+      a.semester == b.semester &&
+      classroomName(a.name) == classroomName(b.name);
+
+  void _reuseCompleted() {
+    while (!complete) {
+      final saved = _completed[nextSource.id];
+      if (saved == null || !_sameSource(saved.course, nextSource)) return;
+      _sources.add(saved);
       _index++;
     }
   }
 
+  Set<String> get reusableSourceIds => {
+    for (final source in _matches ?? const <ClassroomCourse>[])
+      if (_completed[source.id] case final saved?
+          when _sameSource(saved.course, source))
+        source.id,
+  };
+
   /// Return a page to navigate to, or null when this source is complete.
   int? addPage(RecordingPage page, DateTime now) {
+    if (_matches == null || complete || !_sameSource(page.course, nextSource)) {
+      throw const FormatException('录播来源已变化');
+    }
     if (page.page != _pages.length + 1) return _pages.length + 1;
     if (page.total > ClassroomLimits.records ||
         _pages.length >= ClassroomLimits.pages) {
@@ -54,6 +77,7 @@ class ClassroomImportCollection {
     _sources.add(saved);
     _index++;
     _pages.clear();
+    _reuseCompleted();
     return null;
   }
 

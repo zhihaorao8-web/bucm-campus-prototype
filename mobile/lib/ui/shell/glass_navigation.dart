@@ -202,7 +202,8 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   double _trackWidth = 0;
   double _trackHeight = 0;
   late double _externalCurrent;
-  late int _count;
+  late List<GlassNavigationItem> _items;
+  int get _count => _items.length;
 
   bool get _interactive => _motionEnabled && _trackWidth > 0;
   double get _clampedLift => _liftSpring.value.clamp(0.0, 1.0);
@@ -219,9 +220,8 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   void initState() {
     super.initState();
     final settings = ref.read(currentAppearanceProvider);
-    _count =
-        (widget.items ?? GlassNavigation.itemsFor(settings.pinnedDockFeature))
-            .length;
+    _items =
+        widget.items ?? GlassNavigation.itemsFor(settings.pinnedDockFeature);
     _externalCurrent = _currentFor(_count);
     _xSpring = _DockSpring(_externalCurrent);
     _ticker = createTicker(_onTick);
@@ -311,21 +311,22 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
         widget.items ?? GlassNavigation.itemsFor(settings.pinnedDockFeature);
     final policy = AppVisualPolicy.of(context, settings);
     final glass = settings.floating && policy.liquidGlass;
-    _syncPosition(
-      activeItems.length,
-      glass && !policy.reducedMotion,
-      notify: notify,
-    );
+    _syncPosition(activeItems, glass && !policy.reducedMotion, notify: notify);
   }
 
-  void _syncPosition(int count, bool motionEnabled, {required bool notify}) {
-    final current = _currentFor(count);
+  void _syncPosition(
+    List<GlassNavigationItem> items,
+    bool motionEnabled, {
+    required bool notify,
+  }) {
+    final current = _currentFor(items.length);
     final selectionMoved = current != _externalCurrent;
     _externalCurrent = current;
     _motionEnabled = motionEnabled;
-    final countChanged = _count != count;
-    _count = count;
-    if (countChanged || !motionEnabled) {
+    // A slot can change destination without changing the number of tabs.
+    final itemsChanged = !listEquals(_items, items);
+    _items = items;
+    if (itemsChanged || !motionEnabled) {
       _clearPointer();
       _suppressNextPress = false;
       _snap(_liftSpring, 0, notify: notify);

@@ -22,18 +22,18 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
       final page = data['state'] == 'records'
           ? RecordingPage.fromJson(data)
           : null;
-      if (page != null) {
-        livePage = page.page;
-        liveCourse = page.course.id;
+      if (!currentDocument(tab, ticket)) {
+        return;
       }
       valid =
           page != null &&
           page.course.id == selected?.id &&
           page.course.semester == localCourse.semester;
+      if (valid) courseController.setDocument(page.course, page.page);
     } catch (_) {
       /* Reconnect if the retained document was lost. */
     }
-    if (mounted && ticket == generation && !valid) {
+    if (currentDocument(tab, ticket) && !valid) {
       await connect();
     }
   }

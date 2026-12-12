@@ -3,14 +3,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/classroom_bulk_import_queue.dart';
-import '../../application/classroom_connection_coordinator.dart';
+import '../../application/classroom_course_controller.dart';
 import '../../application/classroom_connection_status.dart';
+import '../../application/classroom_import_collection.dart';
 import '../../application/classroom_import_coordinator.dart';
 import '../../application/classroom_import_progress.dart';
 import '../../application/classroom_live_controller.dart';
 import '../../application/classroom_playback_preparation.dart';
+import '../../application/classroom_stores.dart';
 import '../../config/classroom_limits.dart';
 import '../../config/network_policy.dart';
 import '../../config/runtime_config.dart';
@@ -37,14 +40,14 @@ import 'classroom_native_view.dart';
 import 'classroom_player_page.dart';
 import 'classroom_player_route.dart';
 import 'classroom_webview_shell.dart';
-import '../schedule/course_information_sheet.dart';
+import '../common/course_information_sheet.dart';
 
 part 'classroom_document_reader.dart';
 part 'classroom_webview_events.dart';
 
 /// Course UI reuses the official WebView session for bounded entry navigation
 /// and metadata. Direct recovery uses the scoped campus login route.
-class ClassroomCoursePage extends StatefulWidget {
+class ClassroomCoursePage extends ConsumerStatefulWidget {
   const ClassroomCoursePage({
     super.key,
     required this.course,
@@ -77,10 +80,11 @@ class ClassroomCoursePage extends StatefulWidget {
   final Future<bool> Function(BuildContext)? liveSignIn;
   final VoidCallback? onOpenLiveCourseCenter;
   @override
-  State<ClassroomCoursePage> createState() => _ClassroomCoursePageState();
+  ConsumerState<ClassroomCoursePage> createState() =>
+      _ClassroomCoursePageState();
 }
 
-class _ClassroomCoursePageState extends State<ClassroomCoursePage>
+class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     with WidgetsBindingObserver {
   void _updatePage(VoidCallback update) => setState(update);
 
@@ -90,10 +94,17 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   ClassroomCourse? selected;
   RecordingPage? recordings;
   int active = 0, recordTab = 0, catalogTab = 0, section = 0, attempts = 0;
-  late final connection = ClassroomConnectionCoordinator(probe: widget.probe);
+  late final courseController = ClassroomCourseController(probe: widget.probe);
+  late final connection = courseController.connection;
+  ClassroomPlaybackRequest? get pending => courseController.pending;
+  bool get campusLoginOpen => courseController.loginOpen;
   int get generation => connection.generation;
+  bool currentDocument(ClassroomSchoolTab tab, int ticket) =>
+      mounted &&
+      connection.current(ticket) &&
+      tabs.contains(tab) &&
+      tabs[active] == tab;
   final scripts = ClassroomPageScripts();
-  int playbackGeneration = 0;
   bool _showWeb = false;
   bool get showWeb => _showWeb;
   set showWeb(bool visible) {
@@ -116,36 +127,26 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   bool foreground = true;
   final cache = ClassroomSessionCache.shared;
   late int cacheRevision;
-  late final library = widget.library ?? ClassroomLibrary.shared;
-  late final ClassroomImportCoordinator importCoordinator;
-  int get libraryRevision => importCoordinator.revision;
+  late final ClassroomLibrary library =
+      widget.library ?? ref.read(classroomLibraryProvider);
+  late final ClassroomPlaybackProgressStore progressStore =
+      widget.progressStore ?? ref.read(classroomProgressStoreProvider);
+  late ClassroomImportCoordinator importCoordinator;
   ClassroomArchive? archive;
-  ClassroomRecording? queuedPlayback;
-  bool playbackLoginAttempted = false, campusLoginOpen = false;
-  bool directoryLoginAttempted = false;
   bool _liveCourseCenter = false;
   ClassroomLiveController? _liveController;
   MethodChannel get _liveChannel =>
       widget.livePlaybackChannel ?? classroomPlaybackChannel;
   final GlobalKey liveWatchButtonKey = GlobalKey();
   int _liveEntryRevision = 0;
-  int playbackSession = 0;
   GlobalKey? playbackButton;
   bool playbackReducedMotion = false;
-  String? queuedCourseId;
-  bool autoCollecting = false;
-  late final collection = importCoordinator.collection;
-  List<ClassroomCourse>? get importMatches => collection.matches;
-  int get sourceIndex => collection.sourceIndex;
-  bool get collecting => bulk || autoCollecting;
-  int queuedPage = 1;
-  int? livePage;
-  String? liveCourse;
+  ClassroomImportCollection get collection => importCoordinator.collection;
+  bool get collecting => bulk || importCoordinator.collecting;
   bool needsCatalog = false, authVisible = false;
   late final queue = ClassroomBulkImportQueue(importProgress.items.length);
   int get importIndex => queue.index;
   bool get importFinished => queue.finished;
-  bool importingPage = false;
   List<RecordingPage> get importPages => collection.pages;
   Map<String, ClassroomArchive> get completedArchives => collection.completed;
   late final importProgress = ClassroomImportProgress(
@@ -182,15 +183,18 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
       if (scroll.hasClients) lastOffset = scroll.offset;
     });
     importCoordinator = ClassroomImportCoordinator(library: library);
-    if (!bulk) {
-      _stopSessionListener = schoolSessionEpoch.listen(schoolSessionCleared);
-    }
+    _stopSessionListener = schoolSessionEpoch.listen(schoolSessionCleared);
     if (bulk) {
       importProgress.update(0, ImportTaskStatus.running);
+      final session = schoolSessionEpoch.capture();
       final workspace = cache.takeWorkspace();
       cache.clear();
       cacheRevision = cache.revision;
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!schoolSessionEpoch.isCurrent(session)) {
+          if (workspace != null) cache.release(workspace.view);
+          return;
+        }
         unawaited(startWorkspace(workspace));
       });
       return;
@@ -202,8 +206,10 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
       recordings = recent.records;
       selected = recent.records.course;
       fetchedAt = recent.fetchedAt;
-      livePage = recent.documentPage ?? recent.records.page;
-      liveCourse = recent.records.course.id;
+      courseController.setDocument(
+        recent.records.course,
+        recent.documentPage ?? recent.records.page,
+      );
       restored = true;
       validateRestored = true;
       rememberedAttempted = true;
@@ -225,8 +231,11 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     }
     if (!synthetic) {
       busy = true;
+      final session = schoolSessionEpoch.capture();
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(loadArchive());
+        if (mounted && schoolSessionEpoch.isCurrent(session)) {
+          unawaited(loadArchive());
+        }
       });
     }
   }
@@ -288,7 +297,6 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     collection.reset();
     if (!bulk) {
       setState(() {
-        autoCollecting = false;
         recordings = archive!.pages.first;
         selected = recordings!.course;
         busy = showWeb = manualWeb = false;
@@ -325,23 +333,15 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     ClassroomSchoolTab tab,
     RecordingPage page,
   ) async {
-    if (!mounted || importingPage || importFinished) return;
-    importingPage = true;
-    try {
-      final nextPage = collection.addPage(page, DateTime.now());
-      if (nextPage != null) {
-        await changePage(nextPage);
-        return;
-      }
-      if (!collection.complete) {
-        await navigateOfficial(tab, {
-          'action': 'catalogRoute',
-        }, ClassroomTabPurpose.browse);
-      } else {
-        await finishNameImport(tab);
-      }
-    } catch (_) {
-      if (mounted) {
+    if (!mounted || importFinished) return;
+    final ticket = generation;
+    await importCoordinator.readOnce(() async {
+      try {
+        await followImportStep(tab, importCoordinator.acceptPage(page));
+      } catch (_) {
+        if (!currentDocument(tab, ticket)) {
+          return;
+        }
         setState(() {
           fetchedAt = null;
           busy = false;
@@ -356,20 +356,35 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
           }
         });
       }
-    } finally {
-      importingPage = false;
-    }
+    });
   }
 
-  Future<void> finishNameImport(ClassroomSchoolTab tab) async {
-    final saved = await importCoordinator.commit(
-      localCourse,
-      active: () => mounted,
-    );
-    if (!mounted || saved == null) return;
-    if (!bulk) archive = saved;
-    if (bulk) importProgress.update(importIndex, ImportTaskStatus.completed);
-    await nextImport(tab);
+  Future<void> followImportStep(
+    ClassroomSchoolTab tab,
+    ClassroomImportStep step,
+  ) async {
+    switch (step) {
+      case ReadSource(:final course):
+        await choose(tab, course);
+      case ReadSourcePage(:final page):
+        await changePage(page);
+      case ReopenCatalog():
+        await navigateOfficial(tab, {
+          'action': 'catalogRoute',
+        }, ClassroomTabPurpose.browse);
+      case SaveSourceGroup():
+        final ticket = generation;
+        final saved = await importCoordinator.commit(
+          localCourse,
+          active: () => currentDocument(tab, ticket),
+        );
+        if (!mounted || saved == null) return;
+        if (!bulk) archive = saved;
+        if (bulk) {
+          importProgress.update(importIndex, ImportTaskStatus.completed);
+        }
+        await nextImport(tab);
+    }
   }
 
   Future<void> collectNameMatches(
@@ -388,69 +403,54 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
       }
       return;
     }
-    collection.prepare(matches);
-    if (!collection.complete && AppFeatures.directCatalog) {
-      final ticket = generation;
-      bool activeRead() =>
-          mounted &&
-          foreground &&
-          connectionPhase != ClassroomConnectionPhase.authentication &&
-          ticket == generation &&
-          tabs.contains(tab) &&
-          libraryRevision == library.revision;
-      try {
-        final outcome = await importCoordinator.readDirect(
-          semester: localCourse.semester,
-          courses: matches,
-          call: (command) => scripts.directory(tab.controller!, command),
-          active: activeRead,
-        );
-        if (!activeRead()) return;
-        if (outcome == DirectoryCollectionResult.ready) {
-          assert(() {
-            debugPrint('CampusDirectoryTransport=direct');
-            return true;
-          }());
-          // Commit only after the entire name group was verified. The official
-          // page stays at the catalog; playback must restore its own source.
-          livePage = null;
-          liveCourse = null;
-          await finishNameImport(tab);
-          return;
-        }
-        assert(() {
-          debugPrint('CampusDirectoryTransport=fallback');
-          return true;
-        }());
-      } on ClassroomApiFailure catch (error) {
-        if (!activeRead()) return;
-        if (error.state == 'authentication') {
-          requireAuthentication(tab);
-          return;
-        }
-        setState(() {
-          busy = false;
-          fetchedAt = null;
-          connectionPhase = error.state == 'forbidden'
-              ? ClassroomConnectionPhase.forbidden
-              : ClassroomConnectionPhase.failed;
-          message = '学校录播目录未能完整读取，原目录保留。请重新连接后重试。';
-          if (bulk) {
-            importProgress.update(
-              importIndex,
-              ImportTaskStatus.failed,
-              message,
-            );
-          }
-        });
+    final ticket = generation;
+    bool activeRead() =>
+        currentDocument(tab, ticket) &&
+        foreground &&
+        connectionPhase != ClassroomConnectionPhase.authentication &&
+        importCoordinator.valid;
+    final tryDirect = AppFeatures.directCatalog && !collection.complete;
+    final ClassroomImportStep? step;
+    try {
+      step = await importCoordinator.startGroup(
+        matches: matches,
+        direct: tryDirect
+            ? (command) => scripts.directory(tab.controller!, command)
+            : null,
+        active: activeRead,
+      );
+      if (!activeRead() || step == null) return;
+    } on ClassroomApiFailure catch (error) {
+      if (!activeRead()) return;
+      if (error.state == 'authentication') {
+        requireAuthentication(tab);
         return;
       }
+      setState(() {
+        busy = false;
+        fetchedAt = null;
+        connectionPhase = error.state == 'forbidden'
+            ? ClassroomConnectionPhase.forbidden
+            : ClassroomConnectionPhase.failed;
+        message = '学校录播目录未能完整读取，原目录保留。请重新连接后重试。';
+        if (bulk) {
+          importProgress.update(importIndex, ImportTaskStatus.failed, message);
+        }
+      });
+      return;
     }
-    if (collection.complete) {
-      await finishNameImport(tab);
-    } else {
-      await choose(tab, importMatches![sourceIndex]);
+    if (tryDirect) {
+      assert(() {
+        debugPrint(
+          step is SaveSourceGroup
+              ? 'CampusDirectoryTransport=direct'
+              : 'CampusDirectoryTransport=fallback',
+        );
+        return true;
+      }());
+      if (step is SaveSourceGroup) courseController.forgetDocument();
     }
+    await followImportStep(tab, step);
   }
 
   Future<void> refreshRecordings() async {
@@ -472,8 +472,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
       return true;
     }
 
-    queuedPlayback = null;
-    queuedCourseId = null;
+    courseController.cancelPlayback();
     if (archive == null) {
       await changePage(recordings!.page);
       return;
@@ -488,7 +487,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
           library: library,
           probe: widget.probe,
           onImportResult: (value) => outcome = value,
-          progressStore: widget.progressStore,
+          progressStore: progressStore,
         ),
       ),
     );
@@ -556,14 +555,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     for (final tab in tabs) {
       tab.loadTimer?.cancel();
     }
-    connection.dispose();
-    playbackGeneration++;
-    unawaited(
-      classroomPlaybackChannel
-          .invokeMethod<void>('cancel')
-          .catchError((Object _) {}),
-    );
-    connection.cancelPoll();
+    courseController.dispose();
     final index = recordTab;
     ClassroomSchoolTab? retained;
     if (!bulk &&
@@ -585,7 +577,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
         entry: entry!,
         fetchedAt: fetchedAt!,
         offset: lastOffset,
-        documentPage: livePage,
+        documentPage: courseController.documentPage,
       );
       WidgetsBinding.instance.addPostFrameCallback((_) {
         cache.put(localCourse, saved, revision: cacheRevision);
@@ -635,26 +627,20 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     bool revealWeb, {
     bool liveCourseCenter = false,
   }) async {
+    if (!importCoordinator.valid) {
+      importCoordinator = ClassroomImportCoordinator(library: library);
+      cacheRevision = cache.revision;
+    }
     _liveCourseCenter = liveCourseCenter;
-    directoryLoginAttempted = false;
     fetchedAt = null;
     readProgress.reset();
-    livePage = null;
-    liveCourse = null;
     freshReadPending = true;
     needsCatalog = false;
     restored = false;
     authVisible = false;
     automaticEntry = !liveCourseCenter;
     automaticPath = mode == ClassroomAccess.automatic;
-    playbackGeneration++;
-    unawaited(
-      classroomPlaybackChannel
-          .invokeMethod<void>('cancel')
-          .catchError((Object _) {}),
-    );
-    final ticket = connection.advance();
-    connection.cancelPoll();
+    final ticket = courseController.reconnect();
     setState(() {
       // A new selection must not display or keep callbacks from the old login.
       showWeb = loading = manualWeb = false;
@@ -669,9 +655,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     setState(() {
       tabs.clearTabs(cache);
       catalog = null;
-      recordings = queuedPlayback == null
-          ? null
-          : archive?.sourcePage(queuedCourseId ?? '', queuedPlayback!.id);
+      recordings = archive == null ? null : pending?.source;
       selected = null;
       rememberedAttempted = false;
       active = recordTab = catalogTab = 0;
@@ -682,8 +666,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
       entry = switch ((mode, decision.mode)) {
         _ when liveCourseCenter => SchoolEndpoints.classroomCourses,
         (ClassroomAccess.automatic, ClassroomAccess.direct) => classroomProbe,
-        (ClassroomAccess.direct, _)
-            when playbackLoginAttempted && queuedPlayback != null =>
+        (ClassroomAccess.direct, _) when pending?.loginAttempted == true =>
           SchoolEndpoints.classroomCourses,
         _ => decision.url,
       };
@@ -701,7 +684,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
 
   Future<bool> fallbackToVpn() async {
     if (!automaticPath ||
-        (recordings != null && queuedPlayback == null) ||
+        (recordings != null && pending == null) ||
         catalog != null ||
         selected != null) {
       return false;
@@ -715,7 +698,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     ClassroomSchoolTab tab, {
     bool stayOnService = false,
   }) {
-    final hasPendingPlayback = queuedPlayback != null;
+    final hasPendingPlayback = pending != null;
     if (hasPendingPlayback && !stayOnService) {
       unawaited(recoverQueuedPlayback());
       return;
@@ -758,8 +741,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   Future<void> recoverDirectoryLogin(ClassroomSchoolTab tab) async {
     final web = tab.controller;
     if (web == null ||
-        directoryLoginAttempted ||
-        campusLoginOpen ||
+        !courseController.canRecoverDirectory ||
         section != 0 ||
         Uri.tryParse(entry ?? '')?.host != SchoolEndpoints.classroomHost) {
       return;
@@ -783,13 +765,11 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
       final address = (await web.getUrl())?.toString();
       if (address == null ||
           !current() ||
-          directoryLoginAttempted ||
-          campusLoginOpen ||
           CampusNativeLogin.serviceFor(address, CampusLoginTarget.classroom) ==
               null) {
         return;
       }
-      directoryLoginAttempted = true;
+      if (!courseController.claimDirectoryLogin()) return;
       hasSaved = await CampusNativeLogin.hasSavedForRecovery();
       if ((await web.getUrl())?.toString() != address ||
           !current() ||
@@ -801,20 +781,19 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     }
 
     if (!mounted) return;
-    campusLoginOpen = true;
     connection.cancelPoll();
     bool available;
     try {
-      available = await openCampusLogin(
-        context,
-        target: CampusLoginTarget.classroom,
-        reason: hasSaved ? '重新认证后继续获取录播' : '登录后继续获取录播',
-        recoverSavedCredentials: hasSaved,
+      available = await courseController.login(
+        () => openCampusLogin(
+          context,
+          target: CampusLoginTarget.classroom,
+          reason: hasSaved ? '重新认证后继续获取录播' : '登录后继续获取录播',
+          recoverSavedCredentials: hasSaved,
+        ),
       );
     } on Exception {
       available = false;
-    } finally {
-      campusLoginOpen = false;
     }
     if (!current(returned: true)) return;
     if (available) {
@@ -831,12 +810,11 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   }
 
   void stopPlaybackRecovery(ClassroomConnectionPhase phase, String detail) {
-    playbackGeneration++;
+    courseController.cancelPlayback();
+    courseController.forgetDocument();
     connection.advance();
     connection.cancelPoll();
     setState(() {
-      queuedPlayback = null;
-      queuedCourseId = null;
       playbackButton = null;
       tabs.clearTabs(cache);
       active = recordTab = catalogTab = 0;
@@ -855,13 +833,16 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     _liveCourseCenter = false;
     archive = null;
     recordings = null;
+    collection.reset();
     stopPlaybackRecovery(ClassroomConnectionPhase.paused, '学校会话已清除，请重新连接录播。');
   }
 
   Future<void> recoverQueuedPlayback() async {
-    final record = queuedPlayback;
-    if (record == null || campusLoginOpen || section != 0) return;
-    if (playbackLoginAttempted) {
+    final request = pending;
+    if (request == null || campusLoginOpen || section != 0 || !foreground) {
+      return;
+    }
+    if (!courseController.claimPlaybackLogin(request)) {
       stopPlaybackRecovery(
         ClassroomConnectionPhase.authentication,
         '学校会话仍不可用，请重新选择回放后再试。',
@@ -871,7 +852,6 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     final route = Uri.tryParse(entry ?? '')?.host == SchoolEndpoints.vpnHost
         ? ClassroomAccess.vpn
         : ClassroomAccess.direct;
-    playbackLoginAttempted = campusLoginOpen = true;
     connection.advance();
     connection.cancelPoll();
     TestDiagnostics.shared.record(TestEvent.authenticationNeeded);
@@ -884,20 +864,22 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
       connectionPhase = ClassroomConnectionPhase.authentication;
       message = '登录后继续观看当前回放。';
     });
-    final available = await openCampusLogin(
-      context,
-      target: route == ClassroomAccess.vpn
-          ? CampusLoginTarget.vpn
-          : CampusLoginTarget.classroom,
-      reason: '重新认证后继续观看当前回放',
-      recoverSavedCredentials: !bulk && route == ClassroomAccess.direct,
-    );
-    campusLoginOpen = false;
-    if (!mounted ||
-        !identical(queuedPlayback, record) ||
-        !schoolSessionEpoch.isCurrent(playbackSession)) {
-      return;
+    bool available;
+    try {
+      available = await courseController.login(
+        () => openCampusLogin(
+          context,
+          target: route == ClassroomAccess.vpn
+              ? CampusLoginTarget.vpn
+              : CampusLoginTarget.classroom,
+          reason: '重新认证后继续观看当前回放',
+          recoverSavedCredentials: !bulk && route == ClassroomAccess.direct,
+        ),
+      );
+    } on Exception {
+      available = false;
     }
+    if (!mounted || pending != request) return;
     if (!available) {
       stopPlaybackRecovery(
         ClassroomConnectionPhase.paused,
@@ -1038,7 +1020,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     });
     try {
       final data = await script(tab, {'action': 'snapshot'});
-      if (!mounted || ticket != generation || !tabs.contains(tab)) return;
+      if (!currentDocument(tab, ticket)) return;
       // catalogRoute exists only inside the classroom SPA. A portal/login
       // document must re-enter through the entry coordinator instead.
       if (data['state'] == 'catalog' || data['state'] == 'records') {
@@ -1053,7 +1035,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
         scheduleRead(tab, restart: true);
       }
     } catch (_) {
-      if (mounted && ticket == generation) {
+      if (currentDocument(tab, ticket)) {
         setState(() {
           busy = false;
           connectionPhase = ClassroomConnectionPhase.failed;
@@ -1079,13 +1061,12 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   }
 
   Future<void> changeCourse() async {
-    queuedPlayback = null;
     await refreshRecordings();
   }
 
   Future<void> changePage(int page) async {
     if (!mounted || (tabs.isEmpty && archive == null)) return;
-    if (!bulk && archive != null && queuedPlayback == null) {
+    if (!bulk && archive != null && pending == null) {
       if (page >= 1 && page <= archive!.pages.length) {
         setState(() => recordings = archive!.pages[page - 1]);
       }
@@ -1096,17 +1077,21 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     freshReadPending = true;
     restored = false;
     final tab = tabs[recordTab];
+    final ticket = generation;
     setState(() {
       busy = true;
       message = null;
     });
     try {
       final value = await script(tab, {'action': 'page', 'page': page});
+      if (!currentDocument(tab, ticket)) {
+        return;
+      }
       if (value['state'] != 'opening') throw const FormatException();
       active = recordTab;
       scheduleRead(tab, restart: true);
     } catch (_) {
-      if (mounted) {
+      if (currentDocument(tab, ticket)) {
         setState(() {
           busy = false;
           message = '录播分页未能加载，请重新读取。';
@@ -1119,73 +1104,58 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
     ClassroomRecording record, {
     String? sourceCourseId,
     GlobalKey? button,
-    bool resumeRequest = false,
   }) async {
-    if (busy || !record.published) return;
-    if (!resumeRequest) {
-      playbackLoginAttempted = false;
-      playbackSession = schoolSessionEpoch.capture();
-    } else if (!schoolSessionEpoch.isCurrent(playbackSession)) {
-      return;
-    }
-    if (button != null) {
-      playbackButton = button;
-      playbackReducedMotion =
-          MediaQuery.disableAnimationsOf(context) ||
-          FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-    }
+    if (busy) return;
     final targetCourse =
         sourceCourseId ?? recordings?.course.id ?? selected?.id;
     if (targetCourse == null) return;
-    final sourcePage = archive?.sourcePage(targetCourse, record.id);
-    final targetPage = sourcePage?.page ?? recordings?.page ?? 1;
-    if (archive != null &&
-        tabs.isNotEmpty &&
-        (livePage != targetPage || liveCourse != targetCourse)) {
-      queuedPlayback = record;
-      queuedCourseId = targetCourse;
-      queuedPage = targetPage;
-      if (liveCourse == targetCourse) {
-        selected = sourcePage?.course ?? recordings?.course;
-        await changePage(queuedPage);
-      } else {
+    final step = courseController.select(
+      record: record,
+      courseId: targetCourse,
+      semester: localCourse.semester,
+      archive: archive,
+      displayed: recordings,
+    );
+    if (step == null) return;
+    playbackButton = button;
+    playbackReducedMotion =
+        MediaQuery.disableAnimationsOf(context) ||
+        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    if (tabs.isEmpty) {
+      await startWorkspace(cache.takeWorkspace());
+      return;
+    }
+    final request = pending!;
+    switch (step) {
+      case ClassroomPlaybackStep.selectSource:
         selected = null;
         rememberedAttempted = false;
         await navigateOfficial(tabs[recordTab], {
           'action': 'catalogRoute',
         }, ClassroomTabPurpose.browse);
-      }
-      return;
+      case ClassroomPlaybackStep.changePage:
+        selected = request.source.course;
+        await changePage(request.source.page);
+      case ClassroomPlaybackStep.prepare:
+        await preparePlayback(request, record);
     }
-    if (tabs.isEmpty) {
-      queuedPlayback = record;
-      queuedCourseId = targetCourse;
-      queuedPage = targetPage;
-      if (queuedPage < 1) {
-        queuedPlayback = null;
-        return;
-      }
-      await startWorkspace(cache.takeWorkspace());
-      return;
-    }
+  }
+
+  Future<void> preparePlayback(
+    ClassroomPlaybackRequest request,
+    ClassroomRecording record,
+  ) async {
+    if (pending != request || !foreground || tabs.isEmpty) return;
     final tab = tabs[recordTab];
     final view = tab.controller?.getViewId();
     if (view is! int && view is! String) return;
-    selected = sourcePage?.course ?? recordings?.course ?? selected;
-    final operation = ++playbackGeneration;
-    connection.cancelPoll();
-    final preparation = ClassroomPlaybackPreparation(
-      command: (command) => script(tab, {
-        ...command,
-        'courseId': targetCourse,
-        'semester': localCourse.semester,
-        'page': targetPage,
-      }),
-      active: () =>
-          mounted &&
-          operation == playbackGeneration &&
-          schoolSessionEpoch.isCurrent(playbackSession),
+    selected = request.source.course;
+    final preparation = courseController.beginPreparation(
+      request,
+      (command) => script(tab, command),
     );
+    bool current() =>
+        mounted && courseController.current(request) && tabs.contains(tab);
     var handedToPlayer = false;
     var requiresLogin = false;
     tab.purpose = ClassroomTabPurpose.playback;
@@ -1195,14 +1165,17 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
       message = '正在准备课堂视频…';
     });
     try {
-      final prepared = await preparation.prepare(view, record.id);
-      if (prepared == null || !mounted || operation != playbackGeneration) {
+      final prepared = await preparation.prepare(
+        view,
+        request.identity.recordId,
+      );
+      if (prepared == null || !current()) {
         return;
       }
       await script(tab, {'action': 'returnRecords'});
-      livePage = null;
+      if (!current()) return;
+      courseController.returnToSource(request);
       tab.purpose = ClassroomTabPurpose.records;
-      if (!mounted || operation != playbackGeneration) return;
       setState(() {
         showWeb = false;
         manualWeb = false;
@@ -1210,7 +1183,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
         message = null;
       });
       await WidgetsBinding.instance.endOfFrame;
-      if (!mounted || operation != playbackGeneration || !foreground) return;
+      if (!mounted || !current() || !foreground) return;
       final navigator = Navigator.of(context);
       final colors = Theme.of(context).colorScheme;
       final origin = playbackButtonRect(playbackButton, navigator);
@@ -1228,46 +1201,39 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
           builder: (_) => ClassroomPlayerPage(
             title: record.label,
             controller: controller,
-            identity: ClassroomPlaybackIdentity(
-              semester: localCourse.semester,
-              courseId: targetCourse,
-              recordId: record.id,
-            ),
-            progressStore: widget.progressStore,
+            identity: request.identity,
+            progressStore: progressStore,
           ),
         ),
       );
-      if (controller.state.error != null || controller.failure != null) {
+      if (current() &&
+          (controller.state.error != null || controller.failure != null)) {
         fetchedAt = null;
       }
     } catch (error) {
+      if (!current()) return;
       TestDiagnostics.shared.mediaFailure(
         error is PlatformException ? error.code : null,
       );
       fetchedAt = null;
       freshReadPending = false;
-      if (mounted && operation == playbackGeneration) {
-        requiresLogin =
-            error == ClassroomPlaybackAccessFailure.authentication ||
-            await playbackOnLoginPage(tab, error);
-        if (mounted && operation == playbackGeneration && !requiresLogin) {
-          final denied = error == ClassroomPlaybackAccessFailure.forbidden;
-          setState(() {
-            connectionPhase = denied
-                ? ClassroomConnectionPhase.forbidden
-                : ClassroomConnectionPhase.failed;
-            message = denied
-                ? '学校提示当前账号没有查看权限。'
-                : ClassroomPlaybackPreparation.failureMessage(error);
-          });
-        }
+      requiresLogin =
+          error == ClassroomPlaybackAccessFailure.authentication ||
+          await playbackOnLoginPage(tab, error);
+      if (current() && !requiresLogin) {
+        final denied = error == ClassroomPlaybackAccessFailure.forbidden;
+        setState(() {
+          connectionPhase = denied
+              ? ClassroomConnectionPhase.forbidden
+              : ClassroomConnectionPhase.failed;
+          message = denied
+              ? '学校提示当前账号没有查看权限。'
+              : ClassroomPlaybackPreparation.failureMessage(error);
+        });
       }
     } finally {
       await preparation.release();
-      if (!requiresLogin &&
-          mounted &&
-          operation == playbackGeneration &&
-          tabs.contains(tab)) {
+      if (!requiresLogin && current()) {
         if (tab.purpose == ClassroomTabPurpose.playback) {
           try {
             await script(tab, {'action': 'returnRecords'});
@@ -1276,18 +1242,16 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
           }
           tab.purpose = ClassroomTabPurpose.records;
         }
-        if (mounted && operation == playbackGeneration) {
+        if (current()) {
           setState(() => busy = false);
           if (handedToPlayer && fetchedAt != null) {
             scheduleRead(tab, restart: true);
           }
         }
       }
+      courseController.finish(preparation, retryLogin: requiresLogin);
     }
-    if (requiresLogin && mounted && operation == playbackGeneration) {
-      queuedPlayback = record;
-      queuedCourseId = targetCourse;
-      queuedPage = targetPage;
+    if (requiresLogin && mounted && pending == request) {
       await recoverQueuedPlayback();
     }
   }
@@ -1324,8 +1288,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
   }
 
   Future<void> closeWeb() async {
-    queuedPlayback = null;
-    queuedCourseId = null;
+    courseController.cancelPlayback();
     playbackButton = null;
     connection.advance();
     automaticEntry = false;
@@ -1448,21 +1411,18 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
 
   Future<bool> _signInForLive() async {
     if (!_canUseLive || campusLoginOpen) return false;
-    campusLoginOpen = true;
     final revision = _liveEntryRevision;
-    try {
-      final available =
-          await (widget.liveSignIn?.call(context) ??
-              openCampusLogin(
-                context,
-                target: CampusLoginTarget.classroom,
-                reason: '登录后查看本节课堂直播',
-                recoverSavedCredentials: false,
-              ));
-      return available && _canUseLive && revision == _liveEntryRevision;
-    } finally {
-      campusLoginOpen = false;
-    }
+    final available = await courseController.login(
+      () =>
+          widget.liveSignIn?.call(context) ??
+          openCampusLogin(
+            context,
+            target: CampusLoginTarget.classroom,
+            reason: '登录后查看本节课堂直播',
+            recoverSavedCredentials: false,
+          ),
+    );
+    return available && _canUseLive && revision == _liveEntryRevision;
   }
 
   Future<void> _signInFromLivePanel() async {
@@ -1556,8 +1516,8 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
           retryCurrent: retryCurrent,
           changeCourse: changeCourse,
           collecting: collecting,
-          sourceIndex: sourceIndex,
-          matchCount: importMatches?.length ?? 0,
+          sourceIndex: collection.sourceIndex,
+          matchCount: collection.matches?.length ?? 0,
           timelinePage: timelinePage,
           lessonPage: lessonPage,
           onTimelinePage: (i) => setState(() => timelinePage = i),
@@ -1608,6 +1568,7 @@ class _ClassroomCoursePageState extends State<ClassroomCoursePage>
         builder: (_) => ClassroomCoursePage(
           course: course,
           library: library,
+          progressStore: progressStore,
           onDetails: (context) => showCourseInformation(context, course),
         ),
       ),

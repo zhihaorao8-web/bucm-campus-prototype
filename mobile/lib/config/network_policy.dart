@@ -37,6 +37,7 @@ abstract final class ProbePolicy {
 }
 
 abstract final class ImportPolicy {
+  static const maxNavigationSteps = 120;
   static const exportWait = Duration(seconds: 20);
   static const navigationPoll = Duration(milliseconds: 1500);
   static const viewportTimeout = Duration(seconds: 3);

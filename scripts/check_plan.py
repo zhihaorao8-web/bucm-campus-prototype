@@ -1,15 +1,18 @@
 """Pure check selection: no SDK, downloads, devices or subprocess execution."""
 from dataclasses import dataclass, field
+from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 import posixpath
 import re
+
+from scripts.flutter_sources import ANDROID_SCRIPTS, FLUTTER_SCRIPTS, JAVA_DIR, SHARED_JAVA, validate_sources
 
 MODULES = ('docs', 'schedule', 'storage', 'classroom', 'player', 'ui', 'adapter', 'tooling')
 FLUTTER_TESTS = {
     'adapter': ('schedule', 'classroom_policy', 'library_seat_navigation', 'library_seat_queries',
                 'campus_login_contract', 'campus_login_native', 'teaching_exam_session', 'teaching_grade_session',
                 'teaching_fitness_session', 'restricted_webview'),
-    'schedule': ('schedule', 'schedule_difference', 'schedule_freshness', 'schedule_search',
+    'schedule': ('schedule', 'schedule_import', 'schedule_difference', 'schedule_freshness', 'schedule_search',
                  'today_focus', 'week_grid', 'week_stack', 'weekday_tabs', 'course_colors'),
     'storage': ('atomic_file', 'schedule_recovery', 'classroom_library',
                 'classroom_playback_progress', 'appearance',
@@ -34,7 +37,7 @@ FLUTTER_TESTS = {
 DIRECT_TESTS = ('test/classroom_api_reader_test.dart', 'test/classroom_direct_import_test.dart')
 DEBUG_FLOWS = {
     'schedule-import': {
-        'host': ('adapter',), 'tests': ('schedule', 'schedule_difference', 'schedule_freshness', 'schedule_recovery'),
+        'host': ('adapter',), 'tests': ('schedule', 'schedule_import', 'schedule_difference', 'schedule_freshness', 'schedule_recovery'),
         'direct': False,
     },
     'classroom-import': {
@@ -100,23 +103,182 @@ def validate_inventory(root):
         actual = {p.name for p in (root / 'tests').glob('*' + suffix)}
         if actual != expected | helper:
             raise ValueError(f'Update host module registry for {suffix}: {sorted(actual ^ (expected | helper))}')
+    validate_sources(root)
+    for module in set(SHARED_JAVA.values()):
+        tested = {name for suite in JAVA_TESTS.get(module, ()) for name in JAVA_SOURCES[suite]}
+        assigned = {name for name, owner in SHARED_JAVA.items() if owner == module}
+        if tested != assigned:
+            raise ValueError(f'Update shared Java registry for {module}: {sorted(tested ^ assigned)}')
+    for name, module in (FLUTTER_SCRIPTS | ANDROID_SCRIPTS).items():
+        suite = 'teaching-exam-test' if name == 'teaching-portal.js' else Path(name).stem + '-test'
+        if suite not in NODE_TESTS.get(module, ()):
+            raise ValueError(f'No Node test for {name} in {module}: {suite}')
+
+
+# Exact direct edges at AO-3A (16635e7). Remove an exception when its
+# dependency is retired. Never infer permissions from the tree being checked.
+_TEST_IMPORTS = {
+    'artistic_title': 'ui week_grid',
+    'atmosphere': 'ui week_grid',
+    'classroom_connection': 'classroom_name_merge classroom_recovery_page',
+    'classroom_controls': 'classroom_player',
+    'classroom_coordinator': 'classroom_name_merge',
+    'classroom_direct_import': 'classroom_name_merge classroom_recovery_page',
+    'classroom_fullscreen': 'classroom_controls',
+    'classroom_import_collection': 'classroom_name_merge',
+    'classroom_live': 'classroom_player',
+    'classroom_live_entry': 'classroom_live classroom_live_player',
+    'classroom_name_merge': 'classroom_recovery_page',
+    'classroom_playback_progress': 'classroom_name_merge classroom_player classroom_recovery_page',
+    'classroom_player_route': 'classroom_player',
+    'classroom_preparation': 'classroom_player',
+    'classroom_seek_surface': 'classroom_controls',
+    'classroom_slider_preview': 'classroom_controls',
+    'classroom_small_window': 'classroom_controls',
+    'course_interaction': 'week_grid',
+    'library_seat_queries': 'ui',
+    'navigation_motion': 'ui week_grid',
+    'preview_capture': 'week_grid',
+    'quiet_design': 'ui week_grid',
+    'quote_service': 'week_grid',
+    'schedule_motion': 'ui week_grid',
+    'schedule_recovery': 'ui',
+    'schedule_search': 'ui',
+    'settings': 'ui',
+    'week_grid': 'ui',
+    'week_stack': 'ui week_grid',
+    'weekday_tabs': 'ui week_grid',
+}
+_UI_IMPORTS = {
+    'classroom/classroom_course_page': 'auth/campus_login_page',
+    'library/library_seat_query_page': 'auth/campus_login_page shell/dock_pin_button',
+    'schedule/import_page': 'auth/campus_login_page',
+    'schedule/schedule_search_page': 'shell/school_clock',
+    'settings/appearance_page': 'shell/glass_navigation',
+    'shell/app_shell': ('auth/campus_login_page classroom/classroom_import_page library/library_seat_query_page '
+                        'schedule/course_widgets schedule/import_page schedule/schedule_search_page '
+                        'settings/app_settings_page teaching/teaching_exam_page teaching/teaching_fitness_page '
+                        'teaching/teaching_grade_page teaching/teaching_query_view'),
+    'shell/course_routes': 'classroom/classroom_course_page schedule/course_widgets',
+    'shell/more_tab_page': 'schedule/schedule_sync_card',
+    'shell/schedule_tab_page': 'schedule/course_widgets schedule/week_grid schedule/week_navigation schedule/weekday_tabs',
+    'shell/today_tab_page': 'schedule/today_focus schedule/today_quote_banner',
+    'teaching/teaching_query_view': 'auth/campus_login_page settings/settings_scaffold shell/dock_pin_button',
+}
+
+# Consume comments and literals whole, so a code sample inside a test string
+# cannot create an import. Only URIs at the start or after an if (...) count.
+_COMMENT = r'//[^\n]*|/\*.*?\*/'
+_DART_TOKEN = re.compile(
+    _COMMENT + r'''|(?P<quote>"""|'{3}|["'])(?:\\.|(?!(?P=quote))[^\\])*(?P=quote)'''
+    # A directive starts with a URI, unlike "part of", part.split() or log.export().
+    + rf'''|(?P<word>\b(?:import|export|part)\b)(?=(?:\s|{_COMMENT})*r?["'])'''
+    + r'|(?P<declaration>\b(?:class|enum|mixin|extension|typedef|void)\s+\w+)|[;)]', re.S)
+
+
+def _directives(source):
+    kind = None
+    expect_uri = False
+    for token in _DART_TOKEN.finditer(source):
+        if token['declaration'] and not kind:
+            # Directives precede declarations. Avoid scanning large test bodies.
+            return
+        if token['word']:
+            kind = token['word']
+            expect_uri = True
+        elif token[0] == ';':
+            kind = None
+        elif token[0] == ')':
+            expect_uri = True
+        elif kind and expect_uri and token['quote']:
+            width = len(token['quote'])
+            yield kind, token[0][width:-width]
+            expect_uri = False
+
+
+def _dart_target(name, uri):
+    if uri.startswith('package:campus_schedule/'):
+        return posixpath.normpath('mobile/lib/' + uri.split('/', 1)[1])
+    if ':' in uri:
+        return uri
+    return posixpath.normpath(posixpath.join(posixpath.dirname(name), uri))
+
+
+def _check_dart_libraries(graph):
+    try:
+        TopologicalSorter(graph).prepare()
+    except CycleError as error:
+        raise ValueError('Dart import cycle: ' + ' -> '.join(reversed(error.args[1]))) from error
+
+    # Domain code may use pure configuration. Follow re-exports as well.
+    pure = ('mobile/lib/domain/', 'mobile/lib/config/')
+    pending = [name for name in graph if name.startswith(pure[0])]
+    seen = set()
+    while pending:
+        name = pending.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        for target in sorted(graph.get(name, ())):
+            if target.startswith(pure):
+                pending.append(target)
+            elif (target.startswith(('mobile/', 'package:flutter/', 'package:flutter_'))
+                  or target == 'dart:ui'):
+                raise ValueError(f'Domain reverse dependency: {name} -> {target}')
+
+    for name, deps in graph.items():
+        for target in sorted(deps):
+            if target.startswith('mobile/test/') and target.endswith('_test.dart'):
+                key = name.removeprefix('mobile/test/').removesuffix('_test.dart')
+                entry = target.removeprefix('mobile/test/').removesuffix('_test.dart')
+                if entry not in _TEST_IMPORTS.get(key, '').split():
+                    raise ValueError(f'New test entry import: {name} -> {target}. Use test/support/.')
+            if name.startswith('mobile/lib/ui/') and target.startswith('mobile/lib/ui/'):
+                src = name.removeprefix('mobile/lib/ui/').removesuffix('.dart')
+                dst = target.removeprefix('mobile/lib/ui/').removesuffix('.dart')
+                if (dst.split('/')[0] not in ('common', src.split('/')[0])
+                        and dst not in _UI_IMPORTS.get(src, '').split()):
+                    raise ValueError(f'New cross-feature UI import: {name} -> {target}')
 
 
 def dart_dependencies(root):
-    """Follow local import/export/part URIs, including conditional alternatives."""
-    graph = {}
+    """Check Dart libraries and keep part files selectable as change inputs."""
+    imports, owners = {}, {}
     for folder in ('mobile/lib', 'mobile/test'):
-        for path in (root / folder).rglob('*.dart'):
+        for path in sorted((root / folder).rglob('*.dart')):
             name = path.relative_to(root).as_posix()
-            dependencies = set()
-            for directive in re.findall(r'^\s*(?:import|export|part)\s+([^;]+);',
-                                        path.read_text(encoding='utf-8'), re.M):
-                for uri in re.findall(r"['\"]([^'\"]+)['\"]", directive):
-                    if uri.startswith('package:campus_schedule/'):
-                        dependencies.add('mobile/lib/' + uri.split('/', 1)[1])
-                    elif ':' not in uri:
-                        dependencies.add(posixpath.normpath(posixpath.join(posixpath.dirname(name), uri)))
-            graph[name] = dependencies
+            imports[name] = set()
+            for kind, uri in _directives(path.read_text(encoding='utf-8')):
+                target = _dart_target(name, uri)
+                if kind == 'part':
+                    if target in owners and owners[target] != name:
+                        raise ValueError(f'Conflicting Dart part owners: {target} in {owners[target]} and {name}')
+                    owners[target] = name
+                else:
+                    imports[name].add(target)
+
+    # Resolve nested parts to their root library before checking import cycles.
+    for member in owners:
+        seen = {member}
+        owner = owners[member]
+        while owner in owners:
+            if owner in seen:
+                raise ValueError(f'Dart part cycle: {member} -> {owner}')
+            seen.add(owner)
+            owner = owners[owner]
+        owners[member] = owner
+    graph = {name: set() for name in imports if name not in owners}
+    for name, deps in imports.items():
+        graph[owners.get(name, name)].update(owners.get(dep, dep) for dep in deps)
+    _check_dart_libraries(graph)
+    # SDK and third-party URIs only participate in boundary checks.
+    for deps in graph.values():
+        deps.difference_update({dep for dep in deps if ':' in dep})
+    # Selection walks reverse edges: changing a part affects the whole library.
+    for member, owner in owners.items():
+        graph[owner].add(member)
+        if member in imports:
+            graph[member] = set()
     return graph
 
 
@@ -150,6 +312,7 @@ class Plan:
 
 def make_plan(root, modules=(), changed=None, legacy=False, direct=False, all_checks=False):
     validate_inventory(root)
+    graph = dart_dependencies(root)
     selected = set(modules)
     reasons, manual = [], set()
     impacted = set()
@@ -158,7 +321,6 @@ def make_plan(root, modules=(), changed=None, legacy=False, direct=False, all_ch
     if all_checks:
         selected.update(MODULES)
     if changed is not None:
-        graph = dart_dependencies(root)
         impacted = affected_tests(graph, changed)
         for path in changed:
             if path.endswith('.md'):
@@ -171,16 +333,14 @@ def make_plan(root, modules=(), changed=None, legacy=False, direct=False, all_ch
                     continue
                 selected.update(MODULES)
                 reasons.append(f'Unmapped/deleted Dart file: {path}; select all host checks')
-            elif (path.startswith('src/cn/bucm/campusprobe/') and path.endswith('.java')
-                  and Path(path).stem in {name for values in JAVA_SOURCES.values() for name in values}):
-                module = 'player' if path.endswith('/ClassroomMediaTransport.java') else 'adapter'
+            elif (Path(path).parent.as_posix() == JAVA_DIR and path.endswith('.java')
+                  and Path(path).stem in SHARED_JAVA):
+                module = SHARED_JAVA[Path(path).stem]
                 selected.add(module)
                 manual.add(DEVICE_NOTES[module])
             elif path.startswith('assets/') and path.endswith(('.js', '.cjs')):
-                module = ('player' if path.endswith('/classroom-player.js') else
-                          'classroom' if Path(path).name in ('classroom.js', 'classroom-entry.js', 'classroom-live.js',
-                                                             'recording-api-bridge.js', 'recording-api.cjs')
-                          else 'adapter' if Path(path).name in ('extract.js', 'school-viewport.js', 'export-nav.js', 'coverage-check.js', 'teaching-exam.js', 'teaching-portal.js', 'teaching-grade.js', 'teaching-fitness.js', 'library-seat-read.js', 'library-seat-write.js') else None)
+                name = path.removeprefix('assets/')
+                module = FLUTTER_SCRIPTS.get(name) or ANDROID_SCRIPTS.get(name)
                 if module:
                     selected.add(module)
                 else:

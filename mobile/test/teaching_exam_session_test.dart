@@ -116,9 +116,16 @@ void main() {
       addTearDown(session.dispose);
       final states = <TeachingExamStatus>[];
       session.addListener(() => states.add(session.status));
-      final pending = session.connect(CampusLoginTarget.vpn);
+      final request = Object();
+      final pending = session.connect(
+        CampusLoginTarget.vpn,
+        requestId: request,
+      );
+      expect(session.requestId, same(request));
       session.cancel();
+      expect(session.requestId, isNull);
       await pending;
+      expect(session.requestId, isNull);
       expect(states, [TeachingExamStatus.loading, TeachingExamStatus.idle]);
       expect(session.terms, isEmpty);
       expect(session.records, isEmpty);

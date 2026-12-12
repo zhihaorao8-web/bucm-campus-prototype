@@ -2,9 +2,17 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:campus_schedule/application/school_session_controller.dart';
+import 'package:campus_schedule/data/classroom_playback_progress.dart';
+import 'package:campus_schedule/platform/campus_native_login.dart';
+import 'package:campus_schedule/platform/classroom_session_cache.dart';
+import 'package:campus_schedule/platform/session_epoch_guard.dart';
+import 'package:campus_schedule/platform/test_diagnostics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
+import 'package:campus_schedule/application/classroom_stores.dart';
 import 'package:campus_schedule/application/recording_badge_provider.dart';
 import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/data/classroom_library.dart';
@@ -19,7 +27,7 @@ import 'package:campus_schedule/ui/common/app_icons.dart';
 import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'package:campus_schedule/ui/shell/school_clock.dart';
 import 'package:campus_schedule/main.dart';
-import 'schedule_test.dart' show sample;
+import 'support/sample_course.dart';
 
 enum _BadgeMode { playable, unpublished, empty }
 
@@ -118,6 +126,98 @@ void main() {
       await tester.pump(debounce);
       expect(library.requests, hasLength(3));
       expect(container.read(recordingBadgeKeysProvider), isEmpty);
+    },
+  );
+
+  testWidgets(
+    'logout shares one operation through listener reentry, failure and retry',
+    (tester) async {
+      final library = _TestLibrary()..read = () async => available;
+      final progress = _TestProgress();
+      final container = ProviderContainer.test(
+        overrides: [
+          classroomLibraryProvider.overrideWithValue(library),
+          classroomProgressStoreProvider.overrideWithValue(progress),
+          repositoryProvider.overrideWithValue(_TestScheduleRepository(course)),
+        ],
+      );
+      final badges = container.listen(recordingBadgeKeysProvider, (_, _) {});
+      addTearDown(badges.close);
+      await tester.pump();
+      await tester.pump(debounce);
+      expect(badges.read(), {key});
+
+      final channel = CampusNativeLogin.schoolChannel;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var attempts = 0;
+      final gate = Completer<void>();
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'clearSession');
+        if (++attempts == 1) {
+          await gate.future;
+          throw PlatformException(code: 'WEBVIEW_CLEAR');
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final controller = container.read(schoolSessionControllerProvider);
+      final session = schoolSessionEpoch.capture();
+      final credentials = CampusNativeLogin.revision;
+      final cache = ClassroomSessionCache.shared.revision;
+      final sharedLibrary = ClassroomLibrary.shared.revision;
+      final sharedProgress = ClassroomPlaybackProgressStore.shared.revision;
+      var diagnosticsCleared = 0;
+      void onClear() => diagnosticsCleared++;
+      TestDiagnostics.shared.addListener(onClear);
+      addTearDown(() => TestDiagnostics.shared.removeListener(onClear));
+      Future<void>? reentered;
+      final stop = schoolSessionEpoch.listen(() {
+        reentered = controller.clearSession();
+      });
+      addTearDown(stop);
+
+      final clearing = controller.clearSession();
+      expect(reentered, same(clearing));
+      expect(controller.clearSession(), same(clearing));
+      expect(schoolSessionEpoch.capture(), session + 1);
+      expect(CampusNativeLogin.revision, credentials + 1);
+      expect(ClassroomSessionCache.shared.revision, cache + 1);
+      expect(diagnosticsCleared, 1);
+      expect(library.revision, 1);
+      expect(progress.revision, 1);
+      expect(badges.read(), isEmpty);
+      library.read = () async => {};
+      final failed = expectLater(
+        clearing,
+        throwsA(
+          isA<SessionClearFailure>()
+              .having((e) => e.libraryCleared, 'directory', isTrue)
+              .having((e) => e.progressCleared, 'progress', isFalse)
+              .having(
+                (e) => e.native,
+                'native',
+                NativeSessionClear.webViewFailed,
+              ),
+        ),
+      );
+      await tester.pump();
+      expect(attempts, 1);
+      expect(controller.clearSession(), same(clearing));
+      gate.complete();
+      await failed;
+      final retry = controller.clearSession();
+      expect(retry, isNot(same(clearing)));
+      expect(reentered, same(retry));
+      await retry;
+      await tester.pump(debounce);
+      expect(attempts, 2);
+      expect(library.revision, 2);
+      expect(progress.revision, 2);
+      expect(schoolSessionEpoch.capture(), session + 2);
+      expect(badges.read(), isEmpty);
+      expect(ClassroomLibrary.shared.revision, sharedLibrary);
+      expect(ClassroomPlaybackProgressStore.shared.revision, sharedProgress);
     },
   );
 
@@ -464,6 +564,18 @@ void main() {
     await library.clear();
     expect(container.read(recordingBadgeKeysProvider), isEmpty);
   });
+}
+
+class _TestProgress extends ClassroomPlaybackProgressStore {
+  int _revision = 0;
+  @override
+  int get revision => _revision;
+
+  @override
+  Future<void> clear() {
+    if (++_revision == 1) throw StateError('synthetic storage failure');
+    return Future.value();
+  }
 }
 
 class _TestLibrary extends ClassroomLibrary {

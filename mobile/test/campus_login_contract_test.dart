@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:campus_schedule/application/campus_login_recovery.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
+import 'package:campus_schedule/platform/campus_native_login.dart';
 import 'package:campus_schedule/platform/restricted_webview.dart';
 import 'package:campus_schedule/platform/session_epoch_guard.dart';
 import 'package:flutter/foundation.dart';
@@ -183,6 +185,131 @@ void main() {
   });
   const classroom = CampusLoginTarget.classroom;
   const library = CampusLoginTarget.library;
+
+  group('saved login recovery policy', () {
+    CampusRecoveryCheck check({
+      CampusLoginTarget target = classroom,
+      bool requested = true,
+      bool currentDocument = true,
+      bool foregroundRoute = true,
+      CampusLoginMethod? method = CampusLoginMethod.password,
+      bool manualWeb = false,
+      bool switching = false,
+      bool busy = false,
+      bool hasForm = false,
+      bool hasAttempt = false,
+      bool hasError = false,
+    }) => CampusRecoveryCheck(
+      target: target,
+      requested: requested,
+      currentDocument: currentDocument,
+      foregroundRoute: foregroundRoute,
+      method: method,
+      manualWeb: manualWeb,
+      switching: switching,
+      busy: busy,
+      hasForm: hasForm,
+      hasAttempt: hasAttempt,
+      hasError: hasError,
+    );
+
+    CampusLoginRecovery probe(
+      CampusRecoveryCheck conditions, {
+      CampusLoginRecovery state = CampusLoginRecovery.initial,
+      bool afterSubmit = false,
+      CampusNativeForm form = CampusNativeForm.password,
+      CampusNativeErrorKind error = CampusNativeErrorKind.none,
+    }) => state.onPasswordForm(
+      conditions,
+      afterSubmit: afterSubmit,
+      form: form,
+      error: error,
+      credentialRevision: 7,
+    );
+
+    test('both gates require the original eligible foreground route', () {
+      for (final target in CampusLoginTarget.values) {
+        final conditions = check(target: target);
+        final state = probe(conditions);
+        final allowed = target == classroom || target == library;
+        expect(state.reading, allowed);
+        if (state.read case final request?) {
+          expect(
+            state.canSubmit(request, conditions, credentialRevision: 7),
+            isTrue,
+          );
+        }
+        expect(probe(check(target: target, requested: false)).reading, isFalse);
+      }
+      final pending = probe(check());
+      final request = pending.read!;
+      expect(probe(check(), state: pending).read, same(request));
+      expect(
+        probe(check()).canSubmit(request, check(), credentialRevision: 7),
+        isFalse,
+      );
+      for (final blocked in [
+        check(requested: false),
+        check(currentDocument: false),
+        check(foregroundRoute: false),
+        check(method: null),
+        check(method: CampusLoginMethod.mobile),
+        check(method: CampusLoginMethod.qr),
+        check(manualWeb: true),
+        check(switching: true),
+        check(busy: true),
+        check(hasForm: true),
+        check(hasAttempt: true),
+        check(hasError: true),
+      ]) {
+        expect(probe(blocked).reading, isFalse);
+        expect(
+          pending.canSubmit(request, blocked, credentialRevision: 7),
+          isFalse,
+        );
+      }
+      expect(
+        pending.canSubmit(
+          request,
+          check(target: library),
+          credentialRevision: 7,
+        ),
+        isFalse,
+      );
+      expect(
+        pending.canSubmit(request, check(), credentialRevision: 8),
+        isFalse,
+      );
+    });
+
+    test(
+      'manual fallback and interrupted reads never rearm the same route',
+      () {
+        const initial = CampusLoginRecovery.initial;
+        final ready = check();
+        final pending = probe(ready);
+        expect(initial.interrupt(disableFuture: false), same(initial));
+        expect(pending.reading, isTrue);
+        for (final stopped in [
+          initial.interrupt(disableFuture: true),
+          pending.interrupt(disableFuture: false),
+          pending.interrupt(disableFuture: true),
+          probe(ready, afterSubmit: true),
+          for (final form in CampusNativeForm.values)
+            if (form != CampusNativeForm.password) probe(ready, form: form),
+          for (final error in CampusNativeErrorKind.values)
+            if (error != CampusNativeErrorKind.none) probe(ready, error: error),
+        ]) {
+          expect(stopped.reading, isFalse);
+          expect(
+            stopped.canSubmit(pending.read!, ready, credentialRevision: 7),
+            isFalse,
+          );
+          expect(probe(ready, state: stopped).reading, isFalse);
+        }
+      },
+    );
+  });
 
   for (final target in [classroom, library]) {
     test('${target.name}: existing school session reads no password', () async {

@@ -11,6 +11,7 @@ import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
+import 'package:campus_schedule/ui/shell/course_routes.dart';
 import 'package:campus_schedule/ui/shell/glass_navigation.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/common/course_interaction.dart';
@@ -23,7 +24,8 @@ import 'package:campus_schedule/ui/classroom/classroom_course_page.dart';
 import 'package:campus_schedule/ui/schedule/week_navigation.dart';
 
 import 'support/memory_appearance.dart';
-import 'schedule_test.dart' show MemoryRepository, sample;
+import 'support/sample_course.dart';
+import 'support/memory_schedule_repository.dart';
 import 'week_grid_test.dart' show weeklyPreviewData;
 
 Widget frame(
@@ -51,7 +53,9 @@ Widget frame(
       ),
       child: MiuixThemeBridge(child: child!),
     ),
-    home: Scaffold(body: SingleChildScrollView(child: child)),
+    home: withCourseNavigation(
+      Scaffold(body: SingleChildScrollView(child: child)),
+    ),
   ),
 );
 
@@ -210,6 +214,13 @@ void main() {
         expect(tags.toSet().length, tags.length);
         expect(tags.length, reduced ? 0 : 3);
         final source = find.byType(CourseRow).first;
+        final sourceTag = reduced
+            ? null
+            : tester
+                  .widget<Hero>(
+                    find.descendant(of: source, matching: find.byType(Hero)),
+                  )
+                  .tag;
         final location = tester.getTopLeft(source);
         await tester.tap(source);
         await tester.pump();
@@ -218,6 +229,10 @@ void main() {
         await tester.pumpAndSettle();
         final page = find.byType(ClassroomCoursePage);
         expect(page, findsOneWidget);
+        expect(
+          tester.widget<ClassroomCoursePage>(page).transitionTag,
+          same(sourceTag),
+        );
         final route = ModalRoute.of(tester.element(page))!;
         expect(route, isA<CourseDetailsRoute>());
         final bar = tester.getRect(

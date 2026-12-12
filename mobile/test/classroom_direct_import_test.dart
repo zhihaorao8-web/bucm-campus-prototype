@@ -56,6 +56,12 @@ class DirectController extends names.NameImportController {
 class AuthInterruptController extends DirectController {
   AuthInterruptController() : super('success');
   Completer<CallAsyncJavaScriptResult?>? pending;
+  final released = <InAppWebViewKeepAlive>[];
+  @override
+  Future<void> disposeKeepAlive(InAppWebViewKeepAlive keepAlive) async {
+    released.add(keepAlive);
+  }
+
   @override
   Future<CallAsyncJavaScriptResult?> callAsyncJavaScript({
     required String functionBody,
@@ -85,6 +91,63 @@ void main() {
       await rootBundle.loadString('assets/$file');
     }
   });
+  testWidgets(
+    'removal releases the workspace once and discards late direct results',
+    (tester) async {
+      final cache = ClassroomSessionCache.shared..clear();
+      final controller = AuthInterruptController();
+      final library = names.CapturingNameLibrary();
+      InAppWebViewPlatform.instance = fake.RecoveryPlatform(controller);
+      await tester.pumpWidget(
+        appearanceScope(
+          MaterialApp(
+            home: ClassroomCoursePage(
+              course: names.local,
+              importCourses: [names.local],
+              library: library,
+              onDetails: (_) {},
+              probe: (_) async => const AccessProbe(ProbeState.available),
+            ),
+          ),
+        ),
+      );
+      for (var i = 0; i < 8 && controller.pending == null; i++) {
+        await tester.pump(const Duration(seconds: 2));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      expect(controller.pending, isNotNull);
+      final handle = controller.viewParams!.keepAlive!;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      controller.pending!.complete(
+        CallAsyncJavaScriptResult(
+          value: jsonEncode({
+            'state': 'catalog',
+            'semester': names.local.semester,
+            'courses': [names.source('a').toJson(), names.source('b').toJson()],
+          }),
+        ),
+      );
+      // The cancellation bridge loads its assets on the real platform clock.
+      for (var i = 0; i < 8 && controller.requests.isEmpty; i++) {
+        await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+      }
+      await tester.pump();
+      expect(controller.released, [handle]);
+      expect(controller.requests, ['cancel']);
+      expect(library.saves, 0);
+      expect(cache.takeWorkspace(), isNull);
+      expect(tester.takeException(), isNull);
+    },
+    skip: !const bool.fromEnvironment('CAMPUS_DIRECT_CATALOG'),
+  );
+
   for (final (authenticationFinishesFirst, staleSuccess) in [
     (false, false),
     (true, false),

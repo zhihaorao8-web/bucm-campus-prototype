@@ -1,6 +1,6 @@
 # 分层测试与排查入口
 
-更新：2026-12-03。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见VERSIONING。
+更新：2026-12-12。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见[版本规范](VERSIONING.md#分支与ci分工)。
 
 ## 日常命令
 
@@ -31,11 +31,11 @@ python scripts/check.py --module docs --module tooling
 
 | 模块 | 宿主检查 | Flutter合成测试 |
 |---|---|---|
-| docs | 仓库已跟踪/未忽略新增Markdown的本地链接目标 | 无；不检查外链与页内锚点 |
-| schedule | 周次/教师/作息Java、合成示例标记 | 课程模型、差异/新鲜度、今日焦点、周网格/层叠/星期、学期内找课及相邻错色 |
+| docs | Git 已跟踪及未忽略新增 Markdown 中的本地文件、目录和 Markdown 标题链接 | 无。只校验仓库内的行内链接与 `#` 式标题，不访问外链，不判断正文是否符合当前实现 |
+| schedule | 周次/教师/作息Java、合成示例标记 | 导入协调与学期起点、课程模型、差异/新鲜度、今日焦点、周网格/层叠/星期、学期内找课及相邻错色 |
 | storage | 无Java/Node | 原子文件、课表恢复、目录（含旧关联清理）、续播存储、外观与底栏固定入口偏好；覆盖相应仓库读写与失败保护 |
-| classroom | 目录DOM、入口导航、目录API和桥接Node | 课程匹配、分页/来源组、批量队列、录播角标、进度、连接/恢复、短时缓存、时间线、提示与诊断 |
-| player | 独立媒体传输Java、播放准备Node | 播放控制器、路由、横屏、控件显隐、手势/进度条预览、小窗与续播 |
+| classroom | 目录DOM、入口导航、目录API和桥接 Node、直播场次与权限读取 Node | 课程匹配、分页/来源组、批量队列、录播角标、进度、连接/恢复、短时缓存、时间线、提示与诊断、直播控制器与课程页入口 |
+| player | 独立媒体传输Java、播放准备Node | 播放控制器、路由、横屏、控件显隐、手势/进度条预览、小窗与续播、直播播放状态与交互 |
 | ui | 图标资产摘要与许可检查 | 主题、导航与底栏自选入口、设置、外观、材质/按压、课堂列表、艺术标题、语录、图书馆、原生校园登录与校方加载视图、考试安排、课程成绩和体测成绩查询页 |
 | adapter | 课表解析/XLS/作息/教师Java，导出/DOM范围/缩放Node，图书馆读写边界，教务查询表单、网关、新结果框、空结果和分页回退 | 课程模型、学校URL/认证与原生直连登录边界、图书馆时段状态、会话切换、预约确认及取消回查，考试安排、课程成绩与体测成绩的模型和会话 |
 | tooling | 检查调度Python回归、图标、示例标记 | 无 |
@@ -50,7 +50,7 @@ python scripts/check.py --module docs --module tooling
 
 | --flow名称 | 调试链路与范围 |
 |---|---|
-| schedule-import | Java XLS/DOM导航→课程/时间模型→差异/更新时间→存储恢复；不操作Android或真实导出 |
+| schedule-import | Java XLS、DOM 导航与覆盖检查、`schedule_import_test.dart` 的轮询取消、迟到下载及学期确认、课程模型、差异和存储恢复。登录回跳后再次点击另见 `settings_test.dart`。不操作 Android 设备或真实导出 |
 | classroom-import | 元数据/完整名称→全部来源分页→任务/整组保存；含API及DOM桥，自动跑开启直取专项 |
 | auth-recovery | 访问探测、认证等待/门户/超时、取消/迟到回调、恢复录播目录或重新核对原课时与播放权限。包含直取时序、`campus_login_contract_test.dart`、`campus_login_native_test.dart` 与 `school_loading_view_test.dart` 的录播、图书馆账号密码、短信接续及原生加载视图合成模型 |
 | playback-resume | 原生准备/移交→路由→续播选择/保存/清理及控制；仅Java传输/JS准备与Dart模拟，不实际解码或访问学校 |
@@ -60,11 +60,14 @@ python scripts/check.py --module docs --module tooling
 
 ## 按变更选择
 
+- 合成课表样本 `sample` 由 [sample_course.dart](../mobile/test/support/sample_course.dart) 提供，内存课表仓库 `MemoryRepository` 由 [memory_schedule_repository.dart](../mobile/test/support/memory_schedule_repository.dart) 提供。按需导入共享助手，避免借用其他测试入口引入无关的页面或存储依赖。
 - base先解析为Git提交，再取merge-base；分支改动、暂存/未暂存及未忽略新增文件取并集。重命名按旧路径删除+新路径新增处理，避免漏测旧消费者。无法解析base或无共同祖先直接失败，不当作无变更。
 - Dart按本地import/export/part（含条件URI和测试辅助文件）计算反向传递依赖。只运行受影响的现有测试，源码没有测试消费者或删除路径无法映射时回退全部宿主检查。
-- 已知Java/网页脚本映射到对应模块；Java/JS改动额外扩展到Dart接口消费者。学校解析器变更可能影响大部分页面，扩大范围是有意行为。
+- [选测脚本](../scripts/check_plan.py) 在生成计划时检查 `mobile/lib` 和 `mobile/test`。同库 `part` 合并后检查导入环，改动分片仍选中所属库的消费者。领域层可使用纯配置，禁止经导入或转导出依赖 Flutter、`dart:ui` 或其他本地层。检查在 `--dry-run` 和 CI 生成计划时同样生效。
+- 跨 `ui/` 子目录引用（指向 `common/` 除外）和直接引用 `*_test.dart` 的存量文件对分别见 `_UI_IMPORTS` 与 `_TEST_IMPORTS`。删除旧引用时同步移除对应例外。新增引用优先提取共享组件或测试助手，不能用当前工作树自动覆盖基线。运行 `python scripts/check.py --module tooling` 验证规则，Flutter 分析另行检查 Dart 语法与类型。
+- [构建输入清单](../scripts/flutter_sources.py) 按用途登记 Flutter 脚本、Android 播放器脚本及共享 Java 核心。新增时同步配置和测试映射。选测前核对维护源，不依赖生成副本。Flutter 脚本在 `flutter.assets` 下逐行列出，并在 `mobile/lib/config/` 用静态常量声明。Java/JS 改动额外扩展到 Dart 接口消费者。
 - 未知文件、共享配置、工具链/依赖锁及原生宿主保守回退全部宿主检查，输出原因；不靠文件名猜测可以跳过。新增/删除测试若未登记则报错要求维护映射。
-- Markdown改动只做文档检查；纯文档不触发应用回归。没有改动时输出空计划并成功，但仍执行注册表一致性检查。
+- `--changed` 按整个比较范围选测。只有 Markdown 改动时仅选 `docs`，无改动时输出空计划，两者仍检查注册表。`codex/**` 普通分支推送从与 `origin/main` 的共同祖先比较，最后一次提交只改文档也可能触发应用回归。全量任务见[分支与 CI 分工](VERSIONING.md#分支与ci分工)。
 - `--module`是开发者明确选择的集合，不自动补齐所有消费者；公共接口或跨模块变更优先用`--changed`查看影响，也可组合模块。
 
 ## 分层与触发条件
@@ -80,11 +83,13 @@ python scripts/check.py --module docs --module tooling
 
 应用测试只使用合成数据；测试通过不代表学校链路或设备验收。保存凭据桥接另在无校园账密的隔离 Android 模拟器执行 `flutter test --no-pub integration_test/school_adapter_test.dart -d <设备>`，校验 Keystore 读写、拒绝无权请求以及禁网合成 WebView 表单提交。--all也不包含APK构建、安装、仪器测试、学校访问或预览截图。旧无参数命令也不自动增加这些动作。
 
+在全新、仅供合成测试的模拟器上，可从 `mobile/` 执行 `flutter test --no-pub integration_test/school_adapter_test.dart -d <模拟器> --dart-define=ISOLATED_LOGOUT_TEST=true`。附加用例会连续两次调用退出通道，清除该安装的凭据、Cookie 和 WebStorage，不在有个人数据的安装上开启。默认检查还覆盖应用信息、WebView 准备、拒绝未知链接或客户端、拒绝无效图片和四个通道的未知方法回包。
+
 ## 可选合成预览与设备专项
 
 预览：在mobile目录运行`flutter test --no-pub test/preview_capture_test.dart --dart-define=CAPTURE_PREVIEW=true`，需要该测试约定的本机字体，只生成合成图。不会用截图存在代替目检或真机体验。
 
-方法通道使用 `flutter test integration_test/school_adapter_test.dart -d <指定模拟器>`。R8 XLS 使用 `connectedReleaseAndroidTest -PcampusReleaseParserTest=true` 隔离目标。`scripts/check_native_media.py` 运行八项原生媒体检查，覆盖录播、小窗 HLS 档位与合成直播起播和下播。完整参数、设备限制和隔离后重建正常包名规则见 [FLUTTER](FLUTTER.md#原生合成媒体检查)。
+方法通道按[隔离模拟器要求](#分层与触发条件)执行。R8 XLS 使用 `connectedReleaseAndroidTest -PcampusReleaseParserTest=true` 隔离目标。`scripts/check_native_media.py` 运行八项原生媒体检查，覆盖录播、小窗 HLS 档位与合成直播起播和下播。完整参数、设备限制和隔离后重建正常包名规则见 [FLUTTER](FLUTTER.md#原生合成媒体检查)。
 
 液态玻璃底座：`flutter test --no-pub integration_test/liquid_glass_test.dart -d <指定模拟器>` 使用合成渐变背景，检查 Impeller 支持、两种尺寸/主题的采样方向与 Shader 相对普通滤镜的像素差异。测试应用直接构造公共组件，后续业务入口及物理真机性能另验。设备命令与宿主 Flutter 检查串行执行。
 

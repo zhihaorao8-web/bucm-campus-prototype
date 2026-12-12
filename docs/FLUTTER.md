@@ -1,6 +1,6 @@
 # Flutter Android开发与专项验证
 
-更新：2026-12-03。当前交付范围为「小杏er」的课表、今日速览、本科教务只读查询、录播与图书馆座位预约；需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，日常入口见[DEVELOPMENT](DEVELOPMENT.md)。认证由本人在学校官方页面或 App 直连原生校园登录页完成；默认不保存密码，仅当本人主动勾选、完成学校全部验证（含短信二次验证）并匹配本次服务票据回跳后，才在本机 Android Keystore 加密保存一组账密。
+更新：2026-12-12。当前交付范围为「小杏er」的课表、今日速览、本科教务只读查询、轻新课堂录播及直连直播、图书馆座位预约；需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，日常入口见[DEVELOPMENT](DEVELOPMENT.md)。认证由本人在学校官方页面或 App 直连原生校园登录页完成；默认不保存密码，仅当本人主动勾选、完成学校全部验证（含短信二次验证）并匹配本次服务票据回跳后，才在本机 Android Keystore 加密保存一组账密。
 
 ## 工程与迁移边界
 
@@ -35,7 +35,7 @@ Windows 命令与脚本统一在 PowerShell 7（`pwsh`）中执行，不使用�
 python scripts/dependencies.py
 python scripts/prepare_flutter.py
 cd mobile
-flutter pub get
+flutter pub get --enforce-lockfile
 cd ..
 python scripts/check.py --module schedule
 cd mobile
@@ -58,20 +58,25 @@ Windows 上的 Orca `studentsAPP` 项目通过「项目设置 → 工作树挂�
 
 Hook 的环境变量仅在初始化期间生效。若工作树终端未将 Flutter 加入 PATH，可从工作树根目录执行 `python scripts/check.py --module ui --flutter C:\studentsAPP\build\toolchain\flutter\bin\flutter.bat`，按改动范围替换 `--module`。
 
-应用版本从根 `AndroidManifest.xml` 读取。prepare 同步 pubspec，Android 构建直接读取根版本。当前源码候选的 Android 显示版本为 `0.64`，code 为 `24`，pubspec 为 `0.64.0+24`。[版本与标签规则](VERSIONING.md) · [0.64 发布说明](releases/0.64.md)
+应用版本从根 [AndroidManifest.xml](../AndroidManifest.xml) 读取。prepare 同步 pubspec，Android 构建直接读取根版本。源码版本与已发布版本分开核对，见[版本与标签规则](VERSIONING.md)和[当前发布基线](DEVELOPMENT_PLAN.md#当前基线)。
 
 正常APK使用`flutter build apk --release --dart-define=CAMPUS_DIRECT_CATALOG=true --dart-define=CAMPUS_TEST_DIAGNOSTICS=false`，debug改为`--debug`及诊断true；两包顺序构建且来源相同。构建时重新生成对应插件注册表。当前沿用本机兼容开发签名、标记预发布；其他机器的密钥不能保证覆盖安装，正式生产签名尚未建立。详见[双包规范](BUILD_VARIANTS.md)。
 
 release压缩规则仅保留解析边界、HSSF反射记录和Log4j服务发现；对未使用的桌面绘图、OSGi与编译期注解设置精确的缺类规则，不关闭全部R8检查，也不关闭压缩。读取仅使用原始字符串/数值单元格，不调用桌面绘图和格式化。
 
-R8后的二进制XLS解析用独立测试包验证，避免测试安装/清理影响本人应用数据：
+R8 后的二进制 XLS 解析用独立测试包验证，避免测试安装和清理影响本人应用数据。先从仓库根目录切到 Flutter 工程，按 Release 模式刷新插件注册表。尤其在 Debug 集成测试后，当前 Flutter 的 `--no-pub` 会跳过刷新，导致 Release 编译引用仅测试可用的 `IntegrationTestPlugin`。
 
 ```powershell
-cd mobile/android
-.\gradlew.bat connectedReleaseAndroidTest -PcampusReleaseParserTest=true
+Set-Location mobile
+flutter build apk --release --config-only
+if ($LASTEXITCODE -ne 0) { throw 'Release 配置生成失败' }
+Set-Location android
+.\gradlew.bat :app:connectedReleaseAndroidTest -PcampusReleaseParserTest=true
 ```
 
-该命令仅针对合成工作簿，应用ID为`cn.bucm.campus_schedule.releasetest`；任务在未指定隔离参数时拒绝执行。测试后重新运行普通`flutter build apk --release`得到正式包名的发布附件。测试工作簿由`tests/ReleaseFixture.java`生成，只打包进测试APK。不要并发运行修改插件注册表的Flutter命令和release构建。
+该命令仅针对合成工作簿，应用 ID 为 `cn.bucm.campus_schedule.releasetest`。任务在未指定隔离参数时拒绝执行。测试工作簿由 `tests/ReleaseFixture.java` 生成，只打包进测试 APK。
+
+隔离测试结束后，回到仓库根目录，按[双包构建与核验流程](BUILD_VARIANTS.md#可复用的双包与只读核验)顺序重建正常包名的 debug 和 release。两包均启用目录直取，只有 debug 开启诊断。单独执行 `flutter build apk --release` 会沿用目录直取默认关闭的配置，不能直接用作发布附件。不要并发刷新插件注册表。发布前另按[版本规范](VERSIONING.md)核验源码、签名和摘要。
 
 ## 导入与数据规则
 
@@ -130,7 +135,9 @@ flutter drive --no-pub -d <指定模拟器> --driver=test_driver/integration_tes
 
 `python scripts/check.py`检查已登记的全部 Java/Node 合成套件（课表解析、教师原文、DOM范围控件、录播目录/桥接、图书馆读写、教务查询、媒体传输）、图标资产与合成示例；`flutter test`检查单双周、分段、冲突布局、同学期替换、重复批次拒绝、本机缓存重读、写入失败状态保留、域名、小屏大字与深浅色。全部用合成数据，不访问学校。
 
-`flutter test integration_test/school_adapter_test.dart -d emulator-5554`在Android上实际验证方法通道，仍只使用合成课程，不打开学校页面。可选预览测试`flutter test test/preview_capture_test.dart --dart-define=CAPTURE_PREVIEW=true`使用本机Windows中文字体和SDK图标字体渲染合成PNG到`dist/flutter-preview/`，默认在普通测试与CI跳过；不会捕获真实学校页面。
+方法通道测试会读写 Keystore 合成凭据并使用禁网 WebView，必须在无个人数据和校园账密的隔离模拟器上运行。可选的 `ISOLATED_LOGOUT_TEST=true` 还会连续退出两次，清除该安装的凭据、Cookie 和 WebStorage，仅限全新专用模拟器。命令及覆盖范围见[分层测试](TESTING.md#分层与触发条件)。
+
+可选预览测试 `flutter test test/preview_capture_test.dart --dart-define=CAPTURE_PREVIEW=true` 使用本机 Windows 中文字体和 SDK 图标字体渲染合成 PNG 到 `dist/flutter-preview/`，默认在普通测试与 CI 跳过，不会捕获真实学校页面。
 
 插件调试事件日志已关闭，避免导航URL或网页消息进入日志；不启用WebView调试，不记录密码、验证码、Cookie或令牌。学校会话仅由本机WebView管理，保留会话与额外导出会话文件是不同操作。
 

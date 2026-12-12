@@ -11,7 +11,7 @@ import '../common/app_icons.dart';
 import 'classroom_connection_card.dart';
 import 'classroom_live_panel.dart';
 import 'classroom_recording_timeline.dart';
-import 'classroom_section_switch.dart';
+import '../common/app_section_switch.dart';
 import '../common/course_interaction.dart';
 import '../common/course_surface.dart';
 import '../common/quiet_backdrop.dart';
@@ -179,7 +179,7 @@ class ClassroomNativeView extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    ClassroomSectionSwitch(
+                    AppSectionSwitch(
                       tabs: const ['录播', '直播'],
                       selectedIndex: section,
                       onSelected: onSection,

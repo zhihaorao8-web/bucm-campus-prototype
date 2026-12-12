@@ -1,6 +1,6 @@
 # 版本与协作规范
 
-更新：2026-12-08。当前源码候选版本为 0.64/code24，pubspec 为 0.64.0+24。唯一版本来源为根 AndroidManifest.xml。版本说明见[0.64](releases/0.64.md)、[0.63](releases/0.63.md)、[0.62](releases/0.62.md)、[0.61](releases/0.61.md)、[0.6](releases/0.6.md)、[0.5.2](releases/0.5.2.md)与[STATUS](STATUS.md)。
+更新于 2026-12-12。源码版本以根 [AndroidManifest.xml](../AndroidManifest.xml) 为准，`prepare_flutter.py` 同步 Flutter 版本。最新公开版本见[当前基线](DEVELOPMENT_PLAN.md#当前基线)，历版附件和验证结果见[发布说明](releases/)及[验证记录](STATUS.md)。
 
 ## 当前协作规则
 
@@ -21,7 +21,7 @@
 | workflow_dispatch | changed（默认）/full（全量无APK）/preview（全量＋双包） | 显式复核当前选择ref的精确提交，不复用旧提交CI |
 | codex/legacy-java-prototype | 历史保留，不主动触发新工作 | 不在该分支推进Flutter功能或修改已发布历史 |
 
-quality固定为唯一质量任务名；先保存source/base精确SHA及测试计划，再安装所需工具，避免CI锁文件源地址归一化使测试选择误扩大。纯文档无需Flutter/JDK；未知共享配置保守全量。分流不跳过必要L3设备或发布验证；检查/详细构建日志在失败时仍上传，工作流仅contents:read，无自动发布权限。
+quality固定为唯一质量任务名；先保存source/base精确SHA及测试计划，再安装所需工具，避免CI锁文件源地址归一化使测试选择误扩大。仅在按变更选测且整个比较范围只有 Markdown 时，文档检查无需 Flutter/JDK。工作分支上早先的代码改动仍会参与选测。全量和双包任务按上表执行，未知共享配置保守全量。分流不跳过必要L3设备或发布验证；检查/详细构建日志在失败时仍上传，工作流仅contents:read，无自动发布权限。
 
 2026-12-03 通过 GitHub API 复核，`main` 分支保护**已启用**（`protected=true`，强制要求 GitHub Actions 的 `quality` 检查通过，且对包括管理员在内的所有角色生效）。模板仍保留于[main 保护模板](../.github/main-protection.json)，用户审核与合入授权继续按项目流程执行。[GitHub 保护 API](https://docs.github.com/en/rest/branches/branch-protection)
 

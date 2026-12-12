@@ -9,6 +9,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/appearance_controller.dart';
+import '../../application/teaching_query_controller.dart';
 import '../../config/network_policy.dart';
 import '../../design/app_tokens.dart';
 import '../../platform/campus_login_navigation.dart';
@@ -44,11 +45,10 @@ typedef TeachingQueryOfficialPageBuilder<
   S extends TeachingQuerySession<Object?>
 > = Widget Function(BuildContext context, S session, CampusLoginTarget target);
 
-typedef TeachingQueryResultsBuilder<T, S extends TeachingQuerySession<T>> =
+typedef TeachingQueryResultsBuilder<T> =
     Widget Function(
       BuildContext context, {
-      required S session,
-      required String selectedTerm,
+      required TeachingQueryResult<T> result,
       required AppVisualPolicy policy,
       required VoidCallback? onOpenOfficial,
       required VoidCallback? onOpenLogin,
@@ -59,14 +59,10 @@ typedef TeachingQuerySliverResults = ({
   List<Widget> slivers,
 });
 
-typedef TeachingQuerySliverResultsBuilder<
-  T,
-  S extends TeachingQuerySession<T>
-> =
+typedef TeachingQuerySliverResultsBuilder<T> =
     TeachingQuerySliverResults Function(
       BuildContext context, {
-      required S session,
-      required String selectedTerm,
+      required TeachingQueryResult<T> result,
       required AppVisualPolicy policy,
     });
 
@@ -81,16 +77,12 @@ class TeachingQueryCustomNotice {
   final bool includesOfficialAction;
 }
 
-typedef TeachingQueryStatusNoticeBuilder<
-  S extends TeachingQuerySession<Object?>
-> =
+typedef TeachingQueryStatusNoticeBuilder<T> =
     TeachingQueryCustomNotice? Function(
       BuildContext context, {
-      required S session,
+      required TeachingQueryResult<T>? result,
       required TeachingQueryStatus status,
       required CampusLoginTarget target,
-      required String? selectedTerm,
-      required String? displayedResultTerm,
       required bool isBusy,
       required bool canRetryQuery,
       required VoidCallback onQuery,
@@ -920,10 +912,10 @@ class TeachingQueryView<T, S extends TeachingQuerySession<T>>
   final bool hasCustomSessionFactory;
   final TeachingQueryLoginOpener? loginOpener;
   final TeachingQueryOfficialPageBuilder<S>? officialPageBuilder;
-  final TeachingQueryStatusNoticeBuilder<S>? statusNoticeBuilder;
-  final bool Function(S session)? resultsShowOfficialAction;
-  final TeachingQueryResultsBuilder<T, S>? resultsBuilder;
-  final TeachingQuerySliverResultsBuilder<T, S>? sliverResultsBuilder;
+  final TeachingQueryStatusNoticeBuilder<T>? statusNoticeBuilder;
+  final bool Function(TeachingQueryResult<T> result)? resultsShowOfficialAction;
+  final TeachingQueryResultsBuilder<T>? resultsBuilder;
+  final TeachingQuerySliverResultsBuilder<T>? sliverResultsBuilder;
   final bool embedded;
   final bool active;
   final ScrollController? scrollController;
@@ -946,21 +938,13 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       (_ownedScrollController ??= ScrollController());
 
   S? _session;
-  CampusLoginTarget _target = CampusLoginTarget.teaching;
-  String? _selectedTerm;
-  String? _displayedResultTerm;
-  String? _allowedResultTerm;
-  int _allowedResultRevision = 0;
+  final _query = TeachingQueryController<T>();
+  CampusLoginTarget get _target => _query.target;
+  String? get _selectedTerm => _query.selectedTerm;
+  bool get _querying => _query.querying;
   bool _hasSubmittedQuery = false;
-  bool _queryOutcomeActive = false;
-  bool _dismissedQueryError = false;
-  bool _acceptingConnect = false;
-  bool _connecting = false;
-  bool _querying = false;
   bool _openingLogin = false;
   bool _openingOfficial = false;
-  int _connectToken = 0;
-  int _queryToken = 0;
   int _actionToken = 0;
 
   bool get _canRunSession =>
@@ -986,46 +970,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
             .clamp(0.0, 200.0)
       : 0.0;
 
-  bool get _isLoading =>
-      _connecting ||
-      _querying ||
-      (_acceptingConnect &&
-          _session != null &&
-          _session!.target == _target &&
-          _session!.status == TeachingQueryStatus.loading);
-
-  bool get _isBusy => _isLoading || _openingLogin || _openingOfficial;
-
-  TeachingQueryStatus get _effectiveStatus {
-    final session = _session;
-    if (session == null) return TeachingQueryStatus.idle;
-    if (_isLoading) return TeachingQueryStatus.loading;
-    if (!_acceptingConnect || session.target != _target) {
-      return TeachingQueryStatus.idle;
-    }
-    final status = session.status;
-    if (status == TeachingQueryStatus.results ||
-        status == TeachingQueryStatus.empty) {
-      final sessionTerm = session.selectedTerm;
-      if (_displayedResultTerm == null ||
-          _displayedResultTerm != _selectedTerm ||
-          (sessionTerm != null && sessionTerm != _selectedTerm)) {
-        return session.terms.isEmpty || _selectedTerm == null
-            ? TeachingQueryStatus.idle
-            : TeachingQueryStatus.ready;
-      }
-    }
-    if ((status == TeachingQueryStatus.unavailable ||
-            status == TeachingQueryStatus.unsupported) &&
-        _queryOutcomeActive &&
-        _dismissedQueryError &&
-        session.terms.isNotEmpty &&
-        _selectedTerm != null &&
-        session.terms.contains(_selectedTerm)) {
-      return TeachingQueryStatus.ready;
-    }
-    return status;
-  }
+  bool get _isBusy => _query.isLoading || _openingLogin || _openingOfficial;
 
   Future<void> _openRouteMenuForAnchor(BuildContext anchorContext) =>
       _openRouteMenu(anchorContext: anchorContext);
@@ -1090,7 +1035,6 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
 
   void _deactivateEmbedded() {
     _disposeSession();
-    _target = CampusLoginTarget.teaching;
     final externalScroll = widget.scrollController;
     if (externalScroll != null &&
         externalScroll.hasClients &&
@@ -1109,27 +1053,9 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
   }
 
   void _initSession({required bool scheduleConnect}) {
-    final session = widget.sessionFactory();
-    _session = session;
-    _target =
-        session.target == CampusLoginTarget.vpn ||
-            session.target == CampusLoginTarget.teaching
-        ? session.target
-        : CampusLoginTarget.teaching;
-    _acceptingConnect = session.status != TeachingQueryStatus.idle;
-    _hasSubmittedQuery =
-        session.status == TeachingQueryStatus.results ||
-        session.status == TeachingQueryStatus.empty;
-    _queryOutcomeActive = false;
-    _dismissedQueryError = false;
-    if (_hasSubmittedQuery) {
-      _allowedResultTerm = session.selectedTerm;
-      _allowedResultRevision = schoolSessionEpoch.capture();
-    } else {
-      _allowedResultTerm = null;
-    }
-    session.addListener(_onSessionChanged);
-    _syncFromSession();
+    final session = _ensureSession();
+    _query.initialize(session);
+    _hasSubmittedQuery = _query.result != null;
     _syncTabController();
     if (scheduleConnect && session.status == TeachingQueryStatus.idle) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1147,20 +1073,11 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
   }
 
   void _disposeSession() {
-    _connectToken++;
-    _queryToken++;
     _actionToken++;
     _hasSubmittedQuery = false;
-    _queryOutcomeActive = false;
-    _dismissedQueryError = false;
-    _acceptingConnect = false;
-    _connecting = false;
-    _querying = false;
     _openingLogin = false;
     _openingOfficial = false;
-    _selectedTerm = null;
-    _displayedResultTerm = null;
-    _allowedResultTerm = null;
+    _query.reset(resetTarget: true);
     final session = _session;
     _session = null;
     if (session != null) {
@@ -1179,106 +1096,32 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
   }
 
   void _onSchoolSessionChanged() {
-    _connectToken++;
-    _queryToken++;
-    _actionToken++;
     if (widget.embedded) {
       _disposeSession();
-      _target = CampusLoginTarget.teaching;
     } else {
-      _acceptingConnect = false;
-      _queryOutcomeActive = false;
-      _dismissedQueryError = false;
-      _connecting = false;
-      _querying = false;
-      _selectedTerm = null;
-      _displayedResultTerm = null;
-      _allowedResultTerm = null;
+      _actionToken++;
+      _query.reset();
+      _openingLogin = false;
+      _openingOfficial = false;
     }
     _syncTabController();
     if (mounted) setState(() {});
   }
 
   void _onSessionChanged() {
-    if (!mounted || _session == null || _isInactiveEmbedded) return;
-    _syncFromSession();
+    final session = _session;
+    if (!mounted || session == null || _isInactiveEmbedded) return;
+    setState(() => _query.accept(session));
     _syncTabController();
-    setState(() {});
   }
 
-  void _syncFromSession({String? queriedTerm}) {
-    final session = _session;
-    if (session == null || !_acceptingConnect || session.target != _target) {
-      _displayedResultTerm = null;
-      _queryOutcomeActive = false;
-      _dismissedQueryError = false;
-      return;
-    }
-    final status = session.status;
-    final terms = session.terms;
-    final sessionTerm = session.selectedTerm;
-
-    switch (status) {
-      case TeachingQueryStatus.ready:
-        _displayedResultTerm = null;
-        _queryOutcomeActive = false;
-        _dismissedQueryError = false;
-        if (_selectedTerm == null || !terms.contains(_selectedTerm)) {
-          _selectedTerm = (sessionTerm != null && terms.contains(sessionTerm))
-              ? sessionTerm
-              : (terms.isNotEmpty ? terms.first : null);
-        }
-      case TeachingQueryStatus.results:
-      case TeachingQueryStatus.empty:
-        _dismissedQueryError = false;
-        if (sessionTerm != null && terms.contains(sessionTerm)) {
-          _selectedTerm ??= sessionTerm;
-        }
-        final canBindResult =
-            (!_connecting &&
-                !_querying &&
-                !_openingLogin &&
-                !_openingOfficial) &&
-            _selectedTerm != null &&
-            _selectedTerm == _allowedResultTerm &&
-            schoolSessionEpoch.isCurrent(_allowedResultRevision) &&
-            (queriedTerm == null || queriedTerm == _selectedTerm) &&
-            (sessionTerm == null || sessionTerm == _selectedTerm);
-        _displayedResultTerm = canBindResult ? _selectedTerm : null;
-      case TeachingQueryStatus.idle:
-      case TeachingQueryStatus.login:
-        _displayedResultTerm = null;
-        _queryOutcomeActive = false;
-        _dismissedQueryError = false;
-        if (terms.isEmpty) {
-          _selectedTerm = null;
-        } else if (_selectedTerm == null || !terms.contains(_selectedTerm)) {
-          _selectedTerm = (sessionTerm != null && terms.contains(sessionTerm))
-              ? sessionTerm
-              : terms.first;
-        }
-      case TeachingQueryStatus.loading:
-        _displayedResultTerm = null;
-        if (terms.isEmpty) {
-          _selectedTerm = null;
-        } else if (_selectedTerm == null || !terms.contains(_selectedTerm)) {
-          _selectedTerm = (sessionTerm != null && terms.contains(sessionTerm))
-              ? sessionTerm
-              : terms.first;
-        }
-      case TeachingQueryStatus.unavailable:
-      case TeachingQueryStatus.unsupported:
-        _displayedResultTerm = null;
-        if (terms.isEmpty) {
-          _selectedTerm = null;
-          _queryOutcomeActive = false;
-          _dismissedQueryError = false;
-        } else if (_selectedTerm == null || !terms.contains(_selectedTerm)) {
-          _dismissedQueryError = false;
-          _selectedTerm = (sessionTerm != null && terms.contains(sessionTerm))
-              ? sessionTerm
-              : terms.first;
-        }
+  void _finishRequest(S session, Object request) {
+    if (mounted &&
+        !_isInactiveEmbedded &&
+        identical(_session, session) &&
+        _query.finish(request, session)) {
+      _syncTabController();
+      setState(() {});
     }
   }
 
@@ -1286,33 +1129,14 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     if (!mounted || widget.demo || !_canRunSession || _isInactiveEmbedded) {
       return;
     }
-    final session = _session ?? _ensureSession();
-    final token = ++_connectToken;
-    _queryToken++;
-    setState(() {
-      _target = target;
-      _acceptingConnect = true;
-      _selectedTerm = null;
-      _displayedResultTerm = null;
-      _allowedResultTerm = null;
-      _queryOutcomeActive = false;
-      _dismissedQueryError = false;
-      _connecting = true;
-      _querying = false;
-    });
+    final session = _ensureSession();
+    final request = _query.beginConnect(target);
+    setState(() {});
     _syncTabController();
     try {
-      await session.connect(target);
+      await session.connect(target, requestId: request);
     } finally {
-      if (mounted &&
-          !_isInactiveEmbedded &&
-          token == _connectToken &&
-          identical(_session, session)) {
-        _connecting = false;
-        _syncFromSession();
-        _syncTabController();
-        setState(() {});
-      }
+      _finishRequest(session, request);
     }
   }
 
@@ -1371,32 +1195,13 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     _selectTarget(picked);
   }
 
-  void _selectTerm(String term) {
-    if (_isInactiveEmbedded || term == _selectedTerm) return;
-    final session = _session;
-    final canDismissQueryError =
-        _queryOutcomeActive &&
-        session != null &&
-        session.terms.isNotEmpty &&
-        session.terms.contains(term) &&
-        (session.status == TeachingQueryStatus.unavailable ||
-            session.status == TeachingQueryStatus.unsupported);
-    setState(() {
-      _selectedTerm = term;
-      _displayedResultTerm = null;
-      _allowedResultTerm = null;
-      if (canDismissQueryError) _dismissedQueryError = true;
-    });
-  }
-
   Future<void> _pickTerm() async {
     final session = _session;
     final anchorContext = _termAnchorKey.currentContext;
     if (_isInactiveEmbedded ||
         _isBusy ||
         session == null ||
-        session.status == TeachingQueryStatus.login ||
-        session.terms.isEmpty ||
+        !_query.canPickTerm ||
         anchorContext == null) {
       return;
     }
@@ -1405,7 +1210,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       context: context,
       anchorContext: anchorContext,
       menuKey: widget.keys.termMenu,
-      terms: session.terms,
+      terms: _query.terms,
       selected: _selectedTerm,
       title: widget.copy.termSheetTitle,
       formatTerm: widget.copy.formatTerm,
@@ -1417,33 +1222,21 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         !identical(_session, session)) {
       return;
     }
-    _selectTerm(picked);
+    setState(() => _query.selectTerm(picked));
   }
 
   Future<void> _querySelectedTerm() async {
     final session = _session;
     final term = _selectedTerm;
-    if (_isInactiveEmbedded ||
-        _isBusy ||
-        session == null ||
-        term == null ||
-        session.status == TeachingQueryStatus.login ||
-        !session.terms.contains(term)) {
+    if (_isInactiveEmbedded || _isBusy || session == null || term == null) {
       return;
     }
-    final token = ++_queryToken;
+    final request = _query.beginQuery();
+    if (request == null) return;
     final wasCompact = _hasSubmittedQuery;
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final scroll = _effectiveScrollController;
-    setState(() {
-      _hasSubmittedQuery = true;
-      _queryOutcomeActive = true;
-      _dismissedQueryError = false;
-      _querying = true;
-      _displayedResultTerm = null;
-      _allowedResultTerm = term;
-      _allowedResultRevision = schoolSessionEpoch.capture();
-    });
+    setState(() => _hasSubmittedQuery = true);
     _syncTabController();
     if (!wasCompact && scroll.hasClients && scroll.offset > 0) {
       if (reducedMotion) {
@@ -1459,35 +1252,16 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       }
     }
     try {
-      await session.query(term);
+      await session.query(term, requestId: request);
     } finally {
-      if (mounted &&
-          !_isInactiveEmbedded &&
-          token == _queryToken &&
-          identical(_session, session)) {
-        _querying = false;
-        _syncFromSession(queriedTerm: term);
-        _syncTabController();
-        setState(() {});
-      }
+      _finishRequest(session, request);
     }
   }
 
   void _cancel() {
     final session = _session;
     if (session == null) return;
-    _connectToken++;
-    _queryToken++;
-    setState(() {
-      _acceptingConnect = false;
-      _connecting = false;
-      _querying = false;
-      _selectedTerm = null;
-      _displayedResultTerm = null;
-      _allowedResultTerm = null;
-      _queryOutcomeActive = false;
-      _dismissedQueryError = false;
-    });
+    setState(() => _query.reset());
     session.cancel();
     _syncTabController();
   }
@@ -1502,16 +1276,13 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         _openingOfficial) {
       return;
     }
-    if (_isLoading) _cancel();
+    if (_query.isLoading) _cancel();
     final target = _target;
     final revision = schoolSessionEpoch.capture();
     final action = ++_actionToken;
     setState(() {
       _openingLogin = true;
-      _displayedResultTerm = null;
-      _allowedResultTerm = null;
-      _queryOutcomeActive = false;
-      _dismissedQueryError = false;
+      _query.detachResult();
     });
     _syncTabController();
     var available = false;
@@ -1529,7 +1300,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
                 recoverSavedCredentials: false,
               ));
     } finally {
-      if (mounted) {
+      if (mounted && action == _actionToken) {
         setState(() => _openingLogin = false);
         _syncTabController();
       }
@@ -1568,22 +1339,15 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         _openingLogin) {
       return;
     }
-    final wasAcceptingConnect = _acceptingConnect;
+    final wasAcceptingConnect = _query.connected;
     final session = _session ?? _ensureSession();
     final target = _target;
     final revision = schoolSessionEpoch.capture();
     final action = ++_actionToken;
-    _connectToken++;
-    _queryToken++;
-    // Keep session entry/WebVPN prefix intact while viewing the official page.
+    // Keep the official entry and VPN prefix while detaching visible data.
     setState(() {
       _openingOfficial = true;
-      _connecting = false;
-      _querying = false;
-      _displayedResultTerm = null;
-      _allowedResultTerm = null;
-      _queryOutcomeActive = false;
-      _dismissedQueryError = false;
+      _query.detachResult();
     });
     _syncTabController();
     try {
@@ -1601,7 +1365,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         ),
       );
     } finally {
-      if (mounted) {
+      if (mounted && action == _actionToken) {
         setState(() => _openingOfficial = false);
         _syncTabController();
       }
@@ -1619,13 +1383,6 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       _syncTabController();
       return;
     }
-    setState(() {
-      _selectedTerm = null;
-      _displayedResultTerm = null;
-      _allowedResultTerm = null;
-      _queryOutcomeActive = false;
-      _dismissedQueryError = false;
-    });
     await _connect(target);
   }
 
@@ -1735,24 +1492,14 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       );
     }
 
-    final session = _session;
-    final terms = session?.terms ?? const <String>[];
-    final status = _effectiveStatus;
+    final status = _query.status;
     final policy = AppVisualPolicy.of(
       context,
       ref.watch(currentAppearanceProvider),
     );
-    final canPickTerm =
-        !_isBusy &&
-        !_isInactiveEmbedded &&
-        status != TeachingQueryStatus.login &&
-        terms.isNotEmpty;
-    final canQuery =
-        !_isBusy &&
-        !_isInactiveEmbedded &&
-        status != TeachingQueryStatus.login &&
-        _selectedTerm != null &&
-        terms.contains(_selectedTerm);
+    final interactive = !_isBusy && !_isInactiveEmbedded;
+    final canPickTerm = interactive && _query.canPickTerm;
+    final canQuery = interactive && _query.canQuery;
     final canSwitchTarget = _canSwitchTargetNow;
     final compact = _hasSubmittedQuery;
 
@@ -1769,7 +1516,6 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         ),
         ..._buildStatusAndOfficialWidgets(
           context,
-          session: session,
           status: status,
           policy: policy,
         ),
@@ -1781,12 +1527,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     final sliverResultsBuilder = widget.sliverResultsBuilder;
     final sliverResults =
         status == TeachingQueryStatus.results && sliverResultsBuilder != null
-        ? sliverResultsBuilder(
-            context,
-            session: session!,
-            selectedTerm: _displayedResultTerm ?? _selectedTerm ?? '',
-            policy: policy,
-          )
+        ? sliverResultsBuilder(context, result: _query.result!, policy: policy)
         : null;
     if (sliverResults != null) {
       final content = SliverMainAxisGroup(
@@ -1996,14 +1737,13 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
 
   List<Widget> _buildStatusAndOfficialWidgets(
     BuildContext context, {
-    required S? session,
     required TeachingQueryStatus status,
     required AppVisualPolicy policy,
   }) {
     final keys = widget.keys;
     final copy = widget.copy;
     final targetLabel = teachingTargetLabel(_target);
-    final terms = session?.terms ?? const <String>[];
+    final terms = _query.terms;
     final canRetryQuery =
         terms.isNotEmpty &&
         _selectedTerm != null &&
@@ -2012,18 +1752,16 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         ? null
         : _openOfficialPage;
 
-    if (session != null &&
+    if (_session != null &&
         status != TeachingQueryStatus.loading &&
         (status != TeachingQueryStatus.results ||
             widget.sliverResultsBuilder != null) &&
         widget.statusNoticeBuilder != null) {
       final custom = widget.statusNoticeBuilder!(
         context,
-        session: session,
+        result: _query.result,
         status: status,
         target: _target,
-        selectedTerm: _selectedTerm,
-        displayedResultTerm: _displayedResultTerm,
         isBusy: _isBusy,
         canRetryQuery: canRetryQuery,
         onQuery: _querySelectedTerm,
@@ -2138,7 +1876,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         ];
 
       case TeachingQueryStatus.empty:
-        final term = _displayedResultTerm ?? _selectedTerm ?? '';
+        final term = _query.result!.term;
         final termLabel = copy.displayTerm(term);
         return [
           const SizedBox(height: AppSpace.md),
@@ -2226,9 +1964,9 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         ];
 
       case TeachingQueryStatus.results:
-        final activeSession = session!;
+        final result = _query.result!;
         final includesOfficial =
-            widget.resultsShowOfficialAction?.call(activeSession) ?? false;
+            widget.resultsShowOfficialAction?.call(result) ?? false;
         final resultsBuilder = widget.resultsBuilder;
         return [
           if (!includesOfficial) ...[
@@ -2243,8 +1981,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
           if (resultsBuilder != null)
             resultsBuilder(
               context,
-              session: activeSession,
-              selectedTerm: _displayedResultTerm ?? _selectedTerm ?? '',
+              result: result,
               policy: policy,
               onOpenOfficial: officialCallback,
               onOpenLogin: (_openingLogin || _openingOfficial)

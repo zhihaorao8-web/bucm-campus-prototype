@@ -7,10 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/config/playback_policy.dart';
+import 'package:campus_schedule/config/storage_policy.dart';
+import 'package:campus_schedule/data/classroom_library.dart';
 import 'package:campus_schedule/data/classroom_playback_progress.dart';
 import 'package:campus_schedule/application/classroom_playback_progress_session.dart';
 import 'package:campus_schedule/platform/classroom_player.dart';
-import 'package:campus_schedule/platform/school_adapter.dart';
+import 'package:campus_schedule/platform/campus_native_login.dart';
+import 'package:campus_schedule/application/school_session_controller.dart';
+import 'package:campus_schedule/application/classroom_stores.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:campus_schedule/ui/classroom/classroom_player_page.dart';
 import 'package:campus_schedule/ui/classroom/classroom_player_route.dart';
 import 'package:campus_schedule/ui/classroom/classroom_seek_surface.dart';
@@ -714,6 +719,73 @@ void main() {
     },
   );
 
+  test(
+    'local logout failure allows retry and rejects stale progress',
+    () async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final dir = await Directory.systemTemp.createTemp(
+        'synthetic-logout-retry-',
+      );
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      var unavailable = false;
+      var nativeAttempts = 0;
+      messenger.setMockMethodCallHandler(paths, (_) async {
+        if (unavailable) throw PlatformException(code: 'IO');
+        return dir.path;
+      });
+      messenger.setMockMethodCallHandler(CampusNativeLogin.schoolChannel, (
+        _,
+      ) async {
+        nativeAttempts++;
+        return null;
+      });
+      addTearDown(() async {
+        messenger.setMockMethodCallHandler(paths, null);
+        messenger.setMockMethodCallHandler(
+          CampusNativeLogin.schoolChannel,
+          null,
+        );
+        await dir.delete(recursive: true);
+      });
+      final session = ProviderContainer.test().read(
+        schoolSessionControllerProvider,
+      );
+      final store = ClassroomPlaybackProgressStore.shared;
+      final old = store.revision;
+      final libraryRevision = ClassroomLibrary.shared.revision;
+      final schedule = File('${dir.path}/${StoragePolicy.scheduleFile}');
+      final catalog = File('${dir.path}/${StoragePolicy.libraryFile}');
+      final file = File('${dir.path}/${StoragePolicy.progressFile}');
+      await schedule.writeAsString('synthetic offline schedule');
+      await catalog.writeAsString('synthetic library');
+      await store.save(identity(), progress(20000), revision: old);
+      expect(await file.exists(), isTrue);
+
+      unavailable = true;
+      final clearing = session.clearSession();
+      expect(store.revision, old + 1);
+      expect(ClassroomLibrary.shared.revision, libraryRevision + 1);
+      await expectLater(
+        clearing,
+        throwsA(
+          isA<SessionClearFailure>()
+              .having((e) => e.native, 'native', NativeSessionClear.completed)
+              .having((e) => e.libraryCleared, 'library', isFalse)
+              .having((e) => e.progressCleared, 'progress', isFalse),
+        ),
+      );
+      expect(nativeAttempts, 1);
+      unavailable = false;
+      await session.clearSession();
+      expect(nativeAttempts, 2);
+      await store.save(identity(), progress(30000), revision: old);
+      expect(await file.exists(), isFalse);
+      expect(await catalog.exists(), isFalse);
+      expect(await schedule.readAsString(), 'synthetic offline schedule');
+    },
+  );
+
   testWidgets('school session clear synchronously invalidates progress epoch', (
     tester,
   ) async {
@@ -730,7 +802,9 @@ void main() {
       messenger.setMockMethodCallHandler(paths, (_) async => dir.path);
       try {
         final epoch = ClassroomPlaybackProgressStore.shared.revision;
-        final cleared = SchoolAdapter().clearSession();
+        final cleared = ProviderContainer.test()
+            .read(schoolSessionControllerProvider)
+            .clearSession();
         expect(ClassroomPlaybackProgressStore.shared.revision, epoch + 1);
         await cleared;
         expect(
@@ -813,6 +887,9 @@ void main() {
       } else if (outcome == 'closed') {
         await tester.pumpWidget(const SizedBox());
       }
+      if (outcome == 'closed') {
+        expect(calls.where((c) => c == 'cancel'), hasLength(1));
+      }
       if (outcome == 'failure') {
         gate.completeError(PlatformException(code: 'MEDIA'));
       } else {
@@ -841,6 +918,7 @@ void main() {
       }
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
+      expect(calls.where((c) => c == 'cancel'), hasLength(1));
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       cache.clear();
       expect(tester.takeException(), isNull);
@@ -953,14 +1031,20 @@ void main() {
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       await tester.pumpWidget(
-        appearanceScope(
-          MaterialApp(
-            home: ClassroomCoursePage(
-              course: sources.local,
-              library: MemoryClassroomLibrary(sources.merged()),
-              progressStore: store,
-              onDetails: (_) {},
-              probe: (_) async => const AccessProbe(ProbeState.available),
+        ProviderScope(
+          overrides: [
+            classroomLibraryProvider.overrideWithValue(
+              MemoryClassroomLibrary(sources.merged()),
+            ),
+            classroomProgressStoreProvider.overrideWithValue(store),
+          ],
+          child: appearanceScope(
+            MaterialApp(
+              home: ClassroomCoursePage(
+                course: sources.local,
+                onDetails: (_) {},
+                probe: (_) async => const AccessProbe(ProbeState.available),
+              ),
             ),
           ),
         ),

@@ -7,12 +7,14 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
 import 'package:campus_schedule/platform/classroom_access.dart';
 import 'package:campus_schedule/platform/classroom_session_cache.dart';
-import 'package:campus_schedule/platform/school_adapter.dart';
+import 'package:campus_schedule/platform/campus_native_login.dart';
+import 'package:campus_schedule/application/school_session_controller.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:campus_schedule/data/classroom_library.dart';
 import 'package:campus_schedule/domain/classroom.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/ui/classroom/classroom_course_page.dart';
-import 'schedule_test.dart' show sample;
+import 'support/sample_course.dart';
 import 'support/memory_classroom_library.dart';
 import 'support/memory_appearance.dart';
 import 'support/campus_login_webview.dart';
@@ -187,6 +189,7 @@ void main() {
     ('authentication', classroomProbe, 'cancel'),
     ('authentication', classroomProbe, 'switch-account'),
     ('authentication', classroomProbe, 'forbidden'),
+    ('authentication', classroomProbe, 'expired-again'),
     ('play-command', classroomProbe, 'resume'),
     ('vpn-root', vpnEntry, 'resume'),
   ]) {
@@ -281,17 +284,29 @@ void main() {
         if (outcome == 'switch-account') {
           final messenger = tester.binding.defaultBinaryMessenger;
           final folder = await tester.runAsync(
-            () => Directory.systemTemp.createTemp('synthetic-classroom-logout-'),
+            () =>
+                Directory.systemTemp.createTemp('synthetic-classroom-logout-'),
           );
           const paths = MethodChannel('plugins.flutter.io/path_provider');
           messenger.setMockMethodCallHandler(paths, (_) async => folder!.path);
-          messenger.setMockMethodCallHandler(SchoolAdapter.channel, (_) async => null);
+          messenger.setMockMethodCallHandler(
+            CampusNativeLogin.schoolChannel,
+            (_) async => null,
+          );
           addTearDown(() async {
             messenger.setMockMethodCallHandler(paths, null);
-            messenger.setMockMethodCallHandler(SchoolAdapter.channel, null);
+            messenger.setMockMethodCallHandler(
+              CampusNativeLogin.schoolChannel,
+              null,
+            );
             await folder!.delete(recursive: true);
           });
-          await tester.runAsync(() => SchoolAdapter().clearSession());
+          await tester.runAsync(
+            tester
+                .container()
+                .read(schoolSessionControllerProvider)
+                .clearSession,
+          );
         }
         if (outcome == 'cancel' || outcome == 'switch-account') {
           await tester.pageBack();
@@ -311,8 +326,16 @@ void main() {
           login.visit(target.entry);
         }
       }
-      controller.pendingState = outcome == 'forbidden' ? 'forbidden' : null;
+      controller.pendingState = switch (outcome) {
+        'forbidden' => 'forbidden',
+        'expired-again' => 'authentication',
+        _ => null,
+      };
       await ticks(10);
+      if (outcome == 'expired-again') {
+        expect(platform.login.views, hasLength(1));
+        expect(find.textContaining('学校会话仍不可用'), findsOneWidget);
+      }
       expect(controller.visited, outcome == 'resume'
           ? ['a', if (duringPreparation) 'a']
           : isEmpty);

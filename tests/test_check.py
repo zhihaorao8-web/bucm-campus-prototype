@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from scripts import check
 from scripts.check_plan import (MODULES, DIRECT_TESTS, NODE_TESTS, affected_tests,
-                                flutter_files, make_plan, validate_inventory)
+                                dart_dependencies, flutter_files, make_plan, validate_inventory)
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / 'build/checks/tooling'
@@ -21,6 +21,123 @@ def synthetic_directory():
     if not Path(temporary.name).resolve().is_relative_to(WORK.resolve()):
         raise ValueError('Synthetic test directory escaped build/checks/tooling')
     return temporary
+
+
+class DartBoundaryTest(unittest.TestCase):
+    def setUp(self):
+        folder = synthetic_directory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def write(self, path, source):
+        file = self.root / 'mobile' / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(source, encoding='utf-8')
+
+    def test_part_belongs_to_library_and_changes_select_importers(self):
+        self.write('lib/model.dart', "library model; part 'first.dart'; part 'second.dart';")
+        self.write('lib/first.dart', "part of 'model.dart';")
+        self.write('lib/second.dart', "part of model;")
+        self.write('test/support/data.dart', "export 'package:campus_schedule/model.dart';")
+        self.write('test/model_test.dart', "import 'support/data.dart';")
+        self.write('test/other_test.dart', '')
+        graph = dart_dependencies(self.root)
+        for file in ('model', 'first', 'second'):
+            self.assertEqual(affected_tests(graph, [f'mobile/lib/{file}.dart']),
+                             {'test/model_test.dart'})
+
+    def test_nested_parts_have_one_unambiguous_owner(self):
+        self.write('lib/root.dart', "part 'nested.dart';")
+        self.write('lib/nested.dart', "part of 'root.dart'; part 'leaf.dart';")
+        self.write('lib/leaf.dart', "part of 'nested.dart';")
+        self.write('test/root_test.dart', "import '../lib/root.dart';")
+        graph = dart_dependencies(self.root)
+        self.assertEqual(affected_tests(graph, ['mobile/lib/leaf.dart']), {'test/root_test.dart'})
+        self.write('lib/other.dart', "part 'leaf.dart';")
+        with self.assertRaisesRegex(ValueError, 'Conflicting Dart part owners'):
+            dart_dependencies(self.root)
+        self.write('lib/other.dart', "part 'other.dart';")
+        with self.assertRaisesRegex(ValueError, 'Dart part cycle'):
+            dart_dependencies(self.root)
+
+    def test_ignores_comments_literals_and_method_names_but_keeps_conditional_uris(self):
+        self.write('lib/domain/model.dart', """
+            // import 'package:flutter/material.dart';
+            /* export 'package:campus_schedule/ui/page.dart'; */
+            import /* local */ 'base.dart'
+                if (dart.library.io) 'io.dart'
+                if (dart.library.html == 'true') 'web.dart';
+            const example = '''
+              import 'fake.dart';
+            ''';
+            void f() { log.export(); for (final part in text.split(',')) { part.split('-'); } }
+        """)
+        graph = dart_dependencies(self.root)
+        self.assertEqual(graph['mobile/lib/domain/model.dart'],
+                         {f'mobile/lib/domain/{name}.dart' for name in ('base', 'io', 'web')})
+
+    def test_domain_accepts_pure_configuration_but_rejects_reverse_dependencies(self):
+        self.write('lib/domain/model.dart', "import 'dart:math'; import '../config/limits.dart';")
+        self.write('lib/config/limits.dart', "import 'dart:convert';")
+        dart_dependencies(self.root)
+        for uri in ('package:flutter/material.dart', 'dart:ui', 'package:flutter_riverpod/flutter_riverpod.dart',
+                    '../ui/shell/page.dart', '../application/logic.dart', '../platform/native.dart',
+                    'package:campus_schedule/data/store.dart'):
+            with self.subTest(uri=uri):
+                self.write('lib/config/limits.dart', f"export 'pure.dart' if (dart.library.io) '{uri}';")
+                with self.assertRaisesRegex(ValueError, 'Domain reverse dependency'):
+                    dart_dependencies(self.root)
+        self.write('lib/config/limits.dart', '')
+        self.write('lib/domain/model.dart', "import '../data/store.dart';")
+        with self.assertRaisesRegex(ValueError, 'Domain reverse dependency.*model.dart.*store.dart'):
+            dart_dependencies(self.root)
+
+    def test_cycle_reports_the_import_path_and_blocks_planning(self):
+        self.write('lib/a.dart', "import 'b.dart';")
+        self.write('lib/b.dart', "export 'c.dart';")
+        self.write('lib/c.dart', "import 'package:campus_schedule/a.dart';")
+        with patch('scripts.check_plan.validate_inventory'):
+            for options in ({'changed': ['mobile/lib/a.dart']}, {'modules': ['tooling']}, {'all_checks': True}):
+                with self.subTest(options=options), self.assertRaisesRegex(ValueError, 'Dart import cycle') as error:
+                    make_plan(self.root, **options)
+                for file in ('a.dart', 'b.dart', 'c.dart'):
+                    self.assertIn(file, str(error.exception))
+
+    def test_only_recorded_test_entry_pairs_are_allowed(self):
+        self.write('test/settings_test.dart', "import 'ui_test.dart';")
+        self.write('test/ui_test.dart', "import 'support/sample_course.dart';")
+        dart_dependencies(self.root)
+        self.write('test/settings_test.dart', '')
+        dart_dependencies(self.root)  # Removing an existing edge is fine.
+        for source in ('settings_test.dart', 'support/helper.dart', 'preview_capture_test.dart'):
+            with self.subTest(source=source):
+                uri = '../schedule_test.dart' if source.startswith('support/') else 'schedule_test.dart'
+                self.write('test/' + source, f"export '{uri}';")
+                with self.assertRaisesRegex(ValueError, 'New test entry import.*schedule_test.dart'):
+                    dart_dependencies(self.root)
+                self.write('test/' + source, '')
+
+    def test_ui_baseline_is_file_specific_and_common_components_are_shared(self):
+        source = 'lib/ui/schedule/import_page.dart'
+        self.write(source, "import '../auth/campus_login_page.dart'; import '../common/card.dart'; "
+                           "export 'week_grid.dart';")
+        dart_dependencies(self.root)
+        self.write(source, "import '../auth/new_page.dart';")
+        with self.assertRaisesRegex(ValueError, 'New cross-feature UI import.*new_page.dart'):
+            dart_dependencies(self.root)
+
+    def test_course_routes_and_shared_controls_do_not_restore_feature_edges(self):
+        for source, target in (
+            ('schedule/course_widgets', 'classroom/classroom_course_page'),
+            ('classroom/classroom_course_page', 'schedule/course_information_sheet'),
+            ('library/library_seat_query_page', 'classroom/classroom_section_switch'),
+        ):
+            with self.subTest(source=source):
+                path = f'lib/ui/{source}.dart'
+                self.write(path, f"import '../{target}.dart';")
+                with self.assertRaisesRegex(ValueError, 'New cross-feature UI import'):
+                    dart_dependencies(self.root)
+                self.write(path, '')
 
 
 class SelectionTest(unittest.TestCase):
@@ -134,6 +251,33 @@ class SelectionTest(unittest.TestCase):
             with patch.object(check.subprocess, 'check_output', side_effect=[b'README.md\0', b'']):
                 with self.assertRaisesRegex(ValueError, 'lost.md'):
                     check.check_docs(root)
+
+    def test_document_checker_resolves_local_and_cross_file_headings(self):
+        with synthetic_directory() as folder:
+            root = Path(folder)
+            (root / 'README.md').write_text(
+                '# CI 与构建\n[本页](#ci-与构建) [重复](docs/new.md#%E8%AF%BE-1)\n'
+                '[外链](https://example.org/#unknown)\n```md\n[示例](missing.md)\n```\n',
+                encoding='utf-8')
+            (root / 'docs').mkdir()
+            (root / 'docs/new.md').write_text(
+                '## 课！\n## 课！ ##\n[返回](../README.md#ci-与构建)', encoding='utf-8')
+            with patch.object(check.subprocess, 'check_output', side_effect=[b'README.md\0', b'docs/new.md\0']):
+                with redirect_stdout(StringIO()) as output:
+                    check.check_docs(root)
+                self.assertIn('3 heading links', output.getvalue())
+
+    def test_document_checker_reports_stale_headings_including_fenced_examples(self):
+        with synthetic_directory() as folder:
+            root = Path(folder)
+            (root / 'README.md').write_text(
+                '~~~md\n## Sample\n~~~\n[broken](#sample)\n[old](new.md#old)', encoding='utf-8')
+            (root / 'new.md').write_text('## New', encoding='utf-8')
+            with patch.object(check.subprocess, 'check_output', side_effect=[b'README.md\0new.md\0', b'']):
+                with self.assertRaises(ValueError) as error:
+                    check.check_docs(root)
+                self.assertIn('README.md:4: #sample', str(error.exception))
+                self.assertIn('README.md:5: new.md#old', str(error.exception))
 
 
 class GitScopeTest(unittest.TestCase):

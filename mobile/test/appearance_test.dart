@@ -18,7 +18,7 @@ import 'package:campus_schedule/ui/common/app_icons.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/settings/appearance_page.dart';
 import 'package:campus_schedule/ui/common/interface_scale.dart';
-import 'schedule_test.dart' show MemoryRepository;
+import 'support/memory_schedule_repository.dart';
 import 'support/memory_appearance.dart';
 
 void main() {

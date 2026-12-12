@@ -1,17 +1,19 @@
-import '../common/app_controls.dart';
-import '../../design/app_tokens.dart';
-import '../common/visual_policy.dart';
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../application/appearance_controller.dart';
-import '../common/acrylic_surface.dart';
+import '../../design/app_tokens.dart';
+import 'acrylic_surface.dart';
+import 'app_controls.dart';
+import 'visual_policy.dart';
 
 /// Frosted-acrylic segmented control for switching between classroom and library
 /// sections with a shared liquid glass selection lens and automatic opaque
 /// fallback when glass, blur, or contrast settings require it.
-class ClassroomSectionSwitch extends ConsumerWidget {
-  const ClassroomSectionSwitch({
+class AppSectionSwitch extends ConsumerWidget {
+  const AppSectionSwitch({
     super.key,
     required this.tabs,
     required this.selectedIndex,

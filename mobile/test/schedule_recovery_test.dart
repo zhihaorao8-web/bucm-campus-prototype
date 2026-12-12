@@ -8,7 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:campus_schedule/data/schedule_repository.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/application/schedule_controller.dart';
-import 'schedule_test.dart' show sample, MemoryRepository;
+import 'support/sample_course.dart';
+import 'support/memory_schedule_repository.dart';
 
 class RecoveryMemory extends MemoryRepository
     implements RecoverableScheduleRepository {

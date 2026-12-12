@@ -1,13 +1,16 @@
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/application/classroom_connection_coordinator.dart';
+import 'package:campus_schedule/application/classroom_course_controller.dart';
 import 'package:campus_schedule/application/classroom_import_coordinator.dart';
 import 'package:campus_schedule/config/classroom_limits.dart';
 import 'package:campus_schedule/data/classroom_library.dart';
+import 'package:campus_schedule/domain/classroom.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/classroom_access.dart';
 import 'package:campus_schedule/platform/classroom_api_reader.dart';
 import 'package:campus_schedule/platform/classroom_read_progress.dart';
+import 'package:campus_schedule/platform/session_epoch_guard.dart';
 import 'classroom_name_merge_test.dart' show source, single, local;
 
 class GuardedLibrary extends ClassroomLibrary {
@@ -32,6 +35,109 @@ class GuardedLibrary extends ClassroomLibrary {
 }
 
 void main() {
+  RecordingPage page(int index, {bool published = true}) {
+    final json = single('a').pages.single.toJson();
+    final record = (json['records'] as List).single as Map;
+    record['id'] = 'record-$index';
+    record['published'] = published;
+    return RecordingPage.fromJson(
+      json
+        ..['page'] = index
+        ..['pageSize'] = 1
+        ..['total'] = 2,
+    );
+  }
+
+  test(
+    'DOM source pages must be complete before a single group save',
+    () async {
+      final library = GuardedLibrary();
+      final coordinator = ClassroomImportCoordinator(library: library);
+      Future<ClassroomImportStep?> start() => coordinator.startGroup(
+        matches: [source('a'), source('b')],
+        active: () => true,
+      );
+      expect((await start() as ReadSource).course.id, 'a');
+      expect((coordinator.acceptPage(page(2)) as ReadSourcePage).page, 1);
+      expect((coordinator.acceptPage(page(1)) as ReadSourcePage).page, 2);
+      expect(coordinator.acceptPage(page(2)), isA<ReopenCatalog>());
+      expect((await start() as ReadSource).course.id, 'b');
+      expect(library.saves, 0);
+      expect(
+        coordinator.acceptPage(single('b').pages.single),
+        isA<SaveSourceGroup>(),
+      );
+      expect(await coordinator.commit(local, active: () => false), isNull);
+      expect(library.saves, 0);
+      final archive = await coordinator.commit(local);
+      expect(archive!.pages.map((p) => (p.course.id, p.page)), [
+        ('a', 1),
+        ('a', 2),
+        ('b', 1),
+      ]);
+      expect(library.saves, 1);
+    },
+  );
+
+  test('selection keeps its page and login budget across reconnects', () async {
+    final controller = ClassroomCourseController();
+    addTearDown(controller.dispose);
+    final archive = ClassroomArchive([page(1), page(2)], DateTime.utc(2026));
+    final record = archive.pages.last.records.single;
+    ClassroomPlaybackStep? select() => controller.select(
+      record: record,
+      courseId: 'a',
+      semester: local.semester,
+      archive: archive,
+      displayed: archive.pages.first,
+    );
+    controller.setDocument(source('a'), 1);
+    expect(select(), ClassroomPlaybackStep.changePage);
+    final first = controller.pending!;
+    expect(first.source.page, 2);
+    expect(first.resolve(page(1)), isNull);
+    expect(first.resolve(page(2, published: false)), isNull);
+    expect(first.resolve(page(2))!.id, record.id);
+    expect(controller.claimPlaybackLogin(first), isTrue);
+    controller.reconnect();
+    expect(controller.pending, same(first));
+    expect(controller.claimPlaybackLogin(first), isFalse);
+    expect(select(), ClassroomPlaybackStep.selectSource);
+    final second = controller.pending!;
+    expect(controller.current(first), isFalse);
+    expect(controller.claimPlaybackLogin(first), isFalse);
+    expect(controller.claimPlaybackLogin(second), isTrue);
+    invalidateSchoolSession();
+    expect(controller.current(second), isFalse);
+    expect(controller.pending, isNull);
+    expect(controller.claimPlaybackLogin(second), isFalse);
+  });
+
+  test(
+    'one directory attempt per connection and no overlapping routes',
+    () async {
+      final controller = ClassroomCourseController();
+      expect(controller.claimDirectoryLogin(), isTrue);
+      final gate = Completer<bool>();
+      final first = controller.login(() => gate.future);
+      expect(await controller.login(() => fail('duplicate login')), isFalse);
+      gate.complete(false);
+      expect(await first, isFalse);
+      controller.connection.advance();
+      expect(controller.claimDirectoryLogin(), isFalse);
+      controller.reconnect();
+      expect(controller.claimDirectoryLogin(), isTrue);
+      await expectLater(
+        controller.login(() async => throw StateError('synthetic')),
+        throwsStateError,
+      );
+      expect(controller.loginOpen, isFalse);
+      controller.dispose();
+      expect(controller.claimDirectoryLogin(), isFalse);
+      expect(await controller.login(() => fail('disposed')), isFalse);
+    },
+  );
+
   test(
     'late automatic route cannot replace a newer explicit selection',
     () async {

@@ -1,6 +1,6 @@
 # 当前验证概览
 
-更新：2026-12-08。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2026-12-12。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
 ## 当前总览
 
@@ -10,6 +10,151 @@
 | 0.64 的主线起点 | `main@a44b0fc` 包含 Glisse 液态玻璃底栏和轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32) |
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
+
+## 架构优化合并准备
+
+2026-12-12，目标 `main@23f200a`，工作分支 `codex/architecture-optimization`。复核时远端与本地均为 `6704de2`，领先 17 个提交、落后 0 个。模拟合并树与该提交相同，`git diff --check` 通过。以下结果对应合并准备记录写入前的提交。最终提交与目标基线、合并状态、预览和 CI 以 PR 核对为准。
+
+- **宿主回归**。对照 `origin/main` 预览选测，覆盖全部 8 个模块。运行 `python scripts/check.py --all`，文档、50 项工具测试、图标与样本、Java、Node、静态分析通过。Flutter 默认组 759 项通过、16 项跳过，目录直取专项另有 24 项通过。在 `mobile/` 运行 `flutter analyze --no-pub integration_test/` 无问题。
+- **设备与构建**。沿用 [AO-7 隔离模拟器证据](#ao-7-原生通道与构建资源)。本次复核 `5edb9fc` 的正常包名预览双包，文件长度、来源和 SHA-256 与本地核验记录相符。该提交至 `6704de2` 仅涉及文档、检查脚本与测试，应用源码和版本未变。未重跑设备测试，未在设备模拟退出部分失败，未新增真机、学校会话或实播验收。
+- **回退与停止点**。合入前保留工作分支，可在 PR 上暂停集成。若后续合入后需要整体撤回，以合入前主线为对照，按实际合入方式另提回退 PR，复核会话清理、播放、导入和 Android 通道。保留主线后续提交及已发布标签，不重写历史。
+
+## 项目文档治理
+
+2026-12-12，基线 `codex/architecture-optimization@f090ab7`。对照 [0.64 发布说明](releases/0.64.md)、发布附件元数据与课堂入口，区分直连直播已交付和[活跃场次、物理真机待验](DEVELOPMENT_PLAN.md#轻新课堂直播)。对照隐私页补齐退出部分失败与重试说明。按实际脚本和开关默认值核对双包参数、隔离测试与 CI 选测范围。历史发布、原始需求和既有验收证据保留原貌。
+
+- [文档检查](../scripts/check.py)增加同页、跨文件标题链接校验。[合成用例](../tests/test_check.py)覆盖中文编码、重复标题、父目录引用、失效锚点、代码围栏和外链跳过。首次运行因沙箱拒绝访问临时目录失败，随后在沙箱外重跑 `python scripts/check.py --module docs --module tooling`，文档、50 项工具测试、图标与示例检查通过。
+- `--changed --base f090ab7 --dry-run` 在仅修改 Markdown 时选中 `docs`，加入共享检查脚本和测试后选择全部宿主检查。[`6704de2` 分支 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48971877292) 通过。未构建 APK，未操作设备、学校会话或逐一核验外部链接。
+
+## 项目架构设计规范
+
+2026-12-12，以 `codex/architecture-optimization@5edb9fc` 为源码基线。将现有分层、状态归属、异步提交与清理条件、认证和跨语言边界整理到[项目架构设计规范](ARCHITECTURE_STANDARDS.md)，并接入开发流程。保留[架构索引](ARCHITECTURE.md)作为实现和测试入口。仅更新文档，未改变业务、认证策略或阶段审核状态。
+
+对照 Dart 依赖图、控制器和原生通道核对职责。`--changed --base 5edb9fc --dry-run` 仅选中文档，`python scripts/check.py --module docs` 和 `git diff --check` 通过。另核对本次新增或修改行的 68 处本地链接（含 9 个标题锚点）及规范中 4 张表的列数。本地未重跑应用或设备测试。推送后 [`f090ab7` 分支 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48970126607) 按整条分支的变更执行并通过。
+
+## AO-7 原生通道与构建资源
+
+2026-12-12，基线 `codex/architecture-optimization@111b7c4`。回退时按分项逆序撤销，保留根目录共享源码、现有通道名和版本。
+
+- **资源契约**。[清单](../scripts/flutter_sources.py) 供准备脚本和选测共用。核对源文件、pubspec、Dart 配置、播放器加载路径和宿主测试映射。合成缺项及错配用例通过，实际 prepare 后 15 份 Flutter 脚本、1 份 Android 脚本、7 个共享 Java 核心与维护源逐字节一致。
+- **资源分项检查**。对照 `111b7c4` 和 `origin/main` 预览选测。`--module tooling --module adapter --module player` 通过 48 项工具测试、Java、Node、静态分析和 252 项 Flutter 测试，1 项跳过。
+- **通道拆分**。基线 `49b2151` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48966979848)。[MainActivity](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/MainActivity.java) 保留引擎装配、权限回调及生命周期，分别委托应用信息、凭据、登录动作和学校通道。保持单线程队列、前台与凭据代次、域名检查和原有错误码。退出时先让旧凭据请求失效，清空播放后排队清除凭据，再清理网页会话。
+- **Android 16 空白模拟器**。[方法通道集成测试](../mobile/integration_test/school_adapter_test.dart) 开启 `ISOLATED_LOGOUT_TEST`，4 项通过。验证应用信息、WebView 初始化、拒绝未知链接和客户端、无效图片、未知方法、Keystore 合成凭据的读取限制、重复退出、离线表单和合成 DOM 批次解析校验。
+- **隔离媒体**。无窗口模拟器在第一项中途退出，ADB 丢失设备。改用同一专用模拟器的标准进程和主机图形加速，`check_native_media.py --offline` 重新完整通过 8/8，已核对新 JUnit 报告和源码指纹。
+- **隔离 R8 XLS**。初次编译受 Debug 集成测试遗留的插件注册影响。`--no-pub` 未刷新注册表。按[构建规范](FLUTTER.md) 运行 `flutter build apk --release --config-only` 后核对测试插件已移除，未修改依赖锁。独立包的 `minifyReleaseWithR8` 与压缩后 XLS 仪器测试 1/1 通过，核对新报告中的合成教师、周次、地点与分段断言。已核对测试包回收并关闭专用模拟器。
+- **最终宿主检查**。对照原生分项和阶段基线以及 `origin/main` 预览选测，`python scripts/check.py --all` 通过 48 项工具测试、Java、Node、资源及文档检查与静态分析。默认 Flutter 组 759 项通过、16 项跳过，目录直取另有 24 项通过。
+- **验证边界**。通道、媒体和 R8 测试对应提交前的本地改动。未在设备上模拟凭据或 WebView 清理失败，未实测旧版 Android 相册授权、真实扫码、真机听音或学校服务。合成批次和工作簿不代表真实整学期准确性。
+
+## AO-6E 跨页与主壳
+
+2026-12-12，基线 `codex/architecture-optimization@00dcc80`。[主壳](../mobile/lib/ui/shell/app_shell.dart) 和搜索路由通过[同一打开动作](../mobile/lib/ui/shell/course_routes.dart)进入课程。课程信息抽屉与 [AppSectionSwitch](../mobile/lib/ui/common/app_section_switch.dart) 移至公共层，保留原键、语义和材质降级。依赖检查移除课表与课堂相互引用、图书馆引用课堂分段控件这三条例外。
+
+- **改动前复现**。拖动中把考试换成图书馆，底栏松手后会误选新入口，减少动效时页面松手后会多切一页。固定项现在由主壳初始化读取并监听变更，构建时不再重排。重排会作废旧拖动，底栏也识别数量不变的入口替换。
+- **导航回归**。[冷启动及拖动测试](../mobile/test/navigation_motion_test.dart) 4 项通过。延迟加载设置后仍停在更多并复用翻页控制器。底栏拖动、普通翻页和减少动效翻页中换项均未误读图书馆，主动点选后各读取一次。
+- **跨页回归**。`schedule_search`、`classroom_live_entry`、`course_interaction`、`week_grid`、`navigation_motion` 和 `classroom_ui_polish` 合计 88 项通过、2 项跳过。核对同名课程的对象与日期、返回后搜索词、来源卡片的 Hero 标识和减少动效时跳过 Hero。
+- **影响检查**。`python scripts/check.py --module ui` 通过 367 项、跳过 7 项。对照 `00dcc80` 和 `origin/main` 预览后，`--changed --base 00dcc80` 通过工具测试 45 项、静态分析和其余宿主检查。默认 71 个 Flutter 文件共 759 项通过、16 项跳过，目录直取单独运行 24 项通过。各组有重叠。
+- **验收边界**。仅做宿主合成验证。`liquid_glass_controls_test.dart` 随共用控件迁移并通过静态分析，未在模拟器或真机运行。未连接学校服务、构建 APK 或验证设备材质效果。
+
+## AO-6D 课表导入与学期起点
+
+2026-12-12，基线 `codex/architecture-optimization@2b59351`。[导入协调器](../mobile/lib/application/schedule_import_coordinator.dart) 管理导航轮询、取消、等待官方 XLS、主动选择的 DOM 备用读取、学期起点及校验后保存。页面保留 WebView、登录回跳、表格和学期对话框，登录后仍须再次点击。保留原有 120 次轮询上限及时间配置。
+
+- **改动前复现**。模拟 WebView 在暂停、清除学校会话、等待超时及再次遇到认证后送达迟到下载，4 项断言均失败，每项调用了一次模拟下载通道。改动后这 4 条路径均未下载。用户在可见学校网页重新操作后，仍可手动导出。
+- **合成回归**。覆盖先于脚本结果到达的下载、重复回调、文档替换、轮询上限、取消后重新开始、未知学期与多表选择，以及校验、保存失败保留旧数据。已在 `schedule-import` 与 `schedule` 注册 [导入专项](../mobile/test/schedule_import_test.dart)。
+- **具名检查**。`python scripts/check.py --flow schedule-import` 的 Java、Node、静态分析和 43 项 Flutter 测试通过。`python scripts/check.py --module schedule` 的合成示例检查、Java、静态分析和 77 项 Flutter 测试通过。两组有重叠。
+- **影响检查**。对照 `2b59351` 和 `origin/main` 预览范围，因更新测试清单而选中全部宿主检查。`python scripts/check.py --changed --base 2b59351` 通过，含工具测试 44 项、静态分析、默认 71 个文件的 755 项通过及 16 项跳过（7 项目录直取、6 项着色器支持、3 项可选截图），另开目录直取 24 项通过。默认组包含登录返回后两种导入方式都需再次点击的页面回归。
+- **验收边界**。仅使用宿主合成数据、模拟 WebView 和模拟通道。未构建 APK，未在模拟器、真机或真实学校会话中验证页面可读性、DOM 提取、官方 XLS 或整学期逐项准确性。
+
+## AO-6C 图书馆确认与写后查单
+
+2026-12-12，基线 `codex/architecture-optimization@a85769a`。[查询控制器](../mobile/lib/application/library_seat_queries.dart) 将预约与取消确认绑定到当前查询和学校会话，接受一次确认即使旧确认失效。页面保留选座、确认抽屉和导航。普通目录、座位查询与写后查单分别恢复。结果不明时只读查单，仍保留不确定提示。认证中断后，预约查请求所在周第一页，取消查原日期范围和原页，不自动重发写请求。
+
+- **改动前复现**。图书馆专项 63 通过、6 失败。确认期间退出、超过预约开始时间、同 ID 座位名称改变及取消日期范围不符时，模拟写入接口各被调用一次。预约返回结果不明或抛出超时异常时均未查单。修复后同组 69 项通过。
+- **扩展回归**。补测余位复核期间改变选择、会话、时间或规则，以及同编号不同座位或时段、读请求失效、查单再次中断、取消后翻页与复用旧确认。单跑 `library_seat_queries_test.dart` 77 项通过。`python scripts/check.py --module adapter` 通过，Flutter 静态分析无问题，152 项测试通过，含图书馆专项。
+- **影响检查**。分别对照 `a85769a` 与 `origin/main` 预览范围。`python scripts/check.py --changed --base a85769a` 文档检查、静态分析通过，21 个测试文件共 335 项通过、1 项 Impeller 测试跳过。与模块检查有重叠。
+- **验收边界**。仅使用宿主合成数据与模拟学校接口。未构建 APK，未进行模拟器、真机、真实学校登录、预约或取消验收。
+
+## AO-6B 校园登录单次恢复
+
+2026-12-12，基线 `codex/architecture-optimization@b89268d`。[单次恢复判断](../mobile/lib/application/campus_login_recovery.dart) 仅在前台录播或图书馆座位明确请求恢复、官方直连密码表单就绪时允许尝试一次。提交前复核读取请求、目标、凭据代次、文档及前台状态。登录页继续持有表单和短期输入，短信及扫码由用户完成。登录入口和平台校验保持不变。
+
+- **回归对照**。先补入凭据读取排队超时、密码错误后重载的页面断言，确认回到手动表单后不会再次读取或自动提交。改动前登录契约、原生登录、表单三组共 50 项通过。提取后增加两项直接调用生产判断的测试，覆盖目标限制、中断时机、过期请求及同目标同代次的不同请求，三组共 52 项通过。
+- **具名检查**。`python scripts/check.py --flow auth-recovery` 的 Node 检查和 Flutter 静态分析通过，默认 129 项、目录直取 24 项通过。单跑 `campus_login_forms_test.dart` 13 项通过。各组有重叠。
+- **影响检查**。对照 `b89268d` 和 `origin/main` 预览选测范围。`python scripts/check.py --changed --base b89268d` 的文档和静态分析通过。Windows 默认并发下，两次在录播冷读和批量角标用例中遇到临时文件重命名被拒绝（错误码 5），切换临时目录仍能复现，原因未确定。单跑两组 29 项通过。按同一选测清单用 `flutter test --concurrency=2` 复验，默认 35 个文件共 492 通过、8 跳过（7 项直取和 1 项 Impeller），直取专项 24 通过。
+- **验收边界**。仅使用宿主合成数据、模拟 WebView 和原生通道。未构建 APK，未进行模拟器、真机或真实学校认证验收。
+
+## AO-6A 课堂点播与来源分页
+
+2026-12-12，基线 `codex/architecture-optimization@c64897b`。[课程控制器](../mobile/lib/application/classroom_course_controller.dart) 接管点播请求、认证次数和准备器生命周期。[导入协调器](../mobile/lib/application/classroom_import_coordinator.dart) 选择下一来源或分页，并在整组完整后提交。保留批量队列、独占 WebView 缓存、原生权限检查、续播键、路由和布局。
+
+- **改动前复现**。四套定向测试加入新断言后 47 通过、5 失败。收集器能接受错误来源，重试时新增的来源排在已完成来源之前会导致重复读取。准备成功、失败和中途离页三种场景均观察到重复发送原生 `cancel`。改动后同组 52 项通过。
+- **扩展回归**。验证多来源分页完整后只保存一次、同一录播再次点选使旧请求失效、登录回跳再次过期不重复登录、旧会话无法恢复播放。直取请求未返回时移除页面，验证独占句柄仅释放一次，迟到回包触发取消且无写入或重新缓存。
+- **具名检查**。`python scripts/check.py --module classroom --direct-catalog` 默认 146 通过、8 跳过，另开目录直取 24 通过。`python scripts/check.py --flow playback-resume` 50 通过、1 跳过。默认跳过的项目包括 7 个需开启直取的用例和可选的时间线、播放器转场截图。
+- **影响检查**。分别对照 `c64897b` 和 `origin/main` 预览选测范围。执行 `python scripts/check.py --changed --base c64897b`，文档、Flutter 静态分析通过。默认 33 个文件，453 通过、8 跳过（7 项直取和 1 项 Impeller），直取专项 24 通过。与具名检查有重叠。
+- **验收边界**。仅使用合成来源、模拟 WebView 和原生通道。未构建 APK，未进行模拟器、真机、真实学校认证、实际媒体解码或完整课时验收。
+
+## AO-5 教务查询结果绑定
+
+2026-12-12，基线 `codex/architecture-optimization@e44e805`。考试、成绩、体测共用[应用层查询控制器](../mobile/lib/application/teaching_query_controller.dart)。结果列表和来源提示改为读取同一份快照。保留原有手动查询、登录及官方页回退、考试部分成功、成绩按视口构建和语义索引。未改变校方脚本、认证用途或网络白名单。
+
+- **合成复现**。连续两次查询全部学期，再让合成会话发出第一次请求的结果，原页面显示了旧记录。新增成绩回归在改动前失败，改动后通过。另验证缺失学期不能代替全部学期、旧错误不能覆盖新成绩、旧考试来源不能撤下当前部分失败提示，以及取消连接立即废弃请求标识。
+- **定向检查**。考试、成绩、体测的会话与页面六套加 `navigation_motion`，改动前 76 通过、1 跳过。迁移时六项 WebVPN 场景发现预设线路被忽略，恢复独立页的初始线路后重跑，77 通过、1 跳过。跳过项为依赖 Impeller 的底栏滤镜测试。Flutter 静态分析通过。
+- **隔离模拟器**。在本阶段提交前的工作树构建 Debug 测试包，使用 Android 16 专用模拟器，开启飞行模式并确认无默认网络。`integration_test/pinned_dock_teaching_test.dart` 两项通过，覆盖 320dp 浅色 1.5 倍与深色 2 倍文字、固定和替换三个教务入口、切入零自动连接、手动连接与查询、离开后释放会话及移除。测试包已卸载，临时模拟器已回收。
+- **影响检查**。变更包含集成测试，按 `e44e805` 和 `origin/main` 两个基线预览均选中全部宿主模块。执行 `python scripts/check.py --changed --base e44e805`，文档、Java、Node、工具测试 44 项及静态分析通过，Flutter 默认 717 通过、15 跳过，目录直取专项 23 通过。
+- **验收边界**。未使用真实学校会话，未在真机或校方页面验证。合成通知能复现页面绑定问题，不能推断真实服务发生重复响应的频率。
+
+## AO-4 会话代次与清理协调
+
+2026-12-12，基线 `codex/architecture-optimization@e24b00b`。改动前复跑 AO-2 的校园登录、目录、进度和设置四个套件，106 项通过。[退出协调器](../mobile/lib/application/school_session_controller.dart) 接管退出操作，课表适配器仅处理下载、校验和 DOM 解析。保留原生通道、凭据队列、页面文档与单次操作的失效条件，未改动存储格式、登录用途或重试交互。
+
+- **回归**。录播角标、观看进度、设置三个套件共 71 项通过。替换目录和进度仓库后，课程页仍读取正确来源的续播位置。退出立即清空角标，监听者重入和原生回执等待期间的重复调用共用同一次清理。模拟进度同步失败与网页清理失败并存，确认目录成功、其他两项失败且可再次退出。仅清凭据不改变学校会话代次，仅清课表不改变会话及凭据代次。
+- **具名检查**。`auth-recovery` 默认 122 项、直取 23 项通过，`schedule-import` 28 项通过，`storage` 70 项通过。各套件有重叠。
+- **影响检查**。`python scripts/check.py --changed --base e24b00b` 的文档与 Flutter 分析通过。默认 51 个文件覆盖教务、图书馆、录播、设置等，598 项通过、8 项跳过，另跑目录直取 23 项通过。对照 `origin/main` 的选测预览包含全部宿主模块。
+- **验收边界**。仅用合成数据、临时目录和模拟通道。未执行设备、真实学校会话或 Keystore、Cookie、WebStorage 实际清理验收。
+
+## AO-3 测试助手与依赖检查
+
+2026-12-12，3A 基线 `codex/architecture-optimization@9d0cc04`。从 `schedule_test.dart` 分别移出 `sample` 和 `MemoryRepository`，更新全部 32 个引用方。逐文件与基线比对，71 个测试入口的测试正文和两个助手实现未变。测试入口之间的直接引用从 74 条降至 42 条，涉及的引用方从 46 个降至 30 个。
+
+| 单文件变更输入 | 拆分前默认文件数 | 拆分后默认文件数 | 目录直取专项文件数 |
+|---|---:|---:|---:|
+| `ui/schedule/week_grid.dart` | 37 | 21 | 2 → 0 |
+| `application/schedule_controller.dart` | 37 | 22 | 2 → 0 |
+| `domain/schedule.dart` | 51 | 51 | 2 → 2 |
+
+前两份新清单均为原清单的子集，领域模型清单逐项相同。默认 70 个测试文件、直取 2 个文件的注册清单均未改变。以上是选测范围，未测量耗时或覆盖率变化。
+
+- **3A 检查**。`python scripts/check.py --changed --base 9d0cc04` 因修改了独立预览入口而回退全部宿主检查。工具测试 37 项通过，Flutter 分析无问题，默认 715 通过、15 跳过，直取 23 通过。单独加载 `preview_capture_test.dart` 成功，未启用截图开关，预览用例按配置跳过。
+- **3B 依赖检查**。以 [3A 已通过 CI 的提交](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48932851314) `16635e7` 为基线，记录 42 条测试入口引用及 30 条跨 UI 目录引用（不含指向公共组件的引用）。逐一以 219 个 Dart 文件为单项变更输入，3B 与 3A 的反向选测清单完全一致。图中移除了 3 条 `part of` 产生的伪反向边，分片改动仍能选中所属库的测试。
+- **3B 验证**。`--module tooling` 44 项通过，含 7 项新增合成检查。覆盖注释及字符串、条件导入与导出、分片归属、导入环、领域层反向依赖、测试入口互引和跨 UI 目录引用。`--changed --base 16635e7` 触发全部宿主检查，Java、Node、Flutter 分析通过，默认 715 通过、15 跳过，直取 23 通过。未改动应用源码，未进行设备或学校服务验收。
+
+## AO-2 退出学校会话
+
+2026-12-12，2A 基线 `codex/architecture-optimization@6b417b1`。沿用会话失效、录播仓库代次和凭据串行队列。等待目录、进度和原生结果后再报告失败，禁止从单项错误推断其他数据是否保留。Android 网页清理在发起和回调中发生异常时返回 `WEBVIEW_CLEAR`，不传递原始异常。凭据清理先入队再通知状态监听者。
+
+- **合成回归**。修复前监听者在清理后仍读到旧的「已保存」状态，调整队列顺序后通过。`campus_login_native_test.dart` 覆盖凭据、网页初始化、网页清理、未知错误及再次退出，核对过期凭据保存被拒绝。`classroom_library_test.dart` 和 `classroom_playback_progress_test.dart` 使用临时目录检查原生失败后目录不被写回、本地路径不可用后能重试、旧进度不能恢复、离线课表保留。
+- **2A 检查**。`python scripts/check.py --module storage` 70 项通过，`--flow auth-recovery` 默认 122 项、目录直取 23 项通过，Flutter 分析无问题。Android `:app:compileDebugJavaWithJavac --offline` 编译通过。`ab31628` 的 [quality 检查通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48931108299)。
+- **2B 隐私页**。退出操作等待凭据复查，失败时提示部分数据可能已清除，并在原入口保留原因和重试提示。`settings_test.dart` 37 项通过。退出场景连续模拟网页、凭据、未知回执、保存状态不可查、本地清理失败和重试成功，检查忙碌时三个入口均停用、取消不执行、离线课表保留、独立清课表不触发退出。
+- **2B 影响检查**。`python scripts/check.py --changed --base ab31628` 的文档与静态分析通过，20 个 Flutter 测试文件共 311 通过、1 跳过、0 失败，包含设置套件。跳过项为需 Impeller 的底栏滤镜合成场景。
+- **设备待验**。合成通道和临时文件无法确认设备上的 Cookie、WebStorage 和 Keystore 实际结果。未使用真实学校会话、凭据或课表制造故障。
+
+## AO-1 录播会话释放
+
+2026-12-12，基线 `codex/architecture-optimization@e7f8b65`。课程页沿用原有 `finally` 清理和播放器交接。准备器在解析快照前取得有效 ID，重复释放共用一次清理，超时后仍处理迟到回包。Android 的 `dispose` 仅关闭匹配 ID 的播放组，`cancel` 则作用于当前准备。旧操作在等待释放返回后也要重新核对通道归属。未改原生协议、认证、续播或界面。
+
+- **合成回归**。修复前 `classroom_preparation_test.dart` 7 通过、5 失败。有效 ID 配空画面列表时只发送了 `cancel`，另复现重复释放、超时后漏释放、旧请求与失活请求仍交回状态。修复后 12 项通过。补充旧组释放等待期间新请求开始、旧组返回 `EXPIRED` 的场景后，准备器 13 项与 `classroom_live_entry_test.dart` 12 项全通过。
+- **宿主检查**。`python scripts/check.py --module player` 的 Java 媒体传输、Node 播放元数据、Flutter 分析通过。Flutter 99 通过、1 跳过（可选 `CAPTURE_PLAYBACK` 截图）、0 失败，包含上述准备器测试。
+- **Android 隔离合成媒体**。`scripts/check_native_media.py --offline` 在无界面模拟器进程崩溃后改用标准进程、主机图形加速重新完整执行。Android 16 模拟器 8/8 通过，已核对新 JUnit 报告、源码指纹及隔离包回收。覆盖解码器回收、播放组清空与重开、单路音频及焦点恢复等。`Stream.close()` 调用播放器和纹理释放已通过源码复核，未单独测量纹理释放次数或资源残留。异常回包由 Flutter 合成测试覆盖，未进行真机、学校服务或人工听音验收。
+
+## 2026-12-12 架构审查
+
+基线为 `main@23f200ac0e14cf4b6d6937ab43b318f7b39c6d3a`。已建立 [架构优化任务单](ARCHITECTURE_PLAN.md)，授权与进度见[开发看板](DEVELOPMENT_PLAN.md#架构优化协作看板)。下列证据记录修复前的行为。
+
+- **AO-1 合成复现。** Dart 3.13.7 隔离运行主线的播放准备器和快照解析，替换通道和诊断依赖。未交接时，正常合成快照产生 `begin → prepare → dispose → cancel`。保留有效会话 ID、仅清空可用画面列表，得到 `begin → prepare → FormatException → cancel`。原生 [ClassroomPlayback](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/ClassroomPlayback.java) 将取消准备和按 ID 关闭播放组分开处理。只证实此路径漏发释放指令，未实测资源残留或发生频率。
+- **AO-2 合成复现。** 隔离运行 [clearSession](../mobile/lib/platform/school_adapter.dart) 与[隐私页错误处理](../mobile/lib/ui/settings/privacy_data_page.dart)，模拟本地清理成功、原生清理抛错。会话代次从 0 变为 1，缓存、目录和进度清理均已调用，仍提示“操作未完成，原有数据保留，请重试”。没有清理真实数据。
+- **AO-3 静态基线。** 142 个生产 Dart 文件，9 个领域文件未引入 Flutter。排除同库 `part of` 声明后未发现文件导入环。71 个测试入口含 1 个可选预览，46 个入口直接引用其他测试入口，共 74 条引用。32 个入口引用 `schedule_test.dart`。按[现有选测算法](../scripts/check_plan.py)模拟提取两个助手后，单改 `week_grid.dart` 关联默认测试文件 37 → 21，`schedule_controller.dart` 37 → 22，`domain/schedule.dart` 51 → 51。未实测耗时或覆盖率。
+
+本次为静态审查及临时合成实验，尚未将故障用例纳入仓库测试，未执行应用全量回归、Android 构建、设备或真实学校验收。
 
 ## 0.64 发布验证
 

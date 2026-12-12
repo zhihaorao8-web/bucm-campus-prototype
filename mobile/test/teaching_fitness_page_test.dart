@@ -11,7 +11,8 @@ import 'package:campus_schedule/domain/teaching_fitness_result.dart';
 import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
 import 'package:campus_schedule/platform/campus_native_login.dart';
-import 'package:campus_schedule/platform/school_adapter.dart';
+import 'package:campus_schedule/platform/session_epoch_guard.dart';
+import 'package:campus_schedule/application/school_session_controller.dart';
 import 'package:campus_schedule/platform/teaching_fitness_session.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
 import 'package:campus_schedule/ui/common/app_icon_controls.dart';
@@ -31,7 +32,7 @@ import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'schedule_test.dart' show MemoryRepository;
+import 'support/memory_schedule_repository.dart';
 import 'support/campus_login_webview.dart';
 import 'support/memory_appearance.dart';
 
@@ -50,9 +51,10 @@ class _FakeTeachingFitnessSession extends ChangeNotifier
        _currentSelectedTerm = selectedTerm,
        _currentRecords = records,
        _currentOfficialEntry = officialEntry {
-    SchoolAdapter.sessionChanges.addListener(_onSchoolSessionChanged);
+    _stopSessionListener = schoolSessionEpoch.listen(_onSchoolSessionChanged);
   }
 
+  late final VoidCallback _stopSessionListener;
   TeachingQueryStatus _currentStatus;
   CampusLoginTarget _currentTarget;
   List<String> _currentTerms;
@@ -71,6 +73,7 @@ class _FakeTeachingFitnessSession extends ChangeNotifier
 
   void _onSchoolSessionChanged() {
     if (disposed) return;
+    requestId = null;
     _currentTerms = const [];
     _currentSelectedTerm = null;
     _currentRecords = const [];
@@ -139,8 +142,9 @@ class _FakeTeachingFitnessSession extends ChangeNotifier
   }
 
   @override
-  Future<void> connect(CampusLoginTarget target) async {
+  Future<void> connect(CampusLoginTarget target, {Object? requestId}) async {
     if (disposed) return;
+    this.requestId = requestId ?? Object();
     connectCalls.add(target);
     _currentTarget = target;
     _currentTerms = const [];
@@ -156,8 +160,15 @@ class _FakeTeachingFitnessSession extends ChangeNotifier
   }
 
   @override
-  Future<void> query(String term) async {
+  Map<Enum, TeachingQueryStatus> get sourceStatuses => const {};
+
+  @override
+  Object? requestId;
+
+  @override
+  Future<void> query(String term, {Object? requestId}) async {
     if (disposed) return;
+    this.requestId = requestId ?? Object();
     queryCalls.add(term);
     _currentSelectedTerm = term;
     _currentRecords = const [];
@@ -171,6 +182,7 @@ class _FakeTeachingFitnessSession extends ChangeNotifier
   @override
   void cancel() {
     if (disposed) return;
+    requestId = null;
     cancelCalls++;
     _currentTerms = const [];
     _currentSelectedTerm = null;
@@ -184,7 +196,7 @@ class _FakeTeachingFitnessSession extends ChangeNotifier
   @override
   void dispose() {
     disposed = true;
-    SchoolAdapter.sessionChanges.removeListener(_onSchoolSessionChanged);
+    _stopSessionListener();
     super.dispose();
   }
 }
@@ -753,7 +765,7 @@ void main() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(paths, (_) async => folder!.path);
       messenger.setMockMethodCallHandler(
-        SchoolAdapter.channel,
+        CampusNativeLogin.schoolChannel,
         (_) async => null,
       );
       messenger.setMockMethodCallHandler(
@@ -762,7 +774,10 @@ void main() {
       );
       addTearDown(() async {
         messenger.setMockMethodCallHandler(paths, null);
-        messenger.setMockMethodCallHandler(SchoolAdapter.channel, null);
+        messenger.setMockMethodCallHandler(
+          CampusNativeLogin.schoolChannel,
+          null,
+        );
         messenger.setMockMethodCallHandler(CampusNativeLogin.channel, null);
         if (folder!.existsSync()) await folder.delete(recursive: true);
       });
@@ -772,7 +787,9 @@ void main() {
       await tester.pump();
       expect(session.queryCalls, ['2025-2026-1', '2024-2025-2']);
 
-      await tester.runAsync(() => SchoolAdapter().clearSession());
+      await tester.runAsync(
+        tester.container().read(schoolSessionControllerProvider).clearSession,
+      );
       await tester.pump();
       session.emit(
         status: TeachingQueryStatus.results,

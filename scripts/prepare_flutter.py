@@ -8,32 +8,31 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts.dependencies import dependencies
+from scripts.flutter_sources import ANDROID_SCRIPTS, FLUTTER_SCRIPTS, JAVA_DIR, SHARED_JAVA, validate_sources
 
 
 def main():
     app = ROOT / 'mobile'
+    validate_sources(ROOT)
     from scripts.iconmcp_assets import check_assets
     check_assets()
     shutil.copytree(ROOT / 'design/icons/iconmcp', app / 'assets/icons/iconmcp', dirs_exist_ok=True)
     target = app / 'android/app'
     if not (target / 'build.gradle.kts').exists():
         raise SystemExit('Generate the Android host with flutter create first; see docs/FLUTTER.md.')
-    for name in ('extract.js', 'school-viewport.js', 'export-nav.js', 'coverage-check.js',
-                 'teaching-exam.js', 'teaching-portal.js', 'teaching-grade.js', 'teaching-fitness.js',
-                 'classroom.js', 'classroom-entry.js', 'classroom-live.js', 'recording-api-bridge.js',
-                 'recording-api.cjs', 'library-seat-read.js', 'library-seat-write.js'):
-        (app / 'assets').mkdir(exist_ok=True)
+    for name in FLUTTER_SCRIPTS:
         shutil.copyfile(ROOT / 'assets' / name, app / 'assets' / name)
     # Shared brand artwork; generated Flutter assets remain ignored.
     for name in ('app-icon.png', 'developer-avatar.png', 'chatgpt-icon.png', 'gemini-icon.png'):
         shutil.copyfile(ROOT / 'design/branding' / name, app / 'assets' / name)
     parser_folder = target / 'src/main/java/cn/bucm/campusprobe'
     parser_folder.mkdir(parents=True, exist_ok=True)
-    for name in ('ScheduleParser', 'CourseTimes', 'CourseImportPlan', 'AcademicTerm', 'ExportWorkbook', 'SchoolExport', 'ClassroomMediaTransport'):
-        shutil.copyfile(ROOT / 'src/cn/bucm/campusprobe' / (name + '.java'), parser_folder / (name + '.java'))
+    for name in SHARED_JAVA:
+        shutil.copyfile(ROOT / JAVA_DIR / (name + '.java'), parser_folder / (name + '.java'))
     native_assets = target / 'src/main/assets'
     native_assets.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(ROOT / 'assets/classroom-player.js', native_assets / 'classroom-player.js')
+    for name in ANDROID_SCRIPTS:
+        shutil.copyfile(ROOT / 'assets' / name, native_assets / name)
     license_path = native_assets / 'third-party'
     license_path.mkdir(parents=True, exist_ok=True)
     shutil.copytree(ROOT / 'assets/third-party', license_path, dirs_exist_ok=True)

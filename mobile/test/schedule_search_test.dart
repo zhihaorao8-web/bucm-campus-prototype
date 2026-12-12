@@ -12,7 +12,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'schedule_test.dart' show MemoryRepository, sample;
+import 'support/sample_course.dart';
+import 'support/memory_schedule_repository.dart';
 import 'support/memory_appearance.dart';
 import 'ui_test.dart' show app;
 
@@ -141,6 +142,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     final detailsFinder = find.byType(ClassroomCoursePage);
     final details = tester.widget<ClassroomCoursePage>(detailsFinder);
+    expect(details.course, same(searchCards.last.event.course));
+    expect(details.transitionTag, isNull, reason: 'Reduced motion skips Hero');
     expect(details.course.id, 'same-name');
     expect(details.course.teacher, '示例教师乙');
     expect(details.date, DateTime(2026, 9, 12));
