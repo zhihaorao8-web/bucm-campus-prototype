@@ -100,18 +100,42 @@ Future<void> stopUpdateVerification() async {
   }
 }
 
+Map<String, Object> _packageArguments(UpdateManifest target) => {
+  'environment': target.environment.name,
+  'build': target.build.name,
+  'size': target.size,
+  'sha256': target.sha256,
+  'signer': target.signerSha256,
+  'code': target.versionCode,
+  'version': target.versionName,
+  'minSdk': target.minSdk,
+};
+
+class UpdateInstaller {
+  Future<String> settings() async =>
+      await appChannel.invokeMethod<String>('openInstallSettings') ??
+      'unavailable';
+
+  Future<String> install(UpdateManifest target) async {
+    try {
+      return await appChannel.invokeMethod<String>(
+            'installUpdateApk',
+            _packageArguments(target),
+          ) ??
+          'unavailable';
+    } on PlatformException catch (error) {
+      if (error.code == 'UPDATE_PAUSED') return 'cancelled';
+      rethrow;
+    }
+  }
+}
+
 Future<bool> verifyUpdateApk(UpdateManifest target) async {
   try {
-    return await appChannel.invokeMethod<bool>('verifyUpdateApk', {
-          'environment': target.environment.name,
-          'build': target.build.name,
-          'size': target.size,
-          'sha256': target.sha256,
-          'signer': target.signerSha256,
-          'code': target.versionCode,
-          'version': target.versionName,
-          'minSdk': target.minSdk,
-        }) ==
+    return await appChannel.invokeMethod<bool>(
+          'verifyUpdateApk',
+          _packageArguments(target),
+        ) ==
         true;
   } on PlatformException catch (error) {
     if (error.code == 'UPDATE_PAUSED') throw VerificationPaused();

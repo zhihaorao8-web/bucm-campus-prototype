@@ -1,6 +1,6 @@
 # 当前验证概览
 
-更新：2026-12-12。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2026-12-13。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
 ## 当前总览
 
@@ -10,6 +10,20 @@
 | 0.64 的主线起点 | `main@a44b0fc` 包含 Glisse 液态玻璃底栏和轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32) |
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
+
+## 应用更新 U4
+
+2026-12-13，`zhihaorao8-web/research-cn-in-app` 基于 `e4a2694` 的开发工作树。在全新 Android 36.1 x86_64 模拟器上，分别用隔离包名 Debug 和正常包名 R8 Release 验证[系统安装](APP_UPDATE.md#u4-系统安装)。仅在测试入口用临时构建参数模拟 0.63 / code23，目标为开发中的 0.64 / code24。仓库版本和公开附件均未改动。
+
+| 样本 | 测试入口 SHA-256 | 目标与安装后 base.apk SHA-256 |
+|---|---|---|
+| 隔离 Debug | `74c8056ea955474b59eca0f43c952ddfebab0e9f173d696f0cbc8b2e5c586200` | `1ac983dba3ece0aaeac0906c56b775453bba2903af72f2051e7334a133dd2215` |
+| 正常包名 Release | `a1872796b811bc44a1cb3f3f0983bb9a25eea2c75f7a297e228a9e6e1b444cb5` | `138b157fd85cdc9a7e9a8aaae443a6b71374e7f2a8856cdbef49be2ee055a50a` |
+
+- 两组均使用本地临时 P-256 签名清单和预置目标文件，走缓存恢复、校验及真实系统安装器。隔离入口单独适配测试包名，正常包名入口使用应用身份校验。首次非紧凑 JSON 样本被拒绝，改为协议规定的编码后通过。软件渲染时模拟器进程意外退出，改用宿主显卡后完成验收。
+- 两组均从项目信息确认安装，进入系统设置后不授权返回，核对拒绝提示。再授权返回后仍须手动确认。系统取消后确认文件保留并可继续安装，点系统更新后版本码变为 24，设备 APK 摘要与目标一致，冷启动成功。隔离包的更新记录仍在，正常包名下升级前选定的深色设置保留。随后两包的来源授权均已撤回并关闭模拟器。
+- 离线宿主检查通过，含 Python 54 项、Java 5 组与 Node 15 组。安装控制器用例覆盖授权往返、重复操作、前后台切换、清单与文件复验失败及缓存清理。
+- 以上为本地测试构建。未使用正式清单密钥，未开启默认构建的在线更新，未发布。未验证线上清单到安装的完整流程、真实用户数据、物理手机或不同厂商系统。
 
 ## 应用更新 U3
 

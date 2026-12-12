@@ -1,6 +1,6 @@
 # 分层测试与排查入口
 
-更新：2026-12-12。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见[版本规范](VERSIONING.md#分支与ci分工)。
+更新：2026-12-13。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见[版本规范](VERSIONING.md#分支与ci分工)。
 
 ## 日常命令
 
@@ -51,6 +51,8 @@ if ($LASTEXITCODE) { throw 'fixture failed' }
 Set-Location mobile
 flutter test --no-pub integration_test/update_channel_test.dart -d $isolatedEmulator --dart-define-from-file=../build/u2-defines.json
 ```
+
+U4 的 `update_install_test.dart` 用临时目录、合成清单和假安装器覆盖显式授权、拒绝、取消、复验、并发和升级后清理。设备验证只在独立模拟器中使用合成数据。分别准备同包名、同签名、同构建类型的较低版本入口和较高版本目标，隔离包与正常包名分开。临时清单须绑定目标摘要，不能公开、混入生产构建或降低线上校验条件。经项目信息验证拒绝授权、授权后不自动安装、系统取消、继续安装、安装后身份与数据保留。
 
 U3 的 `update_download_test.dart` 使用假传输与临时缓存，覆盖重定向、Range、恢复、校验及取消。可选 L3 仅在专用隔离模拟器显式运行。准备公开 0.64 正常版 APK 和原核验报告所在目录 `$folder`、独立确认的签名证书摘要 `$signer` 以及与其同签名的测试入口。以下测试使用临时清单公钥，从 CNB 测试仓库匿名下载该公开附件，核对非零续传偏移、原生校验、等长篡改和清理。Debug 入口验证正常版清单不符合自身升级条件后，仅测试底层传输和归档校验，不安装附件。测试配置不可用于发布。
 

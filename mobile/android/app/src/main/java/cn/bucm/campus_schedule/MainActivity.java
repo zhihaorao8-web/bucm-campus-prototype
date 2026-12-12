@@ -47,14 +47,23 @@ public class MainActivity extends FlutterActivity {
     }
 
     @Override
+    protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        if (!appChannel.installer.result(requestCode, resultCode)) {
+            super.onActivityResult(requestCode, resultCode, data);
+        }
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        appChannel.installer.foreground(true);
         if (credentials != null) credentials.setForeground(true);
         if (playback != null) playback.setForeground(true);
     }
 
     @Override
     protected void onPause() {
+        appChannel.installer.foreground(false);
         appChannel.cancelVerification();
         if (credentials != null) credentials.setForeground(false);
         if (playback != null) playback.setForeground(false);

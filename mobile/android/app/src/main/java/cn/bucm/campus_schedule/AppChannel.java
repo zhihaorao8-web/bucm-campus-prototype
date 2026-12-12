@@ -17,9 +17,11 @@ import java.util.Map;
 /** Public metadata, offline signature checks, WebView setup and built-in project links. */
 final class AppChannel implements MethodChannel.MethodCallHandler {
     private final Activity activity;
+    final UpdateInstaller installer;
 
     AppChannel(Activity activity) {
         this.activity = activity;
+        installer = new UpdateInstaller(activity);
     }
 
     private Thread verification;
@@ -43,18 +45,25 @@ final class AppChannel implements MethodChannel.MethodCallHandler {
     @Override
     public void onMethodCall(MethodCall call, MethodChannel.Result reply) {
         switch (call.method) {
-            case "verifyUpdateApk" -> {
-                if (!(call.arguments instanceof Map<?, ?> args) || verification != null) {
+            case "openInstallSettings" -> {
+                if (verification != null) reply.success("unavailable");
+                else installer.settings(reply);
+            }
+            case "verifyUpdateApk", "installUpdateApk" -> {
+                boolean install = call.method.equals("installUpdateApk");
+                if (!(call.arguments instanceof Map<?, ?> args) || verification != null
+                        || (install && !installer.available())) {
                     reply.error("UPDATE_VERIFICATION", "无法开始安装包校验", null);
                     return;
                 }
                 verification = new Thread(() -> {
-                    boolean valid = UpdateApkVerifier.verify(activity.getApplicationContext(), args);
+                    var file = UpdateApkVerifier.verifiedFile(activity.getApplicationContext(), args, install);
                     activity.runOnUiThread(() -> {
                         boolean interrupted = verification.isInterrupted();
                         verification = null;
                         if (interrupted) reply.error("UPDATE_PAUSED", "已暂停校验", null);
-                        else reply.success(valid);
+                        else if (install) installer.install(file, reply);
+                        else reply.success(file != null);
                     });
                 }, "update-verification");
                 verification.start();

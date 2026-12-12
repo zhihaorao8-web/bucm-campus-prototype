@@ -53,6 +53,16 @@ class UpdateDownloader {
   Future<UpdateFiles> _files(UpdateManifest target) =>
       UpdateFiles.resolve(target, cache: cache);
 
+  bool get clearing => _clearing;
+
+  Future<void> removeInstalled(UpdateManifest target) async {
+    try {
+      await (await _files(target)).clear();
+    } on FileSystemException {
+      // Cache eviction is best effort; preserve the signed replay watermark.
+    }
+  }
+
   /// Never resume network access on startup. A full cached file also needs
   /// an explicit resume before becoming trusted again.
   Future<void> recover(UpdateManifest target) async {
@@ -164,13 +174,13 @@ class UpdateDownloader {
     _emit(DownloadPhase.paused, _written);
   }
 
-  Future<void> cancel(UpdateManifest target) async {
+  Future<void> cancel(UpdateManifest target, {bool invalid = false}) async {
     if (_clearing || !value.active) return;
     _clearing = true;
     _stop();
     try {
       await _queue.run(() async => (await _files(target)).clear());
-      _emit(DownloadPhase.idle);
+      _emit(invalid ? DownloadPhase.invalid : DownloadPhase.idle);
     } catch (_) {
       _emit(DownloadPhase.storageError, value.bytes);
       rethrow;

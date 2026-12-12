@@ -49,6 +49,8 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 
 **U3 下载**。同一控制器持有 `application/update_download.dart` 的任务、进度和取消代次。`platform/update_transfer.dart` 负责每跳 HTTPS、Range 约束及原生校验，`data/update_files.dart` 管理私有缓存片段、定长写入与清理。Android 通过 `AppChannel.verifyUpdateApk` 进入 `update/UpdateApkVerifier.java`。应用只提交清单元数据，原生侧自行推导路径。
 
+**U4 系统安装**。同一控制器管理 `InstallPhase` 与显式安装、授权动作。平台层复用下载元数据，`AppChannel` 异步调用 `UpdateApkVerifier` 复验最终文件，`UpdateInstaller` 与 `MainActivity` 处理前台、授权往返、单文件读取和系统安装结果。取消不清理，复验失败清理，安装期间禁止替换或清理。入口与验证见[更新协议](APP_UPDATE.md#u4-系统安装)及 `update_install_test.dart`。
+
 下表代码路径相对于`mobile/lib/`，测试相对于`mobile/test/`。新增计算先检索此表及源码；页面不重复实现已登记的规则。
 
 | 能力 | 当前业务入口/职责 | 代表测试 |
