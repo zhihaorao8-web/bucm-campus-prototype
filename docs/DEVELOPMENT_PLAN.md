@@ -1,6 +1,6 @@
 # 当前开发进度与下一步
 
-更新：2026-12-08。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+更新：2026-12-12。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
 ## 当前基线
 
@@ -12,6 +12,24 @@
   - [PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24)（`main@7114dc1`）：代码结构优化阶段 1–4B（消除循环导入、统一受限 WebView 与会话代次守卫、瘦身 `AppShell`、拆解图书馆 UI 与 `ClassroomCoursePage`、`mobile/lib/ui/` 79 个文件按域归档为 8 个子目录）。
   - [PR #26](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/26)（`main@70a459d`）：校园登录集中在「更多」，功能页顶栏图钉、图书馆透明顶栏及教务线路控件等实看调整。
 - **分支保护**要求 GitHub `main` 的 `quality` 检查通过。正式生产签名与后续版本发布均待用户对应授权。
+
+## 架构优化协作看板
+
+**当前停在计划审核。** 本轮只授权整理计划和建立分支。下一项为 AO-1，待用户确认后开始。所有任务先在 `codex/architecture-optimization` 集成和验证，起点为 `main@23f200a`（0.64 / code24）。不自动合入 main、发版或改版本。
+
+[任务单、分工与交接模板](ARCHITECTURE_PLAN.md) · [审查证据与验证缺口](STATUS.md#2026-12-12-架构审查) · [协作规范](PROJECT_MANAGEMENT.md)
+
+| 阶段 | 交付目标 | 前置 | 负责人 / 在办分项 | 当前状态 |
+|---|---|---|---|---|
+| [AO-1](ARCHITECTURE_PLAN.md#ao-1) | 录播准备异常时释放原生会话 | 计划审核 | 未分派 | 待确认 |
+| [AO-2](ARCHITECTURE_PLAN.md#ao-2) | 退出部分失败的反馈与重试 | AO-1 审核 | 未分派 | 未开始 |
+| [AO-3](ARCHITECTURE_PLAN.md#ao-3) | 测试助手隔离与依赖检查 | 默认接 AO-2，可独立排期 | 未分派 | 未开始 |
+| [AO-4](ARCHITECTURE_PLAN.md#ao-4) | 会话代次、清理协调与适配器解耦 | AO-2 的失败回归已锁定 | 未分派 | 未开始 |
+| [AO-5](ARCHITECTURE_PLAN.md#ao-5) | 教务查询结果绑定试点 | AO-4 的会话接口稳定 | 未分派 | 未开始 |
+| [AO-6](ARCHITECTURE_PLAN.md#ao-6) | 按业务拆分状态与跨页依赖 | AO-5 试点审核 | 未分派 | 未开始 |
+| [AO-7](ARCHITECTURE_PLAN.md#ao-7) | 原生通道职责与构建资源检查 | 相关通道契约稳定 | 未分派 | 未开始 |
+
+由集成负责人维护此表。按序逐阶段确认，前置条件满足不代表获准开工。派单时填写实际负责人和分项，完成后附 [STATUS](STATUS.md) 证据链接、提交及审核结论。已有真机跨天等独立待验事项仍按原计划跟踪。
 
 ## 0.64 发布与主线同步
 

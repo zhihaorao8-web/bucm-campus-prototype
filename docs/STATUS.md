@@ -1,6 +1,6 @@
 # 当前验证概览
 
-更新：2026-12-08。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2026-12-12。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
 ## 当前总览
 
@@ -10,6 +10,16 @@
 | 0.64 的主线起点 | `main@a44b0fc` 包含 Glisse 液态玻璃底栏和轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32) |
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
+
+## 2026-12-12 架构审查
+
+基线为 `main@23f200ac0e14cf4b6d6937ab43b318f7b39c6d3a`。已建立 [架构优化任务单](ARCHITECTURE_PLAN.md)，授权与进度见[开发看板](DEVELOPMENT_PLAN.md#架构优化协作看板)。下列证据记录修复前的行为。
+
+- **AO-1 合成复现。** Dart 3.13.7 隔离运行主线的播放准备器和快照解析，替换通道和诊断依赖。未交接时，正常合成快照产生 `begin → prepare → dispose → cancel`。保留有效会话 ID、仅清空可用画面列表，得到 `begin → prepare → FormatException → cancel`。原生 [ClassroomPlayback](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/ClassroomPlayback.java) 将取消准备和按 ID 关闭播放组分开处理。只证实此路径漏发释放指令，未实测资源残留或发生频率。
+- **AO-2 合成复现。** 隔离运行 [clearSession](../mobile/lib/platform/school_adapter.dart) 与[隐私页错误处理](../mobile/lib/ui/settings/privacy_data_page.dart)，模拟本地清理成功、原生清理抛错。会话代次从 0 变为 1，缓存、目录和进度清理均已调用，仍提示“操作未完成，原有数据保留，请重试”。没有清理真实数据。
+- **AO-3 静态基线。** 142 个生产 Dart 文件，9 个领域文件未引入 Flutter。排除同库 `part of` 声明后未发现文件导入环。71 个测试入口含 1 个可选预览，46 个入口直接引用其他测试入口，共 74 条引用。32 个入口引用 `schedule_test.dart`。按[现有选测算法](../scripts/check_plan.py)模拟提取两个助手后，单改 `week_grid.dart` 关联默认测试文件 37 → 21，`schedule_controller.dart` 37 → 22，`domain/schedule.dart` 51 → 51。未实测耗时或覆盖率。
+
+本次为静态审查及临时合成实验，尚未将故障用例纳入仓库测试，未执行应用全量回归、Android 构建、设备或真实学校验收。
 
 ## 0.64 发布验证
 
