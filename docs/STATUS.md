@@ -11,6 +11,12 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## 应用更新 U5
+
+- 签名工具变更后，Python 55 项、Flutter 静态分析及更新模块 29 项通过。合成测试不访问正式密钥。
+
+2026-12-13，基于 U4 的 `2c64ca8`。已核定正式清单密钥 ID `xiaoxinger-prod-01`，P-256 SPKI 的 SHA-256 为 `81d716c80ee5052932baee41f4b57343b48030c64e75ff89f6f302a6899df921`。Windows 当前用户保护后重开公钥一致，两份正式清单在本机签名自验通过。未修改 APK 签名或默认构建配置。
+
 ## 应用更新 U4
 
 安装与复验逻辑见 `7e8303e`。已接入项目信息与更新抽屉，包含来源授权说明、拒绝与取消后的操作、浏览器入口，以及安装过程中防止重复操作和清理的保护。

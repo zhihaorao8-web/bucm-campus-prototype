@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from scripts.generate_update_manifest import check_release, make_payload, sign
+from scripts.generate_update_manifest import check_release, make_payload, sign, sign_windows
 from scripts.java_tools import EXE, java_tools
 
 SOURCE = 'a' * 40
@@ -39,6 +39,24 @@ def sample(folder, build='release'):
 
 
 class UpdateGenerationTest(unittest.TestCase):
+    def test_windows_signer_uses_pinned_public_key_and_only_public_input(self):
+        public = base64.b64encode(bytes(91)).decode()
+        with tempfile.TemporaryDirectory() as tmp, patch('subprocess.run') as run:
+            data = make_payload(**sample(Path(tmp)))
+            run.return_value.stdout = base64.b64encode(bytes(70)) + b'\n'
+            envelope, key = sign_windows(data, public)
+            self.assertEqual(key, public)
+            self.assertEqual(base64.b64decode(json.loads(envelope)['payload']), data)
+            self.assertEqual(run.call_args.kwargs['input'], base64.b64encode(data) + b'\n')
+            self.assertEqual(run.call_args.args[0][-6:],
+                             ['-Channel', 'test', '-KeyId', 'ephemeral', '-ExpectedSpki', public])
+            run.return_value.stdout = b''
+            with self.assertRaises(ValueError):
+                sign_windows(data, public)
+            with self.assertRaises(ValueError):
+                sign_windows(data, 'AA==')
+            self.assertEqual(run.call_count, 2)
+
     def test_binary_inspection_before_signing(self):
         with tempfile.TemporaryDirectory() as tmp:
             inputs = sample(Path(tmp))

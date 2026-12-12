@@ -79,11 +79,30 @@ def sign(payload, store, password):
                             input=password.encode() + b'\n' + encoded + b'\n',
                             capture_output=True, timeout=30, check=True)
     public, signature = result.stdout.decode('ascii').splitlines()
+    return envelope_bytes(key_id, encoded, signature), public
+
+
+def envelope_bytes(key_id, encoded, signature):
     envelope = compact({'schemaVersion': 1, 'keyId': key_id, 'payload': encoded.decode('ascii'),
                         'signature': signature})
     if len(envelope) > 65536:
         raise ValueError('Envelope too large')
-    return envelope, public
+    return envelope
+
+
+def sign_windows(payload, spki):
+    body = json.loads(payload)
+    encoded = base64.b64encode(payload)
+    if len(encoded) > 65536 or len(base64.b64decode(spki, validate=True)) != 91:
+        raise ValueError('Invalid payload length or P-256 public key')
+    result = subprocess.run(
+        ['pwsh', '-NoProfile', '-NonInteractive', '-File', ROOT / 'scripts/update_key.ps1',
+         '-Action', 'sign', '-Channel', body['environment'], '-KeyId', body['keyId'],
+         '-ExpectedSpki', spki], input=encoded + b'\n', capture_output=True, timeout=30, check=True)
+    signature = result.stdout.decode('ascii').strip()
+    if not 8 <= len(base64.b64decode(signature, validate=True)) <= 72:
+        raise ValueError('Invalid signature')
+    return envelope_bytes(body['keyId'], encoded, signature), spki
 
 
 def check_release(report, apk, build, tools):
@@ -104,8 +123,11 @@ def check_release(report, apk, build, tools):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for arg in ('metadata', 'apk', 'notes', 'keystore', 'output', 'build-tools'):
+    for arg in ('metadata', 'apk', 'notes', 'output', 'build-tools'):
         parser.add_argument('--' + arg, type=Path, required=True)
+    key = parser.add_mutually_exclusive_group(required=True)
+    key.add_argument('--keystore', type=Path)
+    key.add_argument('--windows-spki', help='Pinned public key of the local Windows CurrentUser key')
     parser.add_argument('--environment', choices=('test', 'production'), required=True)
     parser.add_argument('--build', choices=('debug', 'release'), required=True)
     parser.add_argument('--sequence', required=True, type=int)
@@ -113,7 +135,7 @@ def main():
     parser.add_argument('--key-id', required=True)
     parser.add_argument('--published-at', default=datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))
     args = parser.parse_args()
-    if args.keystore.resolve().is_relative_to(ROOT):
+    if args.keystore and args.keystore.resolve().is_relative_to(ROOT):
         raise ValueError('Keep the update keystore outside the checkout')
     report = json.loads(args.metadata.read_text(encoding='utf-8'))
     sdk = check_release(report, args.apk, args.build, args.build_tools)
@@ -121,9 +143,12 @@ def main():
                            signer=args.signer_sha256, key_id=args.key_id, sequence=args.sequence,
                            notes=json.loads(args.notes.read_text(encoding='utf-8')),
                            published_at=args.published_at, min_sdk=sdk)
-    if not sys.stdin.isatty():
-        raise ValueError('Signing requires a trusted interactive terminal')
-    data, spki = sign(payload, args.keystore, getpass.getpass('Update keystore password: '))
+    if args.windows_spki:
+        data, spki = sign_windows(payload, args.windows_spki)
+    else:
+        if not sys.stdin.isatty():
+            raise ValueError('Signing requires a trusted interactive terminal')
+        data, spki = sign(payload, args.keystore, getpass.getpass('Update keystore password: '))
     with args.output.open('xb') as output:
         output.write(data)
     print('Public SPKI for independent pin review:', spki)

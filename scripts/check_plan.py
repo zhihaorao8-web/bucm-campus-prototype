@@ -327,6 +327,7 @@ def make_plan(root, modules=(), changed=None, legacy=False, direct=False, all_ch
             if path.endswith('.md'):
                 selected.add('docs')
             elif path in ('scripts/generate_update_manifest.py', 'scripts/SignUpdate.java',
+                          'scripts/update_key.ps1',
                           'tests/test_update_manifest.py', 'tests/update/SignatureProbe.java',
                           'mobile/android/app/src/main/java/cn/bucm/campus_schedule/update/UpdateManifestVerifier.java'):
                 selected.add('update')

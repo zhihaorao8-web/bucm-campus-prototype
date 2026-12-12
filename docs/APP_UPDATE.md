@@ -6,7 +6,7 @@ U1 提供离线生成、验签与版本决策，U2 接入前台检测与浏览�
 
 - APK 仍以源码提交的根 Manifest 为版本来源。清单密钥独立于 Android APK 签名，证书摘要 `signerSha256` 指 APK 签名证书。发布人另行核定该摘要，不从清单自举信任。
 - 客户端通过 `verifyUpdateManifest` 验证清单，用本地构建环境和 `keyId` 查已审核的 Base64 X.509 SPKI 公钥。默认公钥表为空，任何真实输入均默认拒绝。测试与正式公钥不可共用。换钥先在仍可升级的客户端中预置新公钥，覆盖后再切换签名。不得接受远程下发的公钥、算法或校验开关。
-- 仅已确认可升级的构建可接入。CI 临时构建、本地开发包和未配置环境均不开启自动更新。正式仓库为 `xiaoxinger/releases`（规划），测试为 `xiaoxinger/update-test`。使用环境与构建类型分别隔离签名正文、清单地址、提醒及已接受序号。不要将 debug 构建等同于测试环境。
+- 仅已确认可升级的构建可接入。CI 临时构建、本地开发包和未配置环境均不开启自动更新。正式仓库为 [xiaoxinger/releases](https://cnb.cool/xiaoxinger/releases)，测试为 `xiaoxinger/update-test`。使用环境与构建类型分别隔离签名正文、清单地址、提醒及已接受序号。不要将 debug 构建等同于测试环境。
 - `UpdateSource` 生成 CNB HTTPS 固定地址，清单路径为 `/-/git/raw/main/android/latest.json` 或同目录 `debug.json`。下载仅从对应仓库的 `/-/releases/download/{tag}/{fileName}` 发起。正式 tag 为 `v{versionName}`，测试附加 `-test`。只允许准确的附件地址一次重定向至 `asset.cnb.cool/assets/t/` 下单个 27 字符标识。验证原始 Location，再解析。路径形状变化时拒绝并重新核对。GitHub 项目发布页仅用于本人主动打开外部浏览器。
 - 检测使用独立 HttpClient，沿用正常 TLS，不复用学校会话。只接受固定清单地址的 HTTP 200，禁止重定向。总时限 12 秒，检查声明长度并限制解压后的流式读取总量，不记录原始响应。平台异常与不可信清单均不能显示为已是最新。
 
@@ -69,3 +69,10 @@ python scripts/generate_update_manifest.py --metadata $report --apk $apk --build
 - notes 为仅含上述三个数组的 UTF-8 JSON。默认使用生成时的 UTC 时间，可用 `--published-at` 显式传入。每次变更正文均须递增相应通道的 sequence。
 - 使用仓库外独立 PKCS12 文件，别名与 keyId 一致，密钥和库密码相同。仅在可信交互终端输入密码。JDK 签名后自验，工具只输出供独立核对的公钥和新建清单，拒绝覆盖。不得提交密钥或将密码放入参数、日志或测试。
 - 生成仅写本地新文件。正式同步须另行授权，远端安装包回读通过后方可切换清单，随后匿名回读并验签。U1 不提供自动发布入口。
+
+### U5 Windows 当前用户签名
+
+Windows 发布机可用 `--windows-spki $approvedSpki` 替代 `--keystore $externalP12`。生成器仍先复核原始 APK 和发布报告。使用 PowerShell 7.6 或更高版本，通过标准输入传入公开正文。签名脚本检查环境、密钥 ID、包名和公钥，输出 DER 签名。此方式不需要提供口令。
+
+- 仅首次建钥且经授权才运行 `pwsh -NoProfile -File scripts/update_key.ps1 -Action create -Channel production -KeyId $keyId`。同名文件拒绝覆盖。后续用 `-Action public` 读取公开 SPKI，与已核定指纹比对后提供给生成器和发布构建。
+- 私钥只在签名进程中解密，持久文件为 `%LOCALAPPDATA%/Xiaoxinger/UpdateKeys/<环境>/<密钥ID>.dpapi`，使用 Windows 当前用户保护。不得放入仓库、CI、云盘或发布附件。同一用户下运行的进程有能力调用该密钥。仅复制密文不能保证换机恢复，迁移用户配置或重装前须安排受控备份和恢复验证，或提前发布支持新公钥的版本。
