@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
+import '../../application/campus_login_recovery.dart';
 import '../../config/network_policy.dart';
 import '../../design/app_tokens.dart';
 import '../../platform/campus_login_navigation.dart';
@@ -114,10 +115,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   })?
   _nativeForm;
   _PasswordAttempt? _passwordAttempt;
-  bool _savedRecoveryConsumed = false;
-  bool _recoveringSaved = false;
-  int _recoveryToken = 0;
-  int _recoveryCredentialRevision = 0;
+  CampusLoginRecovery _recovery = CampusLoginRecovery.initial;
   ({String address, String service})? _pendingRecoveryPasswordForm;
   bool _nativeBusy = false;
   bool _probingNative = false;
@@ -152,11 +150,6 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       sameWebViewController(web, _web) &&
       document == _document;
 
-  bool get _allowsSavedRecovery =>
-      widget.recoverSavedCredentials &&
-      (widget.target == CampusLoginTarget.classroom ||
-          widget.target == CampusLoginTarget.library);
-
   bool get _isForegroundAndCurrentRoute {
     if (!mounted) return false;
     final lifecycle = WidgetsBinding.instance.lifecycleState;
@@ -174,7 +167,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     return _loading ||
         _switching ||
         _probingNative ||
-        _recoveringSaved ||
+        _recovery.reading ||
         _nativeBusy ||
         _passwordAttempt != null ||
         _inspectingDestination;
@@ -184,7 +177,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     if (_inspectingDestination) {
       return ('正在确认学校登录状态', '认证已完成，正在核对${widget.target.label}就绪状态，完成后将自动返回。');
     }
-    if (_recoveringSaved) {
+    if (_recovery.reading) {
       return ('正在读取并自动登录', '正在使用本机已保存的校园凭据登录，如需短信验证将继续在本页完成。');
     }
     if (_switching) {
@@ -289,14 +282,14 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   }
 
   void _credentialsChanged() {
-    if (_recoveringSaved &&
-        CampusNativeLogin.revision != _recoveryCredentialRevision) {
+    final read = _recovery.read;
+    if (read != null && CampusNativeLogin.revision != read.credentialRevision) {
       _interruptSavedRecovery(disableFuture: true, revealPasswordForm: true);
     }
   }
 
   void _sessionCleared() {
-    _savedRecoveryConsumed = true;
+    _recovery = CampusLoginRecovery.consumed;
     final web = _web;
     if (web != null) _fail(web, '学校会话已清除，请重新登录。');
   }
@@ -304,7 +297,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   void _fail(InAppWebViewController web, String message) {
     if (!mounted || !sameWebViewController(web, _web) || _completed) return;
     _interruptSavedRecovery(
-      disableFuture: _recoveringSaved,
+      disableFuture: false,
       revealPasswordForm: false,
       notify: false,
     );
@@ -521,7 +514,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     if (_manualWeb ||
         !_current(web, document) ||
         (!afterSubmit &&
-            (_recoveringSaved ||
+            (_recovery.reading ||
                 (_nativeBusy &&
                     _passwordAttempt?.submittingDocument == document)))) {
       return;
@@ -586,25 +579,25 @@ class _CampusLoginPageState extends State<CampusLoginPage>
           return;
         }
         final attemptedHere = attempt != null && attempt.service == service;
-        if (!attemptedHere &&
-            _canStartSavedRecovery(
-              web,
-              document,
-              probe,
-              afterSubmit: afterSubmit,
-            )) {
+        if (_recovery.reading) return;
+        _recovery = _recovery.onPasswordForm(
+          _recoveryCheck(web, document),
+          afterSubmit: afterSubmit,
+          form: probe.form,
+          error: probe.errorKind,
+          credentialRevision: CampusNativeLogin.revision,
+        );
+        if (_recovery.read case final read?) {
           unawaited(
             _attemptSavedRecovery(
               web,
               document,
               address: address,
               service: service,
+              read: read,
             ),
           );
           return;
-        }
-        if (_allowsSavedRecovery) {
-          _savedRecoveryConsumed = true;
         }
         if (afterSubmit) _cancelTimers();
         setState(() {
@@ -918,62 +911,31 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     }
   }
 
-  bool _canStartSavedRecovery(
+  CampusRecoveryCheck _recoveryCheck(
     InAppWebViewController web,
     int document,
-    CampusNativeProbe probe, {
-    required bool afterSubmit,
-  }) =>
-      _allowsSavedRecovery &&
-      !_savedRecoveryConsumed &&
-      !_recoveringSaved &&
-      !afterSubmit &&
-      _current(web, document) &&
-      _isForegroundAndCurrentRoute &&
-      _error == null &&
-      !_manualWeb &&
-      !_switching &&
-      !_nativeBusy &&
-      _method == CampusLoginMethod.password &&
-      _nativeForm == null &&
-      _passwordAttempt == null &&
-      _nativeError == null &&
-      probe.form == CampusNativeForm.password &&
-      probe.errorKind == CampusNativeErrorKind.none;
-
-  bool _canCommitSavedRecovery(
-    InAppWebViewController web,
-    int document,
-    int token,
-    int credentialRevision,
-  ) =>
-      _allowsSavedRecovery &&
-      _recoveringSaved &&
-      token == _recoveryToken &&
-      credentialRevision == CampusNativeLogin.revision &&
-      _current(web, document) &&
-      _isForegroundAndCurrentRoute &&
-      _error == null &&
-      !_manualWeb &&
-      !_switching &&
-      !_nativeBusy &&
-      _method == CampusLoginMethod.password &&
-      _nativeForm == null &&
-      _passwordAttempt == null &&
-      _nativeError == null;
+  ) => CampusRecoveryCheck(
+    target: widget.target,
+    requested: widget.recoverSavedCredentials,
+    currentDocument: _current(web, document),
+    foregroundRoute: _isForegroundAndCurrentRoute,
+    method: _method,
+    manualWeb: _manualWeb,
+    switching: _switching,
+    busy: _nativeBusy,
+    hasForm: _nativeForm != null,
+    hasAttempt: _passwordAttempt != null,
+    hasError: _error != null || _nativeError != null,
+  );
 
   void _interruptSavedRecovery({
     required bool disableFuture,
     required bool revealPasswordForm,
     bool notify = true,
   }) {
-    final wasRecovering = _recoveringSaved;
+    final wasRecovering = _recovery.reading;
     final pending = _pendingRecoveryPasswordForm;
-    _recoveryToken++;
-    if (disableFuture || wasRecovering) {
-      _savedRecoveryConsumed = true;
-    }
-    _recoveringSaved = false;
+    _recovery = _recovery.interrupt(disableFuture: disableFuture);
     _pendingRecoveryPasswordForm = null;
     if (!wasRecovering) return;
     final showManual =
@@ -1045,14 +1007,10 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     int document, {
     required String address,
     required String service,
+    required CampusRecoveryRead read,
   }) async {
-    final token = ++_recoveryToken;
-    final credentialRevision = CampusNativeLogin.revision;
-    _savedRecoveryConsumed = true;
-    _recoveryCredentialRevision = credentialRevision;
     _pendingRecoveryPasswordForm = (address: address, service: service);
     setState(() {
-      _recoveringSaved = true;
       _probingNative = false;
     });
 
@@ -1060,20 +1018,25 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     final submission = await CampusNativeLogin.submitSavedRecovery(
       web,
       address: address,
-      target: widget.target,
+      target: read.target,
       isCurrent: () =>
-          _canCommitSavedRecovery(web, document, token, credentialRevision),
+          mounted &&
+          _recovery.canSubmit(
+            read,
+            _recoveryCheck(web, document),
+            credentialRevision: CampusNativeLogin.revision,
+          ),
       beforeSubmit: (resolvedService) {
         final nextAttempt = _PasswordAttempt(
           resolvedService,
           null,
-          credentialRevision,
+          read.credentialRevision,
           automaticRecovery: true,
         )..submittingDocument = document;
         attempt = nextAttempt;
         _passwordAttempt = nextAttempt;
         _pendingRecoveryPasswordForm = null;
-        _recoveringSaved = false;
+        _recovery = CampusLoginRecovery.consumed;
         if (mounted) {
           setState(() {
             _probingNative = false;
@@ -1086,8 +1049,8 @@ class _CampusLoginPageState extends State<CampusLoginPage>
 
     if (!mounted) return;
     if (submission == CampusRecoverySubmission.unavailable) {
-      if (token != _recoveryToken) return;
-      _recoveringSaved = false;
+      if (!identical(_recovery.read, read)) return;
+      _recovery = CampusLoginRecovery.consumed;
       _pendingRecoveryPasswordForm = null;
       if (!_current(web, document) ||
           _manualWeb ||
@@ -1595,11 +1558,11 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     final web = _web;
     if (web == null || _switching || _completed) return;
     if (method == _method &&
-        (_manualWeb || _nativeForm != null || _recoveringSaved)) {
+        (_manualWeb || _nativeForm != null || _recovery.reading)) {
       return;
     }
     final document = _document;
-    if (userInitiated || _recoveringSaved) {
+    if (userInitiated || _recovery.reading) {
       _interruptSavedRecovery(
         disableFuture: true,
         revealPasswordForm: false,
@@ -1785,7 +1748,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
         final address = url?.toString();
         _observeServiceReturn(address);
         _interruptSavedRecovery(
-          disableFuture: _recoveringSaved,
+          disableFuture: false,
           revealPasswordForm: false,
           notify: false,
         );
@@ -1934,7 +1897,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
                                   icon: AppIcons.refresh,
                                   onPressed: () {
                                     _interruptSavedRecovery(
-                                      disableFuture: _recoveringSaved,
+                                      disableFuture: false,
                                       revealPasswordForm: false,
                                       notify: false,
                                     );

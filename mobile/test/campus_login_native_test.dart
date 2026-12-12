@@ -2112,6 +2112,63 @@ void main() {
       );
       expect(find.text('账号或密码错误，请修改密码后重试。'), findsOneWidget);
       expect(mocks.credentialCalls, isEmpty);
+      // A later clean document on this route must not override manual fallback.
+      errorView.controller.executeAsync = (_, _) => {
+        'form': 'password',
+        'error': 'none',
+      };
+      errorView.visit(_classroomCas);
+      await tester.pumpAndSettle();
+      expect(mocks.credentialCalls, isEmpty);
+      expect(
+        find.byKey(const ValueKey('campus-login-password-form')),
+        findsOneWidget,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'recovery expiring in the credential queue cannot read or retry later',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+      final gate = Completer<bool>();
+      mocks.setHandler((call) async {
+        if (call.method == 'hasSaved') return gate.future;
+        return null;
+      });
+      final view = await _openPage(
+        tester,
+        platform,
+        <bool>[],
+        target: CampusLoginTarget.library,
+        recoverSavedCredentials: true,
+      );
+      final blockingRead = CampusNativeLogin.hasSaved();
+      var submissions = 0;
+      view.controller.executeAsync = (_, args) {
+        if (args['account'] != null) submissions++;
+        return {'form': 'password', 'error': 'none'};
+      };
+      view.visit(_libraryCas, loaded: false);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('正在读取并自动登录'), findsOneWidget);
+      await tester.pump(CampusLoginPolicy.asyncReadinessTimeout);
+      await tester.pump();
+      final password = find.byKey(const ValueKey('campus-login-password-form'));
+      expect(password, findsOneWidget);
+      gate.complete(true);
+      await tester.pump();
+      expect(await blockingRead, isTrue);
+      view.visit(_libraryCas);
+      await tester.pumpAndSettle();
+      expect(mocks.credentialCalls.map((call) => call.method), ['hasSaved']);
+      expect(submissions, 0);
+      expect(password, findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
     },

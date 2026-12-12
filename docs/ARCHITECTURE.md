@@ -49,6 +49,7 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 
 | 能力 | 当前业务入口/职责 | 代表测试 |
 |---|---|---|
+| 校园登录单次恢复 | [CampusLoginRecovery](../mobile/lib/application/campus_login_recovery.dart) 按登录路由保存不可变状态。页面用 `CampusRecoveryCheck` 提供当前文档、前台路由、登录方式及表单状态。`onPasswordForm` 仅允许明确请求恢复的录播和图书馆直连密码表单首次尝试，`canSubmit` 复核同一读取请求、目标、凭据代次和当前页面条件。中断读取、转手动或提交后不再自动尝试。表单及短期输入留在页面，CAS 来源、服务匹配与凭据通道仍由平台独立校验。 | `campus_login_contract_test.dart`、`campus_login_native_test.dart`、`campus_login_forms_test.dart` |
 | 北京时间/日历天 | `domain/schedule.dart`：`schoolNow`、`dateOnly`、`calendarAdd`、`calendarDays`、`isoDate`、`schoolTimestamp` | `schedule_test.dart`、`schedule_freshness_test.dart` |
 | 课表前台时钟 | `ui/shell/school_clock.dart` 的 `schoolClockProvider` 由今日和日课表读 30 秒刻度，周课表和合成课表按北京时间日历天订阅。无活跃订阅或应用不可见时停表，回前台即时读时钟 | `recording_badge_test.dart`、`navigation_motion_test.dart` |
 | 课表日期选择 | `AppShell` 保存周次与星期，只有 `ScheduleTabPage` 订阅日期变动。选学期、导入完成或进入及退出合成示例时重置周次，点击「本周」同时恢复学校时钟的星期。周/日模式仍由主壳协调顶栏与对应滚动控制器 | `schedule_motion_test.dart`、`atmosphere_test.dart` |
@@ -128,5 +129,5 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 ## 结构边界与遗留大文件
 
 - **已完成结构重构（阶段 1–4B，`main@7114dc1`）**：全仓 137 个 Dart 文件 0 循环导入、0 跨层反向依赖；`mobile/lib/ui/` 79 个文件已按 8 个业务域分目录；`ClassroomCoursePage`（`ui/classroom/classroom_course_page.dart`）由 2,810 行缩减至 1,483 行（拆出纯 Dart 队列 `application/classroom_bulk_import_queue.dart`、`classroom_webview_shell.dart`、`classroom_native_view.dart`、`classroom_bulk_import_view.dart` 及两份私有协调分片）；`AppShell`（`ui/shell/app_shell.dart`）由 1,603 行缩减至 1,060 行；图书馆纯计算已下沉 `domain/`，`library_floor_overview.dart` 与 `library_seat_sheets.dart` 已转为桶导出。
-- **仍较大的页面文件**：`ui/teaching/teaching_query_view.dart`（AO-5 已移出结果绑定，约 2,773 行）、`ui/auth/campus_login_page.dart`（约 1,967 行）、`ui/library/library_seat_query_page.dart`（约 1,519 行）、`ui/classroom/classroom_course_page.dart`（约 1,483 行，仍拥有认证决策、播放准备、代次保护与独占会话交接）、`ui/auth/campus_login_forms.dart`（约 1,436 行）。
+- **仍较大的页面文件**：`ui/teaching/teaching_query_view.dart`（AO-5 已移出结果绑定，约 2,773 行）、`ui/auth/campus_login_page.dart`（AO-6B 已移出单次恢复判断，约 1,932 行）、`ui/library/library_seat_query_page.dart`（约 1,519 行）、`ui/classroom/classroom_course_page.dart`（AO-6A 已移出点播请求和来源分页判断，仍负责可见认证、导航和独占 WebView 交接，约 1,614 行）、`ui/auth/campus_login_forms.dart`（约 1,436 行）。
 - **兼容与安全边界**：各仓库继续拥有队列、业务备份与 revision 策略，存储文件名/schema/旧键不可顺带更名或迁移；安全白名单与跨语言校验边界不合并削弱。

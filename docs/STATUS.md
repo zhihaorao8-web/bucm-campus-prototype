@@ -11,6 +11,15 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## AO-6B 校园登录单次恢复
+
+2026-12-12，基线 `codex/architecture-optimization@b89268d`。[单次恢复判断](../mobile/lib/application/campus_login_recovery.dart) 仅在前台录播或图书馆座位明确请求恢复、官方直连密码表单就绪时允许尝试一次。提交前复核读取请求、目标、凭据代次、文档及前台状态。登录页继续持有表单和短期输入，短信及扫码由用户完成。登录入口和平台校验保持不变。
+
+- **回归对照**。先补入凭据读取排队超时、密码错误后重载的页面断言，确认回到手动表单后不会再次读取或自动提交。改动前登录契约、原生登录、表单三组共 50 项通过。提取后增加两项直接调用生产判断的测试，覆盖目标限制、中断时机、过期请求及同目标同代次的不同请求，三组共 52 项通过。
+- **具名检查**。`python scripts/check.py --flow auth-recovery` 的 Node 检查和 Flutter 静态分析通过，默认 129 项、目录直取 24 项通过。单跑 `campus_login_forms_test.dart` 13 项通过。各组有重叠。
+- **影响检查**。对照 `b89268d` 和 `origin/main` 预览选测范围。`python scripts/check.py --changed --base b89268d` 的文档和静态分析通过。Windows 默认并发下，两次在录播冷读和批量角标用例中遇到临时文件重命名被拒绝（错误码 5），切换临时目录仍能复现，原因未确定。单跑两组 29 项通过。按同一选测清单用 `flutter test --concurrency=2` 复验，默认 35 个文件共 492 通过、8 跳过（7 项直取和 1 项 Impeller），直取专项 24 通过。
+- **验收边界**。仅使用宿主合成数据、模拟 WebView 和原生通道。未构建 APK，未进行模拟器、真机或真实学校认证验收。
+
 ## AO-6A 课堂点播与来源分页
 
 2026-12-12，基线 `codex/architecture-optimization@c64897b`。[课程控制器](../mobile/lib/application/classroom_course_controller.dart) 接管点播请求、认证次数和准备器生命周期。[导入协调器](../mobile/lib/application/classroom_import_coordinator.dart) 选择下一来源或分页，并在整组完整后提交。保留批量队列、独占 WebView 缓存、原生权限检查、续播键、路由和布局。
