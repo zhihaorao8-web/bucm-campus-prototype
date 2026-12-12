@@ -14,10 +14,8 @@ import java.util.Base64;
 public final class UpdateManifestVerifier {
     private UpdateManifestVerifier() {}
 
-    public static boolean verify(String spki, byte[] payload, byte[] signature) {
-        if (spki == null || spki.length() > 256 || payload == null || payload.length == 0
-                || payload.length > 65536 || signature == null || signature.length < 8
-                || signature.length > 72) return false;
+    private static ECPublicKey parseKey(String spki) {
+        if (spki == null || spki.length() > 256) return null;
         try {
             ECPublicKey key = (ECPublicKey) KeyFactory.getInstance("EC")
                     .generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(spki)));
@@ -28,7 +26,24 @@ public final class UpdateManifestVerifier {
             if (!expected.getCurve().equals(actual.getCurve())
                     || !expected.getGenerator().equals(actual.getGenerator())
                     || !expected.getOrder().equals(actual.getOrder())
-                    || expected.getCofactor() != actual.getCofactor()) return false;
+                    || expected.getCofactor() != actual.getCofactor()
+                    || !Base64.getEncoder().encodeToString(key.getEncoded()).equals(spki)) return null;
+            return key;
+        } catch (GeneralSecurityException | RuntimeException invalid) {
+            return null;
+        }
+    }
+
+    public static boolean validKey(String spki) {
+        return parseKey(spki) != null;
+    }
+
+    public static boolean verify(String spki, byte[] payload, byte[] signature) {
+        if (payload == null || payload.length == 0 || payload.length > 65536
+                || signature == null || signature.length < 8 || signature.length > 72) return false;
+        try {
+            ECPublicKey key = parseKey(spki);
+            if (key == null) return false;
             Signature verifier = Signature.getInstance("SHA256withECDSA");
             verifier.initVerify(key);
             verifier.update(payload);

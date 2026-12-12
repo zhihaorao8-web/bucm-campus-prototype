@@ -17,7 +17,18 @@ abstract final class UpdateConfig {
   static const assetHost = 'asset.cnb.cool';
   static const githubProject = 'zhihaorao8-web/bucm-campus-prototype';
 
-  // No trust on first use. Provision reviewed SPKI pins separately per
-  // environment before enabling networking. Never accept a key from the feed.
-  static const publicKeys = <UpdateEnvironment, Map<String, String>>{};
+  static const checkInterval = Duration(hours: 24);
+  static const deadline = Duration(seconds: 12);
+  static const recordLimit = 96 * 1024;
+  // Only explicit build inputs. No defaults to a live repository or signer.
+  static const channel = String.fromEnvironment('CAMPUS_UPDATE_ENV');
+  static const signer = String.fromEnvironment('CAMPUS_UPDATE_SIGNER');
+  static const keyId = String.fromEnvironment('CAMPUS_UPDATE_KEY_ID');
+  static const spki = String.fromEnvironment('CAMPUS_UPDATE_SPKI');
+  static const publicKeys = <UpdateEnvironment, Map<String, String>>{
+    if (channel == 'test' && keyId != '' && spki != '')
+      UpdateEnvironment.test: {keyId: spki},
+    if (channel == 'production' && keyId != '' && spki != '')
+      UpdateEnvironment.production: {keyId: spki},
+  };
 }

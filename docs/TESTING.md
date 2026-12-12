@@ -43,6 +43,15 @@ python scripts/check.py --module docs --module tooling
 
 更新检查运行 `python scripts/check.py --module update --module docs`，可加 `--flutter` 指定已准备的固定 SDK。需 Python 3.12（Windows 为 `python`，其他平台为 `python3`）及带 keytool 的 JDK 17+。不读取开发者密钥，不请求 CNB，不启动设备。宿主 JVM 验签通过与 Android 实机通道验证分开记录。
 
+`app_update_controller_test.dart` 使用合成响应和临时目录验证节流、串行写入、缓存重验、跳过恢复、重放、取消与重定向拒绝。隔离 Android 模拟器的 L3 验签使用以下步骤。先准备已核准的 Debug APK 公开签名证书摘要 `$signer`，确保根目录 build 已存在。脚本创建临时密钥并销毁，输出只含公开配置和合成信封。文件只供本次测试。
+
+```powershell
+python tests/test_update_manifest.py --device-fixture $signer | Set-Content -Encoding utf8NoBOM build/u2-defines.json
+if ($LASTEXITCODE) { throw 'fixture failed' }
+Set-Location mobile
+flutter test --no-pub integration_test/update_channel_test.dart -d $isolatedEmulator --dart-define-from-file=../build/u2-defines.json
+```
+
 模块是当前测试文件的命名集合，不宣称已拆成独立Dart package，也不宣称每个文件内只有一个测试层级。准确集合以check_plan.py输出为准；新增/删除Flutter或Java/Node测试必须更新注册表，否则立即报错，不默默跳过。预览截图显式排除，见下文。
 
 模块命令默认跑其默认配置；目录直取相关模块用`--direct-catalog`加跑现有直取专项。`--all`总是包括该专项，`--changed`选中目录相关消费者时自动加入；不能把默认跳过的直取用例当作通过。

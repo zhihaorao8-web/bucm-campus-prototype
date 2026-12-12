@@ -1,4 +1,5 @@
 """Offline metadata tests and an ephemeral JDK round trip for the Flutter suite."""
+import base64
 import hashlib
 import json
 import os
@@ -90,7 +91,7 @@ class UpdateGenerationTest(unittest.TestCase):
                 make_payload(**inputs)
 
 
-def signed_fixture():
+def signed_fixture(device_signer=None):
     # Temporary PKCS12 only. Never load a developer key or persist a fixture.
     java = java_tools()
     with tempfile.TemporaryDirectory() as tmp:
@@ -101,18 +102,30 @@ def signed_fixture():
                         '-storetype', 'PKCS12', '-storepass:env', 'TEST_STORE_PASSWORD', '-dname', 'CN=Test',
                         '-keyalg', 'EC', '-groupname', 'secp256r1', '-validity', '1', '-noprompt'],
                        env={**os.environ, 'TEST_STORE_PASSWORD': password}, check=True, capture_output=True)
-        envelope, public = sign(make_payload(**sample(folder)), store, password)
+        inputs = sample(folder, 'debug' if device_signer else 'release')
+        if device_signer:
+            inputs['signer'] = device_signer
+            for artifact in inputs['report']['artifacts'].values():
+                artifact['signerSha256'] = device_signer
+        envelope, public = sign(make_payload(**inputs), store, password)
         fields = json.loads(envelope)
         verifier = ROOT / 'mobile/android/app/src/main/java/cn/bucm/campus_schedule/update/UpdateManifestVerifier.java'
         probe = ROOT / 'tests/update/SignatureProbe.java'
         subprocess.run([java / ('javac' + EXE), '--release', '17', '-d', folder, verifier, probe], check=True)
         subprocess.run([java / ('java' + EXE), '-cp', folder, 'SignatureProbe'], check=True,
                        input='\n'.join([public, fields['payload'], fields['signature']]).encode())
-        sys.stdout.buffer.write(envelope)
+        if device_signer:
+            print(json.dumps(dict(CAMPUS_UPDATE_ENV='test', CAMPUS_UPDATE_SIGNER=device_signer,
+                                  CAMPUS_UPDATE_KEY_ID='ephemeral', CAMPUS_UPDATE_SPKI=public,
+                                  U2_SAMPLE=base64.b64encode(envelope).decode())))
+        else:
+            sys.stdout.buffer.write(envelope)
 
 
 if __name__ == '__main__':
     if sys.argv[1:] == ['--fixture']:
         signed_fixture()
+    elif len(sys.argv) == 3 and sys.argv[1] == '--device-fixture':
+        signed_fixture(sys.argv[2])
     else:
         unittest.main()

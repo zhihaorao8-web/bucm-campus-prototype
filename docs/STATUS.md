@@ -11,6 +11,13 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## 应用更新 U2
+
+2026-12-12，`zhihaorao8-web/research-cn-in-app` 基于 U1 `dd1975a`。检测逻辑 9 组及 U1 清单回归 6 组通过，含断网节流、手动检查、跳过恢复、解绑校园状态的独立文件、重启重验、重放、迟到结果、响应上限与拒绝清单重定向。
+
+- 新建隔离 Android 36.1 x86_64 模拟器，运行[通道合成测试](TESTING.md)。Debug 0.64 / code24 测试入口 APK SHA-256 `a0af5852bdf6e2eed15707c4ddf7335e69cc0278d6c10ab3c1fffd04d1a643c7`。核对安装身份、临时公钥与签名成功，篡改签名、非法公钥、越界链接拒绝通过。已关闭专用模拟器。此次只验证通道，不代表真机、启动浏览器或生产网络验收。
+- 未配置长期公钥、签发在线清单、上传附件或改版本。未访问学校服务，未增加安装权限。
+
 ## 应用更新 U1
 
 2026-12-12，`zhihaorao8-web/research-cn-in-app` 基于 `0b53669`。[协议与使用说明](APP_UPDATE.md)。
