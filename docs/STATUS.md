@@ -11,6 +11,12 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## 0.65 候选
+
+冻结前 `python scripts/check.py --all` 通过。Python 62 项、Java 5 组、Node 15 组通过，Flutter 静态分析无问题，默认 805 通过、16 跳过，直取专项 24 通过。已核对固定 SDK 提交、Windows 长路径、同盘 pub 缓存和 CI 锁文件约束。
+
+2026-12-13，`codex/release/0.65` 从已审核的 `7970813` 准备 Android 0.65 / code25。正式构建接入[U5 公钥](#应用更新-u5)，核对当前用户保护密钥的公开指纹与历史记录一致。继续使用 0.64 的 APK 签名证书。候选的精确 CI、双包摘要和设备验收须在冻结源码后核对，未发布。
+
 ## 应用更新 U5
 
 2026-12-13，基于 U4 的 `2c64ca8`。已核定正式清单密钥 ID `xiaoxinger-prod-01`，P-256 SPKI 的 SHA-256 为 `81d716c80ee5052932baee41f4b57343b48030c64e75ff89f6f302a6899df921`。Windows 当前用户保护后重开公钥一致，两份正式清单在本机签名自验通过。未修改 APK 签名或默认构建配置。

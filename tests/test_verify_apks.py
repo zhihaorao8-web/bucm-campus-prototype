@@ -1,5 +1,8 @@
 """Synthetic ZIP/identity/CI rejection tests. No real courses or credentials."""
 import hashlib
+import json
+from unittest.mock import patch
+from urllib.error import HTTPError
 import struct
 from pathlib import Path
 import unittest
@@ -26,6 +29,36 @@ def pair():
 
 
 class ApkVerificationTest(unittest.TestCase):
+    def test_production_update_pins_and_build_isolation(self):
+        raw = (verify.ROOT / verify.UPDATE_CONFIG).read_text(encoding='utf-8')
+        signer = '4584a62b3daab61954f0842f65c4d7974f9cf9bb84155b150741b7d538faf40c'
+        config = verify.production_config(raw, signer)
+        program = b'\0'.join(v.encode('ascii') for v in config.values())
+        verify.verify_update_code(program, config, True)
+        verify.verify_update_code(b'ordinary preview', config, False)
+        with self.assertRaisesRegex(ValueError, 'preview'):
+            verify.verify_update_code(program, config, False)
+        for value in config.values():
+            with self.assertRaisesRegex(ValueError, 'absent'):
+                verify.verify_update_code(program.replace(value.encode(), b''), config, True)
+        for field in [*config, 'EXTRA_DEFINE']:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                verify.production_config(json.dumps(config | {field: 'test'}), signer)
+        with self.assertRaises(ValueError):
+            verify.production_config(raw, '0' * 64)
+
+    def test_rate_limit_fallback_still_checks_exact_ci(self):
+        response = dict(head_sha=SOURCE, status='completed', conclusion='success',
+                        repository=dict(full_name=verify.REPOSITORY), id=42, html_url='https://example.invalid')
+        jobs = dict(jobs=[dict(name=name, conclusion='success') for name in ('quality', 'dual-preview')])
+        with (patch.dict(verify.os.environ, {'CI': ''}),
+              patch.object(verify, 'urlopen', side_effect=HTTPError('url', 403, 'limit', {}, None)),
+              patch.object(verify.subprocess, 'check_output') as get):
+            get.side_effect = [json.dumps(response).encode(), json.dumps(jobs).encode()] * 2
+            self.assertEqual(verify.fetch_ci(42, SOURCE)['sourceSha'], SOURCE)
+            with self.assertRaises(ValueError):
+                verify.fetch_ci(42, 'f' * 40)
+
     def test_source_signer_mode_and_isolated_package_fail_closed(self):
         verify.verify_pair(pair(), SOURCE, '0.3', 12, SIGNER, 'release')
         for field, value in [('package', verify.PACKAGE + '.mediatest'), ('version', '0.2'),

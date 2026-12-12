@@ -12,6 +12,8 @@ U1 提供离线生成、验签与版本决策，U2 接入前台检测与浏览�
 
 ## U2 构建与运行
 
+0.65 候选通过[双包脚本](BUILD_VARIANTS.md#当前构建入口)的正式构建模式接入 U5 公钥。正式 Debug 与 Release 各自使用 production 的 debug.json 与 latest.json。开发和 CI 预览维持未配置状态。
+
 通过 Flutter 的 `--dart-define-from-file` 提供独立核准的公开配置，仅用于已确认能升级的构建。普通开发与 CI 不传。配置文件不含私钥、密码或学校信息。
 
 | 键 | 含义 |
