@@ -139,18 +139,20 @@ class CampusNativeLogin {
     });
   }
 
-  static Future<void> clear() {
-    _revision++;
-    _changes.value++;
-    return _enqueue(() => channel.invokeMethod<void>('clear'));
-  }
+  static Future<void> clear() =>
+      _queueClear(() => channel.invokeMethod<void>('clear'));
 
   static Future<void> clearWithSession(
     Future<void> Function() clearNativeSession,
-  ) {
+  ) => _queueClear(clearNativeSession);
+
+  static Future<void> _queueClear(Future<void> Function() action) {
     _revision++;
+    // Listeners can enqueue hasSaved synchronously. It must read after clear,
+    // including when the native operation only partially succeeds.
+    final clearing = _enqueue(action);
     _changes.value++;
-    return _enqueue(clearNativeSession);
+    return clearing;
   }
 
   static Future<bool> hasSaved() {
@@ -158,7 +160,8 @@ class CampusNativeLogin {
     return _enqueue(() async {
       if (expected != _revision) return false;
       final result = await channel.invokeMethod<bool>('hasSaved');
-      return expected == _revision && result == true;
+      if (result == null) throw const FormatException();
+      return expected == _revision && result;
     });
   }
 

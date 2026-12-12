@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/config/playback_policy.dart';
+import 'package:campus_schedule/config/storage_policy.dart';
+import 'package:campus_schedule/data/classroom_library.dart';
 import 'package:campus_schedule/data/classroom_playback_progress.dart';
 import 'package:campus_schedule/application/classroom_playback_progress_session.dart';
 import 'package:campus_schedule/platform/classroom_player.dart';
@@ -711,6 +713,65 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  test(
+    'local logout failure allows retry and rejects stale progress',
+    () async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final dir = await Directory.systemTemp.createTemp(
+        'synthetic-logout-retry-',
+      );
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      var unavailable = false;
+      var nativeAttempts = 0;
+      messenger.setMockMethodCallHandler(paths, (_) async {
+        if (unavailable) throw PlatformException(code: 'IO');
+        return dir.path;
+      });
+      messenger.setMockMethodCallHandler(SchoolAdapter.channel, (_) async {
+        nativeAttempts++;
+        return null;
+      });
+      addTearDown(() async {
+        messenger.setMockMethodCallHandler(paths, null);
+        messenger.setMockMethodCallHandler(SchoolAdapter.channel, null);
+        await dir.delete(recursive: true);
+      });
+      final store = ClassroomPlaybackProgressStore.shared;
+      final old = store.revision;
+      final libraryRevision = ClassroomLibrary.shared.revision;
+      final schedule = File('${dir.path}/${StoragePolicy.scheduleFile}');
+      final catalog = File('${dir.path}/${StoragePolicy.libraryFile}');
+      final file = File('${dir.path}/${StoragePolicy.progressFile}');
+      await schedule.writeAsString('synthetic offline schedule');
+      await catalog.writeAsString('synthetic library');
+      await store.save(identity(), progress(20000), revision: old);
+      expect(await file.exists(), isTrue);
+
+      unavailable = true;
+      final clearing = SchoolAdapter().clearSession();
+      expect(store.revision, old + 1);
+      expect(ClassroomLibrary.shared.revision, libraryRevision + 1);
+      await expectLater(
+        clearing,
+        throwsA(
+          isA<SessionClearFailure>()
+              .having((e) => e.native, 'native', NativeSessionClear.completed)
+              .having((e) => e.libraryCleared, 'library', isFalse)
+              .having((e) => e.progressCleared, 'progress', isFalse),
+        ),
+      );
+      expect(nativeAttempts, 1);
+      unavailable = false;
+      await SchoolAdapter().clearSession();
+      expect(nativeAttempts, 2);
+      await store.save(identity(), progress(30000), revision: old);
+      expect(await file.exists(), isFalse);
+      expect(await catalog.exists(), isFalse);
+      expect(await schedule.readAsString(), 'synthetic offline schedule');
     },
   );
 

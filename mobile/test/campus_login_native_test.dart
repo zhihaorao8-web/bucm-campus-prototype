@@ -478,6 +478,87 @@ void main() {
     expect(CampusNativeLogin.parseProbe(null), isNull);
   });
 
+  test('logout observers read credentials after the native clear', () async {
+    final mocks = _installChannelMocks();
+    var saved = true;
+    final events = <String>[];
+    mocks.setHandler((call) async {
+      events.add(call.method);
+      return saved;
+    });
+    late Future<bool> refreshed;
+    void refresh() => refreshed = CampusNativeLogin.hasSaved();
+    CampusNativeLogin.changes.addListener(refresh);
+    addTearDown(() => CampusNativeLogin.changes.removeListener(refresh));
+    await CampusNativeLogin.clearWithSession(() async {
+      events.add('clearSession');
+      saved = false;
+    });
+    expect(await refreshed, isFalse);
+    expect(events, ['clearSession', 'hasSaved']);
+  });
+
+  test(
+    'logout reports only acknowledged native steps and accepts retry',
+    () async {
+      final mocks = _installChannelMocks();
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var attempts = 0;
+      String? failure;
+      messenger.setMockMethodCallHandler(SchoolAdapter.channel, (call) async {
+        attempts++;
+        if (failure != null) {
+          throw PlatformException(code: failure, message: 'synthetic-detail');
+        }
+        return null;
+      });
+      final epoch = SchoolAdapter.sessionChanges.value;
+      final revision = CampusNativeLogin.revision;
+      const errors = {
+        'CREDENTIAL_CLEAR': NativeSessionClear.credentialsFailed,
+        'WEBVIEW_PREPARE': NativeSessionClear.webViewFailed,
+        'WEBVIEW_CLEAR': NativeSessionClear.webViewFailed,
+        'OTHER': NativeSessionClear.unknown,
+      };
+      for (final entry in errors.entries) {
+        failure = entry.key;
+        final next = attempts + 1;
+        final clearing = SchoolAdapter().clearSession();
+        expect(SchoolAdapter.sessionChanges.value, epoch + next);
+        expect(CampusNativeLogin.revision, revision + next);
+        await expectLater(
+          clearing,
+          throwsA(
+            isA<SessionClearFailure>()
+                .having((e) => e.native, 'native', entry.value)
+                .having((e) => e.libraryCleared, 'directory', isTrue)
+                .having((e) => e.progressCleared, 'progress', isTrue)
+                .having(
+                  (e) => e.toString(),
+                  'message',
+                  isNot(contains('synthetic-detail')),
+                ),
+          ),
+        );
+      }
+      failure = null;
+      await SchoolAdapter().clearSession();
+      expect(attempts, errors.length + 1);
+      expect(
+        await CampusNativeLogin.save(
+          const CampusCredentials(
+            account: _syntheticAccount,
+            password: _syntheticPassword,
+          ),
+          revision: revision,
+        ),
+        isFalse,
+      );
+      expect(mocks.credentialCalls, isEmpty);
+    },
+  );
+
   test(
     'credential serial queue blocks stale revisions and isolates errors',
     () async {

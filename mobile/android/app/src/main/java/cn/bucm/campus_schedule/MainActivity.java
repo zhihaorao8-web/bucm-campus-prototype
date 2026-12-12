@@ -206,13 +206,23 @@ public class MainActivity extends FlutterActivity {
                                 reply.error("WEBVIEW_PREPARE", "无法初始化学校网页", null);
                                 return;
                             }
-                            CookieManager cookies = CookieManager.getInstance();
-                            cookies.removeAllCookies(done -> {
-                                cookies.flush();
-                                WebStorage.getInstance().deleteAllData();
-                                if (credentialsCleared) reply.success(null);
-                                else reply.error("CREDENTIAL_CLEAR", "无法清除保存的校园账号密码", null);
-                            });
+                            try {
+                                CookieManager cookies = CookieManager.getInstance();
+                                cookies.removeAllCookies(removed -> {
+                                    // No matching cookies is also a valid retry.
+                                    try {
+                                        cookies.flush();
+                                        WebStorage.getInstance().deleteAllData();
+                                    } catch (RuntimeException | LinkageError error) {
+                                        reply.error("WEBVIEW_CLEAR", "学校网页会话清理未完成", null);
+                                        return;
+                                    }
+                                    if (credentialsCleared) reply.success(null);
+                                    else reply.error("CREDENTIAL_CLEAR", "无法清除保存的校园账号密码", null);
+                                });
+                            } catch (RuntimeException | LinkageError error) {
+                                reply.error("WEBVIEW_CLEAR", "学校网页会话清理未完成", null);
+                            }
                         });
                     });
                     return;

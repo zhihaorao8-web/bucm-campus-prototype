@@ -11,6 +11,14 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## AO-2 退出学校会话
+
+2026-12-12，2A 基线 `codex/architecture-optimization@6b417b1`。沿用会话失效、录播仓库代次和凭据串行队列。等待目录、进度和原生结果后再报告失败，禁止从单项错误推断其他数据是否保留。Android 网页清理在发起和回调中发生异常时返回 `WEBVIEW_CLEAR`，不传递原始异常。凭据清理先入队再通知状态监听者。
+
+- **合成回归**。修复前监听者在清理后仍读到旧的「已保存」状态，调整队列顺序后通过。`campus_login_native_test.dart` 覆盖凭据、网页初始化、网页清理、未知错误及再次退出，核对过期凭据保存被拒绝。`classroom_library_test.dart` 和 `classroom_playback_progress_test.dart` 使用临时目录检查原生失败后目录不被写回、本地路径不可用后能重试、旧进度不能恢复、离线课表保留。
+- **2A 检查**。`python scripts/check.py --module storage` 70 项通过，`--flow auth-recovery` 默认 122 项、目录直取 23 项通过，Flutter 分析无问题。Android `:app:compileDebugJavaWithJavac --offline` 编译通过。
+- **设备待验**。合成通道和临时文件无法确认设备上的 Cookie、WebStorage 和 Keystore 实际结果。未使用真实学校会话、凭据或课表制造故障。
+
 ## AO-1 录播会话释放
 
 2026-12-12，基线 `codex/architecture-optimization@e7f8b65`。课程页沿用原有 `finally` 清理和播放器交接。准备器在解析快照前取得有效 ID，重复释放共用一次清理，超时后仍处理迟到回包。Android 的 `dispose` 仅关闭匹配 ID 的播放组，`cancel` 则作用于当前准备。旧操作在等待释放返回后也要重新核对通道归属。未改原生协议、认证、续播或界面。

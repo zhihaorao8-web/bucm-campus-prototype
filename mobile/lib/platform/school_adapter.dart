@@ -41,6 +41,24 @@ class ParsedBatch {
   int get count => (payload['candidates'] as List).length;
 }
 
+/// The native channel gives one overall acknowledgement. An error for one
+/// step does not establish whether any other step succeeded.
+enum NativeSessionClear { completed, credentialsFailed, webViewFailed, unknown }
+
+/// Only sanitized outcomes cross into the UI. A failed file operation may
+/// already have removed some of the files in that store.
+class SessionClearFailure implements Exception {
+  const SessionClearFailure({
+    required this.libraryCleared,
+    required this.progressCleared,
+    required this.native,
+  });
+
+  final bool libraryCleared;
+  final bool progressCleared;
+  final NativeSessionClear native;
+}
+
 /// Transitional Android HSSF adapter. No credentials cross the Dart channel.
 /// UI, persistence and calendar logic are Dart; iOS/Windows XLS adapters are pending.
 class SchoolAdapter {
@@ -91,12 +109,45 @@ class SchoolAdapter {
     _session.value++;
     TestDiagnostics.shared.clear();
     ClassroomSessionCache.shared.clear();
-    await Future.wait<void>([
-      ClassroomLibrary.shared.clear(),
-      ClassroomPlaybackProgressStore.shared.clear(),
-      CampusNativeLogin.clearWithSession(
+    // Start every invalidation before yielding, even if another step fails.
+    final (library, progress, native) = await (
+      _clearStore(ClassroomLibrary.shared.clear),
+      _clearStore(ClassroomPlaybackProgressStore.shared.clear),
+      _clearNativeSession(),
+    ).wait;
+    if (!library || !progress || native != NativeSessionClear.completed) {
+      throw SessionClearFailure(
+        libraryCleared: library,
+        progressCleared: progress,
+        native: native,
+      );
+    }
+  }
+
+  static Future<bool> _clearStore(Future<void> Function() clear) async {
+    try {
+      await clear();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<NativeSessionClear> _clearNativeSession() async {
+    try {
+      await CampusNativeLogin.clearWithSession(
         () => channel.invokeMethod<void>('clearSession'),
-      ),
-    ]);
+      );
+      return NativeSessionClear.completed;
+    } on PlatformException catch (error) {
+      return switch (error.code) {
+        'CREDENTIAL_CLEAR' => NativeSessionClear.credentialsFailed,
+        'WEBVIEW_PREPARE' ||
+        'WEBVIEW_CLEAR' => NativeSessionClear.webViewFailed,
+        _ => NativeSessionClear.unknown,
+      };
+    } catch (_) {
+      return NativeSessionClear.unknown;
+    }
   }
 }
