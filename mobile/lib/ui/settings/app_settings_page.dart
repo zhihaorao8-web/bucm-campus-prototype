@@ -26,7 +26,14 @@ class AppSettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = Theme.of(context).colorScheme;
-    final update = ref.watch(appUpdateProvider);
+    final updateSummary = ref.watch(
+      appUpdateProvider.select(
+        (value) => (
+          summary: appUpdateSettingsSummary(value),
+          hasBadge: value.hasBadge,
+        ),
+      ),
+    );
     return SettingsScaffold(
       title: '应用设置',
       children: [
@@ -77,10 +84,10 @@ class AppSettingsPage extends ConsumerWidget {
           child: AppArrowPreference(
             key: const ValueKey('project-info-entry'),
             title: '项目信息',
-            summary: appUpdateSettingsSummary(update),
+            summary: updateSummary.summary,
             startAction: AppUpdateBadgeIcon(
               icon: AppIcons.info,
-              hasBadge: update.hasBadge,
+              hasBadge: updateSummary.hasBadge,
               badgeKey: const ValueKey('settings-project-info-badge'),
             ),
             onClick: () => Navigator.of(context).push(

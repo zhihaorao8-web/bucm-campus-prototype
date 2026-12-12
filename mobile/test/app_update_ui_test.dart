@@ -91,6 +91,9 @@ class _FakeAppUpdateController extends AppUpdateController {
   int openReleaseCalls = 0;
   int openArchiveCalls = 0;
   int backgroundCalls = 0;
+  int startDownloadCalls = 0;
+  int pauseDownloadCalls = 0;
+  int cancelDownloadCalls = 0;
   bool? lastAutoValue;
 
   Future<bool> Function(_FakeAppUpdateController self, bool automatic)? onCheck;
@@ -99,6 +102,10 @@ class _FakeAppUpdateController extends AppUpdateController {
   Future<bool> Function(_FakeAppUpdateController self, bool value)? onSetAuto;
   Future<bool> Function(_FakeAppUpdateController self)? onOpenRelease;
   Future<bool> Function(_FakeAppUpdateController self)? onOpenArchive;
+  Future<void> Function(_FakeAppUpdateController self)? onStartDownload;
+  void Function(_FakeAppUpdateController self)? onPauseDownload;
+  Future<void> Function(_FakeAppUpdateController self)? onCancelDownload;
+  void Function(_FakeAppUpdateController self)? onBackground;
 
   @override
   AppUpdateState build() => initial;
@@ -160,6 +167,25 @@ class _FakeAppUpdateController extends AppUpdateController {
   @override
   void background() {
     backgroundCalls++;
+    onBackground?.call(this);
+  }
+
+  @override
+  Future<void> startDownload() async {
+    startDownloadCalls++;
+    if (onStartDownload != null) await onStartDownload!(this);
+  }
+
+  @override
+  void pauseDownload() {
+    pauseDownloadCalls++;
+    onPauseDownload?.call(this);
+  }
+
+  @override
+  Future<void> cancelDownload() async {
+    cancelDownloadCalls++;
+    if (onCancelDownload != null) await onCancelDownload!(this);
   }
 }
 
@@ -312,7 +338,15 @@ void main() {
         expect(find.text('新增应用内更新检查提示'), findsOneWidget);
         expect(find.text('优化更新日志阅读与大字排版'), findsOneWidget);
         expect(find.text('修复部分极端窄屏文字折行问题'), findsOneWidget);
-        expect(find.textContaining('应用内不直接下载或安装'), findsOneWidget);
+        expect(find.textContaining('不提供应用内安装'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('update-sheet-start-download')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('update-sheet-download')),
+          findsOneWidget,
+        );
 
         await tester.tap(find.byKey(const ValueKey('update-sheet-later')));
         await tester.pumpAndSettle();
@@ -1049,6 +1083,7 @@ void main() {
 
         for (final keyName in [
           'update-sheet-close',
+          'update-sheet-start-download',
           'update-sheet-download',
           'update-sheet-later',
           'update-sheet-skip',
@@ -1057,6 +1092,586 @@ void main() {
           final rect = tester.getRect(btn);
           expect(rect.height, greaterThanOrEqualTo(48), reason: keyName);
           expect(rect.right, lessThanOrEqualTo(320.5), reason: keyName);
+        }
+
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  testWidgets(
+    'U3 download lifecycle supports non-blocking start, pause, resume, verifying cancel, ready cleanup and hides skip while active',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final manifest = await _syntheticManifest(size: 10 * 1024 * 1024);
+      final downloadRun = Completer<void>();
+      final controller = _FakeAppUpdateController(
+        AppUpdateState(
+          status: UpdateStatus.available,
+          manifest: manifest,
+          currentVersion: '0.64',
+          sdk: 36,
+        ),
+      );
+
+      void setDownload(DownloadPhase phase, int bytes) {
+        controller.emit(
+          AppUpdateState(
+            status: UpdateStatus.available,
+            manifest: manifest,
+            currentVersion: '0.64',
+            sdk: 36,
+            download: UpdateDownload(phase: phase, bytes: bytes),
+          ),
+        );
+      }
+
+      controller.onStartDownload = (self) async {
+        final nextBytes = self.state.download.bytes;
+        setDownload(DownloadPhase.downloading, nextBytes);
+        await downloadRun.future;
+      };
+      controller.onPauseDownload = (self) {
+        setDownload(DownloadPhase.paused, self.state.download.bytes);
+      };
+      controller.onCancelDownload = (self) async {
+        setDownload(DownloadPhase.idle, 0);
+      };
+
+      await tester.pumpWidget(
+        _buildTestApp(
+          updateController: controller,
+          home: const ProjectInfoPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _reveal(tester, find.byKey(const ValueKey('project-update-check')));
+      await tester.tap(find.byKey(const ValueKey('project-update-check')));
+      await tester.pumpAndSettle();
+
+      // Start download is unawaited: pause and cancel are immediately usable even while startDownload() is pending.
+      await tester.tap(
+        find.byKey(const ValueKey('update-sheet-start-download')),
+      );
+      await tester.pump();
+      expect(controller.startDownloadCalls, 1);
+      expect(find.byKey(const ValueKey('update-sheet-skip')), findsNothing);
+      expect(find.byKey(const ValueKey('update-sheet-pause')), findsOneWidget);
+      expect(find.byKey(const ValueKey('update-sheet-cancel')), findsOneWidget);
+
+      setDownload(DownloadPhase.downloading, 4 * 1024 * 1024);
+      await tester.pump();
+      expect(find.text('40%'), findsOneWidget);
+      expect(find.text('4.0 MB / 10.0 MB'), findsOneWidget);
+      final percentStyle = tester
+          .widget<Text>(
+            find.byKey(const ValueKey('update-sheet-download-percent')),
+          )
+          .style;
+      expect(percentStyle?.fontFeatures, tabularTime);
+      expect(
+        find.ancestor(
+          of: find.byKey(const ValueKey('update-sheet-progress-bar')),
+          matching: find.byType(ExcludeSemantics),
+        ),
+        findsWidgets,
+      );
+
+      // Pause while startDownload Future is still pending.
+      await tester.tap(find.byKey(const ValueKey('update-sheet-pause')));
+      await tester.pump();
+      expect(controller.pauseDownloadCalls, 1);
+      expect(find.byKey(const ValueKey('update-sheet-resume')), findsOneWidget);
+      expect(find.byKey(const ValueKey('update-sheet-skip')), findsNothing);
+
+      // Resume download.
+      await tester.tap(find.byKey(const ValueKey('update-sheet-resume')));
+      await tester.pump();
+      expect(controller.startDownloadCalls, 2);
+      expect(find.byKey(const ValueKey('update-sheet-pause')), findsOneWidget);
+
+      // Transition to verifying: cancel stays available, no skip.
+      setDownload(DownloadPhase.verifying, manifest.size);
+      await tester.pump();
+      expect(find.text('正在校验安装包'), findsOneWidget);
+      expect(find.byKey(const ValueKey('update-sheet-cancel')), findsOneWidget);
+      expect(find.byKey(const ValueKey('update-sheet-skip')), findsNothing);
+
+      // Transition to ready: verified copy, cleanup & close, no install action.
+      setDownload(DownloadPhase.ready, manifest.size);
+      await tester.pumpAndSettle();
+      expect(find.text('安装包已校验'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('update-sheet-cleanup')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('update-sheet-done-close')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('update-sheet-skip')), findsNothing);
+      expect(find.textContaining('立即安装'), findsNothing);
+
+      // Cleanup calls cancelDownload, returns to idle and notifies user.
+      await tester.tap(find.byKey(const ValueKey('update-sheet-cleanup')));
+      await tester.pumpAndSettle();
+      expect(controller.cancelDownloadCalls, 1);
+      expect(find.text('已清理已下载的安装包'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('update-sheet-start-download')),
+        findsOneWidget,
+      );
+
+      downloadRun.complete();
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'U3 download failure phases classify network resume, invalid restart and storage error with retry, cancel and browser fallback',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final manifest = await _syntheticManifest(size: 10 * 1024 * 1024);
+      final controller = _FakeAppUpdateController(
+        AppUpdateState(
+          status: UpdateStatus.available,
+          manifest: manifest,
+          currentVersion: '0.64',
+          sdk: 36,
+          download: const UpdateDownload(
+            phase: DownloadPhase.networkError,
+            bytes: 3 * 1024 * 1024,
+          ),
+        ),
+      );
+      controller.onCancelDownload = (self) async {
+        self.emit(
+          AppUpdateState(
+            status: UpdateStatus.available,
+            manifest: manifest,
+            currentVersion: '0.64',
+            sdk: 36,
+          ),
+        );
+      };
+
+      await tester.pumpWidget(
+        _buildTestApp(
+          updateController: controller,
+          home: const ProjectInfoPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _reveal(tester, find.byKey(const ValueKey('project-update-check')));
+      await tester.tap(find.byKey(const ValueKey('project-update-check')));
+      await tester.pumpAndSettle();
+
+      // Network error with partial bytes shows resumable retry + browser + cancel, no skip.
+      expect(find.textContaining('断点续传'), findsOneWidget);
+      expect(find.text('继续重试'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('update-sheet-download')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('update-sheet-cancel')), findsOneWidget);
+      expect(find.byKey(const ValueKey('update-sheet-skip')), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('update-sheet-retry')));
+      await tester.pump();
+      expect(controller.startDownloadCalls, 1);
+
+      // Invalid verification failure explains restart from scratch.
+      controller.emit(
+        AppUpdateState(
+          status: UpdateStatus.available,
+          manifest: manifest,
+          currentVersion: '0.64',
+          sdk: 36,
+          download: const UpdateDownload(phase: DownloadPhase.invalid),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('安装包校验未通过'), findsOneWidget);
+      expect(find.text('重新下载'), findsOneWidget);
+
+      // Storage error explains storage space + retry + browser + cancel.
+      controller.emit(
+        AppUpdateState(
+          status: UpdateStatus.available,
+          manifest: manifest,
+          currentVersion: '0.64',
+          sdk: 36,
+          download: const UpdateDownload(phase: DownloadPhase.storageError),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('存储写入失败'), findsOneWidget);
+      expect(find.text('重试下载'), findsOneWidget);
+
+      // Cancel returns to idle; browser button opens release page.
+      await tester.tap(find.byKey(const ValueKey('update-sheet-cancel')));
+      await tester.pumpAndSettle();
+      expect(controller.cancelDownloadCalls, 1);
+      await tester.tap(find.byKey(const ValueKey('update-sheet-download')));
+      await tester.pumpAndSettle();
+      expect(controller.openReleaseCalls, 1);
+      expect(find.byKey(const ValueKey('app-update-sheet')), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'closing sheet preserves active download, background pause re-enters via settings and project info, and shell ready notice fires only when safe and sheet closed',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final manifest = await _syntheticManifest(size: 10 * 1024 * 1024);
+      final controller = _FakeAppUpdateController(
+        AppUpdateState(
+          status: UpdateStatus.available,
+          manifest: manifest,
+          currentVersion: '0.64',
+          sdk: 36,
+        ),
+      );
+      controller.onStartDownload = (self) async {
+        self.emit(
+          AppUpdateState(
+            status: UpdateStatus.available,
+            manifest: manifest,
+            currentVersion: '0.64',
+            sdk: 36,
+            download: const UpdateDownload(
+              phase: DownloadPhase.downloading,
+              bytes: 5 * 1024 * 1024,
+            ),
+          ),
+        );
+      };
+      controller.onBackground = (self) {
+        if (self.state.download.phase == DownloadPhase.downloading) {
+          self.emit(
+            AppUpdateState(
+              status: UpdateStatus.available,
+              manifest: manifest,
+              currentVersion: '0.64',
+              sdk: 36,
+              download: UpdateDownload(
+                phase: DownloadPhase.paused,
+                bytes: self.state.download.bytes,
+              ),
+            ),
+          );
+        }
+      };
+
+      await tester.pumpWidget(_buildTestApp(updateController: controller));
+      await tester.pumpAndSettle();
+
+      // Open sheet via settings -> project info and start download.
+      await tester.tap(find.byKey(const ValueKey('today-settings-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('project-info-entry')));
+      await tester.pumpAndSettle();
+      await _reveal(tester, find.byKey(const ValueKey('project-update-check')));
+      await tester.tap(find.byKey(const ValueKey('project-update-check')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey('update-sheet-start-download')),
+      );
+      await tester.pump();
+      expect(find.text('50%'), findsOneWidget);
+
+      // Closing sheet does NOT cancel download or call later().
+      await tester.tap(find.byKey(const ValueKey('update-sheet-close')));
+      await tester.pumpAndSettle();
+      expect(controller.cancelDownloadCalls, 0);
+      expect(controller.laterCalls, 0);
+      expect(find.text('正在下载 0.65'), findsOneWidget);
+      expect(find.textContaining('50%'), findsOneWidget);
+
+      // Return to AppShell, go background (pauses download), return foreground.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('正在下载 0.65（50%）'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      await _goBackground(tester);
+      await _goForeground(tester);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('today-settings-update-badge')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('app-update-sheet')), findsNothing);
+
+      // Re-enter paused download via settings summary and project info row.
+      await tester.tap(find.byKey(const ValueKey('today-settings-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('下载已暂停（50%）'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('project-info-entry')));
+      await tester.pumpAndSettle();
+      expect(find.text('下载已暂停 · 0.65'), findsOneWidget);
+      await _reveal(tester, find.byKey(const ValueKey('project-update-check')));
+      await tester.tap(find.byKey(const ValueKey('project-update-check')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('update-sheet-resume')), findsOneWidget);
+
+      // While sheet is open, verifying -> ready must NOT fire shell SnackBar.
+      controller.emit(
+        AppUpdateState(
+          status: UpdateStatus.available,
+          manifest: manifest,
+          currentVersion: '0.64',
+          sdk: 36,
+          download: UpdateDownload(
+            phase: DownloadPhase.verifying,
+            bytes: manifest.size,
+          ),
+        ),
+      );
+      await tester.pump();
+      controller.emit(
+        AppUpdateState(
+          status: UpdateStatus.available,
+          manifest: manifest,
+          currentVersion: '0.64',
+          sdk: 36,
+          download: UpdateDownload(
+            phase: DownloadPhase.ready,
+            bytes: manifest.size,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+
+      // Close sheet and pop back to safe AppShell foreground Today tab.
+      await tester.tap(find.byKey(const ValueKey('update-sheet-done-close')));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      // Transition verifying -> ready while sheet closed on safe foreground shell shows notice.
+      controller.emit(
+        AppUpdateState(
+          status: UpdateStatus.available,
+          manifest: manifest,
+          currentVersion: '0.64',
+          sdk: 36,
+          download: UpdateDownload(
+            phase: DownloadPhase.verifying,
+            bytes: manifest.size,
+          ),
+        ),
+      );
+      await tester.pump();
+      controller.emit(
+        AppUpdateState(
+          status: UpdateStatus.available,
+          manifest: manifest,
+          currentVersion: '0.64',
+          sdk: 36,
+          download: UpdateDownload(
+            phase: DownloadPhase.ready,
+            bytes: manifest.size,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('小杏er 0.65 安装包已校验，可在项目信息中查看'), findsOneWidget);
+
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  for (final scenario in [
+    (
+      name: 'light-1.5x',
+      dark: false,
+      scale: 1.5,
+      hc: false,
+      reduce: false,
+      blur: true,
+    ),
+    (
+      name: 'dark-2.0x-hc-reduced',
+      dark: true,
+      scale: 2.0,
+      hc: true,
+      reduce: true,
+      blur: false,
+    ),
+  ]) {
+    testWidgets(
+      'U3 download phases stay reachable without overflow on 320dp narrow screen with long changelog: ${scenario.name}',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 720);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final manifest = await _syntheticManifest(
+          size: 10 * 1024 * 1024,
+          features: List.generate(
+            8,
+            (i) => '更新功能说明条目 ${i + 1}，验证窄屏大字长日志下底部动作可达',
+          ),
+        );
+        final controller = _FakeAppUpdateController(
+          AppUpdateState(
+            status: UpdateStatus.available,
+            manifest: manifest,
+            currentVersion: '0.64',
+            sdk: 36,
+            download: const UpdateDownload(
+              phase: DownloadPhase.downloading,
+              bytes: 6 * 1024 * 1024,
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(
+          _buildTestApp(
+            updateController: controller,
+            home: const ProjectInfoPage(),
+            dark: scenario.dark,
+            scale: scenario.scale,
+            highContrast: scenario.hc,
+            reduceMotion: scenario.reduce,
+            blur: scenario.blur,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final checkRow = find.byKey(const ValueKey('project-update-check'));
+        await _reveal(tester, checkRow);
+        await tester.tap(checkRow);
+        await tester.pumpAndSettle();
+
+        for (final (phase, bytes, title, cardTitle, keys) in [
+          (
+            DownloadPhase.downloading,
+            6 * 1024 * 1024,
+            '正在下载',
+            '下载进度',
+            ['update-sheet-pause', 'update-sheet-cancel'],
+          ),
+          (
+            DownloadPhase.verifying,
+            manifest.size,
+            '正在校验',
+            '核对文件',
+            ['update-sheet-cancel'],
+          ),
+          (
+            DownloadPhase.networkError,
+            6 * 1024 * 1024,
+            '下载失败',
+            '网络中断',
+            [
+              'update-sheet-retry',
+              'update-sheet-download',
+              'update-sheet-cancel',
+            ],
+          ),
+          (
+            DownloadPhase.ready,
+            manifest.size,
+            '已校验',
+            '校验通过',
+            ['update-sheet-done-close', 'update-sheet-cleanup'],
+          ),
+        ]) {
+          controller.emit(
+            AppUpdateState(
+              status: UpdateStatus.available,
+              manifest: manifest,
+              currentVersion: '0.64',
+              sdk: 36,
+              download: UpdateDownload(phase: phase, bytes: bytes),
+            ),
+          );
+          await tester.pump();
+          expect(find.text(title), findsOneWidget, reason: '$phase title');
+          expect(find.text(cardTitle), findsOneWidget, reason: '$phase card');
+          final scheme = Theme.of(
+            tester.element(find.byKey(const ValueKey('app-update-sheet'))),
+          ).colorScheme;
+          final detailColor = tester
+              .widget<Text>(
+                find.byKey(const ValueKey('update-sheet-download-detail')),
+              )
+              .style
+              ?.color;
+          if (phase == DownloadPhase.ready) {
+            final bytesColor = tester
+                .widget<Text>(
+                  find.byKey(const ValueKey('update-sheet-download-bytes')),
+                )
+                .style
+                ?.color;
+            expect(bytesColor, scheme.onSurface);
+            expect(detailColor, scheme.onSurface);
+          } else if (scenario.hc &&
+              (phase == DownloadPhase.downloading ||
+                  phase == DownloadPhase.verifying)) {
+            expect(detailColor, scheme.onSurface);
+            if (phase == DownloadPhase.downloading) {
+              final bytesColor = tester
+                  .widget<Text>(
+                    find.byKey(const ValueKey('update-sheet-download-bytes')),
+                  )
+                  .style
+                  ?.color;
+              expect(bytesColor, scheme.onSurface);
+            }
+          }
+          if (phase == DownloadPhase.verifying) {
+            final bar = tester.widget<LinearProgressIndicator>(
+              find.byKey(const ValueKey('update-sheet-progress-bar')),
+            );
+            expect(bar.value, scenario.reduce ? 1.0 : isNull);
+          }
+          for (final keyName in keys) {
+            final rect = tester.getRect(find.byKey(ValueKey(keyName)));
+            expect(
+              rect.height,
+              greaterThanOrEqualTo(48),
+              reason: '$phase:$keyName',
+            );
+            expect(
+              rect.right,
+              lessThanOrEqualTo(320.5),
+              reason: '$phase:$keyName',
+            );
+            expect(
+              rect.bottom,
+              lessThanOrEqualTo(720.5),
+              reason: '$phase:$keyName',
+            );
+          }
         }
 
         expect(tester.takeException(), isNull);

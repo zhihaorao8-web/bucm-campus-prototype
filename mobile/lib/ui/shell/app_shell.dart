@@ -245,6 +245,25 @@ class _AppShellState extends ConsumerState<AppShell>
       currentAppearanceProvider.select((value) => value.pinnedDockFeature),
       (_, next) => _syncDestinations(next),
     );
+    ref.listenManual(
+      appUpdateProvider.select(
+        (value) => (
+          phase: value.download.phase,
+          version: value.manifest?.versionName,
+          code: value.manifest?.versionCode,
+          status: value.status,
+        ),
+      ),
+      (previous, next) {
+        if (previous != null &&
+            previous.phase != DownloadPhase.ready &&
+            next.phase == DownloadPhase.ready &&
+            next.status == UpdateStatus.available &&
+            next.version != null) {
+          _maybeShowDownloadReadyNotice(next.version!);
+        }
+      },
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_runAutomaticUpdateCheck());
     });
@@ -347,8 +366,10 @@ class _AppShellState extends ConsumerState<AppShell>
         200.0,
       );
 
-  bool _canPresentAutomaticUpdate() {
-    if (!mounted || _updateSheetOpen) return false;
+  bool _isShellForegroundIdleSafe() {
+    if (!mounted || _updateSheetOpen || isAppUpdateSheetOpen(context)) {
+      return false;
+    }
     if (_lifecycleState != AppLifecycleState.resumed) return false;
     final bindingState = WidgetsBinding.instance.lifecycleState;
     if (bindingState != null && bindingState != AppLifecycleState.resumed) {
@@ -374,8 +395,21 @@ class _AppShellState extends ConsumerState<AppShell>
     }
     final stored = ref.read(scheduleProvider);
     if (stored.isLoading || stored.hasError || !stored.hasValue) return false;
+    return true;
+  }
+
+  void _maybeShowDownloadReadyNotice(String versionName) {
+    if (!_isShellForegroundIdleSafe()) return;
+    message('小杏er $versionName 安装包已校验，可在项目信息中查看', success: true);
+  }
+
+  bool _canPresentAutomaticUpdate() {
+    if (!_isShellForegroundIdleSafe()) return false;
     final update = ref.read(appUpdateProvider);
-    return update.hasBadge && update.autoEnabled && update.manifest != null;
+    return update.hasBadge &&
+        update.autoEnabled &&
+        !update.download.active &&
+        update.manifest != null;
   }
 
   Future<void> _runAutomaticUpdateCheck() async {

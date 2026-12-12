@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,10 +11,27 @@ import '../../domain/schedule.dart';
 import '../../domain/update/update_manifest.dart';
 import 'app_controls.dart';
 import 'app_icons.dart';
+import 'app_theme.dart';
 import 'course_surface.dart';
 import 'visual_policy.dart';
 
 final _openUpdateSheets = Expando<bool>('appUpdateSheetOpen');
+
+bool isAppUpdateSheetOpen(BuildContext context) {
+  final navigator = Navigator.maybeOf(context);
+  return navigator != null && _openUpdateSheets[navigator] == true;
+}
+
+double? downloadProgressFraction(UpdateDownload download, int totalBytes) {
+  if (totalBytes <= 0) return null;
+  return (download.bytes / totalBytes).clamp(0.0, 1.0);
+}
+
+int downloadProgressPercent(UpdateDownload download, int totalBytes) {
+  final fraction = downloadProgressFraction(download, totalBytes);
+  if (fraction == null) return 0;
+  return (fraction * 100).floor().clamp(0, 100);
+}
 
 String formatUpdateSize(int bytes) {
   if (bytes < 1024) return '$bytes B';
@@ -34,8 +53,25 @@ String formatUpdateSource(UpdateManifest manifest) {
 }
 
 String appUpdateSettingsSummary(AppUpdateState state) {
-  if (state.hasBadge && state.manifest != null) {
-    return '发现新版本 ${state.manifest!.versionName}';
+  final manifest = state.manifest;
+  if (state.status == UpdateStatus.available &&
+      manifest != null &&
+      state.download.active) {
+    final percent = downloadProgressPercent(state.download, manifest.size);
+    return switch (state.download.phase) {
+      DownloadPhase.downloading => '正在下载 ${manifest.versionName}（$percent%）',
+      DownloadPhase.paused => '下载已暂停（$percent%）',
+      DownloadPhase.verifying => '正在校验安装包…',
+      DownloadPhase.ready => '安装包已校验（${manifest.versionName}）',
+      DownloadPhase.networkError =>
+        state.download.bytes > 0 ? '下载中断，可继续（$percent%）' : '下载中断，可重试',
+      DownloadPhase.storageError => '下载失败（存储异常）',
+      DownloadPhase.invalid => '安装包校验失败，需重下',
+      DownloadPhase.idle => '发现新版本 ${manifest.versionName}',
+    };
+  }
+  if (state.hasBadge && manifest != null) {
+    return '发现新版本 ${manifest.versionName}';
   }
   return switch (state.status) {
     UpdateStatus.loading => '版本信息与更新',
@@ -45,7 +81,7 @@ String appUpdateSettingsSummary(AppUpdateState state) {
     UpdateStatus.current => '已是最新版本',
     UpdateStatus.available =>
       state.skipped
-          ? '已跳过 ${state.skippedName ?? state.manifest?.versionName ?? '新版本'}'
+          ? '已跳过 ${state.skippedName ?? manifest?.versionName ?? '新版本'}'
           : '发现新版本',
     UpdateStatus.incompatible => '新版本需要更高系统版本',
     UpdateStatus.networkError ||
@@ -121,6 +157,7 @@ Future<void> showAppUpdateSheet(
   final openedManifest = initial.manifest;
   if (openedManifest == null) return;
   final wasSkippedOnOpen = initial.skipped;
+  final wasActiveOnOpen = initial.download.active;
   var explicitlyHandled = false;
   var restoredInSheet = false;
   _openUpdateSheets[navigator] = true;
@@ -139,9 +176,11 @@ Future<void> showAppUpdateSheet(
     if (context.mounted &&
         !explicitlyHandled &&
         !wasSkippedOnOpen &&
+        !wasActiveOnOpen &&
         !restoredInSheet) {
       final latest = container.read(appUpdateProvider);
       if (latest.status == UpdateStatus.available &&
+          !latest.download.active &&
           _sameManifest(latest.manifest, openedManifest)) {
         container.read(appUpdateProvider.notifier).later();
       }
@@ -172,6 +211,8 @@ class _AppUpdateSheet extends ConsumerStatefulWidget {
 
 class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
   bool _busy = false;
+  bool _pauseRequested = false;
+  DownloadPhase? _startRequestedPhase;
   String? _inlineError;
 
   bool _isCurrentTarget(AppUpdateState state) =>
@@ -186,6 +227,81 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
       success: success,
       bottomInset: widget.noticeBottomInset,
     );
+  }
+
+  void _startDownload() {
+    final current = ref.read(appUpdateProvider);
+    if (_busy || !_isCurrentTarget(current)) return;
+    final phase = current.download.phase;
+    if (phase == DownloadPhase.downloading ||
+        phase == DownloadPhase.verifying ||
+        phase == DownloadPhase.ready ||
+        _startRequestedPhase == phase) {
+      return;
+    }
+    widget.onExplicitAction();
+    setState(() {
+      _startRequestedPhase = phase;
+      _pauseRequested = false;
+      _inlineError = null;
+    });
+    unawaited(() async {
+      try {
+        await ref.read(appUpdateProvider.notifier).startDownload();
+      } catch (_) {
+        // Download errors are published via AppUpdateState.download.phase.
+      } finally {
+        if (mounted && _startRequestedPhase == phase) {
+          setState(() => _startRequestedPhase = null);
+        }
+      }
+    }());
+  }
+
+  void _pauseDownload() {
+    final current = ref.read(appUpdateProvider);
+    if (_busy ||
+        _pauseRequested ||
+        !_isCurrentTarget(current) ||
+        current.download.phase != DownloadPhase.downloading) {
+      return;
+    }
+    widget.onExplicitAction();
+    setState(() {
+      _pauseRequested = true;
+      _inlineError = null;
+    });
+    ref.read(appUpdateProvider.notifier).pauseDownload();
+  }
+
+  Future<void> _cancelDownload({bool cleanup = false}) async {
+    final current = ref.read(appUpdateProvider);
+    if (_busy || !_isCurrentTarget(current) || !current.download.active) return;
+    setState(() {
+      _busy = true;
+      _inlineError = null;
+    });
+    try {
+      await ref.read(appUpdateProvider.notifier).cancelDownload();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _inlineError = cleanup ? '未能清理已下载的安装包，请重试。' : '未能取消下载，请重试。';
+        });
+      }
+      return;
+    }
+    if (!mounted) return;
+    widget.onExplicitAction();
+    setState(() {
+      _busy = false;
+      _startRequestedPhase = null;
+      _pauseRequested = false;
+    });
+    if (cleanup) {
+      _notifyParent('已清理已下载的安装包');
+    }
   }
 
   Future<void> _openRelease() async {
@@ -214,14 +330,16 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
   }
 
   void _deferLater() {
-    if (_busy || !_isCurrentTarget(ref.read(appUpdateProvider))) return;
+    final current = ref.read(appUpdateProvider);
+    if (_busy || !_isCurrentTarget(current) || current.download.active) return;
     widget.onExplicitAction();
     ref.read(appUpdateProvider.notifier).later();
     Navigator.of(context).pop();
   }
 
   Future<void> _skipVersion(UpdateManifest manifest) async {
-    if (_busy || !_isCurrentTarget(ref.read(appUpdateProvider))) return;
+    final current = ref.read(appUpdateProvider);
+    if (_busy || !_isCurrentTarget(current) || current.download.active) return;
     setState(() {
       _busy = true;
       _inlineError = null;
@@ -247,7 +365,8 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
   }
 
   Future<void> _restoreVersion(UpdateManifest manifest) async {
-    if (_busy || !_isCurrentTarget(ref.read(appUpdateProvider))) return;
+    final current = ref.read(appUpdateProvider);
+    if (_busy || !_isCurrentTarget(current) || current.download.active) return;
     setState(() {
       _busy = true;
       _inlineError = null;
@@ -283,12 +402,28 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
     final stale =
         !matchesManifest ||
         (!checkingSame && update.status != UpdateStatus.available);
+    final download = matchesManifest ? update.download : const UpdateDownload();
+    final phase = download.phase;
+    if (phase != DownloadPhase.downloading && _pauseRequested) {
+      _pauseRequested = false;
+    }
+    if (_startRequestedPhase != null && phase != _startRequestedPhase) {
+      _startRequestedPhase = null;
+    }
     final canAct = !_busy && !stale && !checkingSame;
+    final canStart = canAct && _startRequestedPhase != phase;
+    final canPause = canAct && !_pauseRequested;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final screen = MediaQuery.sizeOf(context);
     final maxHeight = screen.height * 0.86;
-    final compactHeight = screen.height < 480;
+    final compactHeight = screen.height < 520;
+    final compactTitle =
+        screen.width <= 360 &&
+        MediaQuery.textScalerOf(context).scale(AppType.title) >= 25.5;
+    final helperColor = policy.highContrast
+        ? colors.onSurface
+        : colors.onSurfaceVariant;
 
     final showDebugNotice = update.debug || manifest.build == UpdateBuild.debug;
     final changelogSections = <(String, List<String>)>[
@@ -301,63 +436,196 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
           (label, manifest.changelog[key]!),
     ];
 
+    Widget buildPair(Widget first, Widget second, bool stack) {
+      if (stack) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            first,
+            const SizedBox(height: AppSpace.sm),
+            second,
+          ],
+        );
+      }
+      return Row(
+        children: [
+          Expanded(child: first),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(child: second),
+        ],
+      );
+    }
+
     Widget buildActions() => LayoutBuilder(
       builder: (context, constraints) {
         final scaledLabel = MediaQuery.textScalerOf(
           context,
         ).scale(AppType.label);
         final stackSecondary = constraints.maxWidth < 320 || scaledLabel > 18;
-        final laterButton = AppActionButton(
-          key: const ValueKey('update-sheet-later'),
-          label: '稍后提醒',
-          icon: AppIcons.clock,
-          outlined: true,
-          expand: true,
-          onPressed: canAct ? _deferLater : null,
-        );
-        final skipOrRestore = update.skipped && matchesManifest
-            ? AppActionButton(
-                key: const ValueKey('update-sheet-restore'),
-                label: '恢复此版本提醒',
-                icon: AppIcons.refresh,
+
+        switch (phase) {
+          case DownloadPhase.idle:
+            final laterButton = AppActionButton(
+              key: const ValueKey('update-sheet-later'),
+              label: '稍后提醒',
+              icon: AppIcons.clock,
+              outlined: true,
+              expand: true,
+              onPressed: canAct ? _deferLater : null,
+            );
+            final skipOrRestore = update.skipped && matchesManifest
+                ? AppActionButton(
+                    key: const ValueKey('update-sheet-restore'),
+                    label: '恢复此版本提醒',
+                    icon: AppIcons.refresh,
+                    expand: true,
+                    onPressed: canAct ? () => _restoreVersion(manifest) : null,
+                  )
+                : AppActionButton(
+                    key: const ValueKey('update-sheet-skip'),
+                    label: '跳过此版本',
+                    icon: AppIcons.close,
+                    outlined: true,
+                    expand: true,
+                    onPressed: canAct ? () => _skipVersion(manifest) : null,
+                  );
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppActionButton(
+                  key: const ValueKey('update-sheet-start-download'),
+                  label: '下载更新',
+                  icon: AppIcons.download,
+                  prominent: true,
+                  expand: true,
+                  onPressed: canStart ? _startDownload : null,
+                ),
+                const SizedBox(height: AppSpace.sm),
+                AppActionButton(
+                  key: const ValueKey('update-sheet-download'),
+                  label: '前往浏览器下载',
+                  icon: AppIcons.globe,
+                  expand: true,
+                  onPressed: canAct ? _openRelease : null,
+                ),
+                const SizedBox(height: AppSpace.sm),
+                buildPair(laterButton, skipOrRestore, stackSecondary),
+              ],
+            );
+          case DownloadPhase.downloading:
+            return buildPair(
+              AppActionButton(
+                key: const ValueKey('update-sheet-pause'),
+                label: '暂停下载',
+                icon: AppIcons.pause,
                 expand: true,
-                onPressed: canAct ? () => _restoreVersion(manifest) : null,
-              )
-            : AppActionButton(
-                key: const ValueKey('update-sheet-skip'),
-                label: '跳过此版本',
+                onPressed: canPause ? _pauseDownload : null,
+              ),
+              AppActionButton(
+                key: const ValueKey('update-sheet-cancel'),
+                label: '取消下载',
                 icon: AppIcons.close,
                 outlined: true,
                 expand: true,
-                onPressed: canAct ? () => _skipVersion(manifest) : null,
-              );
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AppActionButton(
-              key: const ValueKey('update-sheet-download'),
-              label: '前往浏览器下载',
-              icon: AppIcons.download,
-              prominent: true,
-              expand: true,
-              onPressed: canAct ? _openRelease : null,
-            ),
-            const SizedBox(height: AppSpace.sm),
-            if (stackSecondary) ...[
-              laterButton,
-              const SizedBox(height: AppSpace.sm),
-              skipOrRestore,
-            ] else
-              Row(
-                children: [
-                  Expanded(child: laterButton),
-                  const SizedBox(width: AppSpace.sm),
-                  Expanded(child: skipOrRestore),
-                ],
+                onPressed: canAct ? () => _cancelDownload() : null,
               ),
-          ],
-        );
+              stackSecondary,
+            );
+          case DownloadPhase.paused:
+            return buildPair(
+              AppActionButton(
+                key: const ValueKey('update-sheet-resume'),
+                label: '继续下载',
+                icon: AppIcons.play,
+                prominent: true,
+                expand: true,
+                onPressed: canStart ? _startDownload : null,
+              ),
+              AppActionButton(
+                key: const ValueKey('update-sheet-cancel'),
+                label: '取消下载',
+                icon: AppIcons.close,
+                outlined: true,
+                expand: true,
+                onPressed: canAct ? () => _cancelDownload() : null,
+              ),
+              stackSecondary,
+            );
+          case DownloadPhase.verifying:
+            return AppActionButton(
+              key: const ValueKey('update-sheet-cancel'),
+              label: '取消下载',
+              icon: AppIcons.close,
+              outlined: true,
+              expand: true,
+              onPressed: canAct ? () => _cancelDownload() : null,
+            );
+          case DownloadPhase.ready:
+            return buildPair(
+              AppActionButton(
+                key: const ValueKey('update-sheet-done-close'),
+                label: '关闭',
+                icon: AppIcons.check,
+                prominent: true,
+                expand: true,
+                onPressed: _busy ? null : () => Navigator.of(context).pop(),
+              ),
+              AppActionButton(
+                key: const ValueKey('update-sheet-cleanup'),
+                label: '清理安装包',
+                icon: AppIcons.trash,
+                outlined: true,
+                expand: true,
+                onPressed: canAct ? () => _cancelDownload(cleanup: true) : null,
+              ),
+              stackSecondary,
+            );
+          case DownloadPhase.networkError:
+          case DownloadPhase.invalid:
+          case DownloadPhase.storageError:
+            final retryLabel = switch (phase) {
+              DownloadPhase.networkError =>
+                download.bytes > 0 ? '继续重试' : '重试下载',
+              DownloadPhase.invalid => '重新下载',
+              DownloadPhase.storageError => '重试下载',
+              _ => '重试下载',
+            };
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppActionButton(
+                  key: const ValueKey('update-sheet-retry'),
+                  label: retryLabel,
+                  icon: AppIcons.refresh,
+                  prominent: true,
+                  expand: true,
+                  onPressed: canStart ? _startDownload : null,
+                ),
+                const SizedBox(height: AppSpace.sm),
+                buildPair(
+                  AppActionButton(
+                    key: const ValueKey('update-sheet-download'),
+                    label: '前往浏览器下载',
+                    icon: AppIcons.globe,
+                    expand: true,
+                    onPressed: canAct ? _openRelease : null,
+                  ),
+                  AppActionButton(
+                    key: const ValueKey('update-sheet-cancel'),
+                    label: '取消下载',
+                    icon: AppIcons.close,
+                    outlined: true,
+                    expand: true,
+                    onPressed: canAct ? () => _cancelDownload() : null,
+                  ),
+                  stackSecondary,
+                ),
+              ],
+            );
+        }
       },
     );
 
@@ -384,6 +652,16 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
         ),
         const SizedBox(height: AppSpace.md),
       ],
+      if (!stale && download.active) ...[
+        _DownloadProgressCard(
+          key: const ValueKey('update-sheet-download-card'),
+          download: download,
+          totalBytes: manifest.size,
+          policy: policy,
+          compactTitle: compactTitle,
+        ),
+        const SizedBox(height: AppSpace.md),
+      ],
       QuietCard(
         cornerRadius: AppRadius.section,
         insideMargin: const EdgeInsets.all(AppSpace.lg),
@@ -393,32 +671,43 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
             _MetadataRow(
               label: '目标版本',
               value: 'v${manifest.versionName} (${manifest.versionCode})',
+              highContrast: policy.highContrast,
             ),
             if (update.currentVersion.isNotEmpty) ...[
               const SizedBox(height: AppSpace.sm),
-              _MetadataRow(label: '当前版本', value: update.currentVersion),
+              _MetadataRow(
+                label: '当前版本',
+                value: update.currentVersion,
+                highContrast: policy.highContrast,
+              ),
             ],
             const SizedBox(height: AppSpace.sm),
             _MetadataRow(
               label: '发布时间',
               value: formatUpdateTime(manifest.publishedAt),
+              tabular: true,
+              highContrast: policy.highContrast,
             ),
             const SizedBox(height: AppSpace.sm),
             _MetadataRow(
               label: '安装包大小',
               value: formatUpdateSize(manifest.size),
+              tabular: true,
+              highContrast: policy.highContrast,
             ),
             const SizedBox(height: AppSpace.sm),
-            _MetadataRow(label: '更新来源', value: formatUpdateSource(manifest)),
+            _MetadataRow(
+              label: '更新来源',
+              value: formatUpdateSource(manifest),
+              highContrast: policy.highContrast,
+            ),
           ],
         ),
       ),
       const SizedBox(height: AppSpace.lg),
       Text(
         '更新日志',
-        style: theme.textTheme.titleSmall?.copyWith(
-          color: colors.onSurfaceVariant,
-        ),
+        style: theme.textTheme.titleSmall?.copyWith(color: helperColor),
       ),
       const SizedBox(height: AppSpace.sm),
       QuietCard(
@@ -473,9 +762,9 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
       ),
       const SizedBox(height: AppSpace.md),
       Text(
-        '将通过系统浏览器打开官方发布页下载安装包，应用内不直接下载或安装。',
+        '支持应用内下载并校验安装包，也可通过系统浏览器打开官方发布页下载；当前不提供应用内安装。',
         style: theme.textTheme.bodySmall?.copyWith(
-          color: colors.onSurfaceVariant,
+          color: helperColor,
           height: 1.45,
         ),
       ),
@@ -495,6 +784,20 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
         buildActions(),
       ],
     ];
+
+    final sheetTitle = switch (phase) {
+      DownloadPhase.downloading => compactTitle ? '正在下载' : '正在下载更新',
+      DownloadPhase.paused => compactTitle ? '下载暂停' : '下载已暂停',
+      DownloadPhase.verifying => compactTitle ? '正在校验' : '正在校验安装包',
+      DownloadPhase.ready => compactTitle ? '已校验' : '安装包已校验',
+      DownloadPhase.networkError ||
+      DownloadPhase.storageError ||
+      DownloadPhase.invalid => compactTitle ? '下载失败' : '下载未完成',
+      DownloadPhase.idle =>
+        update.skipped && matchesManifest
+            ? (compactTitle ? '已跳过更新' : '新版本详情（已跳过）')
+            : '发现新版本',
+    };
 
     return SafeArea(
       key: const ValueKey('app-update-sheet'),
@@ -519,15 +822,12 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          update.skipped ? '新版本详情（已跳过）' : '发现新版本',
-                          style: theme.textTheme.titleLarge,
-                        ),
+                        Text(sheetTitle, style: theme.textTheme.titleLarge),
                         const SizedBox(height: AppSpace.xs),
                         Text(
                           '小杏er ${manifest.versionName}',
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
+                            color: helperColor,
                           ),
                         ),
                       ],
@@ -556,7 +856,7 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
                 ),
               ),
               if (!compactHeight) ...[
-                const SizedBox(height: AppSpace.lg),
+                const SizedBox(height: AppSpace.md),
                 buildActions(),
               ],
             ],
@@ -567,22 +867,229 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
   }
 }
 
+class _DownloadProgressCard extends StatelessWidget {
+  const _DownloadProgressCard({
+    super.key,
+    required this.download,
+    required this.totalBytes,
+    required this.policy,
+    required this.compactTitle,
+  });
+
+  final UpdateDownload download;
+  final int totalBytes;
+  final AppVisualPolicy policy;
+  final bool compactTitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final phase = download.phase;
+    final fraction = downloadProgressFraction(download, totalBytes);
+    final percent = downloadProgressPercent(download, totalBytes);
+    final downloadedText = formatUpdateSize(download.bytes);
+    final totalText = formatUpdateSize(totalBytes);
+    final isError =
+        phase == DownloadPhase.networkError ||
+        phase == DownloadPhase.storageError ||
+        phase == DownloadPhase.invalid;
+    final isReady = phase == DownloadPhase.ready;
+
+    final background = isError
+        ? colors.errorContainer
+        : colors.surfaceContainerHighest;
+    final foreground = isError ? colors.onErrorContainer : colors.onSurface;
+    final secondaryForeground = isError
+        ? colors.onErrorContainer
+        : (isReady || policy.highContrast)
+        ? colors.onSurface
+        : colors.onSurfaceVariant;
+    final iconColor = isError
+        ? colors.onErrorContainer
+        : (isReady ||
+              phase == DownloadPhase.downloading ||
+              phase == DownloadPhase.verifying)
+        ? colors.primary
+        : foreground;
+    final borderColor = isError
+        ? (policy.highContrast
+              ? colors.error
+              : colors.error.withValues(alpha: 0.45))
+        : isReady
+        ? (policy.highContrast
+              ? colors.primary
+              : colors.primary.withValues(alpha: 0.55))
+        : (policy.highContrast ? colors.outline : colors.outlineVariant);
+    final borderWidth = policy.highContrast
+        ? (isReady || isError ? 1.2 : 1.0)
+        : (isReady || isError ? 0.9 : 0.6);
+
+    final (icon, title, detail) = switch (phase) {
+      DownloadPhase.downloading => (
+        AppIcons.download,
+        '下载进度',
+        '可随时关闭此窗口，下载会继续进行；切到后台将自动暂停。',
+      ),
+      DownloadPhase.paused => (
+        AppIcons.pause,
+        compactTitle ? '已暂停' : '已保留下载进度',
+        '可从当前进度继续下载，或取消并清理临时文件。',
+      ),
+      DownloadPhase.verifying => (
+        AppIcons.check,
+        compactTitle ? '核对文件' : '正在核对文件',
+        '正在核对安装包大小、SHA-256 摘要与签名证书，请稍候…',
+      ),
+      DownloadPhase.ready => (
+        AppIcons.check,
+        '校验通过',
+        '已完成大小、摘要与证书校验。当前暂不提供应用内安装，可按需清理安装包或关闭窗口。',
+      ),
+      DownloadPhase.networkError => (
+        AppIcons.info,
+        compactTitle ? '网络中断' : '网络中断，下载暂停',
+        download.bytes > 0
+            ? '已保留进度 $downloadedText / $totalText（$percent%），重试后可断点续传，或改用浏览器下载。'
+            : '未能连接更新源，请检查网络后重试，或改用浏览器下载。',
+      ),
+      DownloadPhase.invalid => (
+        AppIcons.info,
+        compactTitle ? '校验未通过' : '安装包校验未通过',
+        '文件与签名清单不一致，重新下载将清除损坏文件并从头开始，也可改用浏览器下载。',
+      ),
+      DownloadPhase.storageError => (
+        AppIcons.info,
+        compactTitle ? '存储失败' : '存储写入失败',
+        '请确认设备存储空间充足后重试，或取消并改用浏览器下载。',
+      ),
+      DownloadPhase.idle => (AppIcons.download, '', ''),
+    };
+
+    final showProgressBar =
+        phase == DownloadPhase.downloading ||
+        phase == DownloadPhase.paused ||
+        phase == DownloadPhase.verifying;
+    final showNumericReadout =
+        phase == DownloadPhase.downloading ||
+        phase == DownloadPhase.paused ||
+        phase == DownloadPhase.ready;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(AppRadius.section),
+        border: Border.all(color: borderColor, width: borderWidth),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                AppIcon(icon, size: AppControl.icon, color: iconColor),
+                const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: foreground,
+                    ),
+                  ),
+                ),
+                if (phase == DownloadPhase.downloading ||
+                    phase == DownloadPhase.paused) ...[
+                  const SizedBox(width: AppSpace.sm),
+                  Text(
+                    '$percent%',
+                    key: const ValueKey('update-sheet-download-percent'),
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: foreground,
+                      fontFeatures: tabularTime,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            if (showProgressBar) ...[
+              const SizedBox(height: AppSpace.md),
+              ExcludeSemantics(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppSpace.xs),
+                  child: LinearProgressIndicator(
+                    key: const ValueKey('update-sheet-progress-bar'),
+                    minHeight: 6,
+                    value: phase == DownloadPhase.verifying
+                        ? (policy.reducedMotion ? 1.0 : null)
+                        : fraction,
+                    color: phase == DownloadPhase.paused
+                        ? (policy.highContrast
+                              ? colors.onSurface
+                              : colors.secondary)
+                        : colors.primary,
+                    backgroundColor: policy.highContrast
+                        ? colors.surface
+                        : colors.surfaceContainerLow,
+                  ),
+                ),
+              ),
+            ],
+            if (showNumericReadout) ...[
+              const SizedBox(height: AppSpace.sm),
+              Text(
+                phase == DownloadPhase.ready
+                    ? '已校验 $totalText'
+                    : '$downloadedText / $totalText',
+                key: const ValueKey('update-sheet-download-bytes'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: secondaryForeground,
+                  fontFeatures: tabularTime,
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpace.xs),
+            Text(
+              detail,
+              key: const ValueKey('update-sheet-download-detail'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: secondaryForeground,
+                height: 1.45,
+                fontFeatures: tabularTime,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _MetadataRow extends StatelessWidget {
-  const _MetadataRow({required this.label, required this.value});
+  const _MetadataRow({
+    required this.label,
+    required this.value,
+    this.tabular = false,
+    this.highContrast = false,
+  });
 
   final String label;
   final String value;
+  final bool tabular;
+  final bool highContrast;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final labelStyle = theme.textTheme.bodyMedium?.copyWith(
-      color: colors.onSurfaceVariant,
+      color: highContrast ? colors.onSurface : colors.onSurfaceVariant,
     );
     final valueStyle = theme.textTheme.bodyMedium?.copyWith(
       color: colors.onSurface,
       fontWeight: FontWeight.w500,
+      fontFeatures: tabular ? tabularTime : null,
     );
     return LayoutBuilder(
       builder: (context, constraints) {

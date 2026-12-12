@@ -52,7 +52,8 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
         update.status == UpdateStatus.checking) {
       return;
     }
-    if (update.hasBadge && update.manifest != null) {
+    if ((update.hasBadge || update.download.active) &&
+        update.manifest != null) {
       await showAppUpdateSheet(context);
       return;
     }
@@ -162,8 +163,23 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
   }
 
   String _checkTitle(AppUpdateState update) {
-    if (update.hasBadge && update.manifest != null) {
-      return '发现新版本 ${update.manifest!.versionName}';
+    final manifest = update.manifest;
+    if (update.status == UpdateStatus.available &&
+        manifest != null &&
+        update.download.active) {
+      return switch (update.download.phase) {
+        DownloadPhase.downloading => '正在下载 ${manifest.versionName}',
+        DownloadPhase.paused => '下载已暂停 · ${manifest.versionName}',
+        DownloadPhase.verifying => '正在校验 ${manifest.versionName}',
+        DownloadPhase.ready => '安装包已校验 · ${manifest.versionName}',
+        DownloadPhase.networkError => '下载中断 · ${manifest.versionName}',
+        DownloadPhase.invalid => '安装包校验失败 · ${manifest.versionName}',
+        DownloadPhase.storageError => '下载存储失败 · ${manifest.versionName}',
+        DownloadPhase.idle => '发现新版本 ${manifest.versionName}',
+      };
+    }
+    if (update.hasBadge && manifest != null) {
+      return '发现新版本 ${manifest.versionName}';
     }
     return switch (update.status) {
       UpdateStatus.checking => '正在检查更新',
@@ -175,11 +191,33 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
   }
 
   String _checkSummary(AppUpdateState update) {
+    final manifest = update.manifest;
+    if (update.status == UpdateStatus.available &&
+        manifest != null &&
+        update.download.active) {
+      final percent = downloadProgressPercent(update.download, manifest.size);
+      final downloaded = formatUpdateSize(update.download.bytes);
+      final total = formatUpdateSize(manifest.size);
+      return switch (update.download.phase) {
+        DownloadPhase.downloading =>
+          '已下载 $downloaded / $total（$percent%），轻点查看进度',
+        DownloadPhase.paused => '已暂停在 $downloaded / $total（$percent%），轻点继续或取消',
+        DownloadPhase.verifying => '正在核对安装包完整性，轻点查看状态',
+        DownloadPhase.ready => '安装包已校验完成，轻点查看或清理（暂不提供安装）',
+        DownloadPhase.networkError =>
+          update.download.bytes > 0
+              ? '网络中断（已下载 $percent%），轻点打开并继续重试'
+              : '网络连接中断，轻点打开重试或改用浏览器下载',
+        DownloadPhase.invalid => '安装包校验未通过，轻点打开并重新下载',
+        DownloadPhase.storageError => '本地存储写入失败，轻点查看详情并重试',
+        DownloadPhase.idle => '轻点查看更新详情与下载方式',
+      };
+    }
     final last = update.lastCheck;
     final checkedSuffix = last == null
         ? ''
         : ' · 上次检查 ${formatUpdateTime(last)}';
-    if (update.hasBadge && update.manifest != null) {
+    if (update.hasBadge && manifest != null) {
       return '轻点查看更新详情与下载方式';
     }
     return switch (update.status) {
@@ -210,11 +248,23 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
     final appearance = ref.watch(currentAppearanceProvider);
     final policy = AppVisualPolicy.of(context, appearance);
     final colors = Theme.of(context).colorScheme;
+    final downloadActive =
+        update.status == UpdateStatus.available &&
+        update.manifest != null &&
+        update.download.active;
+    final downloadPhase = downloadActive
+        ? update.download.phase
+        : DownloadPhase.idle;
+    final isDownloadError =
+        downloadPhase == DownloadPhase.networkError ||
+        downloadPhase == DownloadPhase.invalid ||
+        downloadPhase == DownloadPhase.storageError;
     final canCheck =
         !_actionBusy &&
-        update.status != UpdateStatus.loading &&
-        update.status != UpdateStatus.unconfigured &&
-        update.status != UpdateStatus.checking;
+        (downloadActive ||
+            (update.status != UpdateStatus.loading &&
+                update.status != UpdateStatus.unconfigured &&
+                update.status != UpdateStatus.checking));
     final canToggleAuto =
         !_actionBusy &&
         update.status != UpdateStatus.loading &&
@@ -228,6 +278,7 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
         ? '前台启动或恢复时自动检查（异常静默）'
         : '仅在手动点击检查更新时联网核对';
     final showRestore =
+        !downloadActive &&
         update.status != UpdateStatus.loading &&
         update.status != UpdateStatus.unconfigured &&
         (update.skipped || update.skippedCode != null);
@@ -327,25 +378,51 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
             title: _checkTitle(update),
             summary: _checkSummary(update),
             enabled: canCheck,
-            startAction: update.status == UpdateStatus.checking
+            startAction:
+                update.status == UpdateStatus.checking ||
+                    downloadPhase == DownloadPhase.downloading ||
+                    downloadPhase == DownloadPhase.verifying
                 ? (policy.reducedMotion
-                      ? AppIcon(AppIcons.refresh, color: colors.primary)
-                      : const SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: Padding(
-                            padding: EdgeInsets.all(2),
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                      ? AppUpdateBadgeIcon(
+                          icon: downloadActive
+                              ? AppIcons.download
+                              : AppIcons.refresh,
+                          hasBadge: downloadActive,
+                          color: colors.primary,
+                        )
+                      : ExcludeSemantics(
+                          child: SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: Padding(
+                              padding: const EdgeInsets.all(2),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                value:
+                                    downloadPhase == DownloadPhase.downloading
+                                    ? downloadProgressFraction(
+                                        update.download,
+                                        update.manifest!.size,
+                                      )
+                                    : null,
+                              ),
+                            ),
                           ),
                         ))
                 : AppUpdateBadgeIcon(
-                    icon: update.hasBadge
-                        ? AppIcons.download
-                        : AppIcons.refresh,
+                    icon: switch (downloadPhase) {
+                      DownloadPhase.paused => AppIcons.pause,
+                      DownloadPhase.ready => AppIcons.check,
+                      DownloadPhase.networkError ||
+                      DownloadPhase.invalid ||
+                      DownloadPhase.storageError => AppIcons.download,
+                      _ =>
+                        update.hasBadge ? AppIcons.download : AppIcons.refresh,
+                    },
                     hasBadge: update.hasBadge,
                     color: !canCheck
                         ? colors.onSurfaceVariant
-                        : isErrorStatus
+                        : (isErrorStatus || isDownloadError)
                         ? colors.error
                         : update.hasBadge
                         ? colors.primary
