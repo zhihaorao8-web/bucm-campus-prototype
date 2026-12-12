@@ -6,10 +6,28 @@
 
 | 维度 | 当前状态 |
 |---|---|
+| 架构优化 | [PR #35](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/35) 已合入 `main@0b53669`，全量检查和双包预览通过。[主线验证与预览摘要](#架构优化合入主线) |
 | 最新公开发布 | Android 预发布 **小杏er `0.64 / code24`**（`v0.64@7559828` 基于 `a44b0fc`）。[0.64 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.64) · [精确提交 CI 47893896417](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47893896417) |
 | 0.64 的主线起点 | `main@a44b0fc` 包含 Glisse 液态玻璃底栏和轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32) |
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
+
+## 架构优化合入主线
+
+2026-12-12 20:46（UTC+8），[PR #35](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/35) 经审核后以普通合并提交 [`0b53669321bee6c26ef488412823cfcb062d8121`](https://github.com/zhihaorao8-web/bucm-campus-prototype/commit/0b53669321bee6c26ef488412823cfcb062d8121) 合入 `main`。本次包含 [AO-1 至 AO-7](DEVELOPMENT_PLAN.md#架构优化协作看板)、[架构设计规范](ARCHITECTURE_STANDARDS.md)与[文档治理](#项目文档治理)，共 18 个提交、121 个文件。
+
+- **合并核对**。两个父提交依次为原主线 `23f200a` 和 `codex/architecture-optimization@c4ce827`。合并提交与审核版本的 Git 文件树相同。`c4ce827` 的[分支检查](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48973008891)与 [PR 检查](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48973179328)均通过。GitHub 合并后自动删除的工作分支已在原提交恢复。
+- **主线检查**。[运行 48975888957](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48975888957) 对应 `main@0b53669`。[quality](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48975888957/job/150637131016) 报告的 28 个步骤全部通过，含 50 项工具测试、Java、Node 与静态分析。Flutter 默认组 759 项通过、16 项跳过，目录直取专项另有 24 项通过。
+- **双包预览**。[dual-preview](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48975888957/job/150638760513) 顺序构建并核验 Debug 和 Release，已上传[预览归档](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48975888957/artifacts/16618181777)。两包均为 `cn.bucm.campus_schedule`、`0.64 / code24`，签名证书一致。[CI 环境准备](../.github/actions/flutter-environment/action.yml)会将锁文件依赖源切换到 pub.dev，两包实际嵌入的源码标识均为 `0b53669321bee6c26ef488412823cfcb062d8121-modified`。
+
+下表记录单个 APK 的摘要，已交叉核对归档内的 `build-metadata.json`、`SHA256SUMS.txt` 和 ZIP 目录中各 APK 的字节数。归档受 CI 保留期限制。
+
+| 模式 | 字节数 | APK SHA-256 |
+|---|---:|---|
+| Debug | 184822432 | `1055d745685a01883ee8b374565e4ffadd0fc0cde59fb89306750f62bf81d8d7` |
+| Release | 70611204 | `751821b9838bd1c866ba091c06898e10c9f7de3ae3bbda8d26a784f5292d5707` |
+
+本次未改版本、创建标签或替换 [v0.64 预发布附件](releases/0.64.md)。设备结果仍以 [AO-7 隔离模拟器记录](#ao-7-原生通道与构建资源)为准。未在设备上模拟退出部分失败，未新增物理真机、真实学校会话或活跃直播验收。
 
 ## 架构优化合并准备
 

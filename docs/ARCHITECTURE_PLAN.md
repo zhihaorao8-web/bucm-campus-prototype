@@ -1,6 +1,6 @@
 # 架构优化协作任务单
 
-[开发看板](DEVELOPMENT_PLAN.md#架构优化协作看板) 是授权、认领和审核状态的唯一入口。[审查记录](STATUS.md#2026-12-12-架构审查) 保存修复前证据。这里定义分工、交付和验收。执行前按 [AGENTS](../AGENTS.md)、[项目管理](PROJECT_MANAGEMENT.md)、[生效需求](PROJECT_BRIEF.md)、[架构索引](ARCHITECTURE.md) 与 [测试规范](TESTING.md) 核对当前实现。
+**已完成。** AO-1 至 AO-7 已于 2026-12-12 随 PR #35 [合入主线](STATUS.md#架构优化合入主线)。下文保留当时的分工、交接和验收要求，原基线与分支安排仅适用于本轮。分项记录见[开发看板](DEVELOPMENT_PLAN.md#架构优化协作看板)，修复前证据见[架构审查](STATUS.md#2026-12-12-架构审查)。后续工作按[项目管理流程](PROJECT_MANAGEMENT.md)和[项目架构设计规范](ARCHITECTURE_STANDARDS.md)执行。
 
 ## 开工与交接
 

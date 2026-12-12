@@ -4,6 +4,7 @@
 
 ## 当前基线
 
+- **架构优化已合入主线。** 2026-12-12，[PR #35](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/35) 将 AO-1 至 AO-7、架构设计规范和文档治理合入 `main@0b53669`。主线全量检查与双包预览通过。[合并与验证记录](STATUS.md#架构优化合入主线)列出提交、预览包摘要及未验项。本次合并未发布新版本。
 - **最新公开发布**为 Android 预发布 **小杏er `0.64 / code24`**（`v0.64@7559828`，Flutter `0.64.0+24`）。发布提交的 `quality` 与 `dual-preview` 均通过。[0.64 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.64) · [精确提交 CI 47893896417](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47893896417)
 - **0.64 的主线起点**为 `main@a44b0fc`，已合入 Glisse 液态玻璃底栏及轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)
 - **0.63 的主线起点**为 `main@6f0451b`，已合入首轮及第二轮性能优化。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29)
@@ -15,17 +16,15 @@
 
 ## 项目文档治理
 
-**已审核通过。** 已更新[文档索引](../README.md#文档索引)，统一现行需求、构建及验收说明，并将本地标题链接检查和人工复核纳入[长期维护流程](PROJECT_MANAGEMENT.md#文档与证据分工)。[治理与验证记录](STATUS.md#项目文档治理)列出核对范围和限制。保留历版发布说明、需求来源及分阶段证据。
+**已审核通过并随 PR #35 合入主线。** 已更新[文档索引](../README.md#文档索引)，统一现行需求、构建及验收说明，并将本地标题链接检查和人工复核纳入[长期维护流程](PROJECT_MANAGEMENT.md#文档与证据分工)。[治理与验证记录](STATUS.md#项目文档治理)列出核对范围和限制。保留历版发布说明、需求来源及分阶段证据。
 
 ## 架构优化协作看板
 
-长期维护见[项目架构设计规范](ARCHITECTURE_STANDARDS.md)。[规范整理与核对](STATUS.md#项目架构设计规范)仅涉及文档，保留各阶段已有审核状态。
-
-**AO-1 至 AO-7 已集成，进入合并准备。** `codex/architecture-optimization` 以 `main@23f200a`（0.64 / code24）为基线。[合并前复核](STATUS.md#架构优化合并准备)覆盖全量宿主回归、集成测试静态分析、设备证据与回退点。以 PR 核对最终提交、双预览包及必需的 `quality` 检查，准备完成后停审。实际合入、改版本和发布另行确认。
+**AO-1 至 AO-7 已完成并合入 `main@0b53669`。** 下表保留各阶段的交付提交和检查结果。[合并前复核](STATUS.md#架构优化合并准备)与[主线验证](STATUS.md#架构优化合入主线)分别记录。后续开发遵循[项目架构设计规范](ARCHITECTURE_STANDARDS.md)，真机跨天等[独立待验事项](#独立待验与待确认事项)继续跟踪。
 
 [任务单、分工与交接模板](ARCHITECTURE_PLAN.md) · [审查证据与验证缺口](STATUS.md#2026-12-12-架构审查) · [协作规范](PROJECT_MANAGEMENT.md)
 
-| 阶段 | 交付目标 | 前置 | 负责人 / 在办分项 | 当前状态 |
+| 阶段 | 交付目标 | 前置 | 分工 | 分项记录 |
 |---|---|---|---|---|
 | [AO-1](ARCHITECTURE_PLAN.md#ao-1) | 录播准备异常时释放原生会话 | 计划已通过 | Codex 集成与修复 | [已实现](STATUS.md#ao-1-录播会话释放)，`6b417b1` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48929807401) |
 | [AO-2](ARCHITECTURE_PLAN.md#ao-2) | 退出部分失败的反馈与重试 | 用户已指定处理 | Codex 负责清理逻辑、隐私页与验证 | [已审核通过](STATUS.md#ao-2-退出学校会话)，`9d0cc04` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48931803025) |
@@ -37,9 +36,7 @@
 | [AO-6C](ARCHITECTURE_PLAN.md#ao-6) | 图书馆预约、取消确认与写后查单 | AO-6B 已审核通过 | Codex 负责控制器、页面接入与验证 | [已审核通过](STATUS.md#ao-6c-图书馆确认与写后查单)，`2b59351` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48958011897) |
 | [AO-6D](ARCHITECTURE_PLAN.md#ao-6) | 课表导入步骤、轮询取消与学期起点 | AO-6C 已审核通过 | Codex 负责协调器、页面接入与验证 | [已审核通过](STATUS.md#ao-6d-课表导入与学期起点)，`00dcc80` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48963200263) |
 | [AO-6E](ARCHITECTURE_PLAN.md#ao-6) | 课程跳转、共用分段控件与主壳固定入口同步 | AO-6D 已审核通过 | Codex 负责组合入口、共享控件、导航与验证 | [已审核通过](STATUS.md#ao-6e-跨页与主壳)，`111b7c4` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48965743426) |
-| [AO-7](ARCHITECTURE_PLAN.md#ao-7) | 原生通道职责与构建资源检查 | AO-6E 已审核通过 | Codex 负责清单、原生处理器与验证 | [已实现并纳入合并准备](STATUS.md#ao-7-原生通道与构建资源)，`5edb9fc` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48968874734) |
-
-由集成负责人维护此表。按序逐阶段确认，前置条件满足不代表获准开工。派单时填写实际负责人和分项，完成后附 [STATUS](STATUS.md) 证据链接、提交及审核结论。已有真机跨天等独立待验事项仍按原计划跟踪。
+| [AO-7](ARCHITECTURE_PLAN.md#ao-7) | 原生通道职责与构建资源检查 | AO-6E 已审核通过 | Codex 负责清单、原生处理器与验证 | [已合入主线](STATUS.md#ao-7-原生通道与构建资源)，`5edb9fc` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48968874734) |
 
 ## 0.64 发布与主线同步
 
@@ -170,6 +167,6 @@ P7 已封档。原生与插件空页销毁后均可复现系统 WebView 平台�
 | 图书馆 | 物理真机上的真实提交、查单与取消，按学校回执核对（模拟器已有真实端到端样本）。[真实验收记录](STATUS.md#2026-11-20-图书馆座位预约真实验收) |
 | Android 真机与无障碍 | 「更多」、「应用设置」及功能页固定入口真机目检、真机性能与功耗（`FrameTiming`）、完整 TalkBack、预测返回预览与取消、物理键盘反向遍历。[UI 验证记录](research/UI_VALIDATION.md) |
 | 分支保护与发布 | `main` 已启用 `quality` 必过保护。正式生产签名待建立，后续版本待对应发布授权。[版本与发布规范](VERSIONING.md) |
-| 结构整理 | 阶段 1–4B 已合入 `main@7114dc1`。本分支已提取教务结果绑定、校园登录恢复判断与课表导入协调逻辑，见[架构优化协作看板](#架构优化协作看板)的 AO-5、AO-6B、AO-6D。上述分支改动尚未合入。播放器等[大页面](ARCHITECTURE.md#结构边界与遗留大文件)的进一步拆解尚未排期。 |
+| 结构整理 | 阶段 1–4B 已合入 `main@7114dc1`。教务结果绑定、校园登录恢复判断与课表导入协调逻辑已随[架构优化](#架构优化协作看板)合入主线。播放器等[大页面](ARCHITECTURE.md#结构边界与遗留大文件)的进一步拆解尚未排期。 |
 
 学校观看记录、图书馆其他业务、提醒、社区、下载、后台播放及 iOS/Windows 均需另行确认。[课堂直播首版](#轻新课堂直播)仍待真实活跃场次和物理真机整版实播。上述待验事项由用户确认阶段后安排。
