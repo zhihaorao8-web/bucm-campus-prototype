@@ -16,7 +16,9 @@
 2026-12-12，2A 基线 `codex/architecture-optimization@6b417b1`。沿用会话失效、录播仓库代次和凭据串行队列。等待目录、进度和原生结果后再报告失败，禁止从单项错误推断其他数据是否保留。Android 网页清理在发起和回调中发生异常时返回 `WEBVIEW_CLEAR`，不传递原始异常。凭据清理先入队再通知状态监听者。
 
 - **合成回归**。修复前监听者在清理后仍读到旧的「已保存」状态，调整队列顺序后通过。`campus_login_native_test.dart` 覆盖凭据、网页初始化、网页清理、未知错误及再次退出，核对过期凭据保存被拒绝。`classroom_library_test.dart` 和 `classroom_playback_progress_test.dart` 使用临时目录检查原生失败后目录不被写回、本地路径不可用后能重试、旧进度不能恢复、离线课表保留。
-- **2A 检查**。`python scripts/check.py --module storage` 70 项通过，`--flow auth-recovery` 默认 122 项、目录直取 23 项通过，Flutter 分析无问题。Android `:app:compileDebugJavaWithJavac --offline` 编译通过。
+- **2A 检查**。`python scripts/check.py --module storage` 70 项通过，`--flow auth-recovery` 默认 122 项、目录直取 23 项通过，Flutter 分析无问题。Android `:app:compileDebugJavaWithJavac --offline` 编译通过。`ab31628` 的 [quality 检查通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48931108299)。
+- **2B 隐私页**。退出操作等待凭据复查，失败时提示部分数据可能已清除，并在原入口保留原因和重试提示。`settings_test.dart` 37 项通过。退出场景连续模拟网页、凭据、未知回执、保存状态不可查、本地清理失败和重试成功，检查忙碌时三个入口均停用、取消不执行、离线课表保留、独立清课表不触发退出。
+- **2B 影响检查**。`python scripts/check.py --changed --base ab31628` 的文档与静态分析通过，20 个 Flutter 测试文件共 311 通过、1 跳过、0 失败，包含设置套件。跳过项为需 Impeller 的底栏滤镜合成场景。
 - **设备待验**。合成通道和临时文件无法确认设备上的 Cookie、WebStorage 和 Keystore 实际结果。未使用真实学校会话、凭据或课表制造故障。
 
 ## AO-1 录播会话释放

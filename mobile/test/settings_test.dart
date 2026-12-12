@@ -733,7 +733,7 @@ void main() {
     );
   });
   testWidgets(
-    'settings exposes new sync card and preserves separate session/course confirmation',
+    'settings exposes new sync card, retries partial logout and preserves separate session/course confirmation',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -742,37 +742,54 @@ void main() {
       final repo = MemoryRepository(
         ScheduleData(courses: [sample()], summary: '合成导入摘要'),
       );
-      final folder = await tester.runAsync(
-        () => Directory.systemTemp.createTemp('synthetic-logout-'),
-      );
       const paths = MethodChannel('plugins.flutter.io/path_provider');
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(paths, (_) async => folder!.path);
-      addTearDown(() async {
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMethodCallHandler(paths, null);
-        await folder!.delete(recursive: true);
-      });
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final folder = Directory.systemTemp.createTempSync(
+        'synthetic-logout-ui-',
+      );
+      final firstReply = (await tester.runAsync(
+        () async => Completer<void>(),
+      ))!;
       var sessionClears = 0;
-      var hasSaved = true;
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(SchoolAdapter.channel, (call) async {
-            if (call.method == 'clearSession') {
-              sessionClears++;
-              hasSaved = false;
-            }
-            return null;
-          });
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(CampusNativeLogin.channel, (call) async {
-            if (call.method == 'hasSaved') return hasSaved;
-            return null;
-          });
+      var reads = 0;
+      var localFailure = false;
+      bool? hasSaved = true;
+      messenger.setMockMethodCallHandler(paths, (_) async {
+        if (localFailure) throw PlatformException(code: 'IO');
+        return folder.path;
+      });
+      messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (
+        call,
+      ) async {
+        expect(call.method, 'hasSaved');
+        reads++;
+        return hasSaved;
+      });
+      messenger.setMockMethodCallHandler(SchoolAdapter.channel, (call) async {
+        expect(call.method, 'clearSession');
+        sessionClears++;
+        if (sessionClears == 1) {
+          await firstReply.future;
+          hasSaved = false;
+          throw PlatformException(
+            code: 'WEBVIEW_CLEAR',
+            message: 'synthetic-detail',
+          );
+        }
+        if (sessionClears == 2) {
+          hasSaved = true;
+          throw PlatformException(code: 'CREDENTIAL_CLEAR');
+        }
+        if (sessionClears == 3) throw PlatformException(code: 'UNKNOWN');
+        hasSaved = sessionClears == 4 ? null : false;
+        return null;
+      });
       addTearDown(() {
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMethodCallHandler(SchoolAdapter.channel, null);
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMethodCallHandler(CampusNativeLogin.channel, null);
+        messenger.setMockMethodCallHandler(paths, null);
+        messenger.setMockMethodCallHandler(CampusNativeLogin.channel, null);
+        messenger.setMockMethodCallHandler(SchoolAdapter.channel, null);
+        folder.deleteSync(recursive: true);
       });
       await tester.pumpWidget(app(repo));
       await tester.pumpAndSettle();
@@ -841,33 +858,91 @@ void main() {
       await tester.pumpAndSettle();
       expect(sessionClears, 0);
       expect(repo.value.courses.length, 1);
-      await tester.tap(find.text('退出学校会话'));
-      await tester.pumpAndSettle();
-      await tester.runAsync(() async {
-        await tester.tap(find.text('确认退出'));
-        await Future<void>.delayed(const Duration(milliseconds: 80));
-      });
-      await tester.pumpAndSettle();
+      final session = find.byKey(const ValueKey('privacy-clear-session'));
+      final credentials = find.byKey(
+        const ValueKey('privacy-clear-credentials'),
+      );
+      final schedule = find.byKey(const ValueKey('privacy-clear-schedule'));
+      bool enabled(Finder row) =>
+          tester.widget<AppArrowPreference>(row).enabled;
+      Future<void> logout({bool cancel = false}) async {
+        await reveal(tester, session);
+        await tester.tap(session);
+        await tester.pumpAndSettle();
+        expect(find.text('退出学校会话？'), findsOneWidget);
+        if (cancel) {
+          await tester.tap(find.text('取消'));
+          await tester.pumpAndSettle();
+          return;
+        }
+        final before = reads;
+        await tester.runAsync(() => tester.tap(find.text('确认退出')));
+        await tester.pumpAndSettle();
+        if (!firstReply.isCompleted) {
+          expect(enabled(session), isFalse);
+          expect(enabled(credentials), isFalse);
+          expect(enabled(schedule), isFalse);
+          expect(reads, before);
+          await tester.runAsync(() async {
+            firstReply.complete();
+            await Future<void>.delayed(Duration.zero);
+          });
+          await tester.pumpAndSettle();
+        }
+        for (var i = 0; i < 100 && !enabled(session); i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pumpAndSettle();
+        }
+        expect(
+          enabled(session),
+          isTrue,
+          reason: 'sessionClears $sessionClears, reads $reads',
+        );
+        expect(enabled(schedule), isTrue);
+        expect(reads, before + 1);
+        expect(repo.value.courses, hasLength(1));
+        expect(find.textContaining('原有数据保留'), findsNothing);
+        expect(find.textContaining('synthetic-detail'), findsNothing);
+        expect(tester.takeException(), isNull);
+      }
+
+      await logout();
+      expect(find.textContaining('部分数据可能已清除'), findsOneWidget);
+      expect(find.text('网页会话清理未完成，点此重试'), findsOneWidget);
+      expect(find.text('已清除本机学校会话'), findsNothing);
+      expect(enabled(credentials), isFalse);
+      await logout(cancel: true);
+      expect(sessionClears, 1);
+      await logout();
+      expect(find.text('已保存的账密清理未完成，点此重试'), findsOneWidget);
+      expect(enabled(credentials), isTrue);
+      await logout();
+      expect(find.text('无法确认学校会话是否已清除，点此重试'), findsOneWidget);
+      await logout();
+      expect(find.text('无法确认账密是否已清除，点此重试'), findsOneWidget);
+      expect(find.textContaining('无法确认本机保存状态'), findsOneWidget);
+      expect(enabled(credentials), isTrue);
+      localFailure = true;
+      await logout();
+      expect(find.text('录播目录、观看进度清理未完成，点此重试'), findsOneWidget);
+      expect(enabled(credentials), isFalse);
+      localFailure = false;
+      await logout();
+      expect(sessionClears, 6);
+      expect(find.text('已清除本机学校会话'), findsOneWidget);
+      expect(find.textContaining('点此重试'), findsNothing);
+      final confirmedExits = sessionClears;
+
       final sessionControl = find.ancestor(
         of: find.text('退出学校会话'),
         matching: find.byType(MiuixBasicComponent),
       );
-      // File cleanup spans multiple IO completions outside the fake test clock.
-      for (
-        var i = 0;
-        i < 100 && !tester.widget<MiuixBasicComponent>(sessionControl).enabled;
-        i++
-      ) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-        await tester.pumpAndSettle();
-      }
       expect(
         tester.widget<MiuixBasicComponent>(sessionControl).enabled,
         isTrue,
       );
-      expect(sessionClears, 1);
       expect(hasSaved, isFalse);
       expect(
         tester
@@ -893,13 +968,13 @@ void main() {
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(repo.value.courses.length, 1);
-      expect(sessionClears, 1);
+      expect(sessionClears, confirmedExits);
       await tester.tap(find.text('清空本地课表'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('确认清空'));
       await tester.pumpAndSettle();
       expect(repo.value.courses, isEmpty);
-      expect(sessionClears, 1);
+      expect(sessionClears, confirmedExits);
       expect(tester.widget<MiuixBasicComponent>(clearControl).enabled, isFalse);
       expect(find.text('当前没有已保存的本地课表'), findsOneWidget);
 
