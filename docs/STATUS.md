@@ -11,6 +11,15 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## 应用更新 U1
+
+2026-12-12，`zhihaorao8-web/research-cn-in-app` 基于 `0b53669`。[协议与使用说明](APP_UPDATE.md)。
+
+- U0 电脑端匿名访问 CNB 测试仓库，通过两段 206 回读 70,463,740 字节，SHA-256 与 0.64 正常版相同且逐字节一致。U1 开发前另核对公开附件 302 跳转的域名和路径形状。U0 未签名清单不受信任，以上不代表运营商、校园网或客户端更新验收。
+- 新增 `update` 模块。临时 P-256 密钥签名与 JDK 加载 Android 验签类的正反例通过，Dart 6 组覆盖校验后解析、非法输入、版本/SDK、序号回放、环境/双包和重定向。另用已公开的 0.64 release APK 与本地原报告只读运行生成器签名前核对，aapt2 / apksigner、源码版本、报告、摘要匹配，minSdk 26、code 24。未调用真实私钥。
+- `python scripts/check.py --changed --base HEAD --dry-run` 在提交前选中全部宿主模块。按此范围运行通过，Python 54 项、Java 5 套、Node 15 套，Flutter analyze 无问题，默认 765 通过 / 16 跳过，直取专项另跑 24 通过。本机报告 `build/checks/report-31a95e9958d04539aff2052cf8f95dae.json`。Android 默认 Gradle 缓存缺少发行包，切换至项目现有缓存后 `:app:compileDebugJavaWithJavac --offline` 通过，日志 `build/checks/u1-android-compile.log`。
+- Android 通道仅编译，未执行模拟器、真机或安装验收。公钥表为空，实际输入默认拒绝。未启用更新联网、密钥注册、持久化、下载、安装或正式分发。Antigravity 的只读交互评审留待 U2，无界面实现。
+
 ## 架构优化合并准备
 
 2026-12-12，目标 `main@23f200a`，工作分支 `codex/architecture-optimization`。复核时远端与本地均为 `6704de2`，领先 17 个提交、落后 0 个。模拟合并树与该提交相同，`git diff --check` 通过。以下结果对应合并准备记录写入前的提交。最终提交与目标基线、合并状态、预览和 CI 以 PR 核对为准。

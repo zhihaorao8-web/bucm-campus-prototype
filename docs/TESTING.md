@@ -39,6 +39,9 @@ python scripts/check.py --module docs --module tooling
 | ui | 图标资产摘要与许可检查 | 主题、导航与底栏自选入口、设置、外观、材质/按压、课堂列表、艺术标题、语录、图书馆、原生校园登录与校方加载视图、考试安排、课程成绩和体测成绩查询页 |
 | adapter | 课表解析/XLS/作息/教师Java，导出/DOM范围/缩放Node，图书馆读写边界，教务查询表单、网关、新结果框、空结果和分页回退 | 课程模型、学校URL/认证与原生直连登录边界、图书馆时段状态、会话切换、预约确认及取消回查，考试安排、课程成绩与体测成绩的模型和会话 |
 | tooling | 检查调度Python回归、图标、示例标记 | 无 |
+| update | Python 工具回归，合成双包报告与本地文件校验 | `update_manifest_test.dart` 启动 Python 和 JDK，以临时 P-256 密钥贯通签名、原生 Java 验签和 Dart 解析，覆盖版本、重放与 URL 边界 |
+
+更新检查运行 `python scripts/check.py --module update --module docs`，可加 `--flutter` 指定已准备的固定 SDK。需 Python 3.12（Windows 为 `python`，其他平台为 `python3`）及带 keytool 的 JDK 17+。不读取开发者密钥，不请求 CNB，不启动设备。宿主 JVM 验签通过与 Android 实机通道验证分开记录。
 
 模块是当前测试文件的命名集合，不宣称已拆成独立Dart package，也不宣称每个文件内只有一个测试层级。准确集合以check_plan.py输出为准；新增/删除Flutter或Java/Node测试必须更新注册表，否则立即报错，不默默跳过。预览截图显式排除，见下文。
 

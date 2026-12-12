@@ -45,6 +45,8 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 
 ## 开发前先复用的能力
 
+**应用更新**（[U1 协议](APP_UPDATE.md)）：本机配置 `config/update_config.dart` 管环境、构建类型、域名与公钥。客户端从 `platform/update_verifier.dart` 的 `verifyUpdateManifest` 进入，按本地环境查固定公钥，通过 `AppChannel.verifyUpdateSignature` 调用 Android 的 `update/UpdateManifestVerifier.java`。纯 Dart 的 `domain/update/update_manifest.dart` 校验签名信封和正文，`update_policy.dart` 提供版本决策与固定地址构造。生成端 `scripts/generate_update_manifest.py` 复用 `verify_apks.py` 双包报告，`SignUpdate.java` 仅供宿主离线签名。无校园网络或身份依赖。
+
 下表代码路径相对于`mobile/lib/`，测试相对于`mobile/test/`。新增计算先检索此表及源码；页面不重复实现已登记的规则。
 
 | 能力 | 当前业务入口/职责 | 代表测试 |

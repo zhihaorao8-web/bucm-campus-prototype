@@ -7,12 +7,13 @@ import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Build;
 import androidx.core.content.pm.PackageInfoCompat;
+import cn.bucm.campus_schedule.update.UpdateManifestVerifier;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Public metadata, WebView setup and the two built-in project links. */
+/** Public metadata, offline signature checks, WebView setup and built-in project links. */
 final class AppChannel implements MethodChannel.MethodCallHandler {
     private final Activity activity;
 
@@ -23,6 +24,12 @@ final class AppChannel implements MethodChannel.MethodCallHandler {
     @Override
     public void onMethodCall(MethodCall call, MethodChannel.Result reply) {
         switch (call.method) {
+            case "verifyUpdateSignature" -> reply.success(
+                    call.arguments instanceof Map<?, ?> args
+                    && args.get("publicKey") instanceof String key
+                    && args.get("payload") instanceof byte[] payload
+                    && args.get("signature") instanceof byte[] signature
+                    && UpdateManifestVerifier.verify(key, payload, signature));
             case "info" -> {
                 try {
                     PackageInfo info = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0);
