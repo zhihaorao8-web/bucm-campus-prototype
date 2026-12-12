@@ -15,13 +15,13 @@
 
 ## 架构优化协作看板
 
-**当前停在计划审核。** 本轮只授权整理计划和建立分支。下一项为 AO-1，待用户确认后开始。所有任务先在 `codex/architecture-optimization` 集成和验证，起点为 `main@23f200a`（0.64 / code24）。不自动合入 main、发版或改版本。
+**计划已通过审核，当前仅授权 AO-1。** 本阶段完成后停审，AO-2 尚未授权。所有任务先在 `codex/architecture-optimization` 集成和验证，起点为 `main@23f200a`（0.64 / code24）。不自动合入 main、发版或改版本。
 
 [任务单、分工与交接模板](ARCHITECTURE_PLAN.md) · [审查证据与验证缺口](STATUS.md#2026-12-12-架构审查) · [协作规范](PROJECT_MANAGEMENT.md)
 
 | 阶段 | 交付目标 | 前置 | 负责人 / 在办分项 | 当前状态 |
 |---|---|---|---|---|
-| [AO-1](ARCHITECTURE_PLAN.md#ao-1) | 录播准备异常时释放原生会话 | 计划审核 | 未分派 | 待确认 |
+| [AO-1](ARCHITECTURE_PLAN.md#ao-1) | 录播准备异常时释放原生会话 | 计划已通过 | Codex 集成与修复，测试及只读审查分工完成 | [已实现，待审核](STATUS.md#ao-1-录播会话释放) |
 | [AO-2](ARCHITECTURE_PLAN.md#ao-2) | 退出部分失败的反馈与重试 | AO-1 审核 | 未分派 | 未开始 |
 | [AO-3](ARCHITECTURE_PLAN.md#ao-3) | 测试助手隔离与依赖检查 | 默认接 AO-2，可独立排期 | 未分派 | 未开始 |
 | [AO-4](ARCHITECTURE_PLAN.md#ao-4) | 会话代次、清理协调与适配器解耦 | AO-2 的失败回归已锁定 | 未分派 | 未开始 |

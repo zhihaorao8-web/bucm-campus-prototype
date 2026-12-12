@@ -22,18 +22,26 @@ class ClassroomPlaybackPreparation {
   final bool Function() active;
   final MethodChannel channel;
   final TestDiagnostics diagnostics;
-  ClassroomPlayerState? _prepared;
-  bool _handedOff = false;
+  // Native begin supersedes the previous preparation. Unlike dispose, cancel
+  // has no session argument, so only the latest operation may send it.
+  static final _owners = <String, Object>{};
+  final _ticket = Object();
+  String? _session;
+  Future<void>? _cleanup;
+
+  bool get _current =>
+      _cleanup == null && _owners[channel.name] == _ticket && active();
 
   Future<ClassroomPlayerState?> prepare(Object view, String recordId) async {
+    _owners[channel.name] = _ticket;
     diagnostics.record(TestEvent.mediaPrepare);
     await channel.invokeMethod<void>('begin', {
       'view': view,
       'record': recordId,
     });
-    if (!active()) return null;
+    if (!_current) return null;
     final response = await command({'action': 'play', 'id': recordId});
-    if (!active()) return null;
+    if (!_current) return null;
     switch (response['state']) {
       case 'authentication':
         throw ClassroomPlaybackAccessFailure.authentication;
@@ -41,22 +49,39 @@ class ClassroomPlaybackPreparation {
         throw ClassroomPlaybackAccessFailure.forbidden;
     }
     if (response['state'] != 'opening') throw const FormatException();
-    final data = await channel
-        .invokeMapMethod<Object?, Object?>('prepare')
-        .timeout(PlaybackPolicy.prepareTimeout);
-    _prepared = ClassroomPlayerState(data!);
-    diagnostics.record(TestEvent.mediaReady);
-    return _prepared;
+    return _prepareNative().timeout(PlaybackPolicy.prepareTimeout);
   }
 
-  void handoff() => _handedOff = true;
-
-  Future<void> release() async {
-    if (!_handedOff && _prepared != null) {
-      await channel
-          .invokeMethod<void>('dispose', {'session': _prepared!.session})
-          .catchError((Object _) {});
+  Future<ClassroomPlayerState?> _prepareNative() async {
+    final data = await channel.invokeMapMethod<Object?, Object?>('prepare');
+    if (data == null) throw const FormatException();
+    // Keep observing the platform reply even after the caller times out.
+    final session = ClassroomPlayerState.sessionOf(data);
+    if (_cleanup != null) {
+      await _dispose(session);
+      return null;
     }
+    _session = session;
+    if (!_current) return null;
+    final state = ClassroomPlayerState(data);
+    diagnostics.record(TestEvent.mediaReady);
+    return state;
+  }
+
+  void handoff() => _session = null;
+
+  Future<void> _dispose(String session) => channel
+      .invokeMethod<void>('dispose', {'session': session})
+      .catchError((Object _) {});
+
+  Future<void> release() => _cleanup ??= _release();
+
+  Future<void> _release() async {
+    final session = _session;
+    _session = null;
+    if (session != null) await _dispose(session);
+    if (_owners[channel.name] != _ticket) return;
+    _owners.remove(channel.name);
     await channel.invokeMethod<void>('cancel').catchError((Object _) {});
   }
 

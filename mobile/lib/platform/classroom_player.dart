@@ -17,8 +17,17 @@ String classroomViewName(String kind) => switch (kind) {
 
 /// Only display/control metadata crosses the channel. No URLs or credentials.
 class ClassroomPlayerState {
+  // A native group can exist even when the rest of its snapshot is invalid.
+  static String sessionOf(Map<Object?, Object?> value) {
+    final id = value['session'];
+    if (id is! String || id.isEmpty || id.length > 100) {
+      throw const FormatException('无效播放状态');
+    }
+    return id;
+  }
+
   ClassroomPlayerState(Map<Object?, Object?> value)
-    : session = value['session'] as String,
+    : session = sessionOf(value),
       main = value['main'] as String,
       small = value['small'] as String?,
       available = List<String>.from(value['available'] as List),
@@ -37,9 +46,7 @@ class ClassroomPlayerState {
       watermark = value['watermark'] as String,
       error = value['error'] as String? {
     const kinds = {'ppt', 'teacher', 'student'};
-    if (session.isEmpty ||
-        session.length > 100 ||
-        available.isEmpty ||
+    if (available.isEmpty ||
         available.length > 3 ||
         available.toSet().length != available.length ||
         !kinds.containsAll(available) ||

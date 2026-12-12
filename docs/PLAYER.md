@@ -1,10 +1,11 @@
 # 播放器实现与来源
 
-更新：2026-12-07。当前采用 Android Media3 ExoPlayer/HLS 1.11.1、Flutter 控件（`mobile/lib/ui/classroom/`）及自行实现的学校数据源。需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，组件规范见[DESIGN](../DESIGN.md)，验证和手动听音入口见[播放器验收](research/PLAYER_ACCEPTANCE.md)。
+更新：2026-12-12。当前采用 Android Media3 ExoPlayer/HLS 1.11.1、Flutter 控件（`mobile/lib/ui/classroom/`）及自行实现的学校数据源。需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，组件规范见[DESIGN](../DESIGN.md)，验证和手动听音入口见[播放器验收](research/PLAYER_ACCEPTANCE.md)。
 
 ## 录播职责与边界
 
 - 课程页恢复学校课程ID＋录播ID的原来源，核对当次权限；ClassroomPlaybackPreparation统一begin/play/prepare与移交前清理，移交后由播放器拥有会话。不能用离线目录或旧进度跳过准备。
+- 每次点播使用独立准备器，调用方在 `finally` 执行 `release()`。准备器在解析画面前保留有效会话 ID，解析失败、请求失效或超时后才收到成功回包时，按 ID 发出一次 `dispose`。重复清理共用同一次操作。`cancel` 只取消准备且不带 ID，准备器须在发出前核对自己仍是该通道最近一次 `begin` 的发起方。
 - Android的ClassroomPlayback持有媒体描述/会话，ClassroomPlayerGroup协调Media3播放组；Dart仅接收纹理、可用画面及受限控制状态。Cookie按每个已验证目标在原生内存使用，不回传Dart或固定转发全部节点。
 - ClassroomDataSource与共享ClassroomMediaTransport逐资源/逐跳校验TLS、主机、端口、路径、Range及响应类型。直连qxkt1–4仅接受已核实HTTPS:8880；WebVPN仅接受已观察的2/3/4精确映射，1的映射未观察，保持拒绝。保留学校路径中的合法空段，拒绝穿越及未知目标。
 - 直连不额外依赖网页跨域预请求；WebVPN通过学校包装取得实际隧道地址，不猜映射或静默转直连。学校水印按官方配置呈现，媒体地址仅本次内存使用，无磁盘视频缓存。

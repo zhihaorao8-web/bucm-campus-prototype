@@ -11,6 +11,14 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## AO-1 录播会话释放
+
+2026-12-12，基线 `codex/architecture-optimization@e7f8b65`。课程页沿用原有 `finally` 清理和播放器交接。准备器在解析快照前取得有效 ID，重复释放共用一次清理，超时后仍处理迟到回包。Android 的 `dispose` 仅关闭匹配 ID 的播放组，`cancel` 则作用于当前准备。旧操作在等待释放返回后也要重新核对通道归属。未改原生协议、认证、续播或界面。
+
+- **合成回归**。修复前 `classroom_preparation_test.dart` 7 通过、5 失败。有效 ID 配空画面列表时只发送了 `cancel`，另复现重复释放、超时后漏释放、旧请求与失活请求仍交回状态。修复后 12 项通过。补充旧组释放等待期间新请求开始、旧组返回 `EXPIRED` 的场景后，准备器 13 项与 `classroom_live_entry_test.dart` 12 项全通过。
+- **宿主检查**。`python scripts/check.py --module player` 的 Java 媒体传输、Node 播放元数据、Flutter 分析通过。Flutter 99 通过、1 跳过（可选 `CAPTURE_PLAYBACK` 截图）、0 失败，包含上述准备器测试。
+- **Android 隔离合成媒体**。`scripts/check_native_media.py --offline` 在无界面模拟器进程崩溃后改用标准进程、主机图形加速重新完整执行。Android 16 模拟器 8/8 通过，已核对新 JUnit 报告、源码指纹及隔离包回收。覆盖解码器回收、播放组清空与重开、单路音频及焦点恢复等。`Stream.close()` 调用播放器和纹理释放已通过源码复核，未单独测量纹理释放次数或资源残留。异常回包由 Flutter 合成测试覆盖，未进行真机、学校服务或人工听音验收。
+
 ## 2026-12-12 架构审查
 
 基线为 `main@23f200ac0e14cf4b6d6937ab43b318f7b39c6d3a`。已建立 [架构优化任务单](ARCHITECTURE_PLAN.md)，授权与进度见[开发看板](DEVELOPMENT_PLAN.md#架构优化协作看板)。下列证据记录修复前的行为。
