@@ -20,7 +20,7 @@
 |---|---|---|
 | 目录直取 | [recording-api.cjs](../assets/recording-api.cjs)在官方页面内使用学校客户端；[桥接](../assets/recording-api-bridge.js)只接受catalog、records、cancel | 仅unsupported可有限回DOM；认证、权限、结构变化、总数变化、请求失败或超时不绕路重试 |
 | DOM兼容 | [classroom.js](../assets/classroom.js)读取已识别页面、按官方上下文导航和分页 | 不改变学校权限；未知结构失败，不把错误当空目录 |
-| 跨路径协调 | ClassroomPageScripts负责命令编码/容量/超时，ClassroomApiReader核对完整性，ClassroomImportCoordinator负责整组提交，ClassroomBulkImportQueue负责批量游标与失败重试 | `mobile/lib/ui/classroom/` 保留WebView与可见认证、队列视图和来源恢复；不复制另一套收集或保存逻辑 |
+| 跨路径协调 | ClassroomPageScripts 负责命令编码、容量与超时，ClassroomApiReader 核对直取结果，ClassroomImportCoordinator 决定来源分页与整组提交，ClassroomBulkImportQueue 负责批量游标与失败重试 | ClassroomCourseController 保留待播放请求及认证次数。页面负责 WebView、可见认证、队列展示和执行导航，详见[架构索引](ARCHITECTURE.md#开发前先复用的能力)。 |
 
 课程名称仅整理空白与括号宽度，同学期完整名称相同的全部来源汇总，教师/班级仅展示。保存前逐来源取齐、检查页码/总数/缺条/重复；任一来源失败保留旧目录，重试只复用本轮完整来源。学校课程ID＋录播ID＋原分页共同确定播放来源，不按日期或单独录播ID覆盖。
 

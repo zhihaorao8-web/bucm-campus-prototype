@@ -11,6 +11,16 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## AO-6A 课堂点播与来源分页
+
+2026-12-12，基线 `codex/architecture-optimization@c64897b`。[课程控制器](../mobile/lib/application/classroom_course_controller.dart) 接管点播请求、认证次数和准备器生命周期。[导入协调器](../mobile/lib/application/classroom_import_coordinator.dart) 选择下一来源或分页，并在整组完整后提交。保留批量队列、独占 WebView 缓存、原生权限检查、续播键、路由和布局。
+
+- **改动前复现**。四套定向测试加入新断言后 47 通过、5 失败。收集器能接受错误来源，重试时新增的来源排在已完成来源之前会导致重复读取。准备成功、失败和中途离页三种场景均观察到重复发送原生 `cancel`。改动后同组 52 项通过。
+- **扩展回归**。验证多来源分页完整后只保存一次、同一录播再次点选使旧请求失效、登录回跳再次过期不重复登录、旧会话无法恢复播放。直取请求未返回时移除页面，验证独占句柄仅释放一次，迟到回包触发取消且无写入或重新缓存。
+- **具名检查**。`python scripts/check.py --module classroom --direct-catalog` 默认 146 通过、8 跳过，另开目录直取 24 通过。`python scripts/check.py --flow playback-resume` 50 通过、1 跳过。默认跳过的项目包括 7 个需开启直取的用例和可选的时间线、播放器转场截图。
+- **影响检查**。分别对照 `c64897b` 和 `origin/main` 预览选测范围。执行 `python scripts/check.py --changed --base c64897b`，文档、Flutter 静态分析通过。默认 33 个文件，453 通过、8 跳过（7 项直取和 1 项 Impeller），直取专项 24 通过。与具名检查有重叠。
+- **验收边界**。仅使用合成来源、模拟 WebView 和原生通道。未构建 APK，未进行模拟器、真机、真实学校认证、实际媒体解码或完整课时验收。
+
 ## AO-5 教务查询结果绑定
 
 2026-12-12，基线 `codex/architecture-optimization@e44e805`。考试、成绩、体测共用[应用层查询控制器](../mobile/lib/application/teaching_query_controller.dart)。结果列表和来源提示改为读取同一份快照。保留原有手动查询、登录及官方页回退、考试部分成功、成绩按视口构建和语义索引。未改变校方脚本、认证用途或网络白名单。

@@ -189,6 +189,7 @@ void main() {
     ('authentication', classroomProbe, 'cancel'),
     ('authentication', classroomProbe, 'switch-account'),
     ('authentication', classroomProbe, 'forbidden'),
+    ('authentication', classroomProbe, 'expired-again'),
     ('play-command', classroomProbe, 'resume'),
     ('vpn-root', vpnEntry, 'resume'),
   ]) {
@@ -325,8 +326,16 @@ void main() {
           login.visit(target.entry);
         }
       }
-      controller.pendingState = outcome == 'forbidden' ? 'forbidden' : null;
+      controller.pendingState = switch (outcome) {
+        'forbidden' => 'forbidden',
+        'expired-again' => 'authentication',
+        _ => null,
+      };
       await ticks(10);
+      if (outcome == 'expired-again') {
+        expect(platform.login.views, hasLength(1));
+        expect(find.textContaining('学校会话仍不可用'), findsOneWidget);
+      }
       expect(controller.visited, outcome == 'resume'
           ? ['a', if (duringPreparation) 'a']
           : isEmpty);

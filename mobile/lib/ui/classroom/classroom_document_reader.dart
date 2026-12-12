@@ -150,7 +150,7 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
     final ticket = generation;
     try {
       final data = snapshot ?? await script(tab, {'action': 'snapshot'});
-      if (!mounted || ticket != generation || !tabs.contains(tab)) return;
+      if (!currentDocument(tab, ticket)) return;
       if (const {
         'catalog',
         'records',
@@ -171,7 +171,7 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
       }
       if (data['state'] == 'forbidden' || data['state'] == 'error') {
         TestDiagnostics.shared.failure(data['state'] as String?);
-        if (queuedPlayback != null) {
+        if (pending != null) {
           stopPlaybackRecovery(
             data['state'] == 'forbidden'
                 ? ClassroomConnectionPhase.forbidden
@@ -254,14 +254,13 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
         });
         final matches = matchingClassroomCourses(localCourse, courses);
         if ((bulk && !importFinished) ||
-            (queuedPlayback == null && !rememberedAttempted)) {
-          if (courses.isEmpty || importingPage) return;
-          importingPage = true;
+            (pending == null && !rememberedAttempted)) {
+          if (courses.isEmpty) return;
           try {
-            autoCollecting = !bulk && matches.isNotEmpty;
-            await collectNameMatches(tab, matches);
+            await importCoordinator.readOnce(
+              () => collectNameMatches(tab, matches),
+            );
           } finally {
-            importingPage = false;
             // A poll may have seen the authenticated catalog while the old
             // read still held the collection lock. Resume after releasing it.
             if (mounted &&
@@ -274,13 +273,15 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
           }
           return;
         }
-        final match = matches.where((c) => c.id == queuedCourseId).firstOrNull;
+        final match = matches
+            .where((c) => c.id == pending?.identity.courseId)
+            .firstOrNull;
         if (!rememberedAttempted && match != null) {
           rememberedAttempted = true;
           await choose(tab, match);
-        } else if (queuedPlayback != null && match == null) {
+        } else if (pending != null && match == null) {
           _updatePage(() {
-            queuedPlayback = null;
+            courseController.cancelPlayback();
             busy = false;
             connectionPhase = ClassroomConnectionPhase.forbidden;
             message = '原回放所属的同名课程已不可访问，请刷新回放目录后重试。';
@@ -312,8 +313,7 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
         }
         _updatePage(() {
           if (bulk || archive == null || recordings == null) recordings = page;
-          livePage = page.page;
-          liveCourse = page.course.id;
+          courseController.setDocument(page.course, page.page);
           if (freshReadPending) {
             fetchedAt = DateTime.now();
             freshReadPending = false;
@@ -331,24 +331,18 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
           await importRecordPage(tab, page);
           return;
         }
-        if (queuedPlayback != null) {
-          if (page.page != queuedPage) {
-            await changePage(queuedPage);
+        final request = pending;
+        if (request != null) {
+          if (request.stepFor(page.course, page.page) ==
+              ClassroomPlaybackStep.changePage) {
+            await changePage(request.source.page);
             return;
           }
-          final candidates = page.records
-              .where((r) => r.id == queuedPlayback!.id && r.published)
-              .toList();
-          queuedPlayback = null;
-          if (candidates.length == 1) {
-            unawaited(
-              playNative(
-                candidates.single,
-                sourceCourseId: page.course.id,
-                resumeRequest: true,
-              ),
-            );
+          final record = request.resolve(page);
+          if (record != null) {
+            unawaited(preparePlayback(request, record));
           } else {
+            courseController.cancelPlayback();
             _updatePage(() => message = '录播列表已变化，请刷新后重新选择。');
           }
         }
@@ -358,7 +352,7 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
           tab.purpose == ClassroomTabPurpose.browse) {
         final entryResult = await advanceEntry(tab);
         final state = entryResult['state'];
-        if (!mounted || ticket != generation || !tabs.contains(tab)) return;
+        if (!currentDocument(tab, ticket)) return;
         if (state == 'serviceUnavailable') {
           reportServiceUnavailable(tab);
           return;
@@ -418,7 +412,7 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
       }
       scheduleRead(tab);
     } catch (_) {
-      if (mounted && ticket == generation) {
+      if (currentDocument(tab, ticket)) {
         fetchedAt = null;
         freshReadPending = false;
         _updatePage(() {
@@ -443,6 +437,7 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
     ClassroomTabPurpose purpose,
   ) async {
     connection.cancelPoll();
+    final ticket = generation;
     _updatePage(() {
       showWeb = true;
       busy = true;
@@ -451,13 +446,15 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
     try {
       tab.purpose = purpose;
       final result = await script(tab, command);
+      if (!currentDocument(tab, ticket)) {
+        return;
+      }
       if (command['action'] == 'catalogRoute' &&
           const {
             'navigate',
             'authentication',
             'loading',
           }.contains(result['state'])) {
-        if (!mounted || !tabs.contains(tab)) return;
         needsCatalog = true;
         automaticEntry = true;
         tab.routed = false;
@@ -473,7 +470,6 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
         return;
       }
       if (result['state'] != 'opening') throw const FormatException();
-      if (!mounted || !tabs.contains(tab)) return;
       if (purpose == ClassroomTabPurpose.playback) {
         _updatePage(() {
           busy = false;
@@ -484,7 +480,7 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
         scheduleRead(tab, restart: true);
       }
     } catch (_) {
-      if (mounted) {
+      if (currentDocument(tab, ticket)) {
         _updatePage(() {
           busy = false;
           showWeb = false;

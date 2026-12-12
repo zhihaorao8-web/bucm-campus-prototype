@@ -887,6 +887,9 @@ void main() {
       } else if (outcome == 'closed') {
         await tester.pumpWidget(const SizedBox());
       }
+      if (outcome == 'closed') {
+        expect(calls.where((c) => c == 'cancel'), hasLength(1));
+      }
       if (outcome == 'failure') {
         gate.completeError(PlatformException(code: 'MEDIA'));
       } else {
@@ -915,6 +918,7 @@ void main() {
       }
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
+      expect(calls.where((c) => c == 'cancel'), hasLength(1));
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       cache.clear();
       expect(tester.takeException(), isNull);
