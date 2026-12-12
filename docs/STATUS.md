@@ -17,6 +17,12 @@
 
 - **资源契约**。[清单](../scripts/flutter_sources.py) 供准备脚本和选测共用。核对源文件、pubspec、Dart 配置、播放器加载路径和宿主测试映射。合成缺项及错配用例通过，实际 prepare 后 15 份 Flutter 脚本、1 份 Android 脚本、7 个共享 Java 核心与维护源逐字节一致。
 - **资源分项检查**。对照 `111b7c4` 和 `origin/main` 预览选测。`--module tooling --module adapter --module player` 通过 48 项工具测试、Java、Node、静态分析和 252 项 Flutter 测试，1 项跳过。
+- **通道拆分**。基线 `49b2151` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48966979848)。[MainActivity](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/MainActivity.java) 保留引擎装配、权限回调及生命周期，分别委托应用信息、凭据、登录动作和学校通道。保持单线程队列、前台与凭据代次、域名检查和原有错误码。退出时先让旧凭据请求失效，清空播放后排队清除凭据，再清理网页会话。
+- **Android 16 空白模拟器**。[方法通道集成测试](../mobile/integration_test/school_adapter_test.dart) 开启 `ISOLATED_LOGOUT_TEST`，4 项通过。验证应用信息、WebView 初始化、拒绝未知链接和客户端、无效图片、未知方法、Keystore 合成凭据的读取限制、重复退出、离线表单和合成 DOM 批次解析校验。
+- **隔离媒体**。无窗口模拟器在第一项中途退出，ADB 丢失设备。改用同一专用模拟器的标准进程和主机图形加速，`check_native_media.py --offline` 重新完整通过 8/8，已核对新 JUnit 报告和源码指纹。
+- **隔离 R8 XLS**。初次编译受 Debug 集成测试遗留的插件注册影响。`--no-pub` 未刷新注册表。按[构建规范](FLUTTER.md) 运行 `flutter build apk --release --config-only` 后核对测试插件已移除，未修改依赖锁。独立包的 `minifyReleaseWithR8` 与压缩后 XLS 仪器测试 1/1 通过，核对新报告中的合成教师、周次、地点与分段断言。已核对测试包回收并关闭专用模拟器。
+- **最终宿主检查**。对照原生分项和阶段基线以及 `origin/main` 预览选测，`python scripts/check.py --all` 通过 48 项工具测试、Java、Node、资源及文档检查与静态分析。默认 Flutter 组 759 项通过、16 项跳过，目录直取另有 24 项通过。
+- **验证边界**。通道、媒体和 R8 测试对应提交前的本地改动。未在设备上模拟凭据或 WebView 清理失败，未实测旧版 Android 相册授权、真实扫码、真机听音或学校服务。合成批次和工作簿不代表真实整学期准确性。
 
 ## AO-6E 跨页与主壳
 

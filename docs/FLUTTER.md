@@ -64,11 +64,14 @@ Hook 的环境变量仅在初始化期间生效。若工作树终端未将 Flutt
 
 release压缩规则仅保留解析边界、HSSF反射记录和Log4j服务发现；对未使用的桌面绘图、OSGi与编译期注解设置精确的缺类规则，不关闭全部R8检查，也不关闭压缩。读取仅使用原始字符串/数值单元格，不调用桌面绘图和格式化。
 
-R8后的二进制XLS解析用独立测试包验证，避免测试安装/清理影响本人应用数据：
+R8 后的二进制 XLS 解析用独立测试包验证，避免测试安装和清理影响本人应用数据。先从仓库根目录切到 Flutter 工程，按 Release 模式刷新插件注册表。尤其在 Debug 集成测试后，当前 Flutter 的 `--no-pub` 会跳过刷新，导致 Release 编译引用仅测试可用的 `IntegrationTestPlugin`。
 
 ```powershell
-cd mobile/android
-.\gradlew.bat connectedReleaseAndroidTest -PcampusReleaseParserTest=true
+Set-Location mobile
+flutter build apk --release --config-only
+if ($LASTEXITCODE -ne 0) { throw 'Release 配置生成失败' }
+Set-Location android
+.\gradlew.bat :app:connectedReleaseAndroidTest -PcampusReleaseParserTest=true
 ```
 
 该命令仅针对合成工作簿，应用ID为`cn.bucm.campus_schedule.releasetest`；任务在未指定隔离参数时拒绝执行。测试后重新运行普通`flutter build apk --release`得到正式包名的发布附件。测试工作簿由`tests/ReleaseFixture.java`生成，只打包进测试APK。不要并发运行修改插件注册表的Flutter命令和release构建。

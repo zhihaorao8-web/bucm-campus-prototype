@@ -5,12 +5,48 @@ import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
 import 'package:campus_schedule/platform/campus_native_login.dart';
 import 'package:campus_schedule/platform/school_adapter.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('Android app and login actions keep their channel contracts', (
+    tester,
+  ) async {
+    final info = await appChannel.invokeMapMethod<String, dynamic>('info');
+    expect(info?['name'], isNotEmpty);
+    expect(info?['version'], isNotEmpty);
+    expect(info?['build'], isA<int>());
+    expect(info?['sdk'], isA<int>());
+    expect(info?['source'], isA<String>());
+    expect(await appChannel.invokeMethod<bool>('prepareWebView'), isTrue);
+    final actions = CampusNativeLogin.actionsChannel;
+    expect(await actions.invokeMethod('availableScanClients'), isA<Map>());
+    for (final (channel, method, args, code) in [
+      (appChannel, 'openProjectLink', 'other', 'UNTRUSTED_LINK'),
+      (actions, 'launchScanClient', {'client': 'other'}, 'UNTRUSTED_CLIENT'),
+      (actions, 'saveQrImage', {'bytes': null}, 'QR_INVALID'),
+    ]) {
+      await expectLater(
+        channel.invokeMethod(method, args),
+        throwsA(isA<PlatformException>().having((e) => e.code, 'code', code)),
+      );
+    }
+    for (final channel in [
+      appChannel,
+      actions,
+      CampusNativeLogin.channel,
+      SchoolAdapter.channel,
+    ]) {
+      await expectLater(
+        channel.invokeMethod('unknown'),
+        throwsA(isA<MissingPluginException>()),
+      );
+    }
+  });
+
   testWidgets('Android saved recovery only reads for approved CAS services', (
     tester,
   ) async {
@@ -55,6 +91,14 @@ void main() {
         final pair = await take(target, casFor(service));
         expect(pair?['account'] == credentials.account, isTrue);
         expect(pair?['password'] == credentials.password, isTrue);
+      }
+      // Only the dedicated, empty emulator may clear the whole WebView store.
+      if (const bool.fromEnvironment('ISOLATED_LOGOUT_TEST')) {
+        for (var attempt = 0; attempt < 2; attempt++) {
+          await SchoolAdapter.channel.invokeMethod<void>('clearSession');
+          expect(await CampusNativeLogin.hasSaved(), isFalse);
+          expect(await take('classroom', casFor(classroom)), isNull);
+        }
       }
     } finally {
       await CampusNativeLogin.clear();
