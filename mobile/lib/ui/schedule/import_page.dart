@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/schedule_controller.dart';
+import '../../application/schedule_import_coordinator.dart';
 import '../../domain/schedule.dart';
 import '../../platform/campus_login_navigation.dart';
 import '../../platform/restricted_webview.dart';
@@ -31,12 +32,11 @@ class ImportPage extends ConsumerStatefulWidget {
 
 class _ImportPageState extends ConsumerState<ImportPage> {
   InAppWebViewController? controller;
-  final adapter = SchoolAdapter();
-  String status = '请选择学校入口，打开学期理论课表后可自动导入。';
-  String semester = '';
-  bool running = false, busy = false, waitingFile = false;
-  int steps = 0, generation = 0;
-  Timer? timer;
+  late final ScheduleImportCoordinator _import;
+  bool get running => _import.running;
+  bool get busy => _import.busy;
+  bool get waitingFile => _import.waitingFile;
+  Timer? _returnTimer;
   CampusLoginTarget _entry = CampusLoginTarget.vpn;
   CampusLoginTarget? _authTarget;
   CampusLoginTarget? _waitingForSchool;
@@ -53,32 +53,45 @@ class _ImportPageState extends ConsumerState<ImportPage> {
   void initState() {
     super.initState();
     ClassroomSessionCache.shared.clear();
+    _import = ScheduleImportCoordinator(
+      adapter: SchoolAdapter(),
+      schedule: () => ref.read(scheduleProvider.notifier),
+      inspect: _inspect,
+      setPopups: (enabled) async {
+        await setImportWebViewPopups(controller, enabled);
+      },
+      authenticate: (address) =>
+          _authenticate(campusLoginTargetFor(address, _entry)),
+      chooseTable: _chooseTable,
+      configureTerm: configureTerm,
+      onImported: (term) => Navigator.pop(context, term),
+      recoverUnreadable: widget.recoverUnreadable,
+    )..addListener(_changed);
     _stopSessionListener = schoolSessionEpoch.listen(_sessionCleared);
   }
 
   @override
   void dispose() {
     _stopSessionListener();
-    timer?.cancel();
-    generation++;
+    _returnTimer?.cancel();
+    _import.dispose();
     super.dispose();
   }
 
-  void update(String text) {
-    if (mounted) setState(() => status = text);
-  }
-
-  Future<void> stop() async {
-    timer?.cancel();
-    generation++;
-    running = false;
-    waitingFile = false;
-    _waitingForSchool = null;
-    await setImportWebViewPopups(controller, false);
+  void _changed() {
     if (mounted) setState(() {});
   }
 
+  void update(String text) => _import.report(text);
+
+  Future<void> stop() {
+    _returnTimer?.cancel();
+    _waitingForSchool = null;
+    return _import.cancel();
+  }
+
   void _sessionCleared() {
+    _document++;
     unawaited(stop());
     update('学校会话已清除，离线课表保留。');
   }
@@ -87,8 +100,10 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     _entry = entry;
     _authTarget = null;
     _pageLoading = true;
-    await stop();
-    if (!mounted) return;
+    final stopping = stop();
+    final operation = _import.operation;
+    await stopping;
+    if (!mounted || operation != _import.operation) return;
     update('正在打开${entry.label}。');
     await controller?.loadUrl(urlRequest: URLRequest(url: WebUri(entry.entry)));
   }
@@ -104,8 +119,10 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     _loginOpen = true;
     final revision = schoolSessionEpoch.capture();
     try {
-      await stop();
-      final loginGeneration = generation;
+      final stopping = stop();
+      final loginGeneration = _import.operation;
+      await stopping;
+      if (loginGeneration != _import.operation) return;
       if (!mounted || !schoolSessionEpoch.isCurrent(revision)) return;
       final available = await openCampusLogin(
         context,
@@ -114,7 +131,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       );
       if (!mounted ||
           !schoolSessionEpoch.isCurrent(revision) ||
-          loginGeneration != generation) {
+          loginGeneration != _import.operation) {
         return;
       }
       if (!available) {
@@ -125,7 +142,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       _pageLoading = true;
       showAppNotice(context, '校园账号登录成功，正在返回${target.label}', success: true);
       update('校园账号登录成功，正在返回${target.label}。');
-      timer = Timer(CampusLoginPolicy.pageTimeout, () {
+      _returnTimer = Timer(CampusLoginPolicy.pageTimeout, () {
         _waitingForSchool = null;
         update('学校页面暂未恢复，请先打开学期理论课表，再重试导入。');
       });
@@ -133,7 +150,8 @@ class _ImportPageState extends ConsumerState<ImportPage> {
         urlRequest: URLRequest(url: WebUri(target.entry)),
       );
     } catch (_) {
-      timer?.cancel();
+      if (!mounted || !schoolSessionEpoch.isCurrent(revision)) return;
+      _returnTimer?.cancel();
       _waitingForSchool = null;
       update('学校登录暂未完成，请重试。离线课表保留。');
     } finally {
@@ -144,6 +162,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
   void _authenticationNeeded(CampusLoginTarget target) {
     _authTarget = target;
     if (!running || waitingFile) {
+      unawaited(stop());
       update('需要登录校园账号后继续。');
     } else {
       unawaited(_authenticate(target));
@@ -180,12 +199,12 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     final queued = _waitingForSchool;
     if (queued != null) {
       if (authentication) {
-        timer?.cancel();
+        _returnTimer?.cancel();
         _waitingForSchool = null;
         _authTarget = campusLoginTargetFor(address, _entry);
         update('学校页面仍需登录，请重试。离线课表保留。');
       } else if (complete && queued.isDestination(address)) {
-        timer?.cancel();
+        _returnTimer?.cancel();
         _waitingForSchool = null;
         _authTarget = null;
         update('已返回学校页面。');
@@ -207,252 +226,83 @@ class _ImportPageState extends ConsumerState<ImportPage> {
 
   void _pageFailed(String message) {
     _pageLoading = false;
+    if (running) unawaited(_import.cancel());
     if (_waitingForSchool != null) {
-      timer?.cancel();
+      _returnTimer?.cancel();
       _waitingForSchool = null;
     }
     update(message);
   }
 
-  Future<Map<String, dynamic>> script(String source) async {
-    final result = await controller!.evaluateJavascript(source: source);
-    if (result is String) return jsonDecode(result) as Map<String, dynamic>;
-    return Map<String, dynamic>.from(result as Map);
-  }
-
-  Future<void> start() async {
-    if (busy || controller == null) return;
-    final target = _authTarget;
-    if (target != null) {
-      await _authenticate(target);
-      return;
-    }
-    final stopped = stop();
-    final session = generation;
-    await stopped;
-    if (!mounted || session != generation) return;
-    running = true;
-    steps = 0;
-    semester = '';
-    await setImportWebViewPopups(controller!, true);
-    if (!mounted || session != generation) return;
-    setState(() {});
-    await step(session);
-  }
-
-  Future<void> step(int session) async {
-    if (!mounted || session != generation || !running || busy || waitingFile) {
-      return;
-    }
-    if (++steps > 120) {
-      await stop();
-      update('自动导航已暂停。完成登录后，请重新点击自动导入。');
-      return;
-    }
-    try {
-      final web = controller!;
-      final url = (await web.getUrl())?.toString() ?? '';
-      if (!mounted || session != generation || !running) return;
-      final authentication = await _isAuthentication(web, url);
-      if (!mounted || session != generation || !running) return;
-      if (authentication) {
-        _authenticationNeeded(campusLoginTargetFor(url, _entry));
-        return;
+  Future<ImportDocument> _inspect({required bool pageRead}) async {
+    final web = controller!;
+    final document = _document;
+    final operation = _import.operation;
+    void checkDocument() {
+      if (!mounted ||
+          operation != _import.operation ||
+          !sameWebViewController(web, controller) ||
+          document != _document) {
+        throw const ImportDocumentChanged();
       }
-      if (!schoolUrl(url)) {
-        update('请在学校官方认证页面完成登录，返回学校后继续。');
-      } else {
-        final result = await script(
-          await rootBundle.loadString(AppAssets.exportNavigation),
-        );
-        if (!mounted || session != generation || !running) return;
-        switch (result['state']) {
-          case 'exportClicked':
-            semester = result['semester'] as String? ?? '';
-            waitingFile = true;
-            update('已触发学校官方导出，正在等待文件。');
-            timer = Timer(ImportPolicy.exportWait, () async {
-              if (mounted && session == generation && waitingFile && !busy) {
-                await stop();
-                update('尚未收到导出文件。请检查页面，或手动点击学校的导出按钮。');
-              }
-            });
-            return;
-          case 'blocked':
-          case 'ambiguous':
-          case 'filterMissing':
-            await stop();
-            update('无法唯一确认全部周次或导出入口。请手动打开学期理论课表，选择全部周次后重试。');
-            return;
-          case 'login':
-            _authenticationNeeded(_entry);
-            return;
-          default:
-            update('正在打开学期理论课表并选择全部周次。');
+    }
+
+    final address = (await web.getUrl())?.toString() ?? '';
+    checkDocument();
+    final authentication = await _isAuthentication(web, address);
+    checkDocument();
+    return (
+      address: address,
+      authentication: authentication,
+      evaluate: () async {
+        final String source;
+        if (pageRead) {
+          final coverage = await rootBundle.loadString(AppAssets.coverage);
+          final extraction = await rootBundle.loadString(AppAssets.extract);
+          source = '($coverage)($extraction)';
+        } else {
+          source = await rootBundle.loadString(AppAssets.exportNavigation);
         }
-      }
-      timer = Timer(ImportPolicy.navigationPoll, () => step(session));
-    } catch (_) {
-      if (!mounted || session != generation || !running) return;
-      await stop();
-      update('自动导航未完成。请进入学期理论课表后重试，或使用页面读取。');
-    }
+        checkDocument();
+        final result = await web.evaluateJavascript(source: source);
+        // Navigation may itself have opened a new document.
+        if (pageRead) checkDocument();
+        if (result is String) return jsonDecode(result) as Map<String, dynamic>;
+        return Map<String, dynamic>.from(result as Map);
+      },
+    );
   }
 
-  Future<void> download(
-    InAppWebViewController web,
-    DownloadStartRequest request,
-  ) async {
-    if (!mounted || busy || _connecting) return;
-    final url = request.url.toString();
-    if (!schoolUrl(url)) {
-      update('已阻止非学校 HTTPS 地址的导出。');
-      return;
-    }
-    busy = true;
-    timer?.cancel();
-    update('正在本机读取并校验官方 Excel，原有课表暂不改动。');
-    final sourceSemester = semester;
-    final revision = schoolSessionEpoch.capture();
-    try {
-      await stop();
-      if (!mounted || !schoolSessionEpoch.isCurrent(revision)) return;
-      final batch = await adapter.download(
-        url,
-        request.userAgent ?? '',
-        sourceSemester,
-      );
-      if (mounted && schoolSessionEpoch.isCurrent(revision)) {
-        await finishBatch(batch, '官方 Excel', revision);
-      }
-    } catch (_) {
-      update('官方 Excel 未能完整读取。请确认已登录并重新导出；旧课表未改动。');
-    } finally {
-      busy = false;
-      if (mounted) setState(() {});
-    }
-  }
-
-  Future<void> extract() async {
-    if (busy || controller == null) return;
+  Future<void> _requestImport({bool pageRead = false}) async {
+    if (busy || _connecting || controller == null) return;
     final target = _authTarget;
     if (target != null) {
       await _authenticate(target);
       return;
     }
-    busy = true;
-    final revision = schoolSessionEpoch.capture();
-    update('正在读取当前课表页面。');
-    try {
-      await stop();
-      final web = controller!;
-      final url = (await web.getUrl())?.toString() ?? '';
-      final authentication = await _isAuthentication(web, url);
-      if (!mounted || !schoolSessionEpoch.isCurrent(revision)) return;
-      if (authentication) {
-        busy = false;
-        await _authenticate(campusLoginTargetFor(url, _entry));
-        return;
-      }
-      if (!schoolUrl(url)) {
-        throw const FormatException();
-      }
-      final coverage = await rootBundle.loadString(AppAssets.coverage);
-      final extraction = await rootBundle.loadString(AppAssets.extract);
-      final result = await script('($coverage)($extraction)');
-      if (!mounted || !schoolSessionEpoch.isCurrent(revision)) return;
-      if (result['full'] != true) {
-        update(
-          result['refreshing'] == true
-              ? '学校课表仍在刷新。请等页面更新后重试，旧课表未改动。'
-              : '页面读取暂未确认“学期理论课表 / 全部周次”。请先选择全部周次，避免用一周课表覆盖整学期。',
-        );
-        return;
-      }
-      final tables = (result['tables'] as List).cast<Map>();
-      if (tables.isEmpty) throw const FormatException();
-      int? selected = 0;
-      if (tables.length > 1 && mounted) {
-        selected = await showDialog<int>(
-          context: context,
-          builder: (context) => SimpleDialog(
-            title: const Text('选择要导入的课表'),
-            children: [
-              for (var i = 0; i < tables.length; i++)
-                SimpleDialogOption(
-                  onPressed: () => Navigator.pop(context, i),
-                  child: Text(
-                    '表格 ${i + 1}，${(tables[i]['candidates'] as List).length} 个源单元格',
-                  ),
-                ),
-            ],
+    await (pageRead ? _import.extract() : _import.start());
+  }
+
+  Future<void> _download(DownloadStartRequest request) async {
+    if (!mounted || _connecting || _authTarget != null) return;
+    await _import.download(request.url.toString(), request.userAgent ?? '');
+  }
+
+  Future<int?> _chooseTable(List<int> counts) => showDialog<int>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      title: const Text('选择要导入的课表'),
+      children: [
+        for (var i = 0; i < counts.length; i++)
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, i),
+            child: Text('表格 ${i + 1}，${counts[i]} 个源单元格'),
           ),
-        );
-      }
-      if (selected == null) {
-        update('已取消页面读取。');
-        return;
-      }
-      if (!mounted || !schoolSessionEpoch.isCurrent(revision)) return;
-      final batch = await adapter.parseDom(
-        Map<String, dynamic>.from(tables[selected]),
-        result['semester'] as String? ?? '',
-      );
-      batch.payload['hasUnscheduled'] = result['hasUnscheduled'] == true;
-      if (mounted && schoolSessionEpoch.isCurrent(revision)) {
-        await finishBatch(batch, '页面读取', revision);
-      }
-    } catch (_) {
-      update('没有完整读取课表。请打开学期理论课表并选择全部周次后重试，旧课表未改动。');
-    } finally {
-      busy = false;
-      if (mounted) setState(() {});
-    }
-  }
+      ],
+    ),
+  );
 
-  Future<void> finishBatch(
-    ParsedBatch batch,
-    String source,
-    int revision,
-  ) async {
-    final saved = ref
-        .read(scheduleProvider.notifier)
-        .importBaseline(recoverUnreadable: widget.recoverUnreadable);
-    final previous = saved.courses
-        .where((c) => c.semester == batch.semester)
-        .firstOrNull;
-    String term = batch.semester;
-    DateTime? monday =
-        previous?.termStart ??
-        (term == '2026-2027-1' ? DateTime(2026, 9, 7) : null);
-    if (term.isEmpty || monday == null) {
-      final config = await configureTerm(term);
-      if (!mounted || !schoolSessionEpoch.isCurrent(revision)) return;
-      if (config == null) {
-        update('已取消导入，旧课表未改动。');
-        return;
-      }
-      term = config.$1;
-      monday = config.$2;
-    }
-    final courses = await adapter.validate(batch, term, monday);
-    if (!mounted || !schoolSessionEpoch.isCurrent(revision)) return;
-    final duplicate = batch.count - courses.length;
-    final summary =
-        '$source导入 ${courses.length} 条排课规则，${batch.count} 段来源，合并 $duplicate 项完全重复。\n学期 $term，第1周周一 ${isoDate(monday)}。'
-        '${batch.hasUnscheduled ? '\n另有“无课表课程”区域，因无排课时间，未排入课表。' : ''}'
-        '\n已通过本批结构与时间校验；完整学期准确性仍需单独核对。';
-    await ref
-        .read(scheduleProvider.notifier)
-        .importBatch(
-          courses,
-          summary,
-          recoverUnreadable: widget.recoverUnreadable,
-        );
-    if (mounted) Navigator.pop(context, term);
-  }
-
-  Future<(String, DateTime)?> configureTerm(String detected) async {
+  Future<ImportTerm?> configureTerm(String detected) async {
     final term = TextEditingController(text: detected),
         date = TextEditingController();
     final form = GlobalKey<FormState>();
@@ -586,6 +436,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
   );
 
   Future<void> popup(int id) async {
+    final operation = _import.operation;
     InAppWebViewController? popupController;
     final target = await Navigator.of(context).push<CampusLoginTarget>(
       MaterialPageRoute<CampusLoginTarget>(
@@ -598,41 +449,58 @@ class _ImportPageState extends ConsumerState<ImportPage> {
             ),
           ),
           body: SafeArea(
-            child: RestrictedWebViewGate(
-              builder: (_) => InAppWebView(
-                windowId: id,
-                initialSettings: settings(),
-                onWebViewCreated: (web) => popupController = web,
-                onLoadStop: (web, url) {
-                  final address = url?.toString();
-                  if (campusLoginDocument(address) &&
-                      context.mounted &&
-                      ModalRoute.of(context)?.isCurrent == true) {
-                    Navigator.pop(
-                      context,
-                      campusLoginTargetFor(address, _entry),
-                    );
-                  } else {
-                    unawaited(resizeWeb(web, report: false));
-                  }
-                },
-                shouldOverrideUrlLoading: (_, action) async =>
-                    authenticationUrl(action.request.url?.toString() ?? '')
-                    ? NavigationActionPolicy.ALLOW
-                    : NavigationActionPolicy.CANCEL,
-                onDownloadStartRequest: (web, request) async {
-                  if (context.mounted) Navigator.pop(context);
-                  await download(web, request);
-                },
-                onReceivedServerTrustAuthRequest: cancelWebViewServerTrust,
-                onPermissionRequest: denyWebViewPermission,
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (_) {
+                if (operation == _import.operation) {
+                  _import.manualExportGesture();
+                }
+              },
+              child: RestrictedWebViewGate(
+                builder: (_) => InAppWebView(
+                  windowId: id,
+                  initialSettings: settings(),
+                  onWebViewCreated: (web) => popupController = web,
+                  onLoadStop: (web, url) {
+                    final address = url?.toString();
+                    if (campusLoginDocument(address) &&
+                        context.mounted &&
+                        ModalRoute.of(context)?.isCurrent == true) {
+                      Navigator.pop(
+                        context,
+                        campusLoginTargetFor(address, _entry),
+                      );
+                    } else {
+                      unawaited(resizeWeb(web, report: false));
+                    }
+                  },
+                  shouldOverrideUrlLoading: (_, action) async =>
+                      authenticationUrl(action.request.url?.toString() ?? '')
+                      ? NavigationActionPolicy.ALLOW
+                      : NavigationActionPolicy.CANCEL,
+                  onDownloadStartRequest: (web, request) async {
+                    if (!context.mounted ||
+                        !sameWebViewController(web, popupController) ||
+                        ModalRoute.of(context)?.isCurrent != true) {
+                      return;
+                    }
+                    Navigator.pop(context);
+                    if (operation == _import.operation) {
+                      await _download(request);
+                    }
+                  },
+                  onReceivedServerTrustAuthRequest: cancelWebViewServerTrust,
+                  onPermissionRequest: denyWebViewPermission,
+                ),
               ),
             ),
           ),
         ),
       ),
     );
-    if (mounted && target != null) _authenticationNeeded(target);
+    if (mounted && operation == _import.operation && target != null) {
+      _authenticationNeeded(target);
+    }
   }
 
   InAppWebViewSettings settings() => restrictedWebViewSettings(
@@ -696,7 +564,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                 width: double.infinity,
                 color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 padding: const EdgeInsets.all(AppSpace.lg),
-                child: Text(status),
+                child: Text(_import.status),
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(
@@ -712,10 +580,9 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                           ? null
                           : running
                           ? () {
-                              stop();
-                              update('自动导入已暂停。');
+                              unawaited(_import.cancel('自动导入已暂停。'));
                             }
-                          : start,
+                          : _requestImport,
                       icon: busy
                           ? const SizedBox(
                               width: 18,
@@ -734,7 +601,9 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                       ),
                     ),
                     OutlinedButton(
-                      onPressed: busy || _connecting ? null : extract,
+                      onPressed: busy || _connecting
+                          ? null
+                          : () => _requestImport(pageRead: true),
                       child: const Text('页面读取（备用）'),
                     ),
                   ],
@@ -762,63 +631,80 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                             excluding: covered,
                             child: IgnorePointer(
                               ignoring: covered,
-                              child: RestrictedWebViewGate(
-                                builder: (_) => InAppWebView(
-                                  initialUrlRequest: URLRequest(
-                                    url: WebUri(_entry.entry),
-                                  ),
-                                  initialSettings: settings(),
-                                  onWebViewCreated: (value) =>
-                                      controller = value,
-                                  onLoadStart: (_, _) => setState(() {
-                                    _document++;
-                                    _pageLoading = true;
-                                  }),
-                                  onPageCommitVisible: (web, url) =>
-                                      _pageLoaded(web, url, complete: false),
-                                  onLoadStop: (web, url) =>
-                                      _pageLoaded(web, url, complete: true),
-                                  shouldOverrideUrlLoading: (_, action) async {
-                                    if (authenticationUrl(
-                                      action.request.url?.toString() ?? '',
-                                    )) {
-                                      return NavigationActionPolicy.ALLOW;
-                                    }
-                                    update('已阻止学校及指定认证域名以外的跳转。');
-                                    return NavigationActionPolicy.CANCEL;
-                                  },
-                                  onCreateWindow: (_, action) async {
-                                    if (busy ||
-                                        _connecting ||
-                                        (!running &&
-                                            action.hasGesture != true)) {
-                                      return false;
-                                    }
-                                    unawaited(popup(action.windowId));
-                                    return true;
-                                  },
-                                  onDownloadStartRequest: download,
-                                  onReceivedServerTrustAuthRequest:
-                                      (web, challenge) async {
-                                        _pageFailed('学校连接的证书未通过校验，已停止加载。');
-                                        return cancelWebViewServerTrust(
-                                          web,
-                                          challenge,
+                              child: Listener(
+                                behavior: HitTestBehavior.translucent,
+                                onPointerDown: (_) =>
+                                    _import.manualExportGesture(),
+                                child: RestrictedWebViewGate(
+                                  builder: (_) => InAppWebView(
+                                    initialUrlRequest: URLRequest(
+                                      url: WebUri(_entry.entry),
+                                    ),
+                                    initialSettings: settings(),
+                                    onWebViewCreated: (value) =>
+                                        controller = value,
+                                    onLoadStart: (_, _) => setState(() {
+                                      _document++;
+                                      _pageLoading = true;
+                                    }),
+                                    onPageCommitVisible: (web, url) =>
+                                        _pageLoaded(web, url, complete: false),
+                                    onLoadStop: (web, url) =>
+                                        _pageLoaded(web, url, complete: true),
+                                    shouldOverrideUrlLoading:
+                                        (_, action) async {
+                                          if (authenticationUrl(
+                                            action.request.url?.toString() ??
+                                                '',
+                                          )) {
+                                            return NavigationActionPolicy.ALLOW;
+                                          }
+                                          update('已阻止学校及指定认证域名以外的跳转。');
+                                          return NavigationActionPolicy.CANCEL;
+                                        },
+                                    onCreateWindow: (_, action) async {
+                                      if (busy ||
+                                          _connecting ||
+                                          (!running &&
+                                              action.hasGesture != true)) {
+                                        return false;
+                                      }
+                                      if (action.hasGesture == true) {
+                                        _import.manualExportGesture();
+                                      }
+                                      unawaited(popup(action.windowId));
+                                      return true;
+                                    },
+                                    onDownloadStartRequest: (web, request) {
+                                      if (sameWebViewController(
+                                        web,
+                                        controller,
+                                      )) {
+                                        unawaited(_download(request));
+                                      }
+                                    },
+                                    onReceivedServerTrustAuthRequest:
+                                        (web, challenge) async {
+                                          _pageFailed('学校连接的证书未通过校验，已停止加载。');
+                                          return cancelWebViewServerTrust(
+                                            web,
+                                            challenge,
+                                          );
+                                        },
+                                    onReceivedError: (web, request, error) {
+                                      if (request.isForMainFrame == true) {
+                                        _pageFailed(
+                                          '网页未能加载，请检查网络或切换学校入口。旧课表不受影响。',
                                         );
-                                      },
-                                  onReceivedError: (web, request, error) {
-                                    if (request.isForMainFrame == true) {
-                                      _pageFailed(
-                                        '网页未能加载，请检查网络或切换学校入口。旧课表不受影响。',
-                                      );
-                                    }
-                                  },
-                                  onReceivedHttpError: (web, request, _) {
-                                    if (request.isForMainFrame == true) {
-                                      _pageFailed('学校服务暂时无法打开，请稍后重试。离线课表保留。');
-                                    }
-                                  },
-                                  onPermissionRequest: denyWebViewPermission,
+                                      }
+                                    },
+                                    onReceivedHttpError: (web, request, _) {
+                                      if (request.isForMainFrame == true) {
+                                        _pageFailed('学校服务暂时无法打开，请稍后重试。离线课表保留。');
+                                      }
+                                    },
+                                    onPermissionRequest: denyWebViewPermission,
+                                  ),
                                 ),
                               ),
                             ),

@@ -11,6 +11,16 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## AO-6D 课表导入与学期起点
+
+2026-12-12，基线 `codex/architecture-optimization@2b59351`。[导入协调器](../mobile/lib/application/schedule_import_coordinator.dart) 管理导航轮询、取消、等待官方 XLS、主动选择的 DOM 备用读取、学期起点及校验后保存。页面保留 WebView、登录回跳、表格和学期对话框，登录后仍须再次点击。保留原有 120 次轮询上限及时间配置。
+
+- **改动前复现**。模拟 WebView 在暂停、清除学校会话、等待超时及再次遇到认证后送达迟到下载，4 项断言均失败，每项调用了一次模拟下载通道。改动后这 4 条路径均未下载。用户在可见学校网页重新操作后，仍可手动导出。
+- **合成回归**。覆盖先于脚本结果到达的下载、重复回调、文档替换、轮询上限、取消后重新开始、未知学期与多表选择，以及校验、保存失败保留旧数据。已在 `schedule-import` 与 `schedule` 注册 [导入专项](../mobile/test/schedule_import_test.dart)。
+- **具名检查**。`python scripts/check.py --flow schedule-import` 的 Java、Node、静态分析和 43 项 Flutter 测试通过。`python scripts/check.py --module schedule` 的合成示例检查、Java、静态分析和 77 项 Flutter 测试通过。两组有重叠。
+- **影响检查**。对照 `2b59351` 和 `origin/main` 预览范围，因更新测试清单而选中全部宿主检查。`python scripts/check.py --changed --base 2b59351` 通过，含工具测试 44 项、静态分析、默认 71 个文件的 755 项通过及 16 项跳过（7 项目录直取、6 项着色器支持、3 项可选截图），另开目录直取 24 项通过。默认组包含登录返回后两种导入方式都需再次点击的页面回归。
+- **验收边界**。仅使用宿主合成数据、模拟 WebView 和模拟通道。未构建 APK，未在模拟器、真机或真实学校会话中验证页面可读性、DOM 提取、官方 XLS 或整学期逐项准确性。
+
 ## AO-6C 图书馆确认与写后查单
 
 2026-12-12，基线 `codex/architecture-optimization@a85769a`。[查询控制器](../mobile/lib/application/library_seat_queries.dart) 将预约与取消确认绑定到当前查询和学校会话，接受一次确认即使旧确认失效。页面保留选座、确认抽屉和导航。普通目录、座位查询与写后查单分别恢复。结果不明时只读查单，仍保留不确定提示。认证中断后，预约查请求所在周第一页，取消查原日期范围和原页，不自动重发写请求。

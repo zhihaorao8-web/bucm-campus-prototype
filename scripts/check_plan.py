@@ -10,7 +10,7 @@ FLUTTER_TESTS = {
     'adapter': ('schedule', 'classroom_policy', 'library_seat_navigation', 'library_seat_queries',
                 'campus_login_contract', 'campus_login_native', 'teaching_exam_session', 'teaching_grade_session',
                 'teaching_fitness_session', 'restricted_webview'),
-    'schedule': ('schedule', 'schedule_difference', 'schedule_freshness', 'schedule_search',
+    'schedule': ('schedule', 'schedule_import', 'schedule_difference', 'schedule_freshness', 'schedule_search',
                  'today_focus', 'week_grid', 'week_stack', 'weekday_tabs', 'course_colors'),
     'storage': ('atomic_file', 'schedule_recovery', 'classroom_library',
                 'classroom_playback_progress', 'appearance',
@@ -35,7 +35,7 @@ FLUTTER_TESTS = {
 DIRECT_TESTS = ('test/classroom_api_reader_test.dart', 'test/classroom_direct_import_test.dart')
 DEBUG_FLOWS = {
     'schedule-import': {
-        'host': ('adapter',), 'tests': ('schedule', 'schedule_difference', 'schedule_freshness', 'schedule_recovery'),
+        'host': ('adapter',), 'tests': ('schedule', 'schedule_import', 'schedule_difference', 'schedule_freshness', 'schedule_recovery'),
         'direct': False,
     },
     'classroom-import': {

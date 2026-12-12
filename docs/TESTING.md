@@ -32,7 +32,7 @@ python scripts/check.py --module docs --module tooling
 | 模块 | 宿主检查 | Flutter合成测试 |
 |---|---|---|
 | docs | 仓库已跟踪/未忽略新增Markdown的本地链接目标 | 无；不检查外链与页内锚点 |
-| schedule | 周次/教师/作息Java、合成示例标记 | 课程模型、差异/新鲜度、今日焦点、周网格/层叠/星期、学期内找课及相邻错色 |
+| schedule | 周次/教师/作息Java、合成示例标记 | 导入协调与学期起点、课程模型、差异/新鲜度、今日焦点、周网格/层叠/星期、学期内找课及相邻错色 |
 | storage | 无Java/Node | 原子文件、课表恢复、目录（含旧关联清理）、续播存储、外观与底栏固定入口偏好；覆盖相应仓库读写与失败保护 |
 | classroom | 目录DOM、入口导航、目录API和桥接Node | 课程匹配、分页/来源组、批量队列、录播角标、进度、连接/恢复、短时缓存、时间线、提示与诊断 |
 | player | 独立媒体传输Java、播放准备Node | 播放控制器、路由、横屏、控件显隐、手势/进度条预览、小窗与续播 |
@@ -50,7 +50,7 @@ python scripts/check.py --module docs --module tooling
 
 | --flow名称 | 调试链路与范围 |
 |---|---|
-| schedule-import | Java XLS/DOM导航→课程/时间模型→差异/更新时间→存储恢复；不操作Android或真实导出 |
+| schedule-import | Java XLS、DOM 导航与覆盖检查、`schedule_import_test.dart` 的轮询取消、迟到下载及学期确认、课程模型、差异和存储恢复。登录回跳后再次点击另见 `settings_test.dart`。不操作 Android 设备或真实导出 |
 | classroom-import | 元数据/完整名称→全部来源分页→任务/整组保存；含API及DOM桥，自动跑开启直取专项 |
 | auth-recovery | 访问探测、认证等待/门户/超时、取消/迟到回调、恢复录播目录或重新核对原课时与播放权限。包含直取时序、`campus_login_contract_test.dart`、`campus_login_native_test.dart` 与 `school_loading_view_test.dart` 的录播、图书馆账号密码、短信接续及原生加载视图合成模型 |
 | playback-resume | 原生准备/移交→路由→续播选择/保存/清理及控制；仅Java传输/JS准备与Dart模拟，不实际解码或访问学校 |
