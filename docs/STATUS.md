@@ -11,6 +11,15 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## AO-6C 图书馆确认与写后查单
+
+2026-12-12，基线 `codex/architecture-optimization@a85769a`。[查询控制器](../mobile/lib/application/library_seat_queries.dart) 将预约与取消确认绑定到当前查询和学校会话，接受一次确认即使旧确认失效。页面保留选座、确认抽屉和导航。普通目录、座位查询与写后查单分别恢复。结果不明时只读查单，仍保留不确定提示。认证中断后，预约查请求所在周第一页，取消查原日期范围和原页，不自动重发写请求。
+
+- **改动前复现**。图书馆专项 63 通过、6 失败。确认期间退出、超过预约开始时间、同 ID 座位名称改变及取消日期范围不符时，模拟写入接口各被调用一次。预约返回结果不明或抛出超时异常时均未查单。修复后同组 69 项通过。
+- **扩展回归**。补测余位复核期间改变选择、会话、时间或规则，以及同编号不同座位或时段、读请求失效、查单再次中断、取消后翻页与复用旧确认。单跑 `library_seat_queries_test.dart` 77 项通过。`python scripts/check.py --module adapter` 通过，Flutter 静态分析无问题，152 项测试通过，含图书馆专项。
+- **影响检查**。分别对照 `a85769a` 与 `origin/main` 预览范围。`python scripts/check.py --changed --base a85769a` 文档检查、静态分析通过，21 个测试文件共 335 项通过、1 项 Impeller 测试跳过。与模块检查有重叠。
+- **验收边界**。仅使用宿主合成数据与模拟学校接口。未构建 APK，未进行模拟器、真机、真实学校登录、预约或取消验收。
+
 ## AO-6B 校园登录单次恢复
 
 2026-12-12，基线 `codex/architecture-optimization@b89268d`。[单次恢复判断](../mobile/lib/application/campus_login_recovery.dart) 仅在前台录播或图书馆座位明确请求恢复、官方直连密码表单就绪时允许尝试一次。提交前复核读取请求、目标、凭据代次、文档及前台状态。登录页继续持有表单和短期输入，短信及扫码由用户完成。登录入口和平台校验保持不变。

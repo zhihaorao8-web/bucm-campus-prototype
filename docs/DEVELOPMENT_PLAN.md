@@ -15,7 +15,7 @@
 
 ## 架构优化协作看板
 
-**AO-6B 校园登录已实现，等待用户审核。** AO-6C 至 AO-6E 尚未开始。所有任务先在 `codex/architecture-optimization` 集成和验证，起点为 `main@23f200a`（0.64 / code24）。不自动合入 main、发版或改版本。
+**AO-6C 图书馆已实现，等待用户审核。** AO-6D 和 AO-6E 尚未开始。所有任务先在 `codex/architecture-optimization` 集成和验证，起点为 `main@23f200a`（0.64 / code24）。不自动合入 main、发版或改版本。
 
 [任务单、分工与交接模板](ARCHITECTURE_PLAN.md) · [审查证据与验证缺口](STATUS.md#2026-12-12-架构审查) · [协作规范](PROJECT_MANAGEMENT.md)
 
@@ -27,8 +27,9 @@
 | [AO-4](ARCHITECTURE_PLAN.md#ao-4) | 会话代次、清理协调与适配器解耦 | AO-2 的失败回归已锁定 | Codex 负责会话、录播仓库接入与验证 | [已审核通过](STATUS.md#ao-4-会话代次与清理协调)，`e44e805` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48938035630) |
 | [AO-5](ARCHITECTURE_PLAN.md#ao-5) | 教务查询结果绑定试点 | AO-4 已审核通过 | Codex 负责平台、应用层与页面接入 | [已审核通过](STATUS.md#ao-5-教务查询结果绑定)，`c64897b` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48940257937) |
 | [AO-6A](ARCHITECTURE_PLAN.md#ao-6) | 课堂点播请求、来源分页与认证次数 | AO-5 已审核通过 | Codex 负责应用层、课程页接入与验证 | [已审核通过](STATUS.md#ao-6a-课堂点播与来源分页)，`b89268d` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48943353210) |
-| [AO-6B](ARCHITECTURE_PLAN.md#ao-6) | 校园登录单次恢复判断 | AO-6A 已审核通过 | Codex 负责应用层、登录页接入与验证 | [已实现，待审核](STATUS.md#ao-6b-校园登录单次恢复) |
-| [AO-6C 至 AO-6E](ARCHITECTURE_PLAN.md#ao-6) | 图书馆、课表、跨页与主壳 | 各分项单独确认 | 未分派 | 未开始 |
+| [AO-6B](ARCHITECTURE_PLAN.md#ao-6) | 校园登录单次恢复判断 | AO-6A 已审核通过 | Codex 负责应用层、登录页接入与验证 | [已审核通过](STATUS.md#ao-6b-校园登录单次恢复)，`a85769a` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48956185565) |
+| [AO-6C](ARCHITECTURE_PLAN.md#ao-6) | 图书馆预约、取消确认与写后查单 | AO-6B 已审核通过 | Codex 负责控制器、页面接入与验证 | [已实现，待审核](STATUS.md#ao-6c-图书馆确认与写后查单) |
+| [AO-6D 和 AO-6E](ARCHITECTURE_PLAN.md#ao-6) | 课表、跨页与主壳 | 各分项单独确认 | 未分派 | 未开始 |
 | [AO-7](ARCHITECTURE_PLAN.md#ao-7) | 原生通道职责与构建资源检查 | 相关通道契约稳定 | 未分派 | 未开始 |
 
 由集成负责人维护此表。按序逐阶段确认，前置条件满足不代表获准开工。派单时填写实际负责人和分项，完成后附 [STATUS](STATUS.md) 证据链接、提交及审核结论。已有真机跨天等独立待验事项仍按原计划跟踪。

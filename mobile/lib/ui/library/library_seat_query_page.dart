@@ -168,7 +168,10 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
   @override
   void initState() {
     super.initState();
-    _queries = LibrarySeatQueries(widget.reader ?? LibrarySeatReader());
+    _queries = LibrarySeatQueries(
+      widget.reader ?? LibrarySeatReader(),
+      now: _currentSchoolNow,
+    );
     final today = dateOnly(_currentSchoolNow());
     _date = today;
     _bookingBegin = calendarAdd(today, 1 - today.weekday);
@@ -393,19 +396,29 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     return _queries.loadBookings(_bookingBegin, _bookingEnd, page);
   }
 
-  Future<void> _openBookingsFor(DateTime date, {bool reload = true}) async {
-    if (_busy) return;
+  Future<void> _openBookingsFor(DateTime date, {bool reload = true}) {
     final begin = calendarAdd(date, 1 - date.weekday);
-    final end = calendarAdd(begin, 6);
+    return _openBookingQuery((
+      begin: begin,
+      end: calendarAdd(begin, 6),
+      page: 1,
+    ), reload: reload);
+  }
+
+  Future<void> _openBookingQuery(
+    LibraryBookingQuery query, {
+    bool reload = true,
+  }) async {
+    if (_busy) return;
     setState(() {
       _showBookings = true;
-      _bookingBegin = begin;
-      _bookingEnd = end;
-      _bookingPage = 1;
+      _bookingBegin = query.begin;
+      _bookingEnd = query.end;
+      _bookingPage = query.page;
       _selected = null;
     });
-    if (reload || _queries.bookings == null) {
-      await _queries.loadBookings(begin, end, 1);
+    if (reload || !_queries.hasBookingsFor(query)) {
+      await _loadBookings(query.page);
     }
   }
 
@@ -420,12 +433,15 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
   }
 
   Future<void> _recoverRead(int revision) async {
-    if (!_canRecoverRead || !schoolSessionEpoch.isCurrent(revision)) {
+    final read = _queries.recoverableRead;
+    if (!_canRecoverRead ||
+        !schoolSessionEpoch.isCurrent(revision) ||
+        read == null) {
       return;
     }
     if (!await CampusNativeLogin.hasSavedForRecovery() ||
         !_canRecoverRead ||
-        !_queries.needsLogin ||
+        read != _queries.recoverableRead ||
         !schoolSessionEpoch.isCurrent(revision)) {
       return;
     }
@@ -438,7 +454,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
   }) async {
     if (_busy || _queries.loading) return;
     final revision = schoolSessionEpoch.capture();
-    final interrupted = _queries.needsLogin ? _queries.submission : null;
+    final verification = _queries.verificationAfterLogin;
     bool current() =>
         mounted &&
         schoolSessionEpoch.isCurrent(revision) &&
@@ -477,26 +493,18 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     if (!mounted || !signedIn || !current()) return;
     showAppNotice(
       context,
-      interrupted != null || _showBookings
+      verification != null || _showBookings
           ? '校园账号登录成功，正在核对预约记录'
           : '校园账号登录成功，正在获取座位状态',
       success: true,
       bottomInset: _noticeBottomInset,
     );
-    if (interrupted != null) {
-      await _openBookingsFor(interrupted.request.date);
-      if (mounted &&
-          schoolSessionEpoch.isCurrent(revision) &&
-          _queries.bookings != null) {
-        _queries.clearSubmission();
-      }
+    if (verification != null) {
+      await _openBookingQuery(verification);
       return;
     }
     if (_showBookings) {
       await _loadBookings(_bookingPage);
-      if (mounted && schoolSessionEpoch.isCurrent(revision)) {
-        _queries.finishCancellationAuthentication();
-      }
       return;
     }
     await (_level == LibrarySelectionLevel.areaSeats && _area != null
@@ -779,24 +787,11 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
         ? '开始时间早于当前时间，请先调整开始时间。'
         : durationIssue;
     final area = _area;
-    final areaLabel = area?.label ?? '';
-    final ruleLines = _ruleLines(seat);
-    final proceed = await showLibraryConfirmReservationSheet(
-      context,
-      seat: seat,
-      areaLabel: areaLabel,
-      date: _date,
-      start: start,
-      end: end,
-      ruleLines: ruleLines,
-      blockingReason: blockingReason,
-    );
-
-    if (proceed != true || !mounted || _busy) return;
+    if (area == null) return;
     final request = LibraryBookingRequest(
-      areaId: area?.id ?? '',
-      areaName: area?.name ?? '',
-      areaLabel: areaLabel,
+      areaId: area.id,
+      areaName: area.name,
+      areaLabel: area.label,
       seatId: seat.id,
       seatLabel: seat.label,
       date: _date,
@@ -804,7 +799,34 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
       endMinutes: endMin,
       rule: seat.rule,
     );
-    final outcome = await _queries.submitReservation(request);
+    final confirmation = _queries.confirmationFor(request);
+    final ruleLines = _ruleLines(seat);
+    final proceed = await showLibraryConfirmReservationSheet(
+      context,
+      seat: seat,
+      areaLabel: request.areaLabel,
+      date: request.date,
+      start: start,
+      end: end,
+      ruleLines: ruleLines,
+      blockingReason: blockingReason,
+    );
+
+    if (proceed != true || !mounted || _busy) return;
+    final outcome = await _queries.submitReservation(
+      confirmation,
+      stillSelected: () =>
+          mounted &&
+          widget.active &&
+          !widget.demo &&
+          !_showBookings &&
+          _level == LibrarySelectionLevel.areaSeats &&
+          _area?.id == request.areaId &&
+          _selected == request.seatId &&
+          _date == request.date &&
+          _start == start &&
+          _end == end,
+    );
     if (!mounted || outcome == null) return;
     setState(() => _selected = null);
   }
@@ -1512,18 +1534,20 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
 
   Future<void> _confirmCancellation(LibraryBooking row) async {
     if (_busy || !_queries.canCancelBooking(row)) return;
-    final page = _bookingPage;
-    final begin = _bookingBegin, end = _bookingEnd;
+    final confirmation = _queries.confirmationFor(row);
     final proceed = await showLibraryConfirmCancelSheet(context, booking: row);
     if (proceed != true ||
         !mounted ||
         _busy ||
-        !_showBookings ||
-        page != _bookingPage ||
-        begin != _bookingBegin ||
-        end != _bookingEnd) {
+        !widget.active ||
+        widget.demo ||
+        !_showBookings) {
       return;
     }
-    await _queries.cancelBooking(row, begin, end, page);
+    await _queries.cancelBooking(confirmation, (
+      begin: _bookingBegin,
+      end: _bookingEnd,
+      page: _bookingPage,
+    ));
   }
 }

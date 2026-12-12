@@ -998,8 +998,10 @@ void main() {
       addTearDown(queries.dispose);
       final day = DateTime(2099, 10, 10);
       await queries.loadBookings(day, day, 1);
-      final running = queries.cancelBooking(cancellationFixture, day, day, 1);
-      await queries.cancelBooking(cancellationFixture, day, day, 1);
+      final confirmation = queries.confirmationFor(cancellationFixture);
+      final query = (begin: day, end: day, page: 1);
+      final running = queries.cancelBooking(confirmation, query);
+      await queries.cancelBooking(confirmation, query);
       reply.complete(const LibraryWriteResult(LibraryWriteStatus.ok));
       await running;
       expect(reader.cancelCalls, 1);
@@ -1020,8 +1022,15 @@ void main() {
       addTearDown(queries.dispose);
       final day = DateTime(2099, 10, 10);
       await queries.loadBookings(day, day, 1);
-      await queries.cancelBooking(cancellationFixture, day, day, 1);
-      await queries.cancelBooking(cancellationFixture, day, day, 1);
+      final query = (begin: day, end: day, page: 1);
+      await queries.cancelBooking(
+        queries.confirmationFor(cancellationFixture),
+        query,
+      );
+      await queries.cancelBooking(
+        queries.confirmationFor(cancellationFixture),
+        query,
+      );
       expect(reader.cancelCalls, 1);
       expect(queries.cancellation?.status, LibraryWriteStatus.uncertain);
       expect(queries.cancellation?.removed, false);
@@ -1047,7 +1056,11 @@ void main() {
       addTearDown(queries.dispose);
       final day = DateTime(2000, 10, 10);
       await queries.loadBookings(day, day, 1);
-      await queries.cancelBooking(expired, day, day, 1);
+      await queries.cancelBooking(queries.confirmationFor(expired), (
+        begin: day,
+        end: day,
+        page: 1,
+      ));
       expect(reader.cancelCalls, 0);
     },
   );
@@ -1689,6 +1702,245 @@ void main() {
     },
   );
 
+  final reservation = LibraryBookingRequest(
+    areaId: '32',
+    areaName: '二层北区',
+    areaLabel: '二层 · 二层北区',
+    seatId: '100',
+    seatLabel: 'N001',
+    date: day,
+    startMinutes: 510,
+    endMinutes: 1320,
+  );
+
+  for (final change in ['logout', 'start passed', 'seat renamed']) {
+    testWidgets(
+      'reservation confirmation rejects $change while the sheet is open',
+      variant: androidOnly,
+      (tester) async {
+        var now = DateTime(2026, 10, 10, 8);
+        var label = 'N001';
+        var reads = 0;
+        final reader = FakeLibrarySeatReader()
+          ..onSeats = (_, _) async {
+            reads++;
+            return [seat(id: '100', label: label)];
+          };
+        await tester.pumpWidget(wrapLibraryPage(reader, now: () => now));
+        await tester.pumpAndSettle();
+        await enterLibraryArea(tester);
+        await reveal(tester, find.text('N001'));
+        await tester.tap(find.text('N001'));
+        await tester.pumpAndSettle();
+        await reveal(tester, find.text('确认预约'));
+        await tester.tap(find.text('确认预约'));
+        await tester.pumpAndSettle();
+        final before = reads;
+        switch (change) {
+          case 'logout':
+            invalidateSchoolSession();
+          case 'start passed':
+            now = DateTime(2026, 10, 10, 8, 31);
+          case 'seat renamed':
+            label = 'N002';
+        }
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('确认提交预约'));
+        await tester.pumpAndSettle();
+        expect(reader.reserveCalls, 0);
+        expect(reads, before + (change == 'seat renamed' ? 1 : 0));
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  test('a matching booking number alone does not confirm the wrong slot', () {
+    for (final row in const [
+      LibraryBooking(
+        '5566',
+        '二层北区',
+        'N002',
+        '2026-10-10 08:30',
+        '2026-10-10 22:00',
+        2,
+      ),
+      LibraryBooking(
+        '5566',
+        '二层北区',
+        'N001',
+        '2026-10-11 08:30',
+        '2026-10-11 22:00',
+        2,
+      ),
+      LibraryBooking(
+        '5566',
+        '二层北区',
+        'N001',
+        '2026-10-10 08:30',
+        '2026-10-10 21:00',
+        2,
+      ),
+    ]) {
+      expect(reservation.matchesBooking(row, bookingId: '5566'), isFalse);
+    }
+  });
+
+  for (final change in ['selection', 'logout', 'clock', 'rule']) {
+    test('reservation precheck revalidates $change before sending', () async {
+      var selected = true;
+      var now = day;
+      final reader = FakeLibrarySeatReader();
+      final queries = LibrarySeatQueries(reader, now: () => now);
+      addTearDown(queries.dispose);
+      final confirmation = queries.confirmationFor(reservation);
+      final result = queries.submitReservation(
+        confirmation,
+        stillSelected: () => selected,
+      );
+      if (change == 'selection') selected = false;
+      if (change == 'logout') invalidateSchoolSession();
+      if (change == 'clock') now = calendarAdd(day, 1);
+      reader.pending.single.complete([
+        seat(
+          id: '100',
+          label: 'N001',
+          rule: change == 'rule' ? const LibrarySeatRule(maxMinutes: 60) : null,
+        ),
+      ]);
+      await result;
+      expect(reader.reserveCalls, 0);
+      expect(queries.submitting, isFalse);
+    });
+  }
+
+  test('read recovery is scoped to one area or seat query', () async {
+    final reader = FakeLibrarySeatReader()
+      ..onAreas = (() async => throw LibraryReadFailure.login)
+      ..onSeats = ((_, _) async => throw LibraryReadFailure.login)
+      ..onBookings = (_, _, _) async => throw LibraryReadFailure.login;
+    final queries = LibrarySeatQueries(reader);
+    addTearDown(queries.dispose);
+    await queries.loadAreas();
+    final first = queries.recoverableRead;
+    expect(first, isNotNull);
+    await queries.loadSeats('32', day);
+    expect(queries.recoverableRead, isNotNull);
+    expect(queries.recoverableRead, isNot(same(first)));
+    await queries.loadBookings(day, day, 1);
+    expect(queries.recoverableRead, isNull);
+    expect(queries.verificationAfterLogin, isNull);
+  });
+
+  test(
+    'interrupted verification survives repeated login and ignores another page',
+    () async {
+      final reader = FakeLibrarySeatReader()
+        ..onSeats = ((_, _) async => [seat(id: '100', label: 'N001')])
+        ..onReserve = ((_, _, _, _) async =>
+            const LibraryWriteResult(LibraryWriteStatus.uncertain))
+        ..onBookings = (_, _, _) async => throw LibraryReadFailure.login;
+      final queries = LibrarySeatQueries(reader, now: () => day);
+      addTearDown(queries.dispose);
+      final confirmation = queries.confirmationFor(reservation);
+      final query = (
+        begin: reservation.weekBegin,
+        end: reservation.weekEnd,
+        page: 1,
+      );
+      await queries.submitReservation(confirmation, stillSelected: () => true);
+      expect(queries.verificationAfterLogin, query);
+      expect(queries.recoverableRead, isNull);
+      await queries.resetReaderForAuthentication();
+      await queries.loadBookings(query.begin, query.end, 1);
+      expect(queries.verificationAfterLogin, query);
+      reader.onBookings = (_, _, page) async =>
+          LibraryBookingPage(const [], false, page: page);
+      await queries.loadBookings(query.begin, query.end, 2);
+      expect(queries.submission?.kind, LibrarySubmissionKind.uncertain);
+      await queries.loadBookings(query.begin, query.end, 1);
+      expect(queries.submission, isNull);
+      await queries.submitReservation(confirmation, stillSelected: () => true);
+      expect(reader.reserveCalls, 1);
+      expect(reader.cancelCalls, 0);
+    },
+  );
+
+  test(
+    'cancel recovery requires the original page and a new confirmation',
+    () async {
+      final reader = FakeLibrarySeatReader()
+        ..onBookings = ((_, _, page) async =>
+            LibraryBookingPage([cancellationFixture], false, page: page))
+        ..onCancelBooking = (_) async =>
+            const LibraryWriteResult(LibraryWriteStatus.login);
+      final queries = LibrarySeatQueries(reader);
+      addTearDown(queries.dispose);
+      final query = (begin: day, end: calendarAdd(day, 3), page: 2);
+      await queries.loadBookings(query.begin, query.end, 2);
+      final confirmation = queries.confirmationFor(cancellationFixture);
+      await queries.cancelBooking(confirmation, query);
+      expect(queries.verificationAfterLogin, query);
+      await queries.loadBookings(query.begin, query.end, 1);
+      expect(queries.canCancelBooking(cancellationFixture), isFalse);
+      await queries.loadBookings(query.begin, query.end, 2);
+      expect(queries.canCancelBooking(cancellationFixture), isTrue);
+      await queries.cancelBooking(confirmation, query);
+      expect(reader.cancelCalls, 1);
+      expect(reader.reserveCalls, 0);
+    },
+  );
+
+  for (final lostResponse in [false, true]) {
+    test(
+      'uncertain reservation checks only its week (lost=$lostResponse)',
+      () async {
+        final reads = <(DateTime, DateTime, int)>[];
+        final reader = FakeLibrarySeatReader()
+          ..onSeats = ((_, _) async => [seat(id: '100', label: 'N001')])
+          ..onReserve = (_, _, _, _) async {
+            if (lostResponse) throw TimeoutException('synthetic');
+            return const LibraryWriteResult(LibraryWriteStatus.uncertain);
+          }
+          ..onBookings = (begin, end, page) async {
+            reads.add((begin, end, page));
+            return LibraryBookingPage(const [], false, page: page);
+          };
+        final queries = LibrarySeatQueries(reader, now: () => day);
+        addTearDown(queries.dispose);
+        final confirmation = queries.confirmationFor(reservation);
+        final outcome = await queries.submitReservation(
+          confirmation,
+          stillSelected: () => true,
+        );
+        await queries.submitReservation(
+          confirmation,
+          stillSelected: () => true,
+        );
+        expect(outcome?.kind, LibrarySubmissionKind.uncertain);
+        expect(reads, [(reservation.weekBegin, reservation.weekEnd, 1)]);
+        expect(reader.reserveCalls, 1);
+        expect(reader.cancelCalls, 0);
+      },
+    );
+  }
+
+  test('cancellation rejects a range other than the loaded list', () async {
+    final reader = FakeLibrarySeatReader()
+      ..onBookings = ((_, _, page) async =>
+          LibraryBookingPage([cancellationFixture], false, page: page))
+      ..onCancelBooking = (_) async =>
+          const LibraryWriteResult(LibraryWriteStatus.ok);
+    final queries = LibrarySeatQueries(reader);
+    addTearDown(queries.dispose);
+    await queries.loadBookings(day, day, 2);
+    await queries.cancelBooking(queries.confirmationFor(cancellationFixture), (
+      begin: day,
+      end: calendarAdd(day, 1),
+      page: 2,
+    ));
+    expect(reader.cancelCalls, 0);
+  });
+
   test('duplicate submitReservation calls send only one write', () async {
     final writeCompleter = Completer<LibraryWriteResult>();
     final reader = FakeLibrarySeatReader()
@@ -1704,27 +1956,30 @@ void main() {
           2,
         ),
       ], false));
-    final controller = LibrarySeatQueries(reader);
+    final controller = LibrarySeatQueries(reader, now: () => day);
     addTearDown(controller.dispose);
 
-    final req = LibraryBookingRequest(
-      areaId: '32',
-      areaName: '二层北区',
-      areaLabel: '二层 · 二层北区',
-      seatId: '100',
-      seatLabel: 'N001',
-      date: day,
-      startMinutes: 510,
-      endMinutes: 1320,
+    final confirmation = controller.confirmationFor(reservation);
+    final first = controller.submitReservation(
+      confirmation,
+      stillSelected: () => true,
     );
-
-    final first = controller.submitReservation(req);
-    final second = await controller.submitReservation(req);
+    final second = await controller.submitReservation(
+      confirmation,
+      stillSelected: () => true,
+    );
     expect(second, isNull);
     writeCompleter.complete(
       const LibraryWriteResult(LibraryWriteStatus.ok, bookingId: '5566'),
     );
     final outcome = await first;
+    expect(
+      await controller.submitReservation(
+        confirmation,
+        stillSelected: () => true,
+      ),
+      isNull,
+    );
     expect(reader.reserveCalls, 1);
     expect(outcome?.kind, LibrarySubmissionKind.confirmed);
   });
