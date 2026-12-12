@@ -51,6 +51,8 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 
 **U4 系统安装**。同一控制器管理 `InstallPhase` 与显式安装、授权动作。平台层复用下载元数据，`AppChannel` 异步调用 `UpdateApkVerifier` 复验最终文件，`UpdateInstaller` 与 `MainActivity` 处理前台、授权往返、单文件读取和系统安装结果。取消不清理，复验失败清理，安装期间禁止替换或清理。入口与验证见[更新协议](APP_UPDATE.md#u4-系统安装)及 `update_install_test.dart`。
 
+**U5 正式镜像**。[发布操作](APP_UPDATE.md#u5-正式镜像操作顺序)复用原双包报告和生成器。Windows 可选 `scripts/update_key.ps1` 保护与使用本地签名密钥。`scripts/check_update_mirror.py` 只读核验，调用 `scripts/VerifyUpdate.java` 复用 Android 验签实现，再对照生成器和本地原包校验正文与匿名续传结果。发布权限和真实网络均不进入 CI。
+
 下表代码路径相对于`mobile/lib/`，测试相对于`mobile/test/`。新增计算先检索此表及源码；页面不重复实现已登记的规则。
 
 | 能力 | 当前业务入口/职责 | 代表测试 |

@@ -67,6 +67,21 @@ flutter test --no-pub integration_test/update_download_test.dart -d $isolatedEmu
 
 模块命令默认跑其默认配置；目录直取相关模块用`--direct-catalog`加跑现有直取专项。`--all`总是包括该专项，`--changed`选中目录相关消费者时自动加入；不能把默认跳过的直取用例当作通过。
 
+### U5 正式镜像
+
+离线回归使用 `python scripts/check.py --module update --module docs`。镜像检查使用 JDK 17+、Python 和本机已核定的[发布文件](APP_UPDATE.md#u5-正式镜像操作顺序)。`$folder` 是含原始 APK 和 build-metadata.json 的目录，`$bundle` 是含本地 public.json 与 android 子目录的目录，`$minSdk` 来自两包实测。单次完整回读消耗两份 APK 大小的流量。
+
+```powershell
+$inputs = @('--artifacts', $folder, '--bundle', $bundle, '--min-sdk', $minSdk)
+python scripts/check_update_mirror.py @inputs --phase assets
+if ($LASTEXITCODE) { throw '附件或本地签名校验失败，不切换清单' }
+# 此处由发布人按授权切换清单，再单独执行以下命令
+python scripts/check_update_mirror.py @inputs --phase feeds
+if ($LASTEXITCODE) { throw '清单回读失败' }
+```
+
+切换网络后使用 `python scripts/check_update_mirror.py @inputs --phase online` 一次完成清单和 APK 核验。只访问固定正式源，清单不得跳转。每个 APK 分两段请求，第二段从原始地址重新发起，要求准确的 206 范围、长度与合并摘要。记录网络类别、日期和结果，不记录网络标识或临时链接。该检查不负责上传、切网、安装或验证手机系统权限。
+
 ## 可复用调试场景
 
 所有场景复用check_plan和同一个Runner；报告注明flow及实际步骤/退出码，不另建一套测试框架。

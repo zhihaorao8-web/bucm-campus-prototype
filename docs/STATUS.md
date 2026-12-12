@@ -13,9 +13,19 @@
 
 ## 应用更新 U5
 
-- 签名工具变更后，Python 55 项、Flutter 静态分析及更新模块 29 项通过。合成测试不访问正式密钥。
-
 2026-12-13，基于 U4 的 `2c64ca8`。已核定正式清单密钥 ID `xiaoxinger-prod-01`，P-256 SPKI 的 SHA-256 为 `81d716c80ee5052932baee41f4b57343b48030c64e75ff89f6f302a6899df921`。Windows 当前用户保护后重开公钥一致，两份正式清单在本机签名自验通过。未修改 APK 签名或默认构建配置。
+
+- 签名工具（`206dbcb`）变更后，Python 55 项、Flutter 静态分析及更新模块 29 项通过。合成测试不访问正式密钥。
+- [GitHub 原始预发布](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.64) 指向源码 `7559828b865678378c1ce09e8588f92293ecef45`。匿名 GitHub API 限流后使用 gh 读取[同一运行](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47893896417)及任务，quality 和 dual-preview 成功。重跑双包检查，生成报告与原始报告逐字节一致，原包、报告及 SHA256SUMS 与 GitHub 附件摘要一致。
+- [CNB 预发布](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.64) 标签指向镜像仓库 `7415084b`，未移动 GitHub 标签。先回读两个附件，再依次提交 [latest.json](https://cnb.cool/xiaoxinger/releases/-/git/raw/main/android/latest.json)（`38fddf00`）及 [debug.json](https://cnb.cool/xiaoxinger/releases/-/git/raw/main/android/debug.json)（`cff46191`），均为 production、序号 1、0.64 / code24、minSdk 26。
+
+| 通道 | 字节 | APK SHA-256 | 校园网 | 运营商 |
+|---|---:|---|---:|---:|
+| release | 70,463,740 | `67699e99c128c95fc3dd060eeddc20a2df92b707450aec30c9728cfbea6f3369` | 14.49 秒 | 14.78 秒 |
+| debug | 184,790,976 | `141981b4d03c163dbef99ca6382c63d0bf9529705bbf92518a74b4c82aecdf01` | 35.81 秒 | 37.28 秒 |
+
+- 用户确认网络类别并手动切换。两条电脑直连网络均匿名回读双包，各两段 206，摘要一致。两份清单与签名原件逐字节一致，均通过 Android 验签类的宿主 JVM 核验。另用 Dart 实际解析器读取两份线上清单，模拟 code23、24、25 分别得到可更新、当前版本、降级。耗时为各一次回读样本。
+- 按 `--changed --base 2c64ca8` 执行宿主回归。Python 60 项、Java 5 组、Node 15 组、Flutter 静态分析通过，Flutter 默认 805 通过、16 跳过，直取专项 24 通过。未在物理手机上执行线上升级，0.64 本身没有应用内更新功能。
 
 ## 应用更新 U4
 
