@@ -400,7 +400,7 @@ class _AppShellState extends ConsumerState<AppShell>
 
   void _maybeShowDownloadReadyNotice(String versionName) {
     if (!_isShellForegroundIdleSafe()) return;
-    message('小杏er $versionName 安装包已校验，可在项目信息中查看', success: true);
+    message('小杏er $versionName 安装包已校验，可在项目信息中确认安装', success: true);
   }
 
   bool _canPresentAutomaticUpdate() {

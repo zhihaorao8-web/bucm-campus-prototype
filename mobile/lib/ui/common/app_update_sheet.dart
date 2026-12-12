@@ -62,7 +62,17 @@ String appUpdateSettingsSummary(AppUpdateState state) {
       DownloadPhase.downloading => '正在下载 ${manifest.versionName}（$percent%）',
       DownloadPhase.paused => '下载已暂停（$percent%）',
       DownloadPhase.verifying => '正在校验安装包…',
-      DownloadPhase.ready => '安装包已校验（${manifest.versionName}）',
+      DownloadPhase.ready => switch (state.install) {
+        InstallPhase.idle => '安装包已校验，可确认安装（${manifest.versionName}）',
+        InstallPhase.checking => '正在复验安装包…',
+        InstallPhase.needsPermission => '需要系统安装授权（${manifest.versionName}）',
+        InstallPhase.authorizing => '正在前往系统授权…',
+        InstallPhase.denied => '未授予安装权限（${manifest.versionName}）',
+        InstallPhase.authorized => '已获授权，待确认安装（${manifest.versionName}）',
+        InstallPhase.installing => '正在打开系统安装器…',
+        InstallPhase.cancelled => '安装未完成，可继续安装（${manifest.versionName}）',
+        InstallPhase.unavailable => '系统安装暂不可用',
+      },
       DownloadPhase.networkError =>
         state.download.bytes > 0 ? '下载中断，可继续（$percent%）' : '下载中断，可重试',
       DownloadPhase.storageError => '下载失败（存储异常）',
@@ -213,6 +223,8 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
   bool _busy = false;
   bool _pauseRequested = false;
   DownloadPhase? _startRequestedPhase;
+  InstallPhase? _installRequestedPhase;
+  InstallPhase? _authorizeRequestedPhase;
   String? _inlineError;
 
   bool _isCurrentTarget(AppUpdateState state) =>
@@ -274,9 +286,78 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
     ref.read(appUpdateProvider.notifier).pauseDownload();
   }
 
+  void _installUpdate() {
+    final current = ref.read(appUpdateProvider);
+    if (_busy ||
+        !_isCurrentTarget(current) ||
+        current.download.phase != DownloadPhase.ready) {
+      return;
+    }
+    final install = current.install;
+    if (install.busy ||
+        install == InstallPhase.needsPermission ||
+        install == InstallPhase.denied ||
+        _installRequestedPhase == install) {
+      return;
+    }
+    widget.onExplicitAction();
+    setState(() {
+      _installRequestedPhase = install;
+      _inlineError = null;
+    });
+    unawaited(() async {
+      try {
+        await ref.read(appUpdateProvider.notifier).installUpdate();
+      } catch (_) {
+        // Install results are published via AppUpdateState.install / download.
+      } finally {
+        if (mounted && _installRequestedPhase == install) {
+          setState(() => _installRequestedPhase = null);
+        }
+      }
+    }());
+  }
+
+  void _openInstallSettings() {
+    final current = ref.read(appUpdateProvider);
+    if (_busy ||
+        !_isCurrentTarget(current) ||
+        current.download.phase != DownloadPhase.ready) {
+      return;
+    }
+    final install = current.install;
+    if ((install != InstallPhase.needsPermission &&
+            install != InstallPhase.denied) ||
+        _authorizeRequestedPhase == install) {
+      return;
+    }
+    widget.onExplicitAction();
+    setState(() {
+      _authorizeRequestedPhase = install;
+      _inlineError = null;
+    });
+    unawaited(() async {
+      try {
+        await ref.read(appUpdateProvider.notifier).openInstallSettings();
+      } catch (_) {
+        // Authorization results are published via AppUpdateState.install.
+      } finally {
+        if (mounted && _authorizeRequestedPhase == install) {
+          setState(() => _authorizeRequestedPhase = null);
+        }
+      }
+    }());
+  }
+
   Future<void> _cancelDownload({bool cleanup = false}) async {
     final current = ref.read(appUpdateProvider);
-    if (_busy || !_isCurrentTarget(current) || !current.download.active) return;
+    if (_busy ||
+        !_isCurrentTarget(current) ||
+        !current.download.active ||
+        (current.download.phase == DownloadPhase.ready &&
+            current.install.busy)) {
+      return;
+    }
     setState(() {
       _busy = true;
       _inlineError = null;
@@ -297,6 +378,8 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
     setState(() {
       _busy = false;
       _startRequestedPhase = null;
+      _installRequestedPhase = null;
+      _authorizeRequestedPhase = null;
       _pauseRequested = false;
     });
     if (cleanup) {
@@ -305,7 +388,13 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
   }
 
   Future<void> _openRelease() async {
-    if (_busy || !_isCurrentTarget(ref.read(appUpdateProvider))) return;
+    final current = ref.read(appUpdateProvider);
+    if (_busy ||
+        !_isCurrentTarget(current) ||
+        (current.download.phase == DownloadPhase.ready &&
+            current.install.busy)) {
+      return;
+    }
     setState(() {
       _busy = true;
       _inlineError = null;
@@ -404,15 +493,33 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
         (!checkingSame && update.status != UpdateStatus.available);
     final download = matchesManifest ? update.download : const UpdateDownload();
     final phase = download.phase;
+    final install = matchesManifest && phase == DownloadPhase.ready
+        ? update.install
+        : InstallPhase.idle;
+    final installBusy = phase == DownloadPhase.ready && install.busy;
     if (phase != DownloadPhase.downloading && _pauseRequested) {
       _pauseRequested = false;
     }
     if (_startRequestedPhase != null && phase != _startRequestedPhase) {
       _startRequestedPhase = null;
     }
+    if (_installRequestedPhase != null &&
+        (phase != DownloadPhase.ready || install != _installRequestedPhase)) {
+      _installRequestedPhase = null;
+    }
+    if (_authorizeRequestedPhase != null &&
+        (phase != DownloadPhase.ready || install != _authorizeRequestedPhase)) {
+      _authorizeRequestedPhase = null;
+    }
     final canAct = !_busy && !stale && !checkingSame;
     final canStart = canAct && _startRequestedPhase != phase;
     final canPause = canAct && !_pauseRequested;
+    final canInstall =
+        canAct && !installBusy && _installRequestedPhase != install;
+    final canAuthorize =
+        canAct && !installBusy && _authorizeRequestedPhase != install;
+    final canCleanup = canAct && !installBusy;
+    final canBrowser = canAct && !installBusy;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final screen = MediaQuery.sizeOf(context);
@@ -563,24 +670,112 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
               onPressed: canAct ? () => _cancelDownload() : null,
             );
           case DownloadPhase.ready:
-            return buildPair(
-              AppActionButton(
-                key: const ValueKey('update-sheet-done-close'),
-                label: '关闭',
-                icon: AppIcons.check,
-                prominent: true,
-                expand: true,
-                onPressed: _busy ? null : () => Navigator.of(context).pop(),
-              ),
-              AppActionButton(
-                key: const ValueKey('update-sheet-cleanup'),
-                label: '清理安装包',
-                icon: AppIcons.trash,
-                outlined: true,
-                expand: true,
-                onPressed: canAct ? () => _cancelDownload(cleanup: true) : null,
-              ),
-              stackSecondary,
+            final closeButton = AppActionButton(
+              key: const ValueKey('update-sheet-done-close'),
+              label: '关闭',
+              icon: AppIcons.close,
+              outlined: true,
+              expand: true,
+              onPressed: _busy ? null : () => Navigator.of(context).pop(),
+            );
+            final cleanupButton = AppActionButton(
+              key: const ValueKey('update-sheet-cleanup'),
+              label: '清理安装包',
+              icon: AppIcons.trash,
+              outlined: true,
+              expand: true,
+              onPressed: canCleanup
+                  ? () => _cancelDownload(cleanup: true)
+                  : null,
+            );
+            if (installBusy) {
+              final busyButton = switch (install) {
+                InstallPhase.checking => AppActionButton(
+                  key: const ValueKey('update-sheet-install'),
+                  label: '正在复验…',
+                  icon: AppIcons.check,
+                  prominent: true,
+                  expand: true,
+                  onPressed: null,
+                ),
+                InstallPhase.authorizing => AppActionButton(
+                  key: const ValueKey('update-sheet-authorize'),
+                  label: '等待系统授权…',
+                  icon: AppIcons.sliders,
+                  prominent: true,
+                  expand: true,
+                  onPressed: null,
+                ),
+                InstallPhase.installing => AppActionButton(
+                  key: const ValueKey('update-sheet-install'),
+                  label: '系统安装中…',
+                  icon: AppIcons.download,
+                  prominent: true,
+                  expand: true,
+                  onPressed: null,
+                ),
+                _ => AppActionButton(
+                  key: const ValueKey('update-sheet-install'),
+                  label: '确认安装',
+                  icon: AppIcons.check,
+                  prominent: true,
+                  expand: true,
+                  onPressed: null,
+                ),
+              };
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  busyButton,
+                  const SizedBox(height: AppSpace.sm),
+                  buildPair(cleanupButton, closeButton, stackSecondary),
+                ],
+              );
+            }
+            final needsAuthAction =
+                install == InstallPhase.needsPermission ||
+                install == InstallPhase.denied;
+            final primaryAction = needsAuthAction
+                ? AppActionButton(
+                    key: const ValueKey('update-sheet-authorize'),
+                    label: '前往系统授权',
+                    icon: AppIcons.sliders,
+                    prominent: true,
+                    expand: true,
+                    onPressed: canAuthorize ? _openInstallSettings : null,
+                  )
+                : AppActionButton(
+                    key: const ValueKey('update-sheet-install'),
+                    label: switch (install) {
+                      InstallPhase.cancelled => '继续安装',
+                      InstallPhase.unavailable => '重试安装',
+                      _ => '确认安装',
+                    },
+                    icon: switch (install) {
+                      InstallPhase.unavailable => AppIcons.refresh,
+                      _ => AppIcons.check,
+                    },
+                    prominent: true,
+                    expand: true,
+                    onPressed: canInstall ? _installUpdate : null,
+                  );
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                primaryAction,
+                const SizedBox(height: AppSpace.sm),
+                AppActionButton(
+                  key: const ValueKey('update-sheet-download'),
+                  label: '前往浏览器下载',
+                  icon: AppIcons.globe,
+                  expand: true,
+                  onPressed: canBrowser ? _openRelease : null,
+                ),
+                const SizedBox(height: AppSpace.sm),
+                buildPair(cleanupButton, closeButton, stackSecondary),
+              ],
             );
           case DownloadPhase.networkError:
           case DownloadPhase.invalid:
@@ -656,6 +851,7 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
         _DownloadProgressCard(
           key: const ValueKey('update-sheet-download-card'),
           download: download,
+          install: install,
           totalBytes: manifest.size,
           policy: policy,
           compactTitle: compactTitle,
@@ -762,7 +958,7 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
       ),
       const SizedBox(height: AppSpace.md),
       Text(
-        '支持应用内下载并校验安装包，也可通过系统浏览器打开官方发布页下载；当前不提供应用内安装。',
+        '支持应用内下载、校验并经本人确认后交由 Android 系统安装器升级，也可通过系统浏览器打开官方发布页下载。',
         style: theme.textTheme.bodySmall?.copyWith(
           color: helperColor,
           height: 1.45,
@@ -789,7 +985,17 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
       DownloadPhase.downloading => compactTitle ? '正在下载' : '正在下载更新',
       DownloadPhase.paused => compactTitle ? '下载暂停' : '下载已暂停',
       DownloadPhase.verifying => compactTitle ? '正在校验' : '正在校验安装包',
-      DownloadPhase.ready => compactTitle ? '已校验' : '安装包已校验',
+      DownloadPhase.ready => switch (install) {
+        InstallPhase.idle => compactTitle ? '已校验' : '安装包已校验',
+        InstallPhase.checking => compactTitle ? '正在复验' : '正在复验安装包',
+        InstallPhase.needsPermission => compactTitle ? '需要授权' : '需要安装授权',
+        InstallPhase.authorizing => compactTitle ? '等待授权' : '等待系统授权',
+        InstallPhase.denied => compactTitle ? '未获授权' : '未授予安装权限',
+        InstallPhase.authorized => compactTitle ? '已获授权' : '已获安装授权',
+        InstallPhase.installing => compactTitle ? '正在安装' : '正在打开安装器',
+        InstallPhase.cancelled => compactTitle ? '安装取消' : '安装未完成',
+        InstallPhase.unavailable => compactTitle ? '无法安装' : '系统安装不可用',
+      },
       DownloadPhase.networkError ||
       DownloadPhase.storageError ||
       DownloadPhase.invalid => compactTitle ? '下载失败' : '下载未完成',
@@ -871,12 +1077,14 @@ class _DownloadProgressCard extends StatelessWidget {
   const _DownloadProgressCard({
     super.key,
     required this.download,
+    required this.install,
     required this.totalBytes,
     required this.policy,
     required this.compactTitle,
   });
 
   final UpdateDownload download;
+  final InstallPhase install;
   final int totalBytes;
   final AppVisualPolicy policy;
   final bool compactTitle;
@@ -890,11 +1098,17 @@ class _DownloadProgressCard extends StatelessWidget {
     final percent = downloadProgressPercent(download, totalBytes);
     final downloadedText = formatUpdateSize(download.bytes);
     final totalText = formatUpdateSize(totalBytes);
+    final isReady = phase == DownloadPhase.ready;
+    final installBusy = isReady && install.busy;
+    final isInstallError =
+        isReady &&
+        (install == InstallPhase.denied || install == InstallPhase.unavailable);
     final isError =
         phase == DownloadPhase.networkError ||
         phase == DownloadPhase.storageError ||
-        phase == DownloadPhase.invalid;
-    final isReady = phase == DownloadPhase.ready;
+        phase == DownloadPhase.invalid ||
+        isInstallError;
+    final isReadyAccent = isReady && !isError && !installBusy;
 
     final background = isError
         ? colors.errorContainer
@@ -902,7 +1116,7 @@ class _DownloadProgressCard extends StatelessWidget {
     final foreground = isError ? colors.onErrorContainer : colors.onSurface;
     final secondaryForeground = isError
         ? colors.onErrorContainer
-        : (isReady || policy.highContrast)
+        : (isReadyAccent || policy.highContrast)
         ? colors.onSurface
         : colors.onSurfaceVariant;
     final iconColor = isError
@@ -916,14 +1130,14 @@ class _DownloadProgressCard extends StatelessWidget {
         ? (policy.highContrast
               ? colors.error
               : colors.error.withValues(alpha: 0.45))
-        : isReady
+        : isReadyAccent
         ? (policy.highContrast
               ? colors.primary
               : colors.primary.withValues(alpha: 0.55))
         : (policy.highContrast ? colors.outline : colors.outlineVariant);
     final borderWidth = policy.highContrast
-        ? (isReady || isError ? 1.2 : 1.0)
-        : (isReady || isError ? 0.9 : 0.6);
+        ? (isReadyAccent || isError ? 1.2 : 1.0)
+        : (isReadyAccent || isError ? 0.9 : 0.6);
 
     final (icon, title, detail) = switch (phase) {
       DownloadPhase.downloading => (
@@ -941,11 +1155,71 @@ class _DownloadProgressCard extends StatelessWidget {
         compactTitle ? '核对文件' : '正在核对文件',
         '正在核对安装包大小、SHA-256 摘要与签名证书，请稍候…',
       ),
-      DownloadPhase.ready => (
-        AppIcons.check,
-        '校验通过',
-        '已完成大小、摘要与证书校验。当前暂不提供应用内安装，可按需清理安装包或关闭窗口。',
-      ),
+      DownloadPhase.ready => switch (install) {
+        InstallPhase.idle => (
+          AppIcons.check,
+          '校验通过',
+          compactTitle
+              ? '可点「确认安装」升级，也可清理或稍后关闭。'
+              : '已完成大小、摘要与证书校验。点击「确认安装」交由 Android 系统安装器升级，也可清理安装包或稍后关闭。',
+        ),
+        InstallPhase.checking => (
+          AppIcons.check,
+          compactTitle ? '复验文件' : '安装前复验',
+          compactTitle
+              ? '正在复验安装包，可随时关闭。'
+              : '正在重新核对本地安装包的大小、摘要与签名，请稍候；此窗口可随时关闭。',
+        ),
+        InstallPhase.needsPermission => (
+          AppIcons.sliders,
+          compactTitle ? '安装授权' : '允许安装未知应用',
+          compactTitle
+              ? '仅用于安装小杏er更新，可取消或用浏览器。'
+              : '仅用于调起 Android 系统安装器安装已校验的小杏er更新包。你可前往系统设置开启权限，也可取消并改用浏览器下载。',
+        ),
+        InstallPhase.authorizing => (
+          AppIcons.sliders,
+          compactTitle ? '系统授权中' : '正在前往系统设置',
+          compactTitle
+              ? '请在系统设置授权，返回后仍需确认安装。'
+              : '请在系统设置中决定是否允许本应用安装更新，返回后仍需本人再次点击确认安装；可随时关闭此窗口。',
+        ),
+        InstallPhase.denied => (
+          AppIcons.info,
+          compactTitle ? '未授权' : '系统未授予权限',
+          compactTitle
+              ? '未获安装权限，可重试授权或改用浏览器。'
+              : '未开启安装未知应用权限，未能拉起系统安装器。你可重试前往系统授权、改用浏览器下载或清理安装包。',
+        ),
+        InstallPhase.authorized => (
+          AppIcons.check,
+          compactTitle ? '权限就绪' : '安装权限已就绪',
+          compactTitle
+              ? '不会自动安装，请再次点「确认安装」升级。'
+              : '系统安装权限已开启。出于安全原因不会自动安装，请再次点击「确认安装」由系统安装器完成升级。',
+        ),
+        InstallPhase.installing => (
+          AppIcons.download,
+          compactTitle ? '系统安装中' : '系统安装器处理中',
+          compactTitle
+              ? '已交由系统安装器处理，此窗口可随时关闭。'
+              : '已将已校验的安装包交由 Android 系统安装器，请按系统提示确认；此窗口可随时关闭。',
+        ),
+        InstallPhase.cancelled => (
+          AppIcons.info,
+          compactTitle ? '文件已保留' : '已取消本次安装',
+          compactTitle
+              ? '安装未完成，可点「继续安装」或清理文件。'
+              : '系统安装未完成，已校验的安装包仍保留在本地。你可点击「继续安装」，或清理安装包及关闭窗口。',
+        ),
+        InstallPhase.unavailable => (
+          AppIcons.info,
+          compactTitle ? '暂不可用' : '无法调起安装器',
+          compactTitle
+              ? '暂无法拉起安装器，可重试或改用浏览器。'
+              : '当前系统环境暂无法拉起安装器。你可重试安装、改用浏览器打开官方发布页下载，或清理安装包。',
+        ),
+      },
       DownloadPhase.networkError => (
         AppIcons.info,
         compactTitle ? '网络中断' : '网络中断，下载暂停',
@@ -969,7 +1243,10 @@ class _DownloadProgressCard extends StatelessWidget {
     final showProgressBar =
         phase == DownloadPhase.downloading ||
         phase == DownloadPhase.paused ||
-        phase == DownloadPhase.verifying;
+        phase == DownloadPhase.verifying ||
+        installBusy;
+    final indeterminateProgress =
+        phase == DownloadPhase.verifying || installBusy;
     final showNumericReadout =
         phase == DownloadPhase.downloading ||
         phase == DownloadPhase.paused ||
@@ -1021,7 +1298,7 @@ class _DownloadProgressCard extends StatelessWidget {
                   child: LinearProgressIndicator(
                     key: const ValueKey('update-sheet-progress-bar'),
                     minHeight: 6,
-                    value: phase == DownloadPhase.verifying
+                    value: indeterminateProgress
                         ? (policy.reducedMotion ? 1.0 : null)
                         : fraction,
                     color: phase == DownloadPhase.paused

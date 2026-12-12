@@ -94,6 +94,8 @@ class _FakeAppUpdateController extends AppUpdateController {
   int startDownloadCalls = 0;
   int pauseDownloadCalls = 0;
   int cancelDownloadCalls = 0;
+  int installUpdateCalls = 0;
+  int openInstallSettingsCalls = 0;
   bool? lastAutoValue;
 
   Future<bool> Function(_FakeAppUpdateController self, bool automatic)? onCheck;
@@ -105,6 +107,8 @@ class _FakeAppUpdateController extends AppUpdateController {
   Future<void> Function(_FakeAppUpdateController self)? onStartDownload;
   void Function(_FakeAppUpdateController self)? onPauseDownload;
   Future<void> Function(_FakeAppUpdateController self)? onCancelDownload;
+  Future<void> Function(_FakeAppUpdateController self)? onInstallUpdate;
+  Future<void> Function(_FakeAppUpdateController self)? onOpenInstallSettings;
   void Function(_FakeAppUpdateController self)? onBackground;
 
   @override
@@ -186,6 +190,18 @@ class _FakeAppUpdateController extends AppUpdateController {
   Future<void> cancelDownload() async {
     cancelDownloadCalls++;
     if (onCancelDownload != null) await onCancelDownload!(this);
+  }
+
+  @override
+  Future<void> installUpdate() async {
+    installUpdateCalls++;
+    if (onInstallUpdate != null) await onInstallUpdate!(this);
+  }
+
+  @override
+  Future<void> openInstallSettings() async {
+    openInstallSettingsCalls++;
+    if (onOpenInstallSettings != null) await onOpenInstallSettings!(this);
   }
 }
 
@@ -338,7 +354,7 @@ void main() {
         expect(find.text('新增应用内更新检查提示'), findsOneWidget);
         expect(find.text('优化更新日志阅读与大字排版'), findsOneWidget);
         expect(find.text('修复部分极端窄屏文字折行问题'), findsOneWidget);
-        expect(find.textContaining('不提供应用内安装'), findsOneWidget);
+        expect(find.textContaining('Android 系统安装器升级'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('update-sheet-start-download')),
           findsOneWidget,
@@ -1203,10 +1219,18 @@ void main() {
       expect(find.byKey(const ValueKey('update-sheet-cancel')), findsOneWidget);
       expect(find.byKey(const ValueKey('update-sheet-skip')), findsNothing);
 
-      // Transition to ready: verified copy, cleanup & close, no install action.
+      // Transition to ready: verified copy, install action, browser fallback, cleanup & close.
       setDownload(DownloadPhase.ready, manifest.size);
       await tester.pumpAndSettle();
       expect(find.text('安装包已校验'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('update-sheet-install')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('update-sheet-download')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const ValueKey('update-sheet-cleanup')),
         findsOneWidget,
@@ -1216,7 +1240,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const ValueKey('update-sheet-skip')), findsNothing);
-      expect(find.textContaining('立即安装'), findsNothing);
+      expect(controller.installUpdateCalls, 0);
 
       // Cleanup calls cancelDownload, returns to idle and notifies user.
       await tester.tap(find.byKey(const ValueKey('update-sheet-cleanup')));
@@ -1499,7 +1523,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('小杏er 0.65 安装包已校验，可在项目信息中查看'), findsOneWidget);
+      expect(find.text('小杏er 0.65 安装包已校验，可在项目信息中确认安装'), findsOneWidget);
 
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
@@ -1601,7 +1625,12 @@ void main() {
             manifest.size,
             '已校验',
             '校验通过',
-            ['update-sheet-done-close', 'update-sheet-cleanup'],
+            [
+              'update-sheet-install',
+              'update-sheet-download',
+              'update-sheet-done-close',
+              'update-sheet-cleanup',
+            ],
           ),
         ]) {
           controller.emit(
@@ -1670,6 +1699,565 @@ void main() {
               rect.bottom,
               lessThanOrEqualTo(720.5),
               reason: '$phase:$keyName',
+            );
+          }
+        }
+
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  testWidgets(
+    'U4 install flow enforces explicit confirmation, permission guidance, busy lockout, no auto-install on authorized, retry and invalid fallback',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final manifest = await _syntheticManifest(size: 10 * 1024 * 1024);
+      final controller = _FakeAppUpdateController(
+        AppUpdateState(
+          status: UpdateStatus.available,
+          manifest: manifest,
+          currentVersion: '0.64',
+          sdk: 36,
+          download: UpdateDownload(
+            phase: DownloadPhase.ready,
+            bytes: manifest.size,
+          ),
+        ),
+      );
+
+      void setInstall(InstallPhase install) {
+        controller.emit(
+          AppUpdateState(
+            status: UpdateStatus.available,
+            manifest: manifest,
+            currentVersion: '0.64',
+            sdk: 36,
+            download: UpdateDownload(
+              phase: DownloadPhase.ready,
+              bytes: manifest.size,
+            ),
+            install: install,
+          ),
+        );
+      }
+
+      final installGate = Completer<void>();
+      controller.onInstallUpdate = (_) => installGate.future;
+      final authGate = Completer<void>();
+      controller.onOpenInstallSettings = (_) => authGate.future;
+
+      await tester.pumpWidget(
+        _buildTestApp(
+          updateController: controller,
+          home: const ProjectInfoPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await _reveal(tester, find.byKey(const ValueKey('project-update-check')));
+      await tester.tap(find.byKey(const ValueKey('project-update-check')));
+      await tester.pumpAndSettle();
+
+      // Explicit confirmation triggers installUpdate; rapid double-tap is ignored.
+      await tester.tap(find.byKey(const ValueKey('update-sheet-install')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('update-sheet-install')));
+      await tester.pump();
+      expect(controller.installUpdateCalls, 1);
+
+      // checking: conflicting actions disabled, close still available.
+      setInstall(InstallPhase.checking);
+      await tester.pump();
+      expect(find.text('正在复验安装包'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('update-sheet-install')));
+      await tester.tap(find.byKey(const ValueKey('update-sheet-cleanup')));
+      await tester.pump();
+      expect(controller.installUpdateCalls, 1);
+      expect(controller.cancelDownloadCalls, 0);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.byKey(const ValueKey('update-sheet-close')),
+            )
+            .onPressed,
+        isNotNull,
+      );
+
+      // needsPermission: explains purpose and cancel; authorize button calls openInstallSettings once.
+      setInstall(InstallPhase.needsPermission);
+      await tester.pumpAndSettle();
+      expect(find.text('需要安装授权'), findsOneWidget);
+      expect(find.textContaining('仅用于调起 Android 系统安装器'), findsOneWidget);
+      expect(find.textContaining('也可取消'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('update-sheet-download')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('update-sheet-cleanup')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('update-sheet-authorize')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('update-sheet-authorize')));
+      await tester.pump();
+      expect(controller.openInstallSettingsCalls, 1);
+
+      // authorizing: conflicting actions disabled, close available.
+      setInstall(InstallPhase.authorizing);
+      await tester.pump();
+      expect(find.text('等待系统授权'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('update-sheet-cleanup')));
+      await tester.pump();
+      expect(controller.cancelDownloadCalls, 0);
+
+      // denied: allows retry authorization, cleanup, browser fallback.
+      authGate.complete();
+      setInstall(InstallPhase.denied);
+      await tester.pumpAndSettle();
+      expect(find.text('未授予安装权限'), findsOneWidget);
+      controller.onOpenInstallSettings = (_) async {};
+      await tester.tap(find.byKey(const ValueKey('update-sheet-authorize')));
+      await tester.pumpAndSettle();
+      expect(controller.openInstallSettingsCalls, 2);
+
+      // authorized: NEVER auto-installs; waits for user to tap 确认安装 again.
+      installGate.complete();
+      controller.onInstallUpdate = (_) async {};
+      setInstall(InstallPhase.authorized);
+      await tester.pumpAndSettle();
+      expect(find.text('已获安装授权'), findsOneWidget);
+      expect(find.textContaining('不会自动安装'), findsOneWidget);
+      expect(controller.installUpdateCalls, 1);
+      await tester.tap(find.byKey(const ValueKey('update-sheet-install')));
+      await tester.pumpAndSettle();
+      expect(controller.installUpdateCalls, 2);
+
+      // installing: busy lockout, close still enabled.
+      setInstall(InstallPhase.installing);
+      await tester.pump();
+      expect(find.text('正在打开安装器'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('update-sheet-cleanup')));
+      await tester.pump();
+      expect(controller.cancelDownloadCalls, 0);
+
+      // cancelled: file preserved, 继续安装 invokes installUpdate.
+      setInstall(InstallPhase.cancelled);
+      await tester.pumpAndSettle();
+      expect(find.text('安装未完成'), findsOneWidget);
+      expect(find.textContaining('仍保留在本地'), findsOneWidget);
+      expect(find.text('继续安装'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('update-sheet-install')));
+      await tester.pumpAndSettle();
+      expect(controller.installUpdateCalls, 3);
+
+      // unavailable: allows retry + browser fallback + cleanup.
+      setInstall(InstallPhase.unavailable);
+      await tester.pumpAndSettle();
+      expect(find.text('系统安装不可用'), findsOneWidget);
+      expect(find.text('重试安装'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('update-sheet-install')));
+      await tester.pumpAndSettle();
+      expect(controller.installUpdateCalls, 4);
+
+      // Re-verification failure returns to U3 DownloadPhase.invalid.
+      controller.emit(
+        AppUpdateState(
+          status: UpdateStatus.available,
+          manifest: manifest,
+          currentVersion: '0.64',
+          sdk: 36,
+          download: const UpdateDownload(phase: DownloadPhase.invalid),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('安装包校验未通过'), findsOneWidget);
+      expect(find.byKey(const ValueKey('update-sheet-retry')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'U4 closing sheet does not authorize or install, reopen preserves state across settings/project info, stale version locks out install, and authorized does not auto-pop on shell resume',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final v65 = await _syntheticManifest(
+        sequence: 25,
+        versionName: '0.65',
+        versionCode: 25,
+        size: 10 * 1024 * 1024,
+      );
+      final v66 = await _syntheticManifest(
+        sequence: 26,
+        versionName: '0.66',
+        versionCode: 26,
+        size: 10 * 1024 * 1024,
+      );
+      final controller = _FakeAppUpdateController(
+        AppUpdateState(
+          status: UpdateStatus.available,
+          manifest: v65,
+          currentVersion: '0.64',
+          sdk: 36,
+          download: UpdateDownload(phase: DownloadPhase.ready, bytes: v65.size),
+          install: InstallPhase.authorized,
+        ),
+      );
+
+      await tester.pumpWidget(_buildTestApp(updateController: controller));
+      await tester.pumpAndSettle();
+
+      // Shell resume while authorized/ready must NOT auto-install or auto-pop sheet.
+      await _goBackground(tester);
+      await _goForeground(tester);
+      await tester.pumpAndSettle();
+      expect(controller.installUpdateCalls, 0);
+      expect(controller.openInstallSettingsCalls, 0);
+      expect(find.byKey(const ValueKey('app-update-sheet')), findsNothing);
+
+      // Settings summary and ProjectInfo row reflect authorized state and reopen sheet.
+      await tester.tap(find.byKey(const ValueKey('today-settings-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('已获授权，待确认安装（0.65）'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('project-info-entry')));
+      await tester.pumpAndSettle();
+      expect(find.text('已获安装授权 · 0.65'), findsOneWidget);
+
+      await _reveal(tester, find.byKey(const ValueKey('project-update-check')));
+      await tester.tap(find.byKey(const ValueKey('project-update-check')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('app-update-sheet')), findsOneWidget);
+
+      // Closing during busy installing does NOT trigger install/authorize/cleanup.
+      controller.emit(
+        AppUpdateState(
+          status: UpdateStatus.available,
+          manifest: v65,
+          currentVersion: '0.64',
+          sdk: 36,
+          download: UpdateDownload(phase: DownloadPhase.ready, bytes: v65.size),
+          install: InstallPhase.installing,
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('update-sheet-done-close')));
+      final sheetFinder = find.byKey(const ValueKey('app-update-sheet'));
+      await tester.pump();
+      for (var i = 0; i < 12 && sheetFinder.evaluate().isNotEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pump();
+      expect(sheetFinder, findsNothing);
+      expect(find.text('正在安装 · 0.65'), findsOneWidget);
+      expect(controller.installUpdateCalls, 0);
+      expect(controller.openInstallSettingsCalls, 0);
+      expect(controller.cancelDownloadCalls, 0);
+
+      // Reopen in needsPermission, close via top-right X -> no implicit authorization.
+      controller.emit(
+        AppUpdateState(
+          status: UpdateStatus.available,
+          manifest: v65,
+          currentVersion: '0.64',
+          sdk: 36,
+          download: UpdateDownload(phase: DownloadPhase.ready, bytes: v65.size),
+          install: InstallPhase.needsPermission,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('需要安装授权 · 0.65'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('project-update-check')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('update-sheet-close')));
+      await tester.pumpAndSettle();
+      expect(controller.openInstallSettingsCalls, 0);
+
+      // Reopen in idle ready, switch manifest to v66 -> stale lockout prevents installing v66.
+      controller.emit(
+        AppUpdateState(
+          status: UpdateStatus.available,
+          manifest: v65,
+          currentVersion: '0.64',
+          sdk: 36,
+          download: UpdateDownload(phase: DownloadPhase.ready, bytes: v65.size),
+          install: InstallPhase.idle,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('project-update-check')));
+      await tester.pumpAndSettle();
+      controller.emit(
+        AppUpdateState(
+          status: UpdateStatus.available,
+          manifest: v66,
+          currentVersion: '0.64',
+          sdk: 36,
+          download: UpdateDownload(phase: DownloadPhase.ready, bytes: v66.size),
+          install: InstallPhase.idle,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('update-sheet-stale-notice')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('update-sheet-install')), findsNothing);
+      await tester.tap(
+        find.byKey(const ValueKey('update-sheet-start-download')),
+      );
+      await tester.tap(find.byKey(const ValueKey('update-sheet-download')));
+      await tester.pumpAndSettle();
+      expect(controller.installUpdateCalls, 0);
+      expect(controller.startDownloadCalls, 0);
+      expect(controller.openReleaseCalls, 0);
+      expect(controller.cancelDownloadCalls, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  for (final scenario in [
+    (
+      name: 'light-1.5x',
+      dark: false,
+      scale: 1.5,
+      hc: false,
+      reduce: false,
+      blur: true,
+    ),
+    (
+      name: 'dark-2.0x-hc-reduced',
+      dark: true,
+      scale: 2.0,
+      hc: true,
+      reduce: true,
+      blur: false,
+    ),
+  ]) {
+    testWidgets(
+      'U4 install phases keep compact titles, readability and 48dp actions reachable on 320dp: ${scenario.name}',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 720);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final manifest = await _syntheticManifest(
+          size: 10 * 1024 * 1024,
+          features: List.generate(
+            6,
+            (i) => '更新说明条目 ${i + 1}，验证窄屏大字下安装授权与确认按钮均可达',
+          ),
+        );
+        final controller = _FakeAppUpdateController(
+          AppUpdateState(
+            status: UpdateStatus.available,
+            manifest: manifest,
+            currentVersion: '0.64',
+            sdk: 36,
+            download: UpdateDownload(
+              phase: DownloadPhase.ready,
+              bytes: manifest.size,
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(
+          _buildTestApp(
+            updateController: controller,
+            home: const ProjectInfoPage(),
+            dark: scenario.dark,
+            scale: scenario.scale,
+            highContrast: scenario.hc,
+            reduceMotion: scenario.reduce,
+            blur: scenario.blur,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final checkRow = find.byKey(const ValueKey('project-update-check'));
+        await _reveal(tester, checkRow);
+        await tester.tap(checkRow);
+        await tester.pumpAndSettle();
+
+        for (final (install, title, cardTitle, busy, keys) in [
+          (
+            InstallPhase.idle,
+            '已校验',
+            '校验通过',
+            false,
+            [
+              'update-sheet-install',
+              'update-sheet-download',
+              'update-sheet-cleanup',
+              'update-sheet-done-close',
+            ],
+          ),
+          (
+            InstallPhase.checking,
+            '正在复验',
+            '复验文件',
+            true,
+            [
+              'update-sheet-install',
+              'update-sheet-cleanup',
+              'update-sheet-done-close',
+            ],
+          ),
+          (
+            InstallPhase.needsPermission,
+            '需要授权',
+            '安装授权',
+            false,
+            [
+              'update-sheet-authorize',
+              'update-sheet-download',
+              'update-sheet-cleanup',
+              'update-sheet-done-close',
+            ],
+          ),
+          (
+            InstallPhase.authorizing,
+            '等待授权',
+            '系统授权中',
+            true,
+            [
+              'update-sheet-authorize',
+              'update-sheet-cleanup',
+              'update-sheet-done-close',
+            ],
+          ),
+          (
+            InstallPhase.denied,
+            '未获授权',
+            '未授权',
+            false,
+            [
+              'update-sheet-authorize',
+              'update-sheet-download',
+              'update-sheet-cleanup',
+              'update-sheet-done-close',
+            ],
+          ),
+          (
+            InstallPhase.authorized,
+            '已获授权',
+            '权限就绪',
+            false,
+            [
+              'update-sheet-install',
+              'update-sheet-download',
+              'update-sheet-cleanup',
+              'update-sheet-done-close',
+            ],
+          ),
+          (
+            InstallPhase.installing,
+            '正在安装',
+            '系统安装中',
+            true,
+            [
+              'update-sheet-install',
+              'update-sheet-cleanup',
+              'update-sheet-done-close',
+            ],
+          ),
+          (
+            InstallPhase.cancelled,
+            '安装取消',
+            '文件已保留',
+            false,
+            [
+              'update-sheet-install',
+              'update-sheet-download',
+              'update-sheet-cleanup',
+              'update-sheet-done-close',
+            ],
+          ),
+          (
+            InstallPhase.unavailable,
+            '无法安装',
+            '暂不可用',
+            false,
+            [
+              'update-sheet-install',
+              'update-sheet-download',
+              'update-sheet-cleanup',
+              'update-sheet-done-close',
+            ],
+          ),
+        ]) {
+          controller.emit(
+            AppUpdateState(
+              status: UpdateStatus.available,
+              manifest: manifest,
+              currentVersion: '0.64',
+              sdk: 36,
+              download: UpdateDownload(
+                phase: DownloadPhase.ready,
+                bytes: manifest.size,
+              ),
+              install: install,
+            ),
+          );
+          await tester.pump();
+          if (title == cardTitle) {
+            expect(find.text(title), findsNWidgets(2), reason: '$install');
+          } else {
+            expect(find.text(title), findsOneWidget, reason: '$install title');
+            expect(
+              find.text(cardTitle),
+              findsOneWidget,
+              reason: '$install card',
+            );
+          }
+          final detailText =
+              tester
+                  .widget<Text>(
+                    find.byKey(const ValueKey('update-sheet-download-detail')),
+                  )
+                  .data ??
+              '';
+          expect(detailText.length, lessThanOrEqualTo(22), reason: '$install');
+          if (install == InstallPhase.needsPermission) {
+            expect(detailText, contains('仅用于安装小杏er更新'));
+          } else if (install == InstallPhase.authorized) {
+            expect(detailText, contains('不会自动安装'));
+            expect(detailText, contains('确认安装'));
+          }
+          if (busy) {
+            final bar = tester.widget<LinearProgressIndicator>(
+              find.byKey(const ValueKey('update-sheet-progress-bar')),
+            );
+            expect(bar.value, scenario.reduce ? 1.0 : isNull);
+          }
+          for (final keyName in keys) {
+            final rect = tester.getRect(find.byKey(ValueKey(keyName)));
+            expect(
+              rect.height,
+              greaterThanOrEqualTo(48),
+              reason: '$install:$keyName',
+            );
+            expect(
+              rect.right,
+              lessThanOrEqualTo(320.5),
+              reason: '$install:$keyName',
+            );
+            expect(
+              rect.bottom,
+              lessThanOrEqualTo(720.5),
+              reason: '$install:$keyName',
             );
           }
         }

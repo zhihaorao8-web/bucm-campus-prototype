@@ -171,7 +171,17 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
         DownloadPhase.downloading => '正在下载 ${manifest.versionName}',
         DownloadPhase.paused => '下载已暂停 · ${manifest.versionName}',
         DownloadPhase.verifying => '正在校验 ${manifest.versionName}',
-        DownloadPhase.ready => '安装包已校验 · ${manifest.versionName}',
+        DownloadPhase.ready => switch (update.install) {
+          InstallPhase.idle => '安装包已校验 · ${manifest.versionName}',
+          InstallPhase.checking => '正在复验 · ${manifest.versionName}',
+          InstallPhase.needsPermission => '需要安装授权 · ${manifest.versionName}',
+          InstallPhase.authorizing => '等待系统授权 · ${manifest.versionName}',
+          InstallPhase.denied => '未授予安装权限 · ${manifest.versionName}',
+          InstallPhase.authorized => '已获安装授权 · ${manifest.versionName}',
+          InstallPhase.installing => '正在安装 · ${manifest.versionName}',
+          InstallPhase.cancelled => '安装未完成 · ${manifest.versionName}',
+          InstallPhase.unavailable => '系统安装不可用 · ${manifest.versionName}',
+        },
         DownloadPhase.networkError => '下载中断 · ${manifest.versionName}',
         DownloadPhase.invalid => '安装包校验失败 · ${manifest.versionName}',
         DownloadPhase.storageError => '下载存储失败 · ${manifest.versionName}',
@@ -203,7 +213,17 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
           '已下载 $downloaded / $total（$percent%），轻点查看进度',
         DownloadPhase.paused => '已暂停在 $downloaded / $total（$percent%），轻点继续或取消',
         DownloadPhase.verifying => '正在核对安装包完整性，轻点查看状态',
-        DownloadPhase.ready => '安装包已校验完成，轻点查看或清理（暂不提供安装）',
+        DownloadPhase.ready => switch (update.install) {
+          InstallPhase.idle => '安装包已校验完成，轻点确认安装或清理',
+          InstallPhase.checking => '正在安装前复验安装包完整性，轻点查看状态',
+          InstallPhase.needsPermission => '需在系统设置允许本应用安装更新，轻点查看说明并授权',
+          InstallPhase.authorizing => '正在系统设置处理安装权限，轻点查看状态',
+          InstallPhase.denied => '尚未获得系统安装权限，轻点重试授权或改用浏览器下载',
+          InstallPhase.authorized => '已授予系统安装权限，轻点打开并再次确认安装',
+          InstallPhase.installing => '已交由系统安装器处理，轻点查看状态',
+          InstallPhase.cancelled => '上次安装未完成，已下载安装包仍保留，轻点继续安装',
+          InstallPhase.unavailable => '当前无法调起系统安装器，轻点重试或使用浏览器下载',
+        },
         DownloadPhase.networkError =>
           update.download.bytes > 0
               ? '网络中断（已下载 $percent%），轻点打开并继续重试'
@@ -255,10 +275,18 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
     final downloadPhase = downloadActive
         ? update.download.phase
         : DownloadPhase.idle;
+    final installPhase = downloadPhase == DownloadPhase.ready
+        ? update.install
+        : InstallPhase.idle;
+    final installBusy =
+        downloadPhase == DownloadPhase.ready && installPhase.busy;
     final isDownloadError =
         downloadPhase == DownloadPhase.networkError ||
         downloadPhase == DownloadPhase.invalid ||
-        downloadPhase == DownloadPhase.storageError;
+        downloadPhase == DownloadPhase.storageError ||
+        (downloadPhase == DownloadPhase.ready &&
+            (installPhase == InstallPhase.denied ||
+                installPhase == InstallPhase.unavailable));
     final canCheck =
         !_actionBusy &&
         (downloadActive ||
@@ -381,7 +409,8 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
             startAction:
                 update.status == UpdateStatus.checking ||
                     downloadPhase == DownloadPhase.downloading ||
-                    downloadPhase == DownloadPhase.verifying
+                    downloadPhase == DownloadPhase.verifying ||
+                    installBusy
                 ? (policy.reducedMotion
                       ? AppUpdateBadgeIcon(
                           icon: downloadActive
@@ -412,7 +441,13 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
                 : AppUpdateBadgeIcon(
                     icon: switch (downloadPhase) {
                       DownloadPhase.paused => AppIcons.pause,
-                      DownloadPhase.ready => AppIcons.check,
+                      DownloadPhase.ready => switch (installPhase) {
+                        InstallPhase.needsPermission => AppIcons.sliders,
+                        InstallPhase.denied ||
+                        InstallPhase.unavailable => AppIcons.info,
+                        InstallPhase.cancelled => AppIcons.download,
+                        _ => AppIcons.check,
+                      },
                       DownloadPhase.networkError ||
                       DownloadPhase.invalid ||
                       DownloadPhase.storageError => AppIcons.download,
