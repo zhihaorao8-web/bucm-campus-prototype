@@ -4,16 +4,14 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
-import android.content.pm.PackageManager;
-import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
 import androidx.core.content.pm.PackageInfoCompat;
 import cn.bucm.campus_schedule.update.UpdateManifestVerifier;
+import cn.bucm.campus_schedule.update.UpdateApkVerifier;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 import java.util.HashMap;
-import java.security.MessageDigest;
 import java.util.Map;
 
 /** Public metadata, offline signature checks, WebView setup and built-in project links. */
@@ -24,28 +22,47 @@ final class AppChannel implements MethodChannel.MethodCallHandler {
         this.activity = activity;
     }
 
-    @SuppressWarnings("deprecation")
+    private Thread verification;
+
+    void cancelVerification() {
+        if (verification != null) verification.interrupt();
+    }
+
     private Map<String, Object> updateIdentity() throws Exception {
-        boolean modern = Build.VERSION.SDK_INT >= 28;
         PackageInfo info = activity.getPackageManager().getPackageInfo(activity.getPackageName(),
-                modern ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES);
-        Signature[] signatures = modern ? info.signingInfo.getApkContentsSigners() : info.signatures;
-        if (signatures == null || signatures.length != 1) throw new IllegalStateException();
-        byte[] digest = MessageDigest.getInstance("SHA-256").digest(signatures[0].toByteArray());
-        StringBuilder hex = new StringBuilder();
-        for (byte b : digest) hex.append(Integer.toHexString((b & 255) + 256).substring(1));
+                UpdateApkVerifier.signingFlags());
         Map<String, Object> data = new HashMap<>();
         data.put("packageName", info.packageName);
         data.put("version", info.versionName);
         data.put("code", PackageInfoCompat.getLongVersionCode(info));
         data.put("sdk", Build.VERSION.SDK_INT);
-        data.put("signer", hex.toString());
+        data.put("signer", UpdateApkVerifier.signer(info));
         return data;
     }
 
     @Override
     public void onMethodCall(MethodCall call, MethodChannel.Result reply) {
         switch (call.method) {
+            case "verifyUpdateApk" -> {
+                if (!(call.arguments instanceof Map<?, ?> args) || verification != null) {
+                    reply.error("UPDATE_VERIFICATION", "无法开始安装包校验", null);
+                    return;
+                }
+                verification = new Thread(() -> {
+                    boolean valid = UpdateApkVerifier.verify(activity.getApplicationContext(), args);
+                    activity.runOnUiThread(() -> {
+                        boolean interrupted = verification.isInterrupted();
+                        verification = null;
+                        if (interrupted) reply.error("UPDATE_PAUSED", "已暂停校验", null);
+                        else reply.success(valid);
+                    });
+                }, "update-verification");
+                verification.start();
+            }
+            case "cancelUpdateVerification" -> {
+                cancelVerification();
+                reply.success(null);
+            }
             case "updateIdentity" -> {
                 try {
                     reply.success(updateIdentity());

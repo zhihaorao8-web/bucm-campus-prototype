@@ -47,6 +47,8 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 
 **应用更新**（[协议及构建参数](APP_UPDATE.md)）。`ui/shell/app_shell.dart` 处理前后台和自动弹出避让，`ui/settings/project_info_page.dart` 提供手动操作，二者共用 `ui/common/app_update_sheet.dart`。`application/app_update_controller.dart` 的 `appUpdateProvider` 管理检查、取消、提醒与跳过。`data/update_repository.dart` 复用本地有界读取与原子写入。`platform/update_client.dart` 按 `config/update_config.dart` 连接 CNB，通过 AppChannel 获取安装身份、核验公钥与打开受限发布页。客户端从 `platform/update_verifier.dart` 的 `verifyUpdateManifest` 进入，按本地环境查固定公钥，通过 `AppChannel.verifyUpdateSignature` 调用 Android 的 `update/UpdateManifestVerifier.java`。纯 Dart 的 `domain/update/update_manifest.dart` 校验签名信封和正文，`update_policy.dart` 提供版本决策与固定地址构造。生成端 `scripts/generate_update_manifest.py` 复用 `verify_apks.py` 双包报告，`SignUpdate.java` 仅供宿主离线签名。无校园网络或身份依赖。
 
+**U3 下载**。同一控制器持有 `application/update_download.dart` 的任务、进度和取消代次。`platform/update_transfer.dart` 负责每跳 HTTPS、Range 约束及原生校验，`data/update_files.dart` 管理私有缓存片段、定长写入与清理。Android 通过 `AppChannel.verifyUpdateApk` 进入 `update/UpdateApkVerifier.java`。应用只提交清单元数据，原生侧自行推导路径。
+
 下表代码路径相对于`mobile/lib/`，测试相对于`mobile/test/`。新增计算先检索此表及源码；页面不重复实现已登记的规则。
 
 | 能力 | 当前业务入口/职责 | 代表测试 |

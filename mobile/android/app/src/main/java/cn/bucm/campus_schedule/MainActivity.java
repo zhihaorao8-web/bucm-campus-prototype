@@ -12,6 +12,7 @@ import java.util.concurrent.Executors;
 /** Owns the engine, permission callbacks and one ordered queue for all school operations. */
 public class MainActivity extends FlutterActivity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final AppChannel appChannel = new AppChannel(this);
     private final LoginActionsChannel loginActions = new LoginActionsChannel(this, worker);
     private CredentialChannel credentials;
     private ClassroomPlayback playback;
@@ -27,7 +28,7 @@ public class MainActivity extends FlutterActivity {
         }
         BinaryMessenger messenger = engine.getDartExecutor().getBinaryMessenger();
         new MethodChannel(messenger, "cn.bucm.campus/app")
-                .setMethodCallHandler(new AppChannel(this));
+                .setMethodCallHandler(appChannel);
         new MethodChannel(messenger, "cn.bucm.campus/credentials")
                 .setMethodCallHandler(credentials);
         new MethodChannel(messenger, "cn.bucm.campus/login_actions")
@@ -54,6 +55,7 @@ public class MainActivity extends FlutterActivity {
 
     @Override
     protected void onPause() {
+        appChannel.cancelVerification();
         if (credentials != null) credentials.setForeground(false);
         if (playback != null) playback.setForeground(false);
         super.onPause();

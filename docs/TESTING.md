@@ -52,6 +52,15 @@ Set-Location mobile
 flutter test --no-pub integration_test/update_channel_test.dart -d $isolatedEmulator --dart-define-from-file=../build/u2-defines.json
 ```
 
+U3 的 `update_download_test.dart` 使用假传输与临时缓存，覆盖重定向、Range、恢复、校验及取消。可选 L3 仅在专用隔离模拟器显式运行。准备公开 0.64 正常版 APK 和原核验报告所在目录 `$folder`、独立确认的签名证书摘要 `$signer` 以及与其同签名的测试入口。以下测试使用临时清单公钥，从 CNB 测试仓库匿名下载该公开附件，核对非零续传偏移、原生校验、等长篡改和清理。Debug 入口验证正常版清单不符合自身升级条件后，仅测试底层传输和归档校验，不安装附件。测试配置不可用于发布。
+
+```powershell
+python tests/test_update_manifest.py --apk-fixture $signer $folder | Set-Content -Encoding utf8NoBOM build/u3-defines.json
+if ($LASTEXITCODE) { throw 'fixture failed' }
+Set-Location mobile
+flutter test --no-pub integration_test/update_download_test.dart -d $isolatedEmulator --dart-define-from-file=../build/u3-defines.json --dart-define=U3_PUBLIC_SAMPLE=true
+```
+
 模块是当前测试文件的命名集合，不宣称已拆成独立Dart package，也不宣称每个文件内只有一个测试层级。准确集合以check_plan.py输出为准；新增/删除Flutter或Java/Node测试必须更新注册表，否则立即报错，不默默跳过。预览截图显式排除，见下文。
 
 模块命令默认跑其默认配置；目录直取相关模块用`--direct-catalog`加跑现有直取专项。`--all`总是包括该专项，`--changed`选中目录相关消费者时自动加入；不能把默认跳过的直取用例当作通过。

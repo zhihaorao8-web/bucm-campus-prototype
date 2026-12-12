@@ -91,7 +91,7 @@ class UpdateGenerationTest(unittest.TestCase):
                 make_payload(**inputs)
 
 
-def signed_fixture(device_signer=None):
+def signed_fixture(device_signer=None, apk_folder=None):
     # Temporary PKCS12 only. Never load a developer key or persist a fixture.
     java = java_tools()
     with tempfile.TemporaryDirectory() as tmp:
@@ -103,7 +103,11 @@ def signed_fixture(device_signer=None):
                         '-keyalg', 'EC', '-groupname', 'secp256r1', '-validity', '1', '-noprompt'],
                        env={**os.environ, 'TEST_STORE_PASSWORD': password}, check=True, capture_output=True)
         inputs = sample(folder, 'debug' if device_signer else 'release')
-        if device_signer:
+        if apk_folder:
+            report = json.loads((apk_folder / 'build-metadata.json').read_text(encoding='utf-8-sig'))
+            apk = apk_folder / 'campus-schedule-0.64-android-release.apk'
+            inputs.update(build='release', report=report, apk=apk, signer=device_signer)
+        elif device_signer:
             inputs['signer'] = device_signer
             for artifact in inputs['report']['artifacts'].values():
                 artifact['signerSha256'] = device_signer
@@ -127,5 +131,7 @@ if __name__ == '__main__':
         signed_fixture()
     elif len(sys.argv) == 3 and sys.argv[1] == '--device-fixture':
         signed_fixture(sys.argv[2])
+    elif len(sys.argv) == 4 and sys.argv[1] == '--apk-fixture':
+        signed_fixture(sys.argv[2], Path(sys.argv[3]))
     else:
         unittest.main()

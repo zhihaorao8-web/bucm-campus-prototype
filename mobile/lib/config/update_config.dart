@@ -19,6 +19,9 @@ abstract final class UpdateConfig {
 
   static const checkInterval = Duration(hours: 24);
   static const deadline = Duration(seconds: 12);
+  static const downloadIdleTimeout = Duration(seconds: 30);
+  static const progressInterval = Duration(milliseconds: 200);
+  static const downloadFolder = 'app-updates-v1';
   static const recordLimit = 96 * 1024;
   // Only explicit build inputs. No defaults to a live repository or signer.
   static const channel = String.fromEnvironment('CAMPUS_UPDATE_ENV');

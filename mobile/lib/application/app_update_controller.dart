@@ -8,6 +8,9 @@ import '../data/update_repository.dart';
 import '../domain/update/update_manifest.dart';
 import '../domain/update/update_policy.dart';
 import '../platform/update_client.dart';
+import 'update_download.dart';
+
+export 'update_download.dart' show DownloadPhase, UpdateDownload;
 
 enum UpdateStatus {
   loading,
@@ -33,7 +36,9 @@ class AppUpdateState {
     this.currentVersion = '',
     this.sdk = 0,
     this.debug = false,
+    this.download = const UpdateDownload(),
   });
+  final UpdateDownload download;
   final UpdateStatus status;
   final bool autoEnabled, debug;
   final DateTime? lastCheck;
@@ -44,7 +49,8 @@ class AppUpdateState {
   final int sdk;
   bool get skipped =>
       manifest != null && (skippedCode ?? 0) >= manifest!.versionCode;
-  bool get hasBadge => status == UpdateStatus.available && !skipped;
+  bool get hasBadge =>
+      status == UpdateStatus.available && (download.active || !skipped);
 }
 
 final appUpdateProvider = NotifierProvider<AppUpdateController, AppUpdateState>(
@@ -55,12 +61,16 @@ class AppUpdateController extends Notifier<AppUpdateState> {
   AppUpdateController({
     UpdateClient? client,
     UpdateRepository? repository,
+    UpdateDownloader? downloader,
     DateTime Function()? clock,
-  }) : _client = client ?? UpdateClient(),
+  }) : _downloader =
+           downloader ?? UpdateDownloader(cache: repository?.directory),
+       _client = client ?? UpdateClient(),
        _repository = repository ?? UpdateRepository(),
        _clock = clock ?? DateTime.now;
 
   final UpdateClient _client;
+  final UpdateDownloader _downloader;
   final UpdateRepository _repository;
   final DateTime Function() _clock;
   final _writes = SerialTaskQueue();
@@ -75,7 +85,9 @@ class AppUpdateController extends Notifier<AppUpdateState> {
 
   @override
   AppUpdateState build() {
+    _downloader.onChange = () => _publish(_resting);
     ref.onDispose(() {
+      _downloader.dispose();
       _generation++;
       _client.cancel();
     });
@@ -87,6 +99,7 @@ class AppUpdateController extends Notifier<AppUpdateState> {
     if (!ref.mounted) return;
     state = AppUpdateState(
       status: status,
+      download: _downloader.value,
       autoEnabled: _identity != null && _record.auto,
       lastCheck: _record.attempt?.toLocal(),
       skippedCode: _record.skippedCode,
@@ -121,6 +134,9 @@ class AppUpdateController extends Notifier<AppUpdateState> {
         final value = await _client.verify(identity.source, bytes);
         _resting = _classify(identity, value);
         _accepted = value;
+        if (_resting == UpdateStatus.available && ref.mounted) {
+          await _downloader.recover(value);
+        }
       }
       _record = record;
       _identity = identity;
@@ -158,13 +174,15 @@ class AppUpdateController extends Notifier<AppUpdateState> {
         }
       });
     } catch (_) {
-      if (valid()) _publish(UpdateStatus.storageError);
+      if (valid() && !_downloader.value.active) {
+        _publish(UpdateStatus.storageError);
+      }
     }
     return saved && valid();
   }
 
   Future<bool> check({required bool automatic}) async {
-    if (_running) return false;
+    if (_running || _downloader.value.active) return false;
     _running = true;
     _automatic = automatic;
     final generation = ++_generation;
@@ -178,7 +196,9 @@ class AppUpdateController extends Notifier<AppUpdateState> {
       await _ready;
       await _writes.pending;
       final identity = _identity;
-      if (!active() || identity == null) return false;
+      if (!active() || identity == null || _downloader.value.active) {
+        return false;
+      }
       final now = _clock().toUtc();
       final last = _record.attempt;
       if (automatic &&
@@ -230,6 +250,11 @@ class AppUpdateController extends Notifier<AppUpdateState> {
   }
 
   void background() {
+    _downloader.pause();
+    _cancelCheck();
+  }
+
+  void _cancelCheck() {
     if (!_running) return;
     ++_generation;
     _running = false;
@@ -246,19 +271,43 @@ class AppUpdateController extends Notifier<AppUpdateState> {
   }
 
   Future<bool> setAuto(bool value) {
-    if (!value && _automatic) background();
+    if (!value && _automatic) _cancelCheck();
     return _preference((r) => r.change(auto: value));
   }
 
   Future<bool> skip() async {
     final m = _accepted;
-    if (state.status != UpdateStatus.available || m == null) return false;
+    if (state.status != UpdateStatus.available ||
+        m == null ||
+        _downloader.value.active) {
+      return false;
+    }
     return _preference(
       (r) => r.change(skip: m.versionCode, name: m.versionName),
     );
   }
 
   Future<bool> restore() => _preference((r) => r.change(clear: true));
+
+  Future<void> startDownload() async {
+    final target = _accepted;
+    if (_running ||
+        _opening ||
+        target == null ||
+        state.manifest != target ||
+        state.status != UpdateStatus.available ||
+        _identity?.evaluate(target, target) != UpdateDecision.available) {
+      return;
+    }
+    await _downloader.start(target);
+  }
+
+  void pauseDownload() => _downloader.pause();
+
+  Future<void> cancelDownload() async {
+    final target = _accepted;
+    if (target != null) await _downloader.cancel(target);
+  }
 
   Future<bool> openRelease() async {
     if (state.status != UpdateStatus.available ||
