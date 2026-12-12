@@ -1,6 +1,6 @@
 # 本地开发与检查入口
 
-更新：2026-12-03。当前主工程是mobile/，根src/只保留7个共享Java核心，日常开发使用Flutter/Gradle。先读[需求](PROJECT_BRIEF.md)、[进度](DEVELOPMENT_PLAN.md)、[证据](STATUS.md)；定位已有能力用[架构索引](ARCHITECTURE.md)，UI同时读[DESIGN](../DESIGN.md)。文档职责见[工程优化计划](MAINTENANCE_PLAN.md)。
+更新于 2026-12-12。当前主工程是 `mobile/`，根 `src/` 保留共享 Java 核心。日常开发使用 Flutter 和 Gradle。先读[需求](PROJECT_BRIEF.md)、[进度](DEVELOPMENT_PLAN.md)、[证据](STATUS.md)。按[项目架构设计规范](ARCHITECTURE_STANDARDS.md)划分职责，用[架构索引](ARCHITECTURE.md)定位已有能力，修改 UI 时同时读[界面规范](../DESIGN.md)。文档分工见[项目管理规范](PROJECT_MANAGEMENT.md#文档与证据分工)。
 
 ## 工具与准备
 

@@ -169,7 +169,7 @@ flowchart LR
 | **Glisse 双状态底栏与无障碍** | `GlassNavigation` 和 `AppLiquidGlass` 管理单 Pass 静止外壳、独立 `liftedLens`、闭式阻尼弹簧和滑动预览高亮。`AppVisualPolicy` 统一处理高对比度、减少动画与关闭模糊，转场由 `BackdropSuspensionScope` 暂停采样。 |
 | **界面与大档案性能** | 首轮优化已缩小录播状态更新范围、限制双路播放小窗画质并按需回收图书馆 WebView。第二轮将多数动态背景的离屏贴图宽高降为原画面的 1/4，稳态共用 33 ms 脉冲。大课表及录播目录交由 Worker Isolate 处理，录播角标复用内存索引。固定底栏复用滤镜，成绩、考试和体测结果使用 Sliver 按需构建。WebView 首用前由主线程守卫禁用调试，课表切周、选座布局、找课与录播时间线减少重复计算。 |
 
-详细分层、公共复用入口与协议边界见 [架构与复用索引](docs/ARCHITECTURE.md)、[课堂协议与恢复](docs/CLASSROOM.md)、[播放器与来源](docs/PLAYER.md) 与 [界面与交互规范](DESIGN.md)。
+设计改动时，先用[项目架构设计规范](docs/ARCHITECTURE_STANDARDS.md)确定职责、提交条件和清理责任，再从[架构与复用索引](docs/ARCHITECTURE.md)查找已有实现。专项规则见[课堂协议与恢复](docs/CLASSROOM.md)、[播放器与来源](docs/PLAYER.md)和[界面与交互规范](DESIGN.md)。
 
 ---
 
@@ -269,7 +269,7 @@ AndroidManifest.xml          应用唯一版本来源
 | 类别 | 文档入口 |
 |---|---|
 | **需求与进度** | [生效需求](docs/PROJECT_BRIEF.md) · [当前开发进度](docs/DEVELOPMENT_PLAN.md) · [验证证据](docs/STATUS.md) · [长期项目管理规范](docs/PROJECT_MANAGEMENT.md) |
-| **设计与架构** | [界面与交互规范](DESIGN.md) · [架构与复用索引](docs/ARCHITECTURE.md) · [图标系统](docs/ICON_SYSTEM.md) · [课堂协议与恢复](docs/CLASSROOM.md) · [播放器与来源](docs/PLAYER.md) |
+| **设计与架构** | [项目架构设计规范](docs/ARCHITECTURE_STANDARDS.md) · [架构与复用索引](docs/ARCHITECTURE.md) · [界面与交互规范](DESIGN.md) · [图标系统](docs/ICON_SYSTEM.md) · [课堂协议与恢复](docs/CLASSROOM.md) · [播放器与来源](docs/PLAYER.md) |
 | **开发与发布** | [开发入口](docs/DEVELOPMENT.md) · [Flutter 开发说明](docs/FLUTTER.md) · [分层测试](docs/TESTING.md) · [双包规范](docs/BUILD_VARIANTS.md) · [版本规范](docs/VERSIONING.md) · [工程优化台账](docs/MAINTENANCE_PLAN.md) · [第三方许可](docs/THIRD_PARTY.md) |
 
 </details>

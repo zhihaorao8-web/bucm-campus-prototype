@@ -11,6 +11,12 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## 项目架构设计规范
+
+2026-12-12，以 `codex/architecture-optimization@5edb9fc` 为源码基线。将现有分层、状态归属、异步提交与清理条件、认证和跨语言边界整理到[项目架构设计规范](ARCHITECTURE_STANDARDS.md)，并接入开发流程。保留[架构索引](ARCHITECTURE.md)作为实现和测试入口。仅更新文档，未改变业务、认证策略或阶段审核状态。
+
+对照 Dart 依赖图、控制器和原生通道核对职责。`--changed --base 5edb9fc --dry-run` 仅选中文档，`python scripts/check.py --module docs` 和 `git diff --check` 通过。另核对本次新增或修改行的 68 处本地链接（含 9 个标题锚点）及规范中 4 张表的列数。未重跑应用或设备测试。
+
 ## AO-7 原生通道与构建资源
 
 2026-12-12，基线 `codex/architecture-optimization@111b7c4`。回退时按分项逆序撤销，保留根目录共享源码、现有通道名和版本。
