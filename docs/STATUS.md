@@ -11,6 +11,16 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## AO-6E 跨页与主壳
+
+2026-12-12，基线 `codex/architecture-optimization@00dcc80`。[主壳](../mobile/lib/ui/shell/app_shell.dart) 和搜索路由通过[同一打开动作](../mobile/lib/ui/shell/course_routes.dart)进入课程。课程信息抽屉与 [AppSectionSwitch](../mobile/lib/ui/common/app_section_switch.dart) 移至公共层，保留原键、语义和材质降级。依赖检查移除课表与课堂相互引用、图书馆引用课堂分段控件这三条例外。
+
+- **改动前复现**。拖动中把考试换成图书馆，底栏松手后会误选新入口，减少动效时页面松手后会多切一页。固定项现在由主壳初始化读取并监听变更，构建时不再重排。重排会作废旧拖动，底栏也识别数量不变的入口替换。
+- **导航回归**。[冷启动及拖动测试](../mobile/test/navigation_motion_test.dart) 4 项通过。延迟加载设置后仍停在更多并复用翻页控制器。底栏拖动、普通翻页和减少动效翻页中换项均未误读图书馆，主动点选后各读取一次。
+- **跨页回归**。`schedule_search`、`classroom_live_entry`、`course_interaction`、`week_grid`、`navigation_motion` 和 `classroom_ui_polish` 合计 88 项通过、2 项跳过。核对同名课程的对象与日期、返回后搜索词、来源卡片的 Hero 标识和减少动效时跳过 Hero。
+- **影响检查**。`python scripts/check.py --module ui` 通过 367 项、跳过 7 项。对照 `00dcc80` 和 `origin/main` 预览后，`--changed --base 00dcc80` 通过工具测试 45 项、静态分析和其余宿主检查。默认 71 个 Flutter 文件共 759 项通过、16 项跳过，目录直取单独运行 24 项通过。各组有重叠。
+- **验收边界**。仅做宿主合成验证。`liquid_glass_controls_test.dart` 随共用控件迁移并通过静态分析，未在模拟器或真机运行。未连接学校服务、构建 APK 或验证设备材质效果。
+
 ## AO-6D 课表导入与学期起点
 
 2026-12-12，基线 `codex/architecture-optimization@2b59351`。[导入协调器](../mobile/lib/application/schedule_import_coordinator.dart) 管理导航轮询、取消、等待官方 XLS、主动选择的 DOM 备用读取、学期起点及校验后保存。页面保留 WebView、登录回跳、表格和学期对话框，登录后仍须再次点击。保留原有 120 次轮询上限及时间配置。

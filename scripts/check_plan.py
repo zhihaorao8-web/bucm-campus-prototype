@@ -138,10 +138,8 @@ _TEST_IMPORTS = {
     'weekday_tabs': 'ui week_grid',
 }
 _UI_IMPORTS = {
-    'classroom/classroom_course_page': 'auth/campus_login_page schedule/course_information_sheet',
-    'library/library_seat_query_page': ('auth/campus_login_page classroom/classroom_section_switch '
-                                       'shell/dock_pin_button'),
-    'schedule/course_widgets': 'classroom/classroom_course_page',
+    'classroom/classroom_course_page': 'auth/campus_login_page',
+    'library/library_seat_query_page': 'auth/campus_login_page shell/dock_pin_button',
     'schedule/import_page': 'auth/campus_login_page',
     'schedule/schedule_search_page': 'shell/school_clock',
     'settings/appearance_page': 'shell/glass_navigation',
@@ -149,6 +147,7 @@ _UI_IMPORTS = {
                         'schedule/course_widgets schedule/import_page schedule/schedule_search_page '
                         'settings/app_settings_page teaching/teaching_exam_page teaching/teaching_fitness_page '
                         'teaching/teaching_grade_page teaching/teaching_query_view'),
+    'shell/course_routes': 'classroom/classroom_course_page schedule/course_widgets',
     'shell/more_tab_page': 'schedule/schedule_sync_card',
     'shell/schedule_tab_page': 'schedule/course_widgets schedule/week_grid schedule/week_navigation schedule/weekday_tabs',
     'shell/today_tab_page': 'schedule/today_focus schedule/today_quote_banner',

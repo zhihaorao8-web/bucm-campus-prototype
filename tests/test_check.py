@@ -126,6 +126,19 @@ class DartBoundaryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'New cross-feature UI import.*new_page.dart'):
             dart_dependencies(self.root)
 
+    def test_course_routes_and_shared_controls_do_not_restore_feature_edges(self):
+        for source, target in (
+            ('schedule/course_widgets', 'classroom/classroom_course_page'),
+            ('classroom/classroom_course_page', 'schedule/course_information_sheet'),
+            ('library/library_seat_query_page', 'classroom/classroom_section_switch'),
+        ):
+            with self.subTest(source=source):
+                path = f'lib/ui/{source}.dart'
+                self.write(path, f"import '../{target}.dart';")
+                with self.assertRaisesRegex(ValueError, 'New cross-feature UI import'):
+                    dart_dependencies(self.root)
+                self.write(path, '')
+
 
 class SelectionTest(unittest.TestCase):
     def test_registry_covers_every_current_test(self):

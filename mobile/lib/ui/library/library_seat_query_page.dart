@@ -17,7 +17,7 @@ import '../../platform/session_epoch_guard.dart';
 import '../common/app_controls.dart';
 import '../common/app_icons.dart';
 import '../auth/campus_login_page.dart';
-import '../classroom/classroom_section_switch.dart';
+import '../common/app_section_switch.dart';
 import '../common/course_surface.dart';
 import '../shell/dock_pin_button.dart';
 import 'library_floor_overview.dart';
@@ -1266,7 +1266,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
                 ignoring: _busy,
                 child: Opacity(
                   opacity: _busy ? 0.65 : 1.0,
-                  child: ClassroomSectionSwitch(
+                  child: AppSectionSwitch(
                     tabs: const ['选座', '我的预约'],
                     selectedIndex: _showBookings ? 1 : 0,
                     onSelected: (index) => _switch(index == 1),

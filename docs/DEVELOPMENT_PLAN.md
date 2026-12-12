@@ -15,7 +15,7 @@
 
 ## 架构优化协作看板
 
-**AO-6D 课表导入已实现，等待用户审核。** AO-6E 尚未开始。所有任务先在 `codex/architecture-optimization` 集成和验证，起点为 `main@23f200a`（0.64 / code24）。不自动合入 main、发版或改版本。
+**AO-6E 跨页与主壳已实现，等待用户审核。** AO-7 尚未开始。所有任务先在 `codex/architecture-optimization` 集成和验证，起点为 `main@23f200a`（0.64 / code24）。不自动合入 main、发版或改版本。
 
 [任务单、分工与交接模板](ARCHITECTURE_PLAN.md) · [审查证据与验证缺口](STATUS.md#2026-12-12-架构审查) · [协作规范](PROJECT_MANAGEMENT.md)
 
@@ -29,8 +29,8 @@
 | [AO-6A](ARCHITECTURE_PLAN.md#ao-6) | 课堂点播请求、来源分页与认证次数 | AO-5 已审核通过 | Codex 负责应用层、课程页接入与验证 | [已审核通过](STATUS.md#ao-6a-课堂点播与来源分页)，`b89268d` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48943353210) |
 | [AO-6B](ARCHITECTURE_PLAN.md#ao-6) | 校园登录单次恢复判断 | AO-6A 已审核通过 | Codex 负责应用层、登录页接入与验证 | [已审核通过](STATUS.md#ao-6b-校园登录单次恢复)，`a85769a` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48956185565) |
 | [AO-6C](ARCHITECTURE_PLAN.md#ao-6) | 图书馆预约、取消确认与写后查单 | AO-6B 已审核通过 | Codex 负责控制器、页面接入与验证 | [已审核通过](STATUS.md#ao-6c-图书馆确认与写后查单)，`2b59351` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48958011897) |
-| [AO-6D](ARCHITECTURE_PLAN.md#ao-6) | 课表导入步骤、轮询取消与学期起点 | AO-6C 已审核通过 | Codex 负责协调器、页面接入与验证 | [已实现，待审核](STATUS.md#ao-6d-课表导入与学期起点) |
-| [AO-6E](ARCHITECTURE_PLAN.md#ao-6) | 跨页与主壳 | 单独确认 | 未分派 | 未开始 |
+| [AO-6D](ARCHITECTURE_PLAN.md#ao-6) | 课表导入步骤、轮询取消与学期起点 | AO-6C 已审核通过 | Codex 负责协调器、页面接入与验证 | [已审核通过](STATUS.md#ao-6d-课表导入与学期起点)，`00dcc80` [CI 通过](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/48963200263) |
+| [AO-6E](ARCHITECTURE_PLAN.md#ao-6) | 课程跳转、共用分段控件与主壳固定入口同步 | AO-6D 已审核通过 | Codex 负责组合入口、共享控件、导航与验证 | [已实现，待审核](STATUS.md#ao-6e-跨页与主壳) |
 | [AO-7](ARCHITECTURE_PLAN.md#ao-7) | 原生通道职责与构建资源检查 | 相关通道契约稳定 | 未分派 | 未开始 |
 
 由集成负责人维护此表。按序逐阶段确认，前置条件满足不代表获准开工。派单时填写实际负责人和分项，完成后附 [STATUS](STATUS.md) 证据链接、提交及审核结论。已有真机跨天等独立待验事项仍按原计划跟踪。
@@ -59,7 +59,7 @@ Glisse 底栏经用户审核及远端 `quality` 验证，已按授权合入。[P
 |---|---|---|
 | 1. 课时、权限和认证 | Codex 实现 HTTPS 直连的受限读取、直播场次匹配与连接状态。复用 [classroom.dart](../mobile/lib/domain/classroom.dart)、[classroom_page_scripts.dart](../mobile/lib/platform/classroom_page_scripts.dart) 和现有校园会话导航。按北京时间、同学期、对应日期和授课时段关联课程，使用规范化全名、教师、教室判断有无唯一匹配。点击观看时重新查询，核对原 `courseCode + roomId + timetableId` 和学生权限。 | 合成覆盖跨学期、同名、连堂、歧义、未开播、已结束、无权限、失败与空列表、认证取消、换账号及异步回跳竞态。登录完成后只继续当前场次一次，切页、退出会话或退后台使在途请求失效。 |
 | 2. 原生媒体与生命周期 | Codex 复用 Media3、纹理及音频焦点管理，先核对 [ClassroomPlayerGroup](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/ClassroomPlayerGroup.java) 与 [ClassroomMediaTransport](../src/cn/bucm/campusprobe/ClassroomMediaTransport.java)。直播使用经证实的独立来源规则、实时起播与有界恢复。按学校配置处理水印，保持媒体地址临时有效。 | 合成覆盖陌生主机、错误端口或路径、重定向越界、缺路、直播窗口滚动、清单停更、重连、下播和资源释放，并运行录播传输及进度回归。 |
-| 3. 课堂入口和观看交互 | Codex 先给出查询、观看、重新认证、重试、打开官方课程中心及关闭的动作与状态契约。Antigravity 按 [Orca 派单流程](PROJECT_MANAGEMENT.md#orca-多-agent-协作) 实现及验证前端，复用 [ClassroomSectionSwitch](../mobile/lib/ui/classroom/classroom_section_switch.dart) 和现有播放器组件，交付相应界面代码与测试。 | 页面能区分可进入、连接中、正在播放、暂不可播和已结束。用户可切换三类可用画面，任一时刻只出一路音频。保留小屏、深浅色、字号和系统返回的既有验收要求。[组件规范](../DESIGN.md) |
+| 3. 课堂入口和观看交互 | Codex 先给出查询、观看、重新认证、重试、打开官方课程中心及关闭的动作与状态契约。Antigravity 按 [Orca 派单流程](PROJECT_MANAGEMENT.md#orca-多-agent-协作) 实现及验证前端，复用 [AppSectionSwitch](../mobile/lib/ui/common/app_section_switch.dart) 和现有播放器组件，交付相应界面代码与测试。 | 页面能区分可进入、连接中、正在播放、暂不可播和已结束。用户可切换三类可用画面，任一时刻只出一路音频。保留小屏、深浅色、字号和系统返回的既有验收要求。[组件规范](../DESIGN.md) |
 | 4. 整版验收 | Codex 集成后按 [分层测试](TESTING.md) 先用 `--changed --dry-run` 核对影响范围，再执行受影响的课堂、播放器与认证回归。用同一明确提交构建 Android 候选，真机由本人在有效校方会话观看一场直连直播。 | 分别记录合成检查、Android 运行时和真实校方结果。真机核对「今日／课表」点入、首帧和听音、画面切换、断线恢复、下播与返回或退后台停止；记录源码 SHA、模式、版本、APK 摘要及样本边界。整版结果供用户审核，合入和发布另按授权执行。 |
 
 - **分项 1–2 已实现。** [ClassroomLiveController](../mobile/lib/application/classroom_live_controller.dart) 提供 `phase`、`refresh`、`watch`、`cancel` 与 `dispose`。界面接手应注入可见认证回调，持有并释放 `watch` 返回的原生播放器会话。可消费的实时状态见[直播播放底层](PLAYER.md#直播播放底层)。

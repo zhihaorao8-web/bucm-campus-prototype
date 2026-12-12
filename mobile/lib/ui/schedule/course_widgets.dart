@@ -6,31 +6,49 @@ import '../../application/appearance_controller.dart';
 import '../../application/recording_badge_provider.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/schedule.dart';
-import '../classroom/classroom_course_page.dart';
 import '../common/app_icons.dart';
 import '../common/app_theme.dart';
+import '../common/course_information_sheet.dart';
 import '../common/course_interaction.dart';
 import '../common/course_surface.dart';
-import 'course_information_sheet.dart';
 
-export 'course_information_sheet.dart';
+export '../common/course_information_sheet.dart';
+
+typedef OpenCourse =
+    Future<void> Function(
+      BuildContext context,
+      Course course, {
+      DateTime? date,
+      Object? transitionTag,
+    });
+
+/// The shell supplies the route for both the timetable and its search page.
+class CourseNavigation extends InheritedWidget {
+  const CourseNavigation({super.key, required this.open, required super.child});
+
+  final OpenCourse open;
+
+  @override
+  bool updateShouldNotify(CourseNavigation oldWidget) => open != oldWidget.open;
+}
 
 Future<void> showCourseDetails(
   BuildContext context,
   Course course, {
   DateTime? date,
   Object? transitionTag,
-}) async {
-  await Navigator.of(context).push(
-    CourseDetailsRoute(
-      reducedMotion: MediaQuery.disableAnimationsOf(context),
-      builder: (_) => ClassroomCoursePage(
-        course: course,
-        date: date,
-        transitionTag: transitionTag,
-        onDetails: (context) => showCourseInformation(context, course),
-      ),
-    ),
+}) {
+  final navigation = context.getInheritedWidgetOfExactType<CourseNavigation>();
+  if (navigation == null) {
+    throw FlutterError(
+      'Opening a course requires a CourseNavigation ancestor.',
+    );
+  }
+  return navigation.open(
+    context,
+    course,
+    date: date,
+    transitionTag: transitionTag,
   );
 }
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -25,7 +26,122 @@ import 'ui_test.dart' show app;
 import 'support/memory_schedule_repository.dart';
 import 'week_grid_test.dart' show weeklyPreviewData;
 
+class _DeferredAppearance extends MemoryAppearanceRepository {
+  final loaded = Completer<AppearanceSettings>();
+
+  @override
+  Future<AppearanceSettings> load() => loaded.future;
+}
+
 void main() {
+  group('pinned destination remap', () {
+    final dock = find.byType(GlassNavigation);
+    final pager = find.byKey(const ValueKey('main-navigation-pager'));
+    late int areaCalls;
+
+    Future<void> mountShell(
+      WidgetTester tester,
+      MemoryAppearanceRepository repository, {
+      bool reduced = false,
+    }) async {
+      areaCalls = 0;
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        app(
+          MemoryRepository(weeklyPreviewData(DateTime.now())),
+          appearanceRepository: repository,
+          libraryReader: _MotionLibraryReader(() => areaCalls++),
+          reduceMotion: reduced,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('cold start preserves More when settings arrive late', (
+      tester,
+    ) async {
+      final repository = _DeferredAppearance();
+      await mountShell(tester, repository);
+      expect(tester.widget<GlassNavigation>(dock).selected, 0);
+      expect(tester.widget<GlassNavigation>(dock).items, hasLength(3));
+      final controller = tester.widget<PageView>(pager).controller!;
+      await tester.tap(find.byKey(const ValueKey('dock-tab-more')));
+      await tester.pumpAndSettle();
+      expect(controller.page, 2);
+      repository.loaded.complete(
+        const AppearanceSettings(pinnedDockFeature: PinnedDockFeature.library),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<PageView>(pager).controller, same(controller));
+      expect(controller.page, 3);
+      expect(tester.widget<GlassNavigation>(dock).selected, 3);
+      expect(find.byKey(const ValueKey('dock-tab-library')), findsOneWidget);
+      expect(areaCalls, 0);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final kind in ['dock', 'page', 'reduced page']) {
+      testWidgets('replacing exam during a $kind drag cancels the gesture', (
+        tester,
+      ) async {
+        await mountShell(
+          tester,
+          MemoryAppearanceRepository(
+            const AppearanceSettings(
+              swipePages: true,
+              pinnedDockFeature: PinnedDockFeature.exam,
+            ),
+          ),
+          reduced: kind == 'reduced page',
+        );
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(AppShell)),
+        );
+        final controller = tester.widget<PageView>(pager).controller!;
+        final start = kind == 'dock'
+            ? tester.getCenter(find.byKey(const ValueKey('tab-0')))
+            : const Offset(320, 600);
+        final delta = kind == 'dock'
+            ? tester.getCenter(find.byKey(const ValueKey('tab-2'))) - start
+            : const Offset(-130, 0);
+        final gesture = await tester.startGesture(start);
+        for (var i = 0; i < 8; i++) {
+          await gesture.moveBy(delta / 8);
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        if (kind == 'dock') {
+          expect(
+            find.byKey(const ValueKey('dock-lifted-lens')),
+            findsOneWidget,
+          );
+        } else if (kind == 'page') {
+          expect(controller.page, inExclusiveRange(0, .5));
+        }
+        await container
+            .read(appearanceProvider.notifier)
+            .change(
+              (value) =>
+                  value.copyWith(pinnedDockFeature: PinnedDockFeature.library),
+            );
+        await tester.pump();
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('dock-lifted-lens')), findsNothing);
+        expect(tester.widget<GlassNavigation>(dock).selected, 0);
+        expect(controller.page, 0);
+        expect(areaCalls, 0);
+        await tester.tap(find.byKey(const ValueKey('dock-tab-library')));
+        await tester.pumpAndSettle();
+        expect(controller.page, 2);
+        expect(areaCalls, 1);
+        expect(tester.takeException(), isNull);
+      });
+    }
+  });
+
   for (final (dark, scale) in [
     (false, 1.0),
     (true, 1.0),

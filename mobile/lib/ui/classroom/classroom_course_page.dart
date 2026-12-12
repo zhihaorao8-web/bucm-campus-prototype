@@ -40,7 +40,7 @@ import 'classroom_native_view.dart';
 import 'classroom_player_page.dart';
 import 'classroom_player_route.dart';
 import 'classroom_webview_shell.dart';
-import '../schedule/course_information_sheet.dart';
+import '../common/course_information_sheet.dart';
 
 part 'classroom_document_reader.dart';
 part 'classroom_webview_events.dart';

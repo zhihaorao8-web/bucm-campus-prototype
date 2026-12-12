@@ -21,6 +21,7 @@ import '../common/navigation_motion.dart';
 import '../common/visual_policy.dart';
 import '../schedule/course_widgets.dart';
 import '../schedule/import_page.dart';
+import 'course_routes.dart';
 import 'more_tab_page.dart';
 import 'schedule_tab_page.dart';
 import 'shell_common.dart';
@@ -151,7 +152,7 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell>
     with WidgetsBindingObserver {
-  List<AppDestination> _destinations = _destinationsFor(PinnedDockFeature.none);
+  late List<AppDestination> _destinations;
   AppDestination _currentDestination = AppDestination.today;
   AppDestination? _targetDestination;
   int _targetDestinationToken = 0;
@@ -161,7 +162,8 @@ class _AppShellState extends ConsumerState<AppShell>
   bool _animatingToTarget = false;
   bool _openingSettings = false;
   bool daily = false, demo = false, busy = false;
-  double tabDrag = 0, _dockBottomInset = 0;
+  double? _tabDrag;
+  double _dockBottomInset = 0;
   final _backdropScrubbing = ValueNotifier<bool>(false);
   final _scheduleDate = ValueNotifier((week: 0, day: schoolNow().weekday));
   final navigation = PageController();
@@ -231,9 +233,10 @@ class _AppShellState extends ConsumerState<AppShell>
     WidgetsBinding.instance.addObserver(this);
     // Keep badge refresh active while a pushed route covers the shell.
     ref.listenManual(recordingBadgeKeysProvider, (_, _) {});
-    ref.listenManual(currentAppearanceProvider, (_, next) {
-      _syncDestinations(next.pinnedDockFeature, inBuild: false);
-    });
+    ref.listenManual(
+      currentAppearanceProvider.select((value) => value.pinnedDockFeature),
+      (_, next) => _syncDestinations(next),
+    );
   }
 
   @override
@@ -276,15 +279,9 @@ class _AppShellState extends ConsumerState<AppShell>
       ? currentIndex.toDouble()
       : navigationPosition(navigation, currentIndex);
 
-  void _syncDestinations(PinnedDockFeature pinned, {required bool inBuild}) {
+  void _syncDestinations(PinnedDockFeature pinned) {
     final nextDestinations = _destinationsFor(pinned);
-    final same =
-        nextDestinations.length == _destinations.length &&
-        [
-          for (var i = 0; i < nextDestinations.length; i++)
-            nextDestinations[i] == _destinations[i],
-        ].every((match) => match);
-    if (same) return;
+    if (!mounted || listEquals(_destinations, nextDestinations)) return;
 
     final removedDestinations = [
       for (final destination in _destinations)
@@ -295,13 +292,16 @@ class _AppShellState extends ConsumerState<AppShell>
         ? desired
         : AppDestination.more;
 
-    _destinations = nextDestinations;
-    _currentDestination = nextCurrent;
-    _targetDestination = null;
-    _animatingToTarget = false;
-    _scrubbing = false;
-    _remapping = true;
-    ++_targetDestinationToken;
+    setState(() {
+      _destinations = nextDestinations;
+      _currentDestination = nextCurrent;
+      _targetDestination = null;
+      _animatingToTarget = false;
+      _scrubbing = false;
+      _tabDrag = null;
+      _remapping = true;
+      ++_targetDestinationToken;
+    });
     final remapToken = ++_remapToken;
     if (_backdropScrubbing.value) {
       _backdropScrubbing.value = false;
@@ -327,10 +327,6 @@ class _AppShellState extends ConsumerState<AppShell>
       }
       setState(() => _remapping = false);
     });
-
-    if (!inBuild && mounted) {
-      setState(() {});
-    }
   }
 
   @override
@@ -406,10 +402,12 @@ class _AppShellState extends ConsumerState<AppShell>
     final semester = _coursesFor(data).semester;
     Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => ScheduleSearchPage(
-          semester: semester,
-          demoData: demoData,
-          onImport: openImport,
+        builder: (_) => withCourseNavigation(
+          ScheduleSearchPage(
+            semester: semester,
+            demoData: demoData,
+            onImport: openImport,
+          ),
         ),
       ),
     );
@@ -523,19 +521,24 @@ class _AppShellState extends ConsumerState<AppShell>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      withCourseNavigation(_buildShell(context));
+
+  Widget _buildShell(BuildContext context) {
     final stored = ref.watch(scheduleProvider);
     final appearance = ref.watch(currentAppearanceProvider);
-    _syncDestinations(appearance.pinnedDockFeature, inBuild: true);
+    final destinations = _destinations;
+    final manualSwipe =
+        appearance.swipePages && MediaQuery.disableAnimationsOf(context);
     final currentIndex = _currentIndex;
     final navItems = [
-      for (final destination in _destinations) destination.navItem,
+      for (final destination in destinations) destination.navItem,
     ];
     return Scaffold(
       body: QuietBackdrop(
         tab: (_targetDestination ?? _currentDestination).backdropTab,
         pageTabs: [
-          for (final destination in _destinations) destination.backdropTab,
+          for (final destination in destinations) destination.backdropTab,
         ],
         positionListenable: navigation,
         positionResolver: () => _resolvedNavigationPosition(currentIndex),
@@ -545,20 +548,21 @@ class _AppShellState extends ConsumerState<AppShell>
           content: (dockInsets) {
             _dockBottomInset = dockInsets.bottom;
             return GestureDetector(
-              onHorizontalDragStart:
-                  appearance.swipePages &&
-                      MediaQuery.disableAnimationsOf(context)
-                  ? (_) => tabDrag = 0
+              onHorizontalDragStart: manualSwipe ? (_) => _tabDrag = 0 : null,
+              onHorizontalDragCancel: manualSwipe
+                  ? () => _tabDrag = null
                   : null,
-              onHorizontalDragUpdate:
-                  appearance.swipePages &&
-                      MediaQuery.disableAnimationsOf(context)
-                  ? (event) => tabDrag += event.delta.dx
-                  : null,
-              onHorizontalDragEnd:
-                  appearance.swipePages &&
-                      MediaQuery.disableAnimationsOf(context)
+              onHorizontalDragUpdate: manualSwipe
                   ? (event) {
+                      final drag = _tabDrag;
+                      if (drag != null) _tabDrag = drag + event.delta.dx;
+                    }
+                  : null,
+              onHorizontalDragEnd: manualSwipe
+                  ? (event) {
+                      final tabDrag = _tabDrag;
+                      _tabDrag = null;
+                      if (tabDrag == null) return;
                       final velocity = event.primaryVelocity ?? 0;
                       if (tabDrag.abs() > 64 || velocity.abs() > 450) {
                         final direction = tabDrag.abs() > 16
@@ -567,9 +571,9 @@ class _AppShellState extends ConsumerState<AppShell>
                         final nextIndex =
                             (currentIndex + (direction < 0 ? 1 : -1)).clamp(
                               0,
-                              _destinations.length - 1,
+                              destinations.length - 1,
                             );
-                        selectDestination(_destinations[nextIndex]);
+                        selectDestination(destinations[nextIndex]);
                       }
                     }
                   : null,
@@ -602,8 +606,8 @@ class _AppShellState extends ConsumerState<AppShell>
                       final page = navigation.page?.round();
                       if (page != null &&
                           page >= 0 &&
-                          page < _destinations.length) {
-                        final dest = _destinations[page];
+                          page < destinations.length) {
+                        final dest = destinations[page];
                         final settled =
                             ended || (navigation.page! - page).abs() < 0.001;
                         final target = _targetDestination;
@@ -646,10 +650,10 @@ class _AppShellState extends ConsumerState<AppShell>
                   onPageChanged: (value) {
                     if (_remapping ||
                         value < 0 ||
-                        value >= _destinations.length) {
+                        value >= destinations.length) {
                       return;
                     }
-                    final dest = _destinations[value];
+                    final dest = destinations[value];
                     if (_targetDestination != null) {
                       return;
                     }
@@ -660,10 +664,10 @@ class _AppShellState extends ConsumerState<AppShell>
                     }
                   },
                   children: [
-                    for (var index = 0; index < _destinations.length; index++)
+                    for (var index = 0; index < destinations.length; index++)
                       RetainedNavigationPage(
                         key: ValueKey(
-                          'navigation-page-${_destinations[index].id}',
+                          'navigation-page-${destinations[index].id}',
                         ),
                         controller: navigation,
                         index: index,
@@ -673,7 +677,7 @@ class _AppShellState extends ConsumerState<AppShell>
                             : null,
                         child: MiuixScaffold(
                           key: ValueKey(
-                            'main-page-scaffold-${_destinations[index].id}',
+                            'main-page-scaffold-${destinations[index].id}',
                           ),
                           containerColor: Colors.transparent,
                           contentWindowInsets: EdgeInsets.fromLTRB(
@@ -683,12 +687,12 @@ class _AppShellState extends ConsumerState<AppShell>
                             dockInsets.bottom,
                           ),
                           topBar: navigationHeader(
-                            _destinations[index],
+                            destinations[index],
                             stored,
                             appearance,
                           ),
                           content: (insets) => navigationPage(
-                            _destinations[index],
+                            destinations[index],
                             insets,
                             stored,
                             appearance,
@@ -706,7 +710,7 @@ class _AppShellState extends ConsumerState<AppShell>
               items: navItems,
               selected: currentIndex,
               position: _resolvedNavigationPosition(currentIndex),
-              onSelect: (index) => selectDestination(_destinations[index]),
+              onSelect: (index) => selectDestination(destinations[index]),
             ),
           ),
         ),

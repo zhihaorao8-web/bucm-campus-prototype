@@ -9,7 +9,7 @@ import 'package:campus_schedule/ui/common/app_controls.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/classroom/classroom_connection_card.dart';
 import 'package:campus_schedule/ui/classroom/classroom_recording_timeline.dart';
-import 'package:campus_schedule/ui/classroom/classroom_section_switch.dart';
+import 'package:campus_schedule/ui/common/app_section_switch.dart';
 import 'package:campus_schedule/ui/common/course_surface.dart';
 import 'package:campus_schedule/ui/common/liquid_glass_surface.dart';
 import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
@@ -113,7 +113,7 @@ void main() {
               child: Scaffold(
                 body: Padding(
                   padding: const EdgeInsets.all(16),
-                  child: ClassroomSectionSwitch(
+                  child: AppSectionSwitch(
                     tabs: const ['录播', '直播'],
                     selectedIndex: 0,
                     onSelected: (_) {},
@@ -169,7 +169,7 @@ void main() {
                   body: StatefulBuilder(
                     builder: (context, setState) => Padding(
                       padding: const EdgeInsets.all(16),
-                      child: ClassroomSectionSwitch(
+                      child: AppSectionSwitch(
                         tabs: const ['录播', '直播'],
                         selectedIndex: selected,
                         onSelected: (v) => setState(() => selected = v),
@@ -244,7 +244,7 @@ void main() {
                   body: StatefulBuilder(
                     builder: (context, setState) => Padding(
                       padding: const EdgeInsets.all(16),
-                      child: ClassroomSectionSwitch(
+                      child: AppSectionSwitch(
                         tabs: const ['选座', '我的预约'],
                         selectedIndex: selected,
                         onSelected: (v) => setState(() => selected = v),
@@ -256,7 +256,7 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          final sectionSwitch = find.byType(ClassroomSectionSwitch);
+          final sectionSwitch = find.byType(AppSectionSwitch);
           final indicator = find.byKey(
             const ValueKey('classroom-section-indicator'),
           );
@@ -338,7 +338,7 @@ void main() {
               body: StatefulBuilder(
                 builder: (context, setState) => Padding(
                   padding: const EdgeInsets.all(16),
-                  child: ClassroomSectionSwitch(
+                  child: AppSectionSwitch(
                     tabs: const ['选座', '我的预约'],
                     selectedIndex: selected,
                     onSelected: (v) => setState(() => selected = v),
@@ -652,7 +652,7 @@ void main() {
                           ),
                         ),
                         const SizedBox(height: 16),
-                        ClassroomSectionSwitch(
+                        AppSectionSwitch(
                           tabs: const ['录播', '直播'],
                           selectedIndex: 0,
                           onSelected: (_) {},

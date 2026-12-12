@@ -5,7 +5,7 @@ import 'dart:ui' as ui;
 import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/design/backdrop_styles.dart';
-import 'package:campus_schedule/ui/classroom/classroom_section_switch.dart';
+import 'package:campus_schedule/ui/common/app_section_switch.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/common/liquid_glass_surface.dart';
 import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
@@ -107,14 +107,14 @@ void main() {
                                               setState(() => daily = value),
                                         ),
                                         const SizedBox(height: 16),
-                                        ClassroomSectionSwitch(
+                                        AppSectionSwitch(
                                           tabs: const ['录播', '直播'],
                                           selectedIndex: section,
                                           onSelected: (value) =>
                                               setState(() => section = value),
                                         ),
                                         const SizedBox(height: 16),
-                                        ClassroomSectionSwitch(
+                                        AppSectionSwitch(
                                           tabs: const ['选座', '我的预约'],
                                           selectedIndex: library,
                                           onSelected: (value) =>
