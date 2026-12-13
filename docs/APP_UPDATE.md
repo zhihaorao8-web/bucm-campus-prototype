@@ -1,6 +1,6 @@
 # Android 更新协议、前台检测、下载与安装
 
-U1 提供离线生成、验签与版本决策，U2 接入前台检测与浏览器发布页，U3 增加前台下载、续传与安装包校验，U4 接入本人确认的系统安装，U5 同步[正式镜像](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.64)。公开的 0.64 早于该功能，仍须手动下载后续版本。默认构建未配置公钥，不发起请求。U0 的公开样本未签名，客户端必须拒绝。阶段与验收见[开发计划](DEVELOPMENT_PLAN.md#android-应用更新cnb)及[测试说明](TESTING.md)。
+U1 提供离线生成、验签与版本决策，U2 接入前台检测与浏览器发布页，U3 增加前台下载、续传与安装包校验，U4 接入本人确认的系统安装，U5 首次同步[正式镜像](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.64)。公开的 0.64 早于该功能，仍须手动下载后续版本。默认构建未配置公钥，不发起请求。U0 的公开样本未签名，客户端必须拒绝。阶段与验收见[开发计划](DEVELOPMENT_PLAN.md#android-应用更新cnb)及[测试说明](TESTING.md)。
 
 ## 信任边界
 
@@ -12,7 +12,7 @@ U1 提供离线生成、验签与版本决策，U2 接入前台检测与浏览�
 
 ## U2 构建与运行
 
-0.65 候选通过[双包脚本](BUILD_VARIANTS.md#当前构建入口)的正式构建模式接入 U5 公钥。正式 Debug 与 Release 各自使用 production 的 debug.json 与 latest.json。开发和 CI 预览维持未配置状态。
+[0.65](releases/0.65.md) 通过[双包脚本](BUILD_VARIANTS.md#当前构建入口)的正式构建模式接入 U5 公钥。正式 Debug 与 Release 各自使用 production 的 debug.json 与 latest.json。开发和 CI 预览维持未配置状态。
 
 通过 Flutter 的 `--dart-define-from-file` 提供独立核准的公开配置，仅用于已确认能升级的构建。普通开发与 CI 不传。配置文件不含私钥、密码或学校信息。
 

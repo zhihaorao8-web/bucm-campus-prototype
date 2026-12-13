@@ -9,7 +9,7 @@
 官方页面本人认证 · 离线课表 · 本科教务查询 · 轻新课堂录播与受控直播 · 图书馆选座 · Glisse 液态玻璃底栏
 
 <p>
-  <a href="https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.64"><img src="https://img.shields.io/badge/Release-v0.64%20Pre--release-4A7C9B?style=flat-square" alt="Release v0.64 Pre-release" /></a>
+  <a href="https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.65"><img src="https://img.shields.io/badge/Release-v0.65%20Pre--release-4A7C9B?style=flat-square" alt="Release v0.65 Pre-release" /></a>
   <img src="https://img.shields.io/badge/Platform-Android%208.0%2B-3D7A5A?style=flat-square" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/Flutter-3.47.9-3B6FA8?style=flat-square" alt="Flutter 3.47.9" />
   <img src="https://img.shields.io/badge/Privacy-零凭据记录%20·%20仅合成样本-6E665E?style=flat-square" alt="Privacy" />
@@ -175,14 +175,14 @@ flowchart LR
 
 ## 下载安装
 
-**小杏er 0.64 已预发布，适用于 Android 8.0 及以上。** 已安装同签名的 Flutter 0.63 或其他旧版可覆盖升级。
+**小杏er 0.65 已预发布，适用于 Android 8.0 及以上。** 0.64 用户请手动下载对应 APK，直接覆盖安装。升级后可在「应用设置 → 项目信息」检查更新。
 
 | 安装包 | 适用场景 | 下载链接 |
 |---|---|---|
-| **正常版（release）** | 日常使用，关闭测试诊断与测试入口 | [下载 0.64 正常版 APK](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.64/campus-schedule-0.64-android-release.apk) |
-| **测试版（debug）** | 问题排查，内置可复制、可清空的白名单内存诊断 | [下载 0.64 测试版 APK](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.64/campus-schedule-0.64-android-debug.apk) |
+| **正常版（release）** | 日常使用，关闭测试诊断与测试入口 | [下载 0.65 正常版 APK](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.65/campus-schedule-0.65-android-release.apk) |
+| **测试版（debug）** | 问题排查，内置可复制、可清空的白名单内存诊断 | [下载 0.65 测试版 APK](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.65/campus-schedule-0.65-android-debug.apk) |
 
-[GitHub 发布页与 SHA-256 校验文件](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.64) · [0.64 详细版本说明](docs/releases/0.64.md) · [完整变更记录](CHANGELOG.md)
+[CNB 国内下载](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.65) · [GitHub 发布页与 SHA-256 校验文件](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.65) · [0.65 详细版本说明](docs/releases/0.65.md) · [完整变更记录](CHANGELOG.md)
 
 > [!TIP]
 > 两个包来自同一源码，均启用已确认的录播目录直取路径；包名、版本与本机开发签名一致，可互相覆盖切换并保留本地数据。沿用既有 Flutter 预览版升级无需清数据（与早期 Java 原型包名不同）。当前仍使用开发签名，正式生产签名方案尚未建立。
@@ -212,7 +212,7 @@ flowchart LR
 | **Glisse 液态玻璃底栏** | LG-1–LG-4 已获审核。`25102RKBEC`（Android 17，120 Hz Impeller Vulkan）配对合成实测及视觉评分 94/100。`Pixel_8_API_36` 上的 LG-4 合成视觉评分 95/100 | 更多设备与刷新率组合的独立验证 |
 | **界面与无障碍** | 柔光亚克力、液态玻璃阶段 1–3、`0.41.1` 转场黑块修复、B1 艺术标题及 `0.42` 新启动图标已有验证记录 | 更多真机 Vulkan 渲染样本、完整 TalkBack、系统预测返回预览与取消 |
 
-精确源码 SHA、CI 记录、双包核验与各阶段实测证据见 [STATUS](docs/STATUS.md)、[第二轮真机对照](docs/STATUS.md#性能优化第二轮真机合并验收)、[0.64 发布说明](docs/releases/0.64.md) 与 [当前开发进度](docs/DEVELOPMENT_PLAN.md)。
+精确源码 SHA、CI 记录、双包核验与各阶段实测证据见 [STATUS](docs/STATUS.md)、[第二轮真机对照](docs/STATUS.md#性能优化第二轮真机合并验收)、[0.65 发布说明](docs/releases/0.65.md) 与 [当前开发进度](docs/DEVELOPMENT_PLAN.md)。
 
 ---
 

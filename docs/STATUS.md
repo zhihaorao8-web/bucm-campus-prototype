@@ -6,16 +6,21 @@
 
 | 维度 | 当前状态 |
 |---|---|
-| 最新公开发布 | Android 预发布 **小杏er `0.64 / code24`**（`v0.64@7559828` 基于 `a44b0fc`）。[0.64 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.64) · [精确提交 CI 47893896417](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47893896417) |
+| 最新公开发布 | Android 预发布 **小杏er `0.65 / code25`**（`v0.65@4770998`）。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.65) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.65) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/49002304039) |
 | 0.64 的主线起点 | `main@a44b0fc` 包含 Glisse 液态玻璃底栏和轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32) |
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
-## 0.65 候选
+## 0.65 发布验证
 
 冻结前 `python scripts/check.py --all` 通过。Python 62 项、Java 5 组、Node 15 组通过，Flutter 静态分析无问题，默认 805 通过、16 跳过，直取专项 24 通过。已核对固定 SDK 提交、Windows 长路径、同盘 pub 缓存和 CI 锁文件约束。
 
-2026-12-13，`codex/release/0.65` 从已审核的 `7970813` 准备 Android 0.65 / code25。正式构建接入[U5 公钥](#应用更新-u5)，核对当前用户保护密钥的公开指纹与历史记录一致。继续使用 0.64 的 APK 签名证书。候选的精确 CI、双包摘要和设备验收须在冻结源码后核对，未发布。
+2026-12-13，GitHub 从已审核的 `codex/release/0.65@4770998` 公开预发布，未合并 main。[精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/49002304039) 的 quality 与 dual-preview 成功。本机从同一干净提交顺序构建正式双包，复核报告与归档逐字节一致。发布前后逐项检查 GitHub 四份附件的名称、大小与 SHA-256，标签与[发布记录](releases/0.65.md#发布与校验)一致。
+
+- R8 压缩后 XLS 解析验证 1 项、原生媒体合成验证 8 项通过。两个独立 API 36 x86_64 模拟器分别从 0.64 原始双包同类型覆盖到 0.65，设备 APK 摘要、首次安装时间、深色偏好、启动和诊断入口差异符合预期。
+- CNB 下载仓库标签 `v0.65` 指向镜像快照 `cff46191`。电脑端匿名回读两包，各分两段，均返回 206，合并后长度与 SHA-256 匹配。未对本版分别复测校园网和运营商网络。
+- 附件验收通过后上线 [latest.json](https://cnb.cool/xiaoxinger/releases/-/git/raw/main/android/latest.json)（`d2110c1`）与 [debug.json](https://cnb.cool/xiaoxinger/releases/-/git/raw/main/android/debug.json)（`32be4f23`）。均由 [U5 正式密钥](#应用更新-u5)签发，序号 2，源码指向 GitHub 的 `4770998`。匿名回读与本地签名原文一致，客户端验签和版本码 24、25、26 的可更新、当前版本、拒绝降级判断均通过。
+- 线上切换前，两个模拟器均拒绝降级至 0.64。上线后分别核对安装包摘要并从「项目信息」手动检查，两个通道均显示「当前已是最新版本」。未验证本版物理真机、真实学校服务或安装更高版本。
 
 ## 应用更新 U5
 

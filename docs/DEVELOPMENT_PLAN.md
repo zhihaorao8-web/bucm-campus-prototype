@@ -4,7 +4,7 @@
 
 ## 当前基线
 
-- **最新公开发布**为 Android 预发布 **小杏er `0.64 / code24`**（`v0.64@7559828`，Flutter `0.64.0+24`）。发布提交的 `quality` 与 `dual-preview` 均通过。[0.64 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.64) · [精确提交 CI 47893896417](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47893896417)
+- **最新公开发布**为 Android 预发布 **小杏er `0.65 / code25`**（`v0.65@4770998`，Flutter `0.65.0+25`）。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.65) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.65) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/49002304039)
 - **0.64 的主线起点**为 `main@a44b0fc`，已合入 Glisse 液态玻璃底栏及轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)
 - **0.63 的主线起点**为 `main@6f0451b`，已合入首轮及第二轮性能优化。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29)
 - **主线包含的既有改动**
@@ -21,7 +21,7 @@
 - **U3 已审核通过（`e4a2694`）**。前台下载、断点续传、取消清理与 APK 校验（`9b384d5`）已接入更新抽屉和设置页，保留浏览器下载。合成测试、窄屏预览与隔离模拟器 CNB 续传的[验证范围](STATUS.md#应用更新-u3)已记录。默认构建未启用在线更新。
 - **U4 已审核通过（`2c64ca8`）**。安装前复验、系统授权与确认（`7e8303e`）已接入项目信息和更新抽屉。隔离包与正常包名各自完成[模拟器升级验证](STATUS.md#应用更新-u4)。默认构建暂未启用在线更新。
 - **U5 已审核通过（`7970813`）**。已在 [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.64) 镜像 GitHub 0.64 原始双包并上线两份独立签名清单。校园网和运营商直连均完成[电脑端回读与验签](STATUS.md#应用更新-u5)。
-- **[0.65 候选](releases/0.65.md)**。独立分支 `codex/release/0.65`，从 U5 接入正式公钥，版本码 25。核验全量宿主、精确提交 CI、隔离模拟器和本地双包，在发布前停下审核。未经发布授权不打标签、不变更线上附件或清单。
+- **[0.65 已发布](releases/0.65.md)**。双包接入正式公钥，完成 0.64 覆盖升级模拟器验证。CNB 双通道均已切换至序号 2，详见[发布验证](STATUS.md#065-发布验证)。
 
 ## 项目文档治理
 
