@@ -1,15 +1,94 @@
 # 当前验证概览
 
-更新：2026-12-12。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2026-12-13。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
 ## 当前总览
 
 | 维度 | 当前状态 |
 |---|---|
-| 最新公开发布 | Android 预发布 **小杏er `0.64 / code24`**（`v0.64@7559828` 基于 `a44b0fc`）。[0.64 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.64) · [精确提交 CI 47893896417](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47893896417) |
+| 最新公开发布 | Android 预发布 **小杏er `0.65 / code25`**（`v0.65@4770998`）。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.65) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.65) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/49002304039) |
 | 0.64 的主线起点 | `main@a44b0fc` 包含 Glisse 液态玻璃底栏和轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32) |
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
+
+## 0.65 发布验证
+
+冻结前 `python scripts/check.py --all` 通过。Python 62 项、Java 5 组、Node 15 组通过，Flutter 静态分析无问题，默认 805 通过、16 跳过，直取专项 24 通过。已核对固定 SDK 提交、Windows 长路径、同盘 pub 缓存和 CI 锁文件约束。
+
+2026-12-13，GitHub 从已审核的 `codex/release/0.65@4770998` 公开预发布，未合并 main。[精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/49002304039) 的 quality 与 dual-preview 成功。本机从同一干净提交顺序构建正式双包，复核报告与归档逐字节一致。发布前后逐项检查 GitHub 四份附件的名称、大小与 SHA-256，标签与[发布记录](releases/0.65.md#发布与校验)一致。
+
+- R8 压缩后 XLS 解析验证 1 项、原生媒体合成验证 8 项通过。两个独立 API 36 x86_64 模拟器分别从 0.64 原始双包同类型覆盖到 0.65，设备 APK 摘要、首次安装时间、深色偏好、启动和诊断入口差异符合预期。
+- CNB 下载仓库标签 `v0.65` 指向镜像快照 `cff46191`。电脑端匿名回读两包，各分两段，均返回 206，合并后长度与 SHA-256 匹配。未对本版分别复测校园网和运营商网络。
+- 附件验收通过后上线 [latest.json](https://cnb.cool/xiaoxinger/releases/-/git/raw/main/android/latest.json)（`d2110c1`）与 [debug.json](https://cnb.cool/xiaoxinger/releases/-/git/raw/main/android/debug.json)（`32be4f23`）。均由 [U5 正式密钥](#应用更新-u5)签发，序号 2，源码指向 GitHub 的 `4770998`。匿名回读与本地签名原文一致，客户端验签和版本码 24、25、26 的可更新、当前版本、拒绝降级判断均通过。
+- 线上切换前，两个模拟器均拒绝降级至 0.64。上线后分别核对安装包摘要并从「项目信息」手动检查，两个通道均显示「当前已是最新版本」。未验证本版物理真机、真实学校服务或安装更高版本。
+
+## 应用更新 U5
+
+2026-12-13，基于 U4 的 `2c64ca8`。已核定正式清单密钥 ID `xiaoxinger-prod-01`，P-256 SPKI 的 SHA-256 为 `81d716c80ee5052932baee41f4b57343b48030c64e75ff89f6f302a6899df921`。Windows 当前用户保护后重开公钥一致，两份正式清单在本机签名自验通过。未修改 APK 签名或默认构建配置。
+
+- 签名工具（`206dbcb`）变更后，Python 55 项、Flutter 静态分析及更新模块 29 项通过。合成测试不访问正式密钥。
+- [GitHub 原始预发布](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.64) 指向源码 `7559828b865678378c1ce09e8588f92293ecef45`。匿名 GitHub API 限流后使用 gh 读取[同一运行](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47893896417)及任务，quality 和 dual-preview 成功。重跑双包检查，生成报告与原始报告逐字节一致，原包、报告及 SHA256SUMS 与 GitHub 附件摘要一致。
+- [CNB 预发布](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.64) 标签指向镜像仓库 `7415084b`，未移动 GitHub 标签。先回读两个附件，再依次提交 [latest.json](https://cnb.cool/xiaoxinger/releases/-/git/raw/main/android/latest.json)（`38fddf00`）及 [debug.json](https://cnb.cool/xiaoxinger/releases/-/git/raw/main/android/debug.json)（`cff46191`），均为 production、序号 1、0.64 / code24、minSdk 26。
+
+| 通道 | 字节 | APK SHA-256 | 校园网 | 运营商 |
+|---|---:|---|---:|---:|
+| release | 70,463,740 | `67699e99c128c95fc3dd060eeddc20a2df92b707450aec30c9728cfbea6f3369` | 14.49 秒 | 14.78 秒 |
+| debug | 184,790,976 | `141981b4d03c163dbef99ca6382c63d0bf9529705bbf92518a74b4c82aecdf01` | 35.81 秒 | 37.28 秒 |
+
+- 用户确认网络类别并手动切换。两条电脑直连网络均匿名回读双包，各两段 206，摘要一致。两份清单与签名原件逐字节一致，均通过 Android 验签类的宿主 JVM 核验。另用 Dart 实际解析器读取两份线上清单，模拟 code23、24、25 分别得到可更新、当前版本、降级。耗时为各一次回读样本。
+- 按 `--changed --base 2c64ca8` 执行宿主回归。Python 60 项、Java 5 组、Node 15 组、Flutter 静态分析通过，Flutter 默认 805 通过、16 跳过，直取专项 24 通过。未在物理手机上执行线上升级，0.64 本身没有应用内更新功能。
+
+## 应用更新 U4
+
+安装与复验逻辑见 `7e8303e`。已接入项目信息与更新抽屉，包含来源授权说明、拒绝与取消后的操作、浏览器入口，以及安装过程中防止重复操作和清理的保护。
+
+- 以 `e4a2694` 为基线预览影响范围。Flutter 静态分析通过。关闭抽屉的测试改用有限帧等待路由移除，避免等待底层持续旋转的进度动画。按选测清单使用 `--concurrency=2`，默认 76 个文件共 805 通过、16 跳过，直取专项 24 通过。
+- 精简窄屏授权和取消文案后，Flutter 静态分析及更新界面、设置回归 54 项通过。为九种安装状态生成 320dp 浅色 1.5 倍和深色 2 倍高对比、减少动画的合成预览，抽查确认安装、授权前后及取消状态，底部操作均可见。模拟器实测在此次文案调整前完成，未做物理手机 TalkBack 验收。
+
+2026-12-13，`zhihaorao8-web/research-cn-in-app` 基于 `e4a2694` 的开发工作树。在全新 Android 36.1 x86_64 模拟器上，分别用隔离包名 Debug 和正常包名 R8 Release 验证[系统安装](APP_UPDATE.md#u4-系统安装)。仅在测试入口用临时构建参数模拟 0.63 / code23，目标为开发中的 0.64 / code24。仓库版本和公开附件均未改动。
+
+| 样本 | 测试入口 SHA-256 | 目标与安装后 base.apk SHA-256 |
+|---|---|---|
+| 隔离 Debug | `74c8056ea955474b59eca0f43c952ddfebab0e9f173d696f0cbc8b2e5c586200` | `1ac983dba3ece0aaeac0906c56b775453bba2903af72f2051e7334a133dd2215` |
+| 正常包名 Release | `a1872796b811bc44a1cb3f3f0983bb9a25eea2c75f7a297e228a9e6e1b444cb5` | `138b157fd85cdc9a7e9a8aaae443a6b71374e7f2a8856cdbef49be2ee055a50a` |
+
+- 两组均使用本地临时 P-256 签名清单和预置目标文件，走缓存恢复、校验及真实系统安装器。隔离入口单独适配测试包名，正常包名入口使用应用身份校验。首次非紧凑 JSON 样本被拒绝，改为协议规定的编码后通过。软件渲染时模拟器进程意外退出，改用宿主显卡后完成验收。
+- 两组均从项目信息确认安装，进入系统设置后不授权返回，核对拒绝提示。再授权返回后仍须手动确认。系统取消后确认文件保留并可继续安装，点系统更新后版本码变为 24，设备 APK 摘要与目标一致，冷启动成功。隔离包的更新记录仍在，正常包名下升级前选定的深色设置保留。随后两包的来源授权均已撤回并关闭模拟器。
+- 离线宿主检查通过，含 Python 54 项、Java 5 组与 Node 15 组。安装控制器用例覆盖授权往返、重复操作、前后台切换、清单与文件复验失败及缓存清理。
+- 以上为本地测试构建。未使用正式清单密钥，未开启默认构建的在线更新，未发布。未验证线上清单到安装的完整流程、真实用户数据、物理手机或不同厂商系统。
+
+## 应用更新 U3
+
+下载与校验实现见 `9b384d5`。已集成更新抽屉、进度与失败重试、设置摘要和校验完成提示。
+
+- 对照 `c5853a8` 预览并执行影响检查。文档、工具、Python 54 项、Java 5 组、Node 15 组与 Flutter 静态分析通过。Windows 默认并发两轮在录播库大文件测试临时文件重命名时遇到拒绝访问（错误码 5），原因未确定。保留原用例，按同一清单用 `flutter test --no-pub --concurrency=2` 复验，默认 75 个文件共 795 通过、16 跳过，目录直取专项 24 通过。
+- 窄屏标题及高对比配色调整后，更新界面、设置与录播库合计 70 项通过。目检 320dp 浅色 1.5 倍及深色 2 倍高对比、减少动画的合成预览，下载、校验、网络中断和就绪四态均可读，底部操作可见。未在物理手机或 TalkBack 下验证。
+
+2026-12-12，`zhihaorao8-web/research-cn-in-app` 基于 U2 `c5853a8`。按[下载协议](APP_UPDATE.md#u3-前台下载)实现应用私有缓存、前台传输、暂停恢复、取消清理与 Android 安装包校验。
+
+- `flutter test --no-pub test/update_download_test.dart test/app_update_controller_test.dart` 共 17 项通过。其中下载专项 8 项覆盖 206 续传、200 从头写入、断流、非法范围与跳转、压缩和超长数据、校验失败、缓存不可写、重启恢复、并发与迟到结果。
+- 隔离 Android 36.1 x86_64 模拟器按[测试步骤](TESTING.md)实测两次。使用临时 P-256 清单、公开 0.64 正常版的原核验报告和本机网络，匿名读取 CNB 测试仓库附件。测试入口为 0.64 / code24 Debug，确认正常版不符合其升级条件，仅调用下载与校验模块。第二轮测试入口 APK SHA-256 为 `4d91aa0e91167a6c40485465d99bdf3b7f1786a913ebfb77fd48fad7580f37aa`。
+- 首轮验证主动暂停后继续、校验与清理。第二轮进一步断言第二次响应起点与暂停后非零文件长度一致，完成 70,463,740 字节，SHA-256 `67699e99c128c95fc3dd060eeddc20a2df92b707450aec30c9728cfbea6f3369`。原生核验包名、版本、最低 SDK、构建类型、签名证书通过。等长改写一个字节后拒绝，取消清理通过。两次用例分别约 1 分 56 秒和 4 分 30 秒，含校验等操作，不能据此推断其他网络质量。
+- 已关闭专用模拟器。没有安装下载的附件，未请求安装权限，未写线上清单、使用正式密钥或发布。尚未验证长期信任配置、正式仓库端到端升级、物理手机、校园网或多运营商。
+
+## 应用更新 U2
+
+- 检测与存储分项 `37d6cc1`。界面接入今日与更多的设置按钮、应用设置摘要和项目信息。Antigravity 完成界面及合成测试，Codex 复核。首轮静态检查发现首帧回调与异步上下文问题，界面测试发现顶栏语义、示例入口定位与生命周期序列问题，修复后 8 组通过。覆盖冷启与避让、退后台、过期抽屉、跳过恢复、手动重试、无公钥、浏览器失败及 320dp 浅色 1.5 倍和深色 2 倍高对比度减少动画。未在实体手机目检或验证 TalkBack。
+- 集成工作树按 `python scripts/check.py --changed --base dd1975a --dry-run` 选中全部宿主模块，执行同范围通过。Python 54 项、Java 5 套、Node 15 套、Flutter analyze 无问题，默认 Flutter 782 通过 / 16 跳过，直取专项另跑 24 通过。本地报告 `build/checks/report-71dcf95bc0424f86b639df0ec9c85bed.json`。
+
+2026-12-12，`zhihaorao8-web/research-cn-in-app` 基于 U1 `dd1975a`。检测逻辑 9 组及 U1 清单回归 6 组通过，含断网节流、手动检查、跳过恢复、解绑校园状态的独立文件、重启重验、重放、迟到结果、响应上限与拒绝清单重定向。
+
+- 新建隔离 Android 36.1 x86_64 模拟器，运行[通道合成测试](TESTING.md)。Debug 0.64 / code24 测试入口 APK SHA-256 `a0af5852bdf6e2eed15707c4ddf7335e69cc0278d6c10ab3c1fffd04d1a643c7`。核对安装身份、临时公钥与签名成功，篡改签名、非法公钥、越界链接拒绝通过。已关闭专用模拟器。此次只验证通道，不代表真机、启动浏览器或生产网络验收。
+- 未配置长期公钥、签发在线清单、上传附件或改版本。未访问学校服务，未增加安装权限。
+
+## 应用更新 U1
+
+2026-12-12，`zhihaorao8-web/research-cn-in-app` 基于 `0b53669`。[协议与使用说明](APP_UPDATE.md)。
+
+- U0 电脑端匿名访问 CNB 测试仓库，通过两段 206 回读 70,463,740 字节，SHA-256 与 0.64 正常版相同且逐字节一致。U1 开发前另核对公开附件 302 跳转的域名和路径形状。U0 未签名清单不受信任，以上不代表运营商、校园网或客户端更新验收。
+- 新增 `update` 模块。临时 P-256 密钥签名与 JDK 加载 Android 验签类的正反例通过，Dart 6 组覆盖校验后解析、非法输入、版本/SDK、序号回放、环境/双包和重定向。另用已公开的 0.64 release APK 与本地原报告只读运行生成器签名前核对，aapt2 / apksigner、源码版本、报告、摘要匹配，minSdk 26、code 24。未调用真实私钥。
+- `python scripts/check.py --changed --base HEAD --dry-run` 在提交前选中全部宿主模块。按此范围运行通过，Python 54 项、Java 5 套、Node 15 套，Flutter analyze 无问题，默认 765 通过 / 16 跳过，直取专项另跑 24 通过。本机报告 `build/checks/report-31a95e9958d04539aff2052cf8f95dae.json`。Android 默认 Gradle 缓存缺少发行包，切换至项目现有缓存后 `:app:compileDebugJavaWithJavac --offline` 通过，日志 `build/checks/u1-android-compile.log`。
+- Android 通道仅编译，未执行模拟器、真机或安装验收。公钥表为空，实际输入默认拒绝。未启用更新联网、密钥注册、持久化、下载、安装或正式分发。Antigravity 的只读交互评审留待 U2，无界面实现。
 
 ## 架构优化合并准备
 

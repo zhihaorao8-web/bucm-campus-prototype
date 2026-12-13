@@ -7,8 +7,9 @@ import re
 
 from scripts.flutter_sources import ANDROID_SCRIPTS, FLUTTER_SCRIPTS, JAVA_DIR, SHARED_JAVA, validate_sources
 
-MODULES = ('docs', 'schedule', 'storage', 'classroom', 'player', 'ui', 'adapter', 'tooling')
+MODULES = ('docs', 'schedule', 'storage', 'classroom', 'player', 'ui', 'adapter', 'tooling', 'update')
 FLUTTER_TESTS = {
+    'update': ('update_manifest', 'app_update_controller', 'update_download', 'update_install'),
     'adapter': ('schedule', 'classroom_policy', 'library_seat_navigation', 'library_seat_queries',
                 'campus_login_contract', 'campus_login_native', 'teaching_exam_session', 'teaching_grade_session',
                 'teaching_fitness_session', 'restricted_webview'),
@@ -28,7 +29,7 @@ FLUTTER_TESTS = {
     'player': ('classroom_preparation', 'classroom_player', 'classroom_player_route', 'classroom_controls',
                'classroom_fullscreen', 'classroom_seek_surface', 'classroom_slider_preview',
                'classroom_small_window', 'classroom_playback_progress', 'classroom_live_player'),
-    'ui': ('ui', 'settings', 'appearance', 'quiet_design', 'liquid_glass', 'atmosphere', 'artistic_title',
+    'ui': ('ui', 'settings', 'app_update_ui', 'appearance', 'quiet_design', 'liquid_glass', 'atmosphere', 'artistic_title',
            'app_icons', 'navigation_motion', 'schedule_motion', 'course_interaction',
            'classroom_ui_polish', 'quote_service', 'library_seat_queries', 'campus_login_forms',
            'campus_login_native', 'school_loading_view', 'teaching_exam_page', 'teaching_grade_page',
@@ -325,6 +326,15 @@ def make_plan(root, modules=(), changed=None, legacy=False, direct=False, all_ch
         for path in changed:
             if path.endswith('.md'):
                 selected.add('docs')
+            elif path in ('scripts/generate_update_manifest.py', 'scripts/SignUpdate.java',
+                          'scripts/update_key.ps1',
+                          'scripts/check_update_mirror.py', 'scripts/VerifyUpdate.java',
+                          'tests/test_update_mirror.py',
+                          'tests/test_update_manifest.py', 'tests/update/SignatureProbe.java',
+                          'mobile/android/app/src/main/java/cn/bucm/campus_schedule/update/UpdateManifestVerifier.java'):
+                selected.add('update')
+                if path.startswith('mobile/android/'):
+                    manual.add('L3: verify Android update signature bridge on device before enabling checks.')
             elif path.startswith(('mobile/lib/', 'mobile/test/')) and path.endswith('.dart'):
                 if path in graph and (path in impacted or affected_tests(graph, {path})):
                     # Dart imports determine the tests; broad module presets are unnecessary here.
@@ -370,7 +380,7 @@ def make_plan(root, modules=(), changed=None, legacy=False, direct=False, all_ch
         docs='docs' in selected,
         icons=legacy or bool(selected & {'ui', 'tooling'}),
         examples=legacy or bool(selected & {'schedule', 'adapter', 'tooling'}),
-        tooling='tooling' in selected,
+        tooling=bool(selected & {'tooling', 'update'}),
         analyze=not legacy and bool(flutter),
         reasons=reasons,
         required_manual=sorted(manual),

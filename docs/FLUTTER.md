@@ -60,7 +60,7 @@ Hook 的环境变量仅在初始化期间生效。若工作树终端未将 Flutt
 
 应用版本从根 [AndroidManifest.xml](../AndroidManifest.xml) 读取。prepare 同步 pubspec，Android 构建直接读取根版本。源码版本与已发布版本分开核对，见[版本与标签规则](VERSIONING.md)和[当前发布基线](DEVELOPMENT_PLAN.md#当前基线)。
 
-正常APK使用`flutter build apk --release --dart-define=CAMPUS_DIRECT_CATALOG=true --dart-define=CAMPUS_TEST_DIAGNOSTICS=false`，debug改为`--debug`及诊断true；两包顺序构建且来源相同。构建时重新生成对应插件注册表。当前沿用本机兼容开发签名、标记预发布；其他机器的密钥不能保证覆盖安装，正式生产签名尚未建立。详见[双包规范](BUILD_VARIANTS.md)。
+本机预览使用`flutter build apk --release --dart-define=CAMPUS_DIRECT_CATALOG=true --dart-define=CAMPUS_TEST_DIAGNOSTICS=false`，debug改为`--debug`及诊断true。发布附件必须走[双包脚本](BUILD_VARIANTS.md#当前构建入口)的 `-Kind release`，才能带入核定的正式更新公钥。两包顺序构建且来源相同。构建时重新生成对应插件注册表。当前沿用本机兼容开发签名、标记预发布，其他机器的密钥不能保证覆盖安装。
 
 release压缩规则仅保留解析边界、HSSF反射记录和Log4j服务发现；对未使用的桌面绘图、OSGi与编译期注解设置精确的缺类规则，不关闭全部R8检查，也不关闭压缩。读取仅使用原始字符串/数值单元格，不调用桌面绘图和格式化。
 

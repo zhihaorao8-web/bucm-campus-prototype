@@ -14,11 +14,14 @@ $sourceSha = (git -C $projectRoot rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $sourceSha -notmatch '^[a-f0-9]{40}$') { throw 'Cannot identify source commit.' }
 if (!$ExpectedSourceSha) { $ExpectedSourceSha = $sourceSha }
 if ($ExpectedSourceSha -cne $sourceSha) { throw 'Checkout differs from expected source SHA.' }
+$updateArgs = @()
 if ($Kind -eq 'release') {
     if ($SignerSha256 -cnotmatch '^[a-f0-9]{64}$' -or $CiRunId -lt 1) { throw 'Release needs trusted signer SHA-256 and exact successful CI run ID.' }
     if (git -C $projectRoot status --porcelain) { throw 'Release requires a clean source checkout.' }
-    python (Join-Path $PSScriptRoot 'verify_apks.py') ci --source $sourceSha --ci-run-id $CiRunId
+    python (Join-Path $PSScriptRoot 'verify_apks.py') ci --source $sourceSha --ci-run-id $CiRunId --signer-sha256 $SignerSha256
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    $updateConfig = Join-Path $projectRoot 'config/update-production.json'
+    $updateArgs = @("--dart-define-from-file=$updateConfig")
 }
 $flutterPath = (Get-Command $Flutter -ErrorAction Stop).Source
 $flutterSdk = Split-Path (Split-Path $flutterPath -Parent) -Parent
@@ -58,7 +61,7 @@ try {
         # A successful command must create a new APK; old outputs cannot count.
         if (Test-Path -LiteralPath $apk) { Remove-Item -LiteralPath $apk }
         $diagnostics = if ($mode -eq 'debug') { 'true' } else { 'false' }
-        & $flutterPath build apk "--$mode" --dart-define=CAMPUS_DIRECT_CATALOG=true "--dart-define=CAMPUS_TEST_DIAGNOSTICS=$diagnostics" --verbose 2>&1 |
+        & $flutterPath build apk "--$mode" @updateArgs --dart-define=CAMPUS_DIRECT_CATALOG=true "--dart-define=CAMPUS_TEST_DIAGNOSTICS=$diagnostics" --verbose 2>&1 |
             Tee-Object -FilePath (Join-Path $logDir "$runKey-$mode.log")
         $buildExitCode = $LASTEXITCODE
         if ($buildExitCode -ne 0) { exit $buildExitCode }

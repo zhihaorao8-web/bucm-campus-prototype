@@ -1,10 +1,12 @@
 """Read-only dual-APK verification. Never signs, installs, tags or publishes."""
 import argparse
+import base64
 import hashlib
 import io
 import json
 import os
 from pathlib import Path
+from urllib.error import HTTPError
 import re
 import struct
 import subprocess
@@ -17,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY = 'zhihaorao8-web/bucm-campus-prototype'
 FLUTTER_SHA = 'c197ca5199e9ee5661e865596c9c07294dfab51c'
 PACKAGE = 'cn.bucm.campus_schedule'
+UPDATE_CONFIG = 'config/update-production.json'
+UPDATE_FINGERPRINT = '81d716c80ee5052932baee41f4b57343b48030c64e75ff89f6f302a6899df921'
 
 
 def exact(value, size):
@@ -184,6 +188,48 @@ def check_zip(path, expected, mode, flutter_sdk, caches):
     return abis
 
 
+def production_config(raw, signer):
+    config = json.loads(raw)
+    if (set(config) != {'CAMPUS_UPDATE_ENV', 'CAMPUS_UPDATE_SIGNER', 'CAMPUS_UPDATE_KEY_ID', 'CAMPUS_UPDATE_SPKI'}
+            or config['CAMPUS_UPDATE_ENV'] != 'production'
+            or config['CAMPUS_UPDATE_SIGNER'] != exact(signer, 64)
+            or config['CAMPUS_UPDATE_KEY_ID'] != 'xiaoxinger-prod-01'):
+        raise ValueError('Unexpected production update identity.')
+    public = config['CAMPUS_UPDATE_SPKI']
+    der = base64.b64decode(public, validate=True)
+    if (hashlib.sha256(der).hexdigest() != UPDATE_FINGERPRINT
+            or base64.b64encode(der).decode('ascii') != public):
+        raise ValueError('Unapproved production update public key.')
+    return config
+
+
+def verify_update_code(data, config, enabled):
+    # Check the compiled Flutter program, not the build command or a sidecar asset.
+    values = [value.encode('ascii') for value in config.values()]
+    if enabled and not all(value in data for value in values):
+        raise ValueError('Production update configuration absent from Flutter program.')
+    if not enabled and config['CAMPUS_UPDATE_SPKI'].encode('ascii') in data:
+        raise ValueError('Production update public key found in preview.')
+
+
+def verify_update_build(paths, infos, source, kind):
+    # Preserve verification of archived releases predating the first enabled build.
+    if not command('git', '-C', ROOT, 'ls-tree', '--name-only', source, '--', UPDATE_CONFIG).strip():
+        if infos['release']['code'] >= 25:
+            raise ValueError('Missing update configuration in source.')
+        return
+    raw = command('git', '-C', ROOT, 'show', source + ':' + UPDATE_CONFIG)
+    enabled = kind == 'release'
+    signer = infos['release']['signerSha256'] if enabled else json.loads(raw)['CAMPUS_UPDATE_SIGNER']
+    config = production_config(raw, signer)
+    for mode, path in paths.items():
+        names = (['assets/flutter_assets/kernel_blob.bin'] if mode == 'debug'
+                 else [f'lib/{abi}/libapp.so' for abi in infos[mode]['abis']])
+        with zipfile.ZipFile(path) as apk:
+            for name in names:
+                verify_update_code(apk.read(name), config, enabled)
+
+
 def verify_ci(run, jobs, source):
     if (run.get('head_sha') != source or run.get('status') != 'completed' or
             run.get('conclusion') != 'success' or run.get('repository', {}).get('full_name') != REPOSITORY):
@@ -202,8 +248,15 @@ def fetch_ci(run_id, source):
     def get(suffix):
         request = Request(f'https://api.github.com/repos/{REPOSITORY}/actions/runs/{run_id}{suffix}',
                           headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'campus-artifact-check'})
-        with urlopen(request, timeout=20) as response:
-            data = response.read(2 * 1024 * 1024 + 1)
+        try:
+            with urlopen(request, timeout=20) as response:
+                data = response.read(2 * 1024 * 1024 + 1)
+        except HTTPError as error:
+            if error.code not in (403, 429) or os.environ.get('CI'):
+                raise
+            # Use the operator's existing GitHub CLI login for the same public API.
+            data = subprocess.check_output(['gh', 'api', '--hostname', 'github.com',
+                                            f'repos/{REPOSITORY}/actions/runs/{run_id}{suffix}'], timeout=30)
         if len(data) > 2 * 1024 * 1024:
             raise ValueError('CI response exceeds verification limit.')
         return json.loads(data)
@@ -246,6 +299,9 @@ def main():
     args = parser.parse_args()
     exact(args.source, 40)
     if args.action == 'ci':
+        if args.signer_sha256:
+            production_config(command('git', '-C', ROOT, 'show', args.source + ':' + UPDATE_CONFIG),
+                              args.signer_sha256)
         print(json.dumps(fetch_ci(args.ci_run_id, args.source), indent=2))
         return
     if any(value is None for value in [args.debug, args.release, args.build_tools, args.flutter_sdk, args.output]):
@@ -263,6 +319,7 @@ def main():
     for mode, path in [('debug', args.debug), ('release', args.release)]:
         caches = args.gradle_cache or [Path(os.environ.get('GRADLE_USER_HOME', Path.home() / '.gradle'))]
         infos[mode]['abis'] = check_zip(path, expected, mode, args.flutter_sdk, caches)
+    verify_update_build({'debug': args.debug, 'release': args.release}, infos, args.source, args.kind)
     report = {'schema': 1, 'scope': 'dual-apk-verification', 'kind': args.kind, 'sourceSha': args.source,
               'version': version, 'code': code, 'flutterSha': FLUTTER_SHA, 'artifacts': infos, 'ci': ci,
               'limits': 'No install, runtime diagnostic UI, R8 XLS, native media or school acceptance is performed.'}

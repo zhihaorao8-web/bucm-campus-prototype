@@ -1,6 +1,6 @@
 # 分层测试与排查入口
 
-更新：2026-12-12。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见[版本规范](VERSIONING.md#分支与ci分工)。
+更新：2026-12-13。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见[版本规范](VERSIONING.md#分支与ci分工)。
 
 ## 日常命令
 
@@ -39,10 +39,48 @@ python scripts/check.py --module docs --module tooling
 | ui | 图标资产摘要与许可检查 | 主题、导航与底栏自选入口、设置、外观、材质/按压、课堂列表、艺术标题、语录、图书馆、原生校园登录与校方加载视图、考试安排、课程成绩和体测成绩查询页 |
 | adapter | 课表解析/XLS/作息/教师Java，导出/DOM范围/缩放Node，图书馆读写边界，教务查询表单、网关、新结果框、空结果和分页回退 | 课程模型、学校URL/认证与原生直连登录边界、图书馆时段状态、会话切换、预约确认及取消回查，考试安排、课程成绩与体测成绩的模型和会话 |
 | tooling | 检查调度Python回归、图标、示例标记 | 无 |
+| update | Python 工具回归，合成双包报告与本地文件校验 | `update_manifest_test.dart` 启动 Python 和 JDK，以临时 P-256 密钥贯通签名、原生 Java 验签和 Dart 解析，覆盖版本、重放与 URL 边界 |
+
+更新检查运行 `python scripts/check.py --module update --module docs`，可加 `--flutter` 指定已准备的固定 SDK。需 Python 3.12（Windows 为 `python`，其他平台为 `python3`）及带 keytool 的 JDK 17+。不读取开发者密钥，不请求 CNB，不启动设备。宿主 JVM 验签通过与 Android 实机通道验证分开记录。 界面回归纳入 `ui` 模块，也可在 `mobile/` 单跑 `flutter test --no-pub test/app_update_ui_test.dart test/settings_test.dart`。
+
+`app_update_controller_test.dart` 使用合成响应和临时目录验证节流、串行写入、缓存重验、跳过恢复、重放、取消与重定向拒绝。隔离 Android 模拟器的 L3 验签使用以下步骤。先准备已核准的 Debug APK 公开签名证书摘要 `$signer`，确保根目录 build 已存在。脚本创建临时密钥并销毁，输出只含公开配置和合成信封。文件只供本次测试。
+
+```powershell
+python tests/test_update_manifest.py --device-fixture $signer | Set-Content -Encoding utf8NoBOM build/u2-defines.json
+if ($LASTEXITCODE) { throw 'fixture failed' }
+Set-Location mobile
+flutter test --no-pub integration_test/update_channel_test.dart -d $isolatedEmulator --dart-define-from-file=../build/u2-defines.json
+```
+
+U4 的 `update_install_test.dart` 用临时目录、合成清单和假安装器覆盖显式授权、拒绝、取消、复验、并发和升级后清理。设备验证只在独立模拟器中使用合成数据。分别准备同包名、同签名、同构建类型的较低版本入口和较高版本目标，隔离包与正常包名分开。临时清单须绑定目标摘要，不能公开、混入生产构建或降低线上校验条件。经项目信息验证拒绝授权、授权后不自动安装、系统取消、继续安装、安装后身份与数据保留。
+
+U3 的 `update_download_test.dart` 使用假传输与临时缓存，覆盖重定向、Range、恢复、校验及取消。可选 L3 仅在专用隔离模拟器显式运行。准备公开 0.64 正常版 APK 和原核验报告所在目录 `$folder`、独立确认的签名证书摘要 `$signer` 以及与其同签名的测试入口。以下测试使用临时清单公钥，从 CNB 测试仓库匿名下载该公开附件，核对非零续传偏移、原生校验、等长篡改和清理。Debug 入口验证正常版清单不符合自身升级条件后，仅测试底层传输和归档校验，不安装附件。测试配置不可用于发布。
+
+```powershell
+python tests/test_update_manifest.py --apk-fixture $signer $folder | Set-Content -Encoding utf8NoBOM build/u3-defines.json
+if ($LASTEXITCODE) { throw 'fixture failed' }
+Set-Location mobile
+flutter test --no-pub integration_test/update_download_test.dart -d $isolatedEmulator --dart-define-from-file=../build/u3-defines.json --dart-define=U3_PUBLIC_SAMPLE=true
+```
 
 模块是当前测试文件的命名集合，不宣称已拆成独立Dart package，也不宣称每个文件内只有一个测试层级。准确集合以check_plan.py输出为准；新增/删除Flutter或Java/Node测试必须更新注册表，否则立即报错，不默默跳过。预览截图显式排除，见下文。
 
 模块命令默认跑其默认配置；目录直取相关模块用`--direct-catalog`加跑现有直取专项。`--all`总是包括该专项，`--changed`选中目录相关消费者时自动加入；不能把默认跳过的直取用例当作通过。
+
+### U5 正式镜像
+
+离线回归使用 `python scripts/check.py --module update --module docs`。镜像检查使用 JDK 17+、Python 和本机已核定的[发布文件](APP_UPDATE.md#u5-正式镜像操作顺序)。`$folder` 是含原始 APK 和 build-metadata.json 的目录，`$bundle` 是含本地 public.json 与 android 子目录的目录，`$minSdk` 来自两包实测。单次完整回读消耗两份 APK 大小的流量。
+
+```powershell
+$inputs = @('--artifacts', $folder, '--bundle', $bundle, '--min-sdk', $minSdk)
+python scripts/check_update_mirror.py @inputs --phase assets
+if ($LASTEXITCODE) { throw '附件或本地签名校验失败，不切换清单' }
+# 此处由发布人按授权切换清单，再单独执行以下命令
+python scripts/check_update_mirror.py @inputs --phase feeds
+if ($LASTEXITCODE) { throw '清单回读失败' }
+```
+
+切换网络后使用 `python scripts/check_update_mirror.py @inputs --phase online` 一次完成清单和 APK 核验。只访问固定正式源，清单不得跳转。每个 APK 分两段请求，第二段从原始地址重新发起，要求准确的 206 范围、长度与合并摘要。记录网络类别、日期和结果，不记录网络标识或临时链接。该检查不负责上传、切网、安装或验证手机系统权限。
 
 ## 可复用调试场景
 

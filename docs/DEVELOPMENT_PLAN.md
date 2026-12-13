@@ -1,10 +1,10 @@
 # 当前开发进度与下一步
 
-更新：2026-12-12。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+更新：2026-12-13。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
 ## 当前基线
 
-- **最新公开发布**为 Android 预发布 **小杏er `0.64 / code24`**（`v0.64@7559828`，Flutter `0.64.0+24`）。发布提交的 `quality` 与 `dual-preview` 均通过。[0.64 发布页](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.64) · [精确提交 CI 47893896417](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/47893896417)
+- **最新公开发布**为 Android 预发布 **小杏er `0.65 / code25`**（`v0.65@4770998`，Flutter `0.65.0+25`）。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.65) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.65) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/49002304039)
 - **0.64 的主线起点**为 `main@a44b0fc`，已合入 Glisse 液态玻璃底栏及轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)
 - **0.63 的主线起点**为 `main@6f0451b`，已合入首轮及第二轮性能优化。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29)
 - **主线包含的既有改动**
@@ -12,6 +12,16 @@
   - [PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24)（`main@7114dc1`）：代码结构优化阶段 1–4B（消除循环导入、统一受限 WebView 与会话代次守卫、瘦身 `AppShell`、拆解图书馆 UI 与 `ClassroomCoursePage`、`mobile/lib/ui/` 79 个文件按域归档为 8 个子目录）。
   - [PR #26](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/26)（`main@70a459d`）：校园登录集中在「更多」，功能页顶栏图钉、图书馆透明顶栏及教务线路控件等实看调整。
 - **分支保护**要求 GitHub `main` 的 `quality` 检查通过。正式生产签名与后续版本发布均待用户对应授权。
+
+## Android 应用更新（CNB）
+
+- U0 已验证测试仓库的匿名清单、分段下载与正常版逐字节回读，限当时电脑网络。旧清单未签名，不作为客户端可信输入。
+- **U1 已审核通过**（`dd1975a`）。完成[清单协议](APP_UPDATE.md)、生成与验签、重放判断、版本兼容性、来源及双包隔离。[验证范围](STATUS.md#应用更新-u1)。
+- **U2 已审核通过（`c5853a8`）**。前台检测、独立存储与身份核验（`37d6cc1`），主壳安全提醒、项目信息手动检查、开关、跳过与恢复、浏览器发布页已接入。宿主与隔离模拟器通道合成检查通过。[验证范围](STATUS.md#应用更新-u2)。默认构建未配置长期公钥，未启用在线更新。
+- **U3 已审核通过（`e4a2694`）**。前台下载、断点续传、取消清理与 APK 校验（`9b384d5`）已接入更新抽屉和设置页，保留浏览器下载。合成测试、窄屏预览与隔离模拟器 CNB 续传的[验证范围](STATUS.md#应用更新-u3)已记录。默认构建未启用在线更新。
+- **U4 已审核通过（`2c64ca8`）**。安装前复验、系统授权与确认（`7e8303e`）已接入项目信息和更新抽屉。隔离包与正常包名各自完成[模拟器升级验证](STATUS.md#应用更新-u4)。默认构建暂未启用在线更新。
+- **U5 已审核通过（`7970813`）**。已在 [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.64) 镜像 GitHub 0.64 原始双包并上线两份独立签名清单。校园网和运营商直连均完成[电脑端回读与验签](STATUS.md#应用更新-u5)。
+- **[0.65 已发布](releases/0.65.md)**。双包接入正式公钥，完成 0.64 覆盖升级模拟器验证。CNB 双通道均已切换至序号 2，详见[发布验证](STATUS.md#065-发布验证)。
 
 ## 项目文档治理
 
