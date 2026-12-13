@@ -175,7 +175,7 @@ flowchart LR
 
 ## 下载安装
 
-**小杏er 0.65 已预发布，适用于 Android 8.0 及以上。** 0.64 用户请手动下载对应 APK，直接覆盖安装。升级后可在「应用设置 → 项目信息」检查更新。
+**小杏er 0.65 已预发布，适用于 Android 8.0 及以上。** 从 0.64 升级或检查新版本，请看[应用内更新](#应用内更新)。
 
 | 安装包 | 适用场景 | 下载链接 |
 |---|---|---|
@@ -185,7 +185,15 @@ flowchart LR
 [CNB 国内下载](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.65) · [GitHub 发布页与 SHA-256 校验文件](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.65) · [0.65 详细版本说明](docs/releases/0.65.md) · [完整变更记录](CHANGELOG.md)
 
 > [!TIP]
-> 两个包来自同一源码，均启用已确认的录播目录直取路径；包名、版本与本机开发签名一致，可互相覆盖切换并保留本地数据。沿用既有 Flutter 预览版升级无需清数据（与早期 Java 原型包名不同）。当前仍使用开发签名，正式生产签名方案尚未建立。
+> 两包均启用录播目录直取，包名与兼容开发签名相同。手动安装可在同签名的两种构建间切换，应用内更新只推荐同类型版本。早期 Java 原型使用不同包名。
+
+### 应用内更新
+
+1. **首次升级**。0.64 没有更新入口，请从上方 CNB 或 GitHub 下载同类型的 0.65 APK，直接覆盖安装，无需卸载。普通开发包与 CI 预览包未启用正式更新。
+2. **检查版本**。打开「应用设置 → 项目信息 → 检查更新」。应用在前台默认每 24 小时至多自动检查一次。关闭自动检查后仍可手动检查。「稍后提醒」仅本次运行有效，跳过版本后可在同页恢复提醒。
+3. **下载更新**。发现新版后查看说明，点「下载更新」。切到后台会暂停，回到前台可从「项目信息」继续下载。也可选「前往浏览器下载」。
+4. **确认安装**。校验通过后点「确认安装」。如 Android 要求授权，点「前往系统授权」，允许小杏er安装未知应用，返回后再次确认。取消系统安装后可以重试或清理安装包。
+5. **核对结果**。重新打开应用，在「项目信息」核对版本。若提示校验失败，请重新检查或通过上方发布页核对版本和摘要，勿安装校验失败的文件。
 
 ---
 
@@ -272,7 +280,7 @@ AndroidManifest.xml          应用唯一版本来源
 | **设计与架构** | [项目架构设计规范](docs/ARCHITECTURE_STANDARDS.md) · [架构与复用索引](docs/ARCHITECTURE.md) · [界面与交互规范](DESIGN.md) · [图标系统](docs/ICON_SYSTEM.md) · [品牌素材](design/branding/README.md) |
 | **业务规则** | [课程时间](docs/COURSE_TIME_RULES.md) · [课堂协议与恢复](docs/CLASSROOM.md) · [播放器与来源](docs/PLAYER.md) |
 | **开发与协作** | [开发入口](docs/DEVELOPMENT.md) · [Flutter 工程](mobile/README.md) · [维护说明](AGENTS.md) · [项目管理与文档分工](docs/PROJECT_MANAGEMENT.md#文档与证据分工) · [PR 模板](.github/PULL_REQUEST_TEMPLATE.md) |
-| **构建与验证** | [Android 构建与专项验证](docs/FLUTTER.md) · [分层测试](docs/TESTING.md) · [测试版诊断](docs/TEST_DIAGNOSTICS.md) · [双包规范](docs/BUILD_VARIANTS.md) · [版本规范](docs/VERSIONING.md) · [应用更新协议、前台检测、下载与安装](docs/APP_UPDATE.md) · [第三方许可](docs/THIRD_PARTY.md) |
+| **构建与验证** | [Android 构建与专项验证](docs/FLUTTER.md) · [分层测试](docs/TESTING.md) · [测试版诊断](docs/TEST_DIAGNOSTICS.md) · [双包规范](docs/BUILD_VARIANTS.md) · [版本规范](docs/VERSIONING.md) · [应用更新协议](docs/APP_UPDATE.md) · [GitHub 与 CNB 发布流程](docs/APP_UPDATE.md#u5-正式镜像操作顺序) · [第三方许可](docs/THIRD_PARTY.md) |
 | **调研与验收方法** | [教务查询调研](docs/research/TEACHING_QUERIES.md) · [会话跨天验证](docs/research/SESSION_LONGEVITY_TEST.md) · [播放器验收](docs/research/PLAYER_ACCEPTANCE.md) |
 | **版本与历史资料** | [更新日志](CHANGELOG.md) · [历版说明与复盘](docs/releases/) · [原始需求](docs/requirements/) · [A–F 优化台账](docs/MAINTENANCE_PLAN.md) · [早期 UI 验证](docs/research/UI_VALIDATION.md) |
 

@@ -15,12 +15,17 @@
 
 冻结前 `python scripts/check.py --all` 通过。Python 62 项、Java 5 组、Node 15 组通过，Flutter 静态分析无问题，默认 805 通过、16 跳过，直取专项 24 通过。已核对固定 SDK 提交、Windows 长路径、同盘 pub 缓存和 CI 锁文件约束。
 
-2026-12-13，GitHub 从已审核的 `codex/release/0.65@4770998` 公开预发布，未合并 main。[精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/49002304039) 的 quality 与 dual-preview 成功。本机从同一干净提交顺序构建正式双包，复核报告与归档逐字节一致。发布前后逐项检查 GitHub 四份附件的名称、大小与 SHA-256，标签与[发布记录](releases/0.65.md#发布与校验)一致。
+2026-12-13，GitHub 从已审核的 `codex/release/0.65@4770998` 公开预发布，发布时尚未合并 main。[精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/49002304039) 的 quality 与 dual-preview 成功。本机从同一干净提交顺序构建正式双包，复核报告与归档逐字节一致。发布前后逐项检查 GitHub 四份附件的名称、大小与 SHA-256，标签与[发布记录](releases/0.65.md#发布与校验)一致。
 
 - R8 压缩后 XLS 解析验证 1 项、原生媒体合成验证 8 项通过。两个独立 API 36 x86_64 模拟器分别从 0.64 原始双包同类型覆盖到 0.65，设备 APK 摘要、首次安装时间、深色偏好、启动和诊断入口差异符合预期。
 - CNB 下载仓库标签 `v0.65` 指向镜像快照 `cff46191`。电脑端匿名回读两包，各分两段，均返回 206，合并后长度与 SHA-256 匹配。未对本版分别复测校园网和运营商网络。
 - 附件验收通过后上线 [latest.json](https://cnb.cool/xiaoxinger/releases/-/git/raw/main/android/latest.json)（`d2110c1`）与 [debug.json](https://cnb.cool/xiaoxinger/releases/-/git/raw/main/android/debug.json)（`32be4f23`）。均由 [U5 正式密钥](#应用更新-u5)签发，序号 2，源码指向 GitHub 的 `4770998`。匿名回读与本地签名原文一致，客户端验签和版本码 24、25、26 的可更新、当前版本、拒绝降级判断均通过。
 - 线上切换前，两个模拟器均拒绝降级至 0.64。上线后分别核对安装包摘要并从「项目信息」手动检查，两个通道均显示「当前已是最新版本」。未验证本版物理真机、真实学校服务或安装更高版本。
+- 后续通过 [PR #36](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/36) 合入 `main@3130ac8`，文件树与 `5866b5d` 一致。[主线 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/49065398603) 的 quality、dual-preview 通过。发布标签仍指向 `4770998`。
+
+## CNB 发布与更新流程文档
+
+2026-12-13，基于 `main@3130ac8` 核对[发布流程](APP_UPDATE.md#u5-正式镜像操作顺序)和[用户更新步骤](../README.md#应用内更新)。用 PowerShell 解析签发与镜像检查示例，使用 0.65 归档 APK、报告、说明和公开配置离线复算。以已发布正文比对替代私钥签名，Release 970 字节、Debug 967 字节均逐字节一致。文档检查使用 `python scripts/check.py --module docs`。本次未重新签发、上传、切换线上清单或运行设备测试。
 
 ## 应用更新 U5
 
