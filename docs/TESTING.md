@@ -71,11 +71,17 @@ flutter test --no-pub integration_test/update_download_test.dart -d $isolatedEmu
 
 离线回归使用 `python scripts/check.py --module update --module docs`。镜像检查使用 JDK 17+、Python 和本机已核定的[发布文件](APP_UPDATE.md#u5-正式镜像操作顺序)。`$folder` 是含原始 APK 和 build-metadata.json 的目录，`$bundle` 是含本地 public.json 与 android 子目录的目录，`$minSdk` 来自两包实测。单次完整回读消耗两份 APK 大小的流量。
 
+**切换前**，先验本地签名文件与 CNB 上待推荐版本的 APK。两个通道都通过后，才能[提交新清单](APP_UPDATE.md#u5-正式镜像操作顺序)。
+
 ```powershell
 $inputs = @('--artifacts', $folder, '--bundle', $bundle, '--min-sdk', $minSdk)
 python scripts/check_update_mirror.py @inputs --phase assets
 if ($LASTEXITCODE) { throw '附件或本地签名校验失败，不切换清单' }
-# 此处由发布人按授权切换清单，再单独执行以下命令
+```
+
+**切换后**，使用同一组输入核对线上清单。只检查清单时不会重新下载 APK。若核对旧版基线，用旧版的目录和最低 SDK 重新构造 `$inputs`。
+
+```powershell
 python scripts/check_update_mirror.py @inputs --phase feeds
 if ($LASTEXITCODE) { throw '清单回读失败' }
 ```

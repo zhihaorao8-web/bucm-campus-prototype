@@ -1,6 +1,6 @@
 # Android 更新协议、前台检测、下载与安装
 
-U1 提供离线生成、验签与版本决策，U2 接入前台检测与浏览器发布页，U3 增加前台下载、续传与安装包校验，U4 接入本人确认的系统安装，U5 首次同步[正式镜像](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.64)。公开的 0.64 早于该功能，仍须手动下载后续版本。默认构建未配置公钥，不发起请求。U0 的公开样本未签名，客户端必须拒绝。阶段与验收见[开发计划](DEVELOPMENT_PLAN.md#android-应用更新cnb)及[测试说明](TESTING.md)。
+从 [0.65](releases/0.65.md) 起，正式发布的双包支持 CNB 应用内更新。用户操作见[应用内更新](../README.md#应用内更新)，维护者见[发布与清单切换](#u5-正式镜像操作顺序)、[异常处理](#异常处理)和[验收命令](TESTING.md#u5-正式镜像)。阶段记录见[开发计划](DEVELOPMENT_PLAN.md#android-应用更新cnb)。U0 未签名样本必须拒绝。
 
 ## 信任边界
 
@@ -72,12 +72,95 @@ python scripts/generate_update_manifest.py --metadata $report --apk $apk --build
 - 使用仓库外独立 PKCS12 文件，别名与 keyId 一致，密钥和库密码相同。仅在可信交互终端输入密码。JDK 签名后自验，工具只输出供独立核对的公钥和新建清单，拒绝覆盖。不得提交密钥或将密码放入参数、日志或测试。
 - 生成仅写本地新文件。正式同步须另行授权，远端安装包回读通过后方可切换清单，随后匿名回读并验签。U1 不提供自动发布入口。
 
-### U5 正式镜像操作顺序
+## U5 正式镜像操作顺序
 
-1. 按[版本规范](VERSIONING.md)核对 GitHub 已发布标签、源码提交、对应 CI 和原始双包报告，复跑双包核验。将原始文件大小和 SHA-256 与 GitHub 附件逐项比较。只镜像获授权的公开 APK，保持文件名不变。CNB 标签指向下载仓库快照，正文 `sourceSha` 始终指向 GitHub 原始源码。
-2. 在 CNB 创建对应的预发布并上传两包。若同名附件存在，先比对，摘要不符立即停止，不覆盖历史文件。两条通道分别检查已上线的签名清单和已留存序号。首次从 1 起，后续每次变更均须递增，旧清单读不到时不可盲目重置。
-3. 使用原报告和已核定的正式密钥生成双份清单，在本机独立目录准备 `android/latest.json`、`android/debug.json` 和仅含 U2 四个公开参数的 `public.json`。核对 SPKI 指纹、APK 签名证书、最低 SDK、原发布时间、版本说明与通道。不能从远端清单获取信任根。
-4. 按[验收命令](TESTING.md#u5-正式镜像)运行 `assets`。两包均通过后才向发布仓库 main 提交上述两个 android 文件，保持 UTF-8 原始字节，不带末尾换行。仅提交清单，不上传构建配置或密钥。运行 `feeds` 核实生效，按网络复核。若只成功切换一条通道，单独核实各自的序号和摘要后补齐，禁止回退序号。出现错误目标时以更高序号签发纠正清单，不移动旧标签。
+**先发布原包，再发布指向它的清单。** GitHub 保存源码标签和核验文件，CNB 提供国内下载和应用检查入口。客户端只读 CNB 下载仓库 `main` 上的两份签名清单。上传 APK 后，应用仍会读取旧清单，直到发布人切换对应文件。
+
+| 对象 | 发布位置 | 核对要点 |
+|---|---|---|
+| GitHub 原始发布 | [bucm-campus-prototype](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases) 的 `v{versionName}` | 指向审核过的 40 位源码 SHA。上传两份 APK、`SHA256SUMS.txt`、`build-metadata.json` |
+| CNB 镜像 | [xiaoxinger/releases](https://cnb.cool/xiaoxinger/releases/-/releases) 的同名标签 | 指向下载仓库自己的提交。只上传两个同名、同字节的 APK，清单 `sourceSha` 始终填 GitHub 源码 SHA |
+| 正常版 | [android/latest.json](https://cnb.cool/xiaoxinger/releases/-/git/raw/main/android/latest.json) | `production / release` → `campus-schedule-{versionName}-android-release.apk` |
+| 调试版 | [android/debug.json](https://cnb.cool/xiaoxinger/releases/-/git/raw/main/android/debug.json) | `production / debug` → `campus-schedule-{versionName}-android-debug.apk` |
+
+### 1. 冻结源码与核验原包
+
+1. 按[发布前检查](VERSIONING.md#发布前检查)递增根 Manifest 版本码，同步 Flutter 版本与更新说明。在干净的候选提交上等 `quality` 和 `dual-preview` 都成功。同一版本的 Release 和 Debug 共用版本码、源码和兼容 APK 证书。
+2. 按[双包规范](BUILD_VARIANTS.md#可复用的双包与只读核验)使用 `-Kind release -ExpectedSourceSha $source -SignerSha256 $signer -CiRunId $runId` 顺序构建。只用脚本核验通过的四份原件。普通开发包和 CI 预览包没有正式配置。核对同类型旧版覆盖升级、设置保留及诊断入口差异。
+3. 将四份文件保存在独立目录 `$folder`。复用归档时，对照核准的源码、CI、[公钥指纹和证书](STATUS.md#应用更新-u5)，用 [verify_apks.py](../scripts/verify_apks.py) 复跑 `--kind release` 核验，结果写到新路径并与原报告比对。此时可停在候选审核，发布须有对应版本和目标仓库的授权。
+
+### 2. 先发布 GitHub，再同步 CNB
+
+1. 查两边同名标签、草稿和附件。GitHub 新建预发布草稿，目标精确到候选 SHA，填入版本说明、最低系统、安装指引和摘要。上传四份文件，逐项比对文件名、字节数、上传状态与 SHA-256。公开后重新核对标签最终指向和四份附件。保留 GitHub 的原始 UTC 发布时间 `published_at`。可用 `gh api "repos/zhihaorao8-web/bucm-campus-prototype/releases/tags/$tag" --jq .published_at` 读取，`$tag` 含 `v` 前缀。
+2. 进入 CNB 下载仓库的 Release 列表，选择「创建 Release」，在该仓库的 `main` 上创建同名新标签，勾选「设置为预发布」。写明两种 APK 用途并链接 GitHub 原发布页。进入该版本「附件 → 上传本地」，上传 GitHub 已核验的两个原件。等上传完成，刷新后确认两个文件都能看到。不要重新打包、改名或上传源码仓库的签名材料。
+3. 已有标签和附件不移动、不覆盖。中断后先检查公开状态、目标提交与现有文件。完全一致则复用，只补缺失项。任何摘要或标签冲突均停止切换，查明原因后按新版本处理。
+
+### 3. 签发两条正式清单
+
+在可信 Windows 发布机的仓库根目录用 PowerShell 7.6+。准备 Python、JDK 17+ 和 Android Build Tools。沿用[当前用户保护的正式密钥](#u5-windows-当前用户签名)，由签名脚本在本机使用私钥。构建和验签只需公开配置。[PKCS12 示例](#发布人离线生成)用于独立测试。
+
+- 首发前确认该通道从未上线，序号从 1 开始。后续先用上一版留存的双包和清单运行 [feeds 核验](TESTING.md#u5-正式镜像)。分别核对已验签的线上序号和本地已签发记录。每条通道选大于两者的下一序号，读不到旧清单或历史不一致时先排查。序号与版本码独立。0.64 两条均为 1，0.65 两条均为 2，后续不得照抄。
+- 为本次签发准备新目录 `$bundle`，与原包目录分开。放入 `notes.json`，使用[正文格式](#v1-线格式)中的三个纯文本数组。例如 `{"features":["支持应用内更新"],"improvements":[],"fixes":[]}`。两包共用更新说明、发布时间、源码和版本。不要把正文预先编码成 Base64。
+
+运行前设置下表变量。生成器会复验实际 APK 并提取最低 SDK，拒绝覆盖输出文件。
+
+| PowerShell 变量 | 取值 |
+|---|---|
+| `$folder`、`$bundle` | 原始四份附件所在目录、本次清单目录。均使用本机路径，排除在 Git 之外 |
+| `$buildTools` | 含 `aapt2.exe` 与 `apksigner.bat` 的 Android Build Tools 目录 |
+| `$source`、`$signer` | GitHub 标签对应的完整源码 SHA、独立核准的 APK 证书 SHA-256 小写值 |
+| `$publishedAt` | GitHub 发布时间，UTC 整秒字符串，如 `2026-12-12T17:42:05Z` |
+| `$releaseSequence`、`$debugSequence` | 按各自历史核定的新序号，分别用于正常版和调试版 |
+
+```powershell
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$report = Join-Path $folder 'build-metadata.json'
+$meta = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+$config = Get-Content -LiteralPath 'config/update-production.json' -Raw | ConvertFrom-Json
+if ($meta.sourceSha -cne $source -or $config.CAMPUS_UPDATE_ENV -cne 'production' -or
+    $config.CAMPUS_UPDATE_SIGNER -cne $signer) { throw '源码、环境或证书与核准值不符' }
+$keyId = $config.CAMPUS_UPDATE_KEY_ID
+$spki = pwsh -NoProfile -File scripts/update_key.ps1 -Action public -Channel production -KeyId $keyId
+if ($LASTEXITCODE -ne 0 -or $spki -cne $config.CAMPUS_UPDATE_SPKI) { throw '正式公钥不符' }
+
+$android = Join-Path $bundle 'android'
+if ((Test-Path -LiteralPath $android) -or (Test-Path -LiteralPath (Join-Path $bundle 'public.json'))) {
+    throw '请使用仅含 notes.json 的新目录'
+}
+New-Item -ItemType Directory -Path $android | Out-Null
+Copy-Item -LiteralPath 'config/update-production.json' -Destination (Join-Path $bundle 'public.json')
+$common = @('--metadata', $report, '--build-tools', $buildTools, '--notes', (Join-Path $bundle 'notes.json'),
+            '--environment', 'production', '--key-id', $keyId, '--windows-spki', $spki,
+            '--signer-sha256', $signer, '--published-at', $publishedAt)
+foreach ($channel in @(
+    @{ mode = 'release'; file = 'latest.json'; seq = $releaseSequence }
+    @{ mode = 'debug';   file = 'debug.json';  seq = $debugSequence }
+)) {
+    $mode = $channel.mode
+    $apk = Join-Path $folder $meta.artifacts.$mode.file
+    $out = Join-Path $android $channel.file
+    python scripts/generate_update_manifest.py @common --apk $apk --build $mode --sequence $channel.seq --output $out
+    if ($LASTEXITCODE -ne 0) { throw "停止发布，$mode 清单生成失败" }
+}
+```
+
+### 4. 验证附件后切换更新源
+
+1. 设置 `$minSdk` 为双包实测值，按[镜像验收命令](TESTING.md#u5-正式镜像)先执行 `assets`。它验签本地清单，对照原包和报告，并匿名分两段完整下载每份 CNB 附件。两包均须通过范围、字节数和合并摘要检查。失败时保留线上原清单。
+2. 切换前再次确认 CNB `main` 的两份清单未被其他发布更新。只提交 `android/latest.json` 和 `android/debug.json`。使用 CNB 网页时，在代码页打开对应文件，选择编辑、全选替换，检查文件名和原始内容后提交到下载仓库 `main`。保留 UTF-8 单行原始字节，无 BOM、无末尾换行。不要提交 `public.json`、`notes.json`、密钥或临时下载地址。
+3. 两个文件都提交后运行 `feeds`，验证匿名 HTTPS 回读与本地文件逐字节一致，再验签和核对正文。需要验证另一网络时切换后执行 `online`。分别记录实际测试的网络类别与结果。
+4. 用正式发布的正常版和调试版分别按[应用内更新步骤](../README.md#应用内更新)手动检查。同版应显示「当前已是最新版本」。有支持应用内更新的旧版时，还要验证发现新版、下载、暂停续传、校验、授权后再次确认、覆盖安装和数据保留。没有实测的环节单独列出。
+5. 留存四份原始附件、签名清单、公开参数、说明、序号与验收结果。更新下载入口、变更记录、版本说明和[验证记录](STATUS.md#065-发布验证)。源码合入按独立授权走 PR，核对合并提交 CI，不移动发布标签。
+
+### 异常处理
+
+| 现象 | 处理 |
+|---|---|
+| 上传中断、匿名下载失败或范围不符 | 从原始附件地址重新核验。检查文件名、公开可见性、重定向与分段响应。保留原有推荐版本，不放宽 TLS 或来源限制 |
+| 只有一条通道切换成功 | 暂停其他发布，分别比对远端文件、已签名原件和序号。已正确的通道保持不变，另一条仍是已知旧版时补交缺失原件，再跑 `feeds`。发现意外正文时先查明来源 |
+| 同序号不同正文、误发版本或需要停止推荐 | 不能回退序号、替换已发布 APK 或让客户端降级。用更高序号签发纠正清单。安装包有错时另发递增版本码的新包 |
+| 设备显示「更新清单校验未通过」 | 先查清单原始字节、签名、环境、通道、签名证书及历史序号，再比较版本码。候选包高于线上目标时也会拒绝。[0.65 实例](STATUS.md#065-发布验证)在切换前拒绝 0.64 旧目标，切换后手动检查恢复正常 |
 
 ### U5 Windows 当前用户签名
 
