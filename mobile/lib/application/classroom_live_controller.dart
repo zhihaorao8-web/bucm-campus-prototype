@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../domain/classroom.dart' show classroomName;
 import '../domain/classroom_live.dart';
 import '../domain/schedule.dart';
 import '../platform/classroom_live_reader.dart';
@@ -110,6 +111,14 @@ class ClassroomLiveController extends ChangeNotifier
         _setPhase(_failure(data['state']));
         return;
       }
+      final invalidNames = data['invalidNames'] as List? ?? const [];
+      if (invalidNames.any(
+        (name) => classroomName(name as String) == classroomName(course.name),
+      )) {
+        _reader.cancel();
+        _setPhase(ClassroomLivePhase.scheduleFailure);
+        return;
+      }
       final rows = (data['slots'] as List)
           .map(
             (row) => ClassroomLiveSlot.fromJson(
@@ -118,10 +127,14 @@ class ClassroomLiveController extends ChangeNotifier
           )
           .toList(growable: false);
       final (next, slot) = matchClassroomLive(course, today, _now(), rows);
+      if (slot == null) _reader.cancel();
       _slot = slot;
       _setPhase(next);
     } catch (_) {
-      if (_current(ticket)) _setPhase(ClassroomLivePhase.unavailable);
+      if (_current(ticket)) {
+        _reader.cancel();
+        _setPhase(ClassroomLivePhase.scheduleFailure);
+      }
     }
   }
 
@@ -136,15 +149,19 @@ class ClassroomLiveController extends ChangeNotifier
     final ticket = ++_generation;
     final today = _serviceDate();
     if (today == null) {
+      _reader.cancel();
       _slot = null;
       _setPhase(ClassroomLivePhase.noMatch);
       return null;
     }
     _setPhase(ClassroomLivePhase.preparing);
     try {
+      bool stillCurrent() =>
+          matchClassroomLive(course, today, _now(), [slot]).$1 ==
+          ClassroomLivePhase.ready;
       final data = await _query(ticket, () async {
-        final (next, _) = matchClassroomLive(course, today, _now(), [slot]);
-        if (next != ClassroomLivePhase.ready) {
+        if (!stillCurrent()) {
+          _reader.cancel();
           return {'state': 'changed'};
         }
         return _reader.prepare(isoDate(today), slot);
@@ -153,6 +170,12 @@ class ClassroomLiveController extends ChangeNotifier
       if (data['state'] != 'ready') {
         _slot = null;
         _setPhase(_failure(data['state']));
+        return null;
+      }
+      // The original period may end while the school client is responding.
+      if (!stillCurrent()) {
+        _slot = null;
+        _setPhase(ClassroomLivePhase.changed);
         return null;
       }
       final playback = await channel.invokeMapMethod<Object?, Object?>(
@@ -182,7 +205,7 @@ class ClassroomLiveController extends ChangeNotifier
     } catch (_) {
       if (_current(ticket)) {
         _slot = null;
-        _setPhase(ClassroomLivePhase.unavailable);
+        _setPhase(ClassroomLivePhase.mediaFailure);
       }
       return null;
     }
@@ -192,6 +215,14 @@ class ClassroomLiveController extends ChangeNotifier
     'authentication' => ClassroomLivePhase.authentication,
     'forbidden' => ClassroomLivePhase.forbidden,
     'ended' => ClassroomLivePhase.ended,
+    'center' ||
+    'unsupported' ||
+    'untrusted' => ClassroomLivePhase.centerFailure,
+    'permission' => ClassroomLivePhase.permissionFailure,
+    'schedule' => ClassroomLivePhase.scheduleFailure,
+    'changed' => ClassroomLivePhase.changed,
+    'media' || 'missing' => ClassroomLivePhase.mediaFailure,
+    'watermark' => ClassroomLivePhase.watermarkFailure,
     _ => ClassroomLivePhase.unavailable,
   };
 

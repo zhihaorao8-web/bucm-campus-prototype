@@ -939,6 +939,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final wasForeground = foreground;
     foreground = state == AppLifecycleState.resumed;
     if (!foreground) {
       _liveEntryRevision++;
@@ -948,12 +949,17 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
         tab.loadTimer?.cancel();
         tab.loadTimer = null;
       }
-    } else if (tabs.isNotEmpty && automaticEntry) {
-      final tab = tabs[active];
-      if (loading) {
-        armPageLoadTimeout(tab);
+    } else {
+      if (tabs.isNotEmpty && automaticEntry) {
+        final tab = tabs[active];
+        if (loading) {
+          armPageLoadTimeout(tab);
+        }
+        scheduleRead(tabs[active], restart: true);
       }
-      scheduleRead(tabs[active], restart: true);
+      if (!wasForeground && _canUseLive && _liveController != null) {
+        setState(() {});
+      }
     }
   }
 

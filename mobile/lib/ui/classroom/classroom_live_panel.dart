@@ -145,6 +145,42 @@ class ClassroomLivePanel extends StatelessWidget {
         subtitle: '学校平台返回当前账号无本场直播观看权限。',
         actions: _requeryActions(),
       ),
+      ClassroomLivePhase.centerFailure => _buildStatusCard(
+        icon: AppIcons.globe,
+        title: '课程中心加载失败',
+        subtitle: '轻新课堂课程中心加载失败、超时或当前客户端不兼容，请重新查询或打开官方课程中心。',
+        actions: _requeryActions(prominentRefresh: true),
+      ),
+      ClassroomLivePhase.permissionFailure => _buildStatusCard(
+        icon: AppIcons.info,
+        title: '无法核实直播权限',
+        subtitle: '未能从学校平台核实本场直播权限，暂无法确认观看资格，请重新查询或打开官方课程中心。',
+        actions: _requeryActions(prominentRefresh: true),
+      ),
+      ClassroomLivePhase.scheduleFailure => _buildStatusCard(
+        icon: AppIcons.calendar,
+        title: '无法获取直播课时',
+        subtitle: '未能获取或核对今日直播课时数据，请重新查询或打开官方课程中心查看。',
+        actions: _requeryActions(prominentRefresh: true),
+      ),
+      ClassroomLivePhase.changed => _buildStatusCard(
+        icon: AppIcons.refresh,
+        title: '直播场次已变化',
+        subtitle: '原匹配的直播场次状态或时段已发生变化，请重新查询最新安排。',
+        actions: _requeryActions(prominentRefresh: true),
+      ),
+      ClassroomLivePhase.mediaFailure => _buildStatusCard(
+        icon: AppIcons.mediaLibrary,
+        title: '直播媒体准备失败',
+        subtitle: '直播媒体流查询或播放准备失败，请重新查询后再试，或打开官方课程中心观看。',
+        actions: _requeryActions(prominentRefresh: true),
+      ),
+      ClassroomLivePhase.watermarkFailure => _buildStatusCard(
+        icon: AppIcons.info,
+        title: '水印配置暂不可用',
+        subtitle: '未能获取可用的学校直播水印配置，暂无法进入播放，请重新查询或打开官方课程中心。',
+        actions: _requeryActions(prominentRefresh: true),
+      ),
       ClassroomLivePhase.unavailable => _buildStatusCard(
         icon: AppIcons.sync,
         title: '暂无法读取直播',
@@ -169,12 +205,13 @@ class ClassroomLivePanel extends StatelessWidget {
     };
   }
 
-  List<Widget> _requeryActions() => [
+  List<Widget> _requeryActions({bool prominentRefresh = false}) => [
     AppActionButton(
       key: _refreshKey,
       label: '重新查询',
       icon: AppIcons.refresh,
-      outlined: true,
+      prominent: prominentRefresh,
+      outlined: !prominentRefresh,
       onPressed: onRefresh,
     ),
     AppActionButton(

@@ -39,12 +39,35 @@ function time(value) {
   return input.slice(0, 5);
 }
 function slot(row) {
+  const begin = time(row.beginTime), end = time(row.endTime);
+  if (end <= begin) throw new Error('invalid');
   return {
     timetableId: text(row.id), courseCode: text(row.courseCode), schoolCourseId: text(row.courseId),
     name: text(row.courseName), teacher: text(row.teacherName, false),
     roomId: text(row.roomId), room: text(row.roomCode, false), term: text(row.xqCode),
-    begin: time(row.beginTime), end: time(row.endTime), flag: String(row.flag),
+    begin, end, flag: String(row.flag),
   };
+}
+// Keep partial rows out of matching. The app checks their titles against
+// the local course. Never skip a row with unknown title or conflicting ID.
+function timetable(rows) {
+  if (!Array.isArray(rows) || rows.length > 160) throw new Error('invalid');
+  const slots = [], invalidNames = [], ids = new Set();
+  for (const row of rows) {
+    const name = text(row.courseName);
+    const id = text(row.id);
+    if (ids.has(id)) throw new Error('invalid');
+    ids.add(id);
+    try {
+      slots.push(slot(row));
+    } catch (_) {
+      invalidNames.push(name);
+    }
+  }
+  return {slots, invalidNames};
+}
+function normalized(name) {
+  return name.trim().replace(/\s+/g, ' ').replace(/（/g, '(').replace(/）/g, ')');
 }
 function media(value) {
   if (typeof value !== 'string' || value.length > 8192) throw new Error('invalid');
@@ -68,14 +91,15 @@ function form(values) {
   for (const [name, value] of Object.entries(values)) result.append(name, value);
   return result;
 }
+let stage = 'permission';
 try {
   const permission = await read('/cp/courseInfo/getStudentLivePermission');
   if (permission?.livePermission === false) return status('forbidden');
-  if (permission?.livePermission !== true) return status('unsupported');
+  if (permission?.livePermission !== true) return status(stage);
+  stage = 'schedule';
   const rows = await read('/cp/teacher/calendar/getTimeTable', {date: command.date});
-  if (!Array.isArray(rows) || rows.length > 160) return status('unsupported');
-  const slots = rows.map(slot);
-  if (command.action === 'list') return JSON.stringify({state: 'slots', slots});
+  const {slots, invalidNames} = timetable(rows);
+  if (command.action === 'list') return JSON.stringify({state: 'slots', slots, invalidNames});
 
   const expected = command.slot;
   const same = slots.filter(row =>
@@ -87,16 +111,19 @@ try {
     return status('changed');
   }
   const match = same[0];
+  if (invalidNames.some(name => normalized(name) === normalized(match.name))) return status(stage);
   if (match.flag === '2') return status('ended');
-  if (match.flag !== '1') return status('unsupported');
+  if (match.flag !== '1') return status('changed');
 
+  stage = 'media';
   const info = (await read('/cp/course/queryVideoInfo', form({
     courseId: match.courseCode, dormId: match.roomId, timetableId: match.timetableId,
     userId: '', evalStatus: '1', templateId: '',
   })))?.result;
-  if (info?.timetableId !== match.timetableId ||
+  if (!info?.liveMap) return status(stage);
+  if (info.timetableId !== match.timetableId ||
       ![match.schoolCourseId, match.courseCode].includes(info.courseId) ||
-      info.dormId !== match.roomId || !info.liveMap) return status('changed');
+      info.dormId !== match.roomId) return status('changed');
   const sources = [];
   for (const [kind, field] of [['ppt', 'vgaMainStream'], ['teacher', 'teacherMainStream'], ['student', 'stuMainStream']]) {
     const url = info.liveMap[field];
@@ -106,12 +133,14 @@ try {
 
   // Use the current authenticated client. A server requiring that the token
   // also be supplied in a form field must fail closed here.
+  stage = 'watermark';
   const mark = await read('/bd/teachingVisitConfig/getWaterMarkStatus', form({type: '1'}));
   if (!['0', '1'].includes(String(mark?.waterMark))) return status('watermark');
   const enabled = String(mark.waterMark) === '1';
   const watermark = {enabled, text: enabled ? text(mark.waterMarkContent) : ''};
   return JSON.stringify({state: 'ready', sources, watermark});
 } catch (error) {
+  if (!trusted()) return status('untrusted');
   const code = error?.response?.status;
-  return status(code === 401 ? 'authentication' : code === 403 ? 'forbidden' : 'error');
+  return status(code === 401 ? 'authentication' : code === 403 ? 'forbidden' : stage);
 }

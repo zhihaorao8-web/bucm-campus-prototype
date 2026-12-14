@@ -12,6 +12,12 @@ enum ClassroomLivePhase {
   ambiguous,
   forbidden,
   authentication,
+  centerFailure,
+  permissionFailure,
+  scheduleFailure,
+  changed,
+  mediaFailure,
+  watermarkFailure,
   unavailable,
 }
 
@@ -55,8 +61,9 @@ class ClassroomLiveSlot {
   };
 
   bool matches(Course course) {
-    final semester = RegExp(r'^(20\d{2})-?(20\d{2})-?0?([12])$')
-        .firstMatch(term);
+    final semester = RegExp(
+      r'^(20\d{2})-?(20\d{2})-?0?([12])$',
+    ).firstMatch(term);
     if (semester == null ||
         [semester[1], semester[2], semester[3]].join('-') != course.semester ||
         classroomName(name) != classroomName(course.name)) {

@@ -70,7 +70,7 @@ Glisse 底栏经用户审核及远端 `quality` 验证，已按授权合入。[P
 
 ## 轻新课堂直播
 
-**直播优化第一阶段待审核。** `codex/live-window-phase1` 分离直播窗口与录播时间轴，已用 Android 模拟器验证真实活跃场次。[实播对照及待验项](STATUS.md#直播移动窗口第一阶段)。会话复用、查询错误分类、多路容错和轮询优化均未启动。
+**直播优化。** `codex/live-window-phase1` 的[第一阶段](STATUS.md#直播移动窗口第一阶段)（`ec719a0`）已审核通过，直播窗口与录播时间轴已分离。[第二阶段](STATUS.md#直播查询第二阶段)在同一分支复用当前课时的受限课程中心，区分查询失败阶段，已用模拟器验证真实活跃场次，待审核。多路容错和轮询优化未启动。
 
 实施分支 `zhihaorao8-web/research-qingxin-live-integration` 已按授权合入 `main@a44b0fc`。[PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)。调研以 `4ef8eb6` 为基线，开发从文档提交 `9bd0700` 接续，并在阶段 0 同步至 0.63 基线。下表保留实施分工与验收目标。课程入口和原生播放已随 [0.64 预发布](releases/0.64.md)交付。[已确认范围](PROJECT_BRIEF.md#轻新课堂规则) · [会话与媒体契约](CLASSROOM.md#直播接入契约) · [桌面实测](STATUS.md#2026-11-30-轻新课堂直播调研)
 

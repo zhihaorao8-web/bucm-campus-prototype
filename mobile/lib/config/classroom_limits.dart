@@ -14,6 +14,7 @@ abstract final class ClassroomLimits {
   static const stageAttempts = 20;
   static const sessionCapacity = 2;
   static const sessionTtl = Duration(minutes: 5);
+  static const liveCenterIdle = Duration(seconds: 60);
   static const requestTimeout = Duration(seconds: 15);
   static const cancelTimeout = Duration(seconds: 2);
   static const documentTimeout = Duration(seconds: 30);

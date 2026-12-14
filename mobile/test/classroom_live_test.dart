@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/application/classroom_live_controller.dart';
+import 'package:campus_schedule/config/classroom_limits.dart';
 import 'package:campus_schedule/config/playback_policy.dart';
 import 'package:campus_schedule/domain/classroom_live.dart';
 import 'package:campus_schedule/domain/schedule.dart';
@@ -14,6 +16,7 @@ import 'package:campus_schedule/platform/restricted_webview.dart';
 import 'package:campus_schedule/platform/session_epoch_guard.dart';
 
 import 'classroom_player_test.dart' show snapshot;
+import 'support/campus_login_webview.dart';
 
 final day = DateTime(2026, 9, 7);
 final during = DateTime(2026, 9, 7, 10, 30);
@@ -89,13 +92,44 @@ class FakeLiveReader extends ClassroomLiveReader {
 
 class _HeadlessProbe extends InAppWebViewPlatform {
   final preparationAtConstruction = <bool>[];
+  final views = <_LiveView>[];
 
   @override
   PlatformHeadlessInAppWebView createPlatformHeadlessInAppWebView(
     PlatformHeadlessInAppWebViewCreationParams params,
   ) {
     preparationAtConstruction.add(isWebViewDebuggingDisabled);
-    throw StateError('Synthetic end of WebView construction');
+    final view = _LiveView(params);
+    views.add(view);
+    return view;
+  }
+}
+
+class _LiveView extends PlatformHeadlessInAppWebView {
+  _LiveView(super.params) : super.implementation();
+  int disposals = 0;
+  final web = CampusLoginTestController()
+    ..executeAsync = (body, _) => jsonEncode(
+      body.contains('"action":"list"')
+          ? {
+              'state': 'slots',
+              'slots': [row],
+            }
+          : {'state': 'ready'},
+    );
+
+  @override
+  Future<void> run() async {
+    web.address = params.initialUrlRequest?.url;
+    params.onLoadStop?.call(
+      params.controllerFromPlatform!(web),
+      params.initialUrlRequest?.url,
+    );
+  }
+
+  @override
+  Future<void> dispose() async {
+    disposals++;
   }
 }
 
@@ -197,6 +231,64 @@ void main() {
     expect(reader.lists, 0);
   });
 
+  test('only clearly unrelated invalid rows may be ignored', () async {
+    final reader = FakeLiveReader();
+    final controller = ClassroomLiveController(
+      course: course(),
+      now: () => during,
+      reader: reader,
+    );
+    addTearDown(controller.dispose);
+    for (final name in ['其他课程', ' 合成示例（甲） ']) {
+      reader.pendingList = Future.value({
+        'state': 'slots',
+        'slots': [row],
+        'invalidNames': [name],
+      });
+      await controller.refresh();
+      expect(
+        controller.phase,
+        name == '其他课程'
+            ? ClassroomLivePhase.ready
+            : ClassroomLivePhase.scheduleFailure,
+      );
+    }
+    expect(controller.currentSlot, isNull);
+    expect(await controller.watch(), isNull);
+    expect(reader.preparations, 0);
+  });
+
+  test(
+    'classifies failed stages without inventing a login or denial',
+    () async {
+      final reader = FakeLiveReader();
+      final controller = ClassroomLiveController(
+        course: course(),
+        now: () => during,
+        reader: reader,
+      );
+      addTearDown(controller.dispose);
+      for (final item in {
+        'center': ClassroomLivePhase.centerFailure,
+        'untrusted': ClassroomLivePhase.centerFailure,
+        'unsupported': ClassroomLivePhase.centerFailure,
+        'permission': ClassroomLivePhase.permissionFailure,
+        'schedule': ClassroomLivePhase.scheduleFailure,
+        'changed': ClassroomLivePhase.changed,
+        'media': ClassroomLivePhase.mediaFailure,
+        'missing': ClassroomLivePhase.mediaFailure,
+        'watermark': ClassroomLivePhase.watermarkFailure,
+        'forbidden': ClassroomLivePhase.forbidden,
+        'error': ClassroomLivePhase.unavailable,
+      }.entries) {
+        reader.pendingList = Future.value({'state': item.key});
+        await controller.refresh(signIn: () async => fail('Unexpected login'));
+        expect(controller.phase, item.value);
+        expect(controller.currentSlot, isNull);
+      }
+    },
+  );
+
   test('refresh drops the previous slot before waiting for a result', () async {
     final reader = FakeLiveReader();
     final controller = ClassroomLiveController(
@@ -253,7 +345,7 @@ void main() {
     reader.needsAuth = false;
     await controller.refresh();
     expect(await controller.watch(), isNull);
-    expect(controller.phase, ClassroomLivePhase.unavailable);
+    expect(controller.phase, ClassroomLivePhase.mediaFailure);
     expect(controller.currentSlot, isNull);
   });
 
@@ -327,7 +419,7 @@ void main() {
       final read = reader.list('2026-09-07');
       await requested.future;
       prepared.completeError(StateError('Synthetic preparation failure'));
-      expect(await read, {'state': 'error'});
+      expect(await read, {'state': 'center'});
       expect(isWebViewDebuggingDisabled, isFalse);
       expect(platform.preparationAtConstruction, isEmpty);
     });
@@ -339,6 +431,143 @@ void main() {
       prepared.complete();
       expect(await read, {'state': 'error'});
       expect(platform.preparationAtConstruction, isEmpty);
+    });
+
+    test(
+      'one document serves list then fresh prepare and is released',
+      () async {
+        prepared.complete();
+        final slot = ClassroomLiveSlot.fromJson(row);
+        expect((await reader.list('2026-09-07'))['state'], 'slots');
+        final view = platform.views.single;
+        expect(view.disposals, 0);
+        expect((await reader.prepare('2026-09-07', slot))['state'], 'ready');
+        expect(platform.views, hasLength(1));
+        expect(view.web.scripts, hasLength(2));
+        expect(view.web.scripts.last, contains('"action":"prepare"'));
+        expect(view.disposals, 1);
+        await reader.prepare('2026-09-07', slot);
+        expect(platform.views, hasLength(2));
+        expect(platform.views.last.disposals, 1);
+      },
+    );
+
+    test(
+      'a changed date, logout and navigation discard idle documents',
+      () async {
+        prepared.complete();
+        await reader.list('2026-09-07');
+        await reader.prepare('2026-09-08', ClassroomLiveSlot.fromJson(row));
+        expect(platform.views, hasLength(2));
+        expect(platform.views.first.disposals, 1);
+        final controller = ClassroomLiveController(
+          course: course(),
+          now: () => during,
+          reader: reader,
+        );
+        addTearDown(controller.dispose);
+        await controller.refresh();
+        final held = platform.views.last;
+        expect(controller.phase, ClassroomLivePhase.ready);
+        invalidateSchoolSession();
+        expect(held.disposals, 1);
+        await controller.refresh();
+        final moved = platform.views.last;
+        moved.params.onLoadStart?.call(
+          moved.params.controllerFromPlatform!(moved.web),
+          WebUri('https://other.invalid/'),
+        );
+        expect(moved.disposals, 1);
+        await reader.prepare('2026-09-07', ClassroomLiveSlot.fromJson(row));
+        expect(moved.web.scripts, hasLength(1));
+        expect(platform.views.last, isNot(same(moved)));
+      },
+    );
+
+    test('a reused document cannot hand off a slot after its end', () async {
+      prepared.complete();
+      var now = during;
+      final controller = ClassroomLiveController(
+        course: course(),
+        now: () => now,
+        reader: reader,
+      );
+      addTearDown(controller.dispose);
+      await controller.refresh();
+      final view = platform.views.single;
+      view.web.executeAsync = (_, _) {
+        now = during.add(const Duration(minutes: 10));
+        return '{"state":"ready"}';
+      };
+      expect(await controller.watch(), isNull);
+      expect(controller.phase, ClassroomLivePhase.changed);
+      expect(controller.currentSlot, isNull);
+      expect(view.disposals, 1);
+    });
+
+    test('a hash change cannot receive the selected slot', () async {
+      prepared.complete();
+      await reader.list('2026-09-07');
+      final view = platform.views.single;
+      view.web.address = WebUri(
+        'https://qhz.bucm.edu.cn/coursePlatform/#/other',
+      );
+      final data = await reader.prepare(
+        '2026-09-07',
+        ClassroomLiveSlot.fromJson(row),
+      );
+      expect(data, {'state': 'center'});
+      expect(view.web.scripts, hasLength(1));
+      expect(view.disposals, 1);
+    });
+
+    test('cancel wins over a late prepare on a reused document', () async {
+      prepared.complete();
+      await reader.list('2026-09-07');
+      final view = platform.views.single;
+      final started = Completer<void>();
+      final pending = Completer<String>();
+      view.web.executeAsync = (_, _) {
+        started.complete();
+        return pending.future;
+      };
+      final read = reader.prepare(
+        '2026-09-07',
+        ClassroomLiveSlot.fromJson(row),
+      );
+      await started.future;
+      reader.cancel();
+      expect(await read, {'state': 'error'});
+      pending.complete('{"state":"ready"}');
+      await reader.list('2026-09-07');
+      expect(view.disposals, 1);
+      expect(platform.views.last.disposals, 0);
+    });
+
+    test('idle expiry releases the view before a cold prepare', () async {
+      prepared.complete();
+      final expired = Completer<void>();
+      final result = await runZoned(
+        () => reader.list('2026-09-07'),
+        zoneSpecification: ZoneSpecification(
+          createTimer: (self, parent, zone, duration, callback) {
+            if (duration != ClassroomLimits.liveCenterIdle) {
+              return parent.createTimer(zone, duration, callback);
+            }
+            return parent.createTimer(zone, Duration.zero, () {
+              callback();
+              expired.complete();
+            });
+          },
+        ),
+      );
+      expect(result['state'], 'slots');
+      final view = platform.views.single;
+      await expired.future.timeout(const Duration(seconds: 2));
+      expect(view.disposals, 1);
+      await reader.prepare('2026-09-07', ClassroomLiveSlot.fromJson(row));
+      expect(platform.views, hasLength(2));
+      expect(platform.views.last.disposals, 1);
     });
   });
 
