@@ -4,7 +4,9 @@
 
 ## 当前基线
 
-- **最新公开发布**为 Android 预发布 **小杏er `0.65 / code25`**（`v0.65@4770998`，Flutter `0.65.0+25`）。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.65) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.65) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/49002304039)
+- **课堂直播四阶段优化**已通过 [PR #38](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/38) 合入 `main@827c945`，随 [0.66 预发布](releases/0.66.md)交付。
+
+- **最新公开发布**为 Android 预发布 **小杏er `0.66 / code26`**（`v0.66@225bb13`，Flutter `0.66.0+26`）。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.66) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.66) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/49274933332)
 - **0.64 的主线起点**为 `main@a44b0fc`，已合入 Glisse 液态玻璃底栏及轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)
 - **0.63 的主线起点**为 `main@6f0451b`，已合入首轮及第二轮性能优化。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29)
 - **主线包含的既有改动**
