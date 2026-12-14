@@ -20,6 +20,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import io.flutter.embedding.android.FlutterActivity;
 import io.flutter.embedding.engine.FlutterEngine;
+import io.flutter.plugin.common.MethodChannel;
 import org.json.*;
 import org.junit.*;
 import org.junit.runner.RunWith;
@@ -36,6 +37,8 @@ public class MediaPlaybackTest {
     ActivityScenario<MainActivity> scenario;
     MainActivity activity;
     ClassroomPlayerGroup group;
+    private ClassroomLiveUpdates updates;
+    private final LiveObserver observer=new LiveObserver();
     Context assets;
     final Set<String> rendered=new HashSet<>();
 
@@ -47,10 +50,40 @@ public class MediaPlaybackTest {
     protected void await(String stage,Callable<Boolean> condition) throws Exception {
         long end=SystemClock.uptimeMillis()+20000;
         while(SystemClock.uptimeMillis()<end) {
-            if(main(()->{group.snapshot();return condition.call();}))return;
+            if(main(()->{
+                // In event-driven tests the assertion loop must not drive Media3.
+                if(updates==null)group.snapshot();
+                else assertNull(observer.error);
+                return condition.call();
+            }))return;
             SystemClock.sleep(100);
         }
-        fail("Timed out during synthetic media stage: "+stage+"; state="+main(()->group.snapshot()).toString());
+        fail("Timed out during synthetic media stage: "+stage);
+    }
+
+    private final class LiveObserver implements MethodChannel.Result {
+        Map<?,?> state;
+        String error;
+        int deliveries;
+        @Override public void success(Object result) {
+            Map<?,?> next=(Map<?,?>)result;
+            assertTrue((Long)next.get("liveRevision")>(Long)state.get("liveRevision"));
+            deliveries++;
+            state=next;
+            if(!Boolean.TRUE.equals(next.get("ended"))&&next.get("error")==null)updates.watch(this);
+        }
+        @Override public void error(String code,String message,Object details){error=code;}
+        @Override public void notImplemented(){fail("Missing live observation");}
+    }
+    private void observeLive() throws Exception {
+        main(()->{
+            updates=new ClassroomLiveUpdates(new android.os.Handler(activity.getMainLooper()),group);
+            group.play();
+            observer.state=updates.snapshot();
+            assertEquals(true,observer.state.get("liveUpdates"));
+            updates.watch(observer);
+            return null;
+        });
     }
     private void observeFrames() {
         for(ClassroomPlayerGroup.Stream stream:group.streams.values()) {
@@ -118,6 +151,7 @@ public class MediaPlaybackTest {
         }
     }
     @After public void tearDown() throws Exception {
+        if(updates!=null)main(()->{updates.close(false);return null;});
         if(group!=null)main(()->{group.close();return null;});
         if(scenario!=null)scenario.close();
     }
@@ -253,9 +287,11 @@ public class MediaPlaybackTest {
     }
 
     @Test public void livePromotesSmallOnMainFailureAndRejectsStaleLayout() throws Exception {
-        startLive("asset:///missing.m3u8",LIVE);
-        await("teacher promoted",()->group.streams.size()==1&&Boolean.TRUE.equals(group.snapshot().get("playing")));
+        create("asset:///missing.m3u8",LIVE,()->new AssetDataSource(assets),true);
+        observeLive();
+        await("teacher promoted",()->group.streams.size()==1&&Boolean.TRUE.equals(observer.state.get("playing")));
         main(()->{
+            assertEquals("teacher",observer.state.get("main"));assertNull(observer.state.get("small"));
             ClassroomPlayerGroup.Stream teacher=group.streams.get("teacher");
             assertNotNull(teacher);assertTrue(teacher.firstFrame);
             assertEquals("teacher",group.main);assertNull(group.small);
@@ -337,9 +373,9 @@ public class MediaPlaybackTest {
         });
         create(LIVE,"asset:///teacher.m3u8",factory,true);
         try {
-            main(()->{group.play();return null;});
+            observeLive();
             await("main continues while teacher loads",()->group.streams.size()==2&&
-                    group.master().kind.equals("ppt")&&Boolean.TRUE.equals(group.snapshot().get("playing")));
+                    group.master().kind.equals("ppt")&&Boolean.TRUE.equals(observer.state.get("playing")));
             main(()->{
                 assertSingleAudio();
                 group.streams.get("teacher").onPlayWhenReadyChanged(false,Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS);
@@ -350,7 +386,7 @@ public class MediaPlaybackTest {
             gate.countDown();
         }
         await("teacher audio restored",()->ready()&&group.master().kind.equals("teacher")&&
-                Boolean.TRUE.equals(group.snapshot().get("playing")));
+                Boolean.TRUE.equals(observer.state.get("playing")));
         main(()->{
             assertSingleAudio();assertEquals("teacher",group.small);
             group.master().onPlayWhenReadyChanged(false,Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS);
@@ -374,6 +410,39 @@ public class MediaPlaybackTest {
         });
     }
 
+    @Test public void liveWaitIgnoresMovingPositionAndReleasesOnClose() throws Exception {
+        create(LIVE,LIVE,()->new AssetDataSource(assets),true);
+        observeLive();
+        await("event-driven start",()->ready()&&rendered.size()==2&&Boolean.TRUE.equals(observer.state.get("playing")));
+        long[] initial=main(()->{
+            LiveObserver duplicate=new LiveObserver();
+            updates.watch(duplicate);
+            assertEquals("BUSY",duplicate.error);
+            assertSingleAudio();
+            return new long[]{observer.deliveries,group.master().player.getCurrentPosition()};
+        });
+        // Span a dual-feed drift check. Neither time nor duplicate events
+        // should generate a new Dart-facing snapshot.
+        SystemClock.sleep(2300);
+        main(()->{
+            assertTrue(group.master().player.getCurrentPosition()>initial[1]+1000);
+            assertEquals(initial[0],observer.deliveries);
+            group.pause();
+            Map<?,?> paused=updates.snapshot();
+            assertEquals(false,paused.get("wanted"));
+            assertEquals(C.TIME_UNSET,group.liveMaintenanceDelay());
+            assertEquals(paused.get("liveRevision"),updates.snapshot().get("liveRevision"));
+            return null;
+        });
+        SystemClock.sleep(450);
+        main(()->{
+            assertEquals(initial[0],observer.deliveries);
+            updates.close(false);
+            assertEquals("EXPIRED",observer.error);assertNull(group.onLiveChange);
+            return null;
+        });
+    }
+
     @Test public void liveStartsNearDefaultPositionAndEndsWhenPlaylistCloses() throws Exception {
         String playlist="asset:///synthetic-live.m3u8";
         AtomicBoolean closed=new AtomicBoolean();
@@ -384,9 +453,9 @@ public class MediaPlaybackTest {
             return spec.withUri(android.net.Uri.parse("asset:///"+name));
         });
         create(playlist,playlist,factory,true);
-        main(()->{group.play();return null;});
+        observeLive();
         await("first frames near live edge",()->ready()&&group.master().player.isCurrentMediaItemLive()&&
-                group.master().player.getCurrentPosition()>45000&&Boolean.TRUE.equals(group.snapshot().get("playing")));
+                group.master().player.getCurrentPosition()>45000&&Boolean.TRUE.equals(observer.state.get("playing")));
         main(()->{
             assertEquals(0,group.duration());assertSingleAudio();
             try{group.seek(0);fail("Unexpected live seek");}catch(IllegalStateException expected){}
@@ -394,7 +463,7 @@ public class MediaPlaybackTest {
             closed.set(true);
             return null;
         });
-        await("live HLS end",()->group.ended()&&!group.want);
+        await("live HLS end",()->group.ended()&&!group.want&&Boolean.TRUE.equals(observer.state.get("ended")));
         main(()->{
             assertNull(group.error);assertTrue((Boolean)group.snapshot().get("ended"));
             group.play();assertFalse(group.want);

@@ -106,7 +106,8 @@ def main():
     env['ANDROID_SERIAL'] = args.device
     gradle = ROOT / 'mobile/android' / ('gradlew.bat' if os.name == 'nt' else 'gradlew')
     sources = [ROOT / 'mobile/android/app/src/main/java/cn/bucm/campus_schedule' / name
-               for name in ['ClassroomPlayback.java', 'ClassroomPlayerGroup.java', 'ClassroomDataSource.java']]
+               for name in ['ClassroomPlayback.java', 'ClassroomPlayerGroup.java', 'ClassroomLiveUpdates.java',
+                            'ClassroomDataSource.java']]
     sources += [ROOT / 'mobile/android/app/src/mediaTest/java/cn/bucm/campus_schedule/MediaPlaybackTest.java',
                 ROOT / 'mobile/android/app/src/mediaTest/java/cn/bucm/campus_schedule/AudioListeningProbe.java',
                 ROOT / 'mobile/android/app/src/mediaTest/java/cn/bucm/campus_schedule/MediaListeningProbe.java',
@@ -139,7 +140,8 @@ def main():
                 'decodedVideoTracksFollowMainAndSmallRoles', 'liveStartsNearDefaultPositionAndEndsWhenPlaylistCloses',
                 'livePromotesSmallOnMainFailureAndRejectsStaleLayout', 'liveContinuesWhenOnlySmallEnds',
                 'liveRetriesOnlyFailedFeedOncePerRole', 'livePermissionFailureStopsBothFeeds',
-                'liveSlowTeacherDoesNotBlockMainAndReclaimsAudio'}
+                'liveSlowTeacherDoesNotBlockMainAndReclaimsAudio',
+                'liveWaitIgnoresMovingPositionAndReleasesOnClose'}
     if set(cases) != expected or len(cases) != len(expected):
         raise SystemExit(f'Fresh JUnit reports did not include all {len(expected)} native media checks.')
     if fingerprints != {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest() for path in sources}:

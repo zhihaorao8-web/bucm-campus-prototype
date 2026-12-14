@@ -29,7 +29,15 @@ Android `ClassroomPlayerGroup` 为小窗优先选择不超过 640×360、1.2 Mbp
 
 [ClassroomPlayerState](../mobile/lib/platform/classroom_player.dart) 仅为录播解析并校验非负的 `position`、`duration`。直播位置相对于移动窗口，实测可短暂为负。直播不建立录播时间轴，两个兼容读数均为 0，原生同步仍使用 Media3 的实时偏移。准备、轮询和操作回包共用这一规则。同一会话不能切换播放模式，播放、重连、结束及错误状态独立于位置判断。[实播对照](STATUS.md#直播移动窗口第一阶段)
 
-`ClassroomPlayerPage` 的直播模式隐藏录播的进度条、快退快进、滑动跳转和倍速控件，不读取或保存录播续播进度。界面显示「连接中」「正在直播」「重连中」「已结束」「已暂停」「暂不可播」及相应的直播错误提示。「回到实时」通过 `liveEdge` 回到媒体的默认实时位置。退到后台时，`stopLiveForBackground()` 停止状态轮询并释放会话。直播复用 PPT、教师和学生画面切换、小窗、水印、全屏控件和单路音频规则，按可用流显示画面。
+`ClassroomPlayerPage` 的直播模式隐藏录播的进度条、快退快进、滑动跳转和倍速控件，不读取或保存录播续播进度。界面显示「连接中」「正在直播」「重连中」「已结束」「已暂停」「暂不可播」及相应的直播错误提示。「回到实时」通过 `liveEdge` 回到媒体的默认实时位置。退到后台时，`stopLiveForBackground()` 停止接收更新并释放会话。直播复用 PPT、教师和学生画面切换、小窗、水印、全屏控件和单路音频规则，按可用流显示画面。
+
+### 直播状态同步
+
+[ClassroomPlayback](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/ClassroomPlayback.java) 继续使用播放方法通道。直播准备返回 `liveUpdates: true` 和从 1 开始的 `liveRevision`。Flutter 以会话 ID 调用 `watchLive`，等待下一次变化。每个会话仅允许一个等待，收到结果后才继续等待。暂停、播放、切换画面和回到实时都能独立返回。录播和未声明此能力的旧回包沿用 `PlaybackPolicy.statePoll`。
+
+- [ClassroomLiveUpdates](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/ClassroomLiveUpdates.java) 在主线程合并同一轮 Media3 事件，等监听器返回后再协调播放组。每次开始等待时立即复核，覆盖准备、命令和再次等待之间的变化。直播对外位置与时长均为零，窗口滚动不单独触发通知。
+- 播放中的双路画面保留原生校时和缓冲移交检查。稳定单路、暂停和终态不安排周期检查。真实播放状态、首帧、尺寸、焦点和错误由事件驱动，画面帧仍通过原生纹理传递。
+- 对外状态变化才递增版本。命令与等待的回包共用该版本，迟到的低版本不能覆盖新状态。等待返回会话不符、格式错误或无进展时终止当前连接。下播或错误后不再发起等待。退后台、替换会话、清除登录或销毁播放器均解除监听并结束未完成的等待。
 
 ### 多路直播容错
 

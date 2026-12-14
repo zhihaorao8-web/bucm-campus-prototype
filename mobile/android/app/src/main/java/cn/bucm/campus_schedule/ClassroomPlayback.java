@@ -32,6 +32,7 @@ final class ClassroomPlayback {
     private MethodChannel.Result pending;
     private int generation;
     private ClassroomPlayerGroup group;
+    private ClassroomLiveUpdates liveUpdates;
     private boolean foreground;
 
     ClassroomPlayback(Activity activity,FlutterEngine engine) throws java.io.IOException {
@@ -53,8 +54,9 @@ final class ClassroomPlayback {
                     closeGroup();
                     group=createGroup(data,"https://qhz.bucm.edu.cn/coursePlatform/",
                             android.webkit.WebSettings.getDefaultUserAgent(activity),true);
+                    liveUpdates=new ClassroomLiveUpdates(handler,group);
                     group.play();
-                    reply.success(group.snapshot());
+                    reply.success(liveUpdates.snapshot());
                     return;
                 }
                 if(call.method.equals("begin")) {
@@ -90,8 +92,15 @@ final class ClassroomPlayback {
                 }
                 if(call.method.equals("cancel")){cancelPreparation();reply.success(null);return;}
                 String session=call.argument("session");
-                if(group==null||!group.id.equals(session)) {reply.error("EXPIRED","播放会话已结束",null);return;}
+                if(group==null||!group.id.equals(session)) {
+                    reply.error(!foreground&&call.method.equals("watchLive")?"BACKGROUND":"EXPIRED","播放会话已结束",null);
+                    return;
+                }
                 switch(call.method) {
+                    case "watchLive":
+                        if(liveUpdates==null)throw new IllegalStateException();
+                        liveUpdates.watch(reply);
+                        return;
                     case "state": break;
                     case "play": group.play();break;
                     case "pause": group.pause();break;
@@ -102,7 +111,7 @@ final class ClassroomPlayback {
                     case "dispose": closeGroup();reply.success(null);return;
                     default: reply.notImplemented();return;
                 }
-                reply.success(group.snapshot());
+                reply.success(liveUpdates==null?group.snapshot():liveUpdates.snapshot());
             }catch(Exception error){reply.error("PLAYBACK","未能执行播放操作",null);}
         });
     }
@@ -152,7 +161,10 @@ final class ClassroomPlayback {
             else group.pause();
         }
     }
-    private void closeGroup(){if(group!=null){group.close();group=null;}}
+    private void closeGroup(){
+        if(liveUpdates!=null){liveUpdates.close(!foreground);liveUpdates=null;}
+        if(group!=null){group.close();group=null;}
+    }
     void clear(){cancelPreparation();closeGroup();}
     void destroy(){clear();channel.setMethodCallHandler(null);}
     private static WebView find(View view) {

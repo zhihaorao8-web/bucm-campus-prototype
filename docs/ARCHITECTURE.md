@@ -43,7 +43,7 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 
 直播业务由 `ClassroomLiveController` 暴露单课时查询、可见认证回调和播放准备。[ClassroomLiveReader](../mobile/lib/platform/classroom_live_reader.dart) 仅在本次课时查询与准备之间持有受限文档，空闲上限由 `ClassroomLimits.liveCenterIdle` 控制。每次准备都重新核验学校权限和场次。取消、退后台或退出会话时终止 WebView 查询，丢弃迟到的准备结果，释放已返回而未移交的原生会话。接手播放器的调用者负责释放会话。详见[直播接入契约](CLASSROOM.md#直播接入契约)。
 
-直播媒体由原生 `ClassroomPlayerGroup` 处理[逐路恢复、画面切换和音频移交](PLAYER.md#多路直播容错)，Flutter 根据同一会话的新状态更新画面和选项。权限与安全校验失败作用于整组，界面不自行重建媒体连接。
+直播媒体由原生 `ClassroomPlayerGroup` 处理[逐路恢复、画面切换和音频移交](PLAYER.md#多路直播容错)。[ClassroomLiveUpdates](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/ClassroomLiveUpdates.java) 负责[直播状态同步](PLAYER.md#直播状态同步)，在同一播放通道合并事件并维护会话内版本。Flutter 控制器按版本接收变化，录播进度仍独立轮询。权限与安全校验失败作用于整组，界面不自行重建媒体连接。
 
 ## 开发前先复用的能力
 

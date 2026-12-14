@@ -636,6 +636,170 @@ void main() {
     },
   );
 
+  group('native live updates', () {
+    const channel = MethodChannel('classroom.live.updates');
+    Map<String, Object?> update(int revision) => {
+      ...snapshot(),
+      'live': true,
+      'liveUpdates': true,
+      'liveRevision': revision,
+    };
+    tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    test('only a live session may advertise positive revisions', () {
+      for (final bad in [
+        update(0),
+        update(-1),
+        update(1)..remove('liveRevision'),
+        {...update(1), 'live': false},
+      ]) {
+        expect(() => ClassroomPlayerState(bad), throwsFormatException);
+      }
+    });
+
+    testWidgets('watch and commands cannot roll back a newer snapshot', (
+      tester,
+    ) async {
+      final watches = <Completer<Map<String, Object?>>>[];
+      final pause = Completer<Map<String, Object?>>();
+      final edge = Completer<Map<String, Object?>>();
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        switch (call.method) {
+          case 'watchLive':
+            final pending = Completer<Map<String, Object?>>();
+            watches.add(pending);
+            return pending.future;
+          case 'play':
+            return {...update(3), 'playing': true};
+          case 'pause':
+            return pause.future;
+          case 'liveEdge':
+            return edge.future;
+        }
+        return null;
+      });
+      final player = ClassroomPlayerController(
+        ClassroomPlayerState(update(1)),
+        channel: channel,
+      );
+      addTearDown(player.dispose);
+      var notices = 0;
+      player.addListener(() => notices++);
+      player.start();
+      player.start();
+      await tester.pump(const Duration(minutes: 1));
+      expect(calls, ['watchLive']);
+      expect(notices, 0);
+      await player.command('play');
+      watches.single.complete({...update(2), 'recovering': true});
+      await tester.pump();
+      expect(player.state.playing, isTrue);
+      expect(player.state.liveRevision, 3);
+      expect(notices, 1);
+      expect(watches, hasLength(2));
+      final action = player.command('pause');
+      watches.last.complete({...update(5), 'buffering': true});
+      await tester.pump();
+      pause.complete(update(4));
+      await action;
+      expect(player.state.buffering, isTrue);
+      expect(notices, 2);
+      final jump = player.command('liveEdge');
+      watches.last.complete({...update(6), 'ended': true});
+      await tester.pump();
+      edge.completeError(PlatformException(code: 'PLAYBACK'));
+      await jump;
+      await tester.pump(const Duration(minutes: 1));
+      expect(player.failure, isNull);
+      expect(player.state.ended, isTrue);
+      expect(watches, hasLength(3));
+      expect(notices, 3);
+    });
+
+    testWidgets('invalid waits stop once without polling or a retry loop', (
+      tester,
+    ) async {
+      for (final response in [
+        update(1),
+        {...update(2), 'session': 'another'},
+        {...update(2), 'liveUpdates': false},
+        null,
+      ]) {
+        final calls = <String>[];
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call.method);
+          return call.method == 'watchLive' ? response : null;
+        });
+        final player = ClassroomPlayerController(
+          ClassroomPlayerState(update(1)),
+          channel: channel,
+        );
+        player.start();
+        await tester.pump();
+        player.start();
+        await tester.pump(const Duration(seconds: 10));
+        expect(player.failure, isNotNull);
+        expect(player.state.liveRevision, 1);
+        player.dispose();
+        expect(calls, ['watchLive', 'dispose']);
+      }
+    });
+
+    testWidgets('native pause may arrive before Flutter background', (
+      tester,
+    ) async {
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        if (call.method == 'watchLive') {
+          throw PlatformException(code: 'BACKGROUND');
+        }
+        return null;
+      });
+      final player = ClassroomPlayerController(
+        ClassroomPlayerState(update(1)),
+        channel: channel,
+      );
+      var notices = 0;
+      player.addListener(() => notices++);
+      player.start();
+      await tester.pump();
+      expect(player.failure, '已退到后台，直播已停止，请返回课堂重新进入。');
+      player.stopLiveForBackground();
+      player.dispose();
+      expect(notices, 1);
+      expect(calls, ['watchLive', 'dispose']);
+    });
+
+    testWidgets('recordings still poll and deliver position progress', (
+      tester,
+    ) async {
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        if (call.method == 'dispose') return null;
+        return {...snapshot(), 'position': 30000 + 400 * calls.length};
+      });
+      final player = ClassroomPlayerController(
+        ClassroomPlayerState(snapshot()),
+        channel: channel,
+      );
+      player.start();
+      for (var count = 1; count <= 2; count++) {
+        await tester.pump(PlaybackPolicy.statePoll);
+        await tester.pump();
+        expect(calls, hasLength(count));
+        expect(player.failure, isNull);
+        expect(player.state.position, 30000 + 400 * count);
+      }
+      player.dispose();
+      await tester.pump(PlaybackPolicy.statePoll);
+      expect(calls, ['state', 'state', 'dispose']);
+    });
+  });
+
   testWidgets('background stops live polling and releases the session once', (
     tester,
   ) async {

@@ -19,6 +19,7 @@ import java.util.*;
 final class ClassroomPlayerGroup {
     private static final int SMALL_WIDTH=640,SMALL_HEIGHT=360,SMALL_BITRATE=1_200_000;
     private static final long LIVE_CLOCK_GRACE_MS=2000;
+    private static final long LIVE_SYNC_MS=2000;
     private static final AudioAttributes MEDIA_AUDIO=new AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build();
     final Activity activity;
@@ -34,6 +35,7 @@ final class ClassroomPlayerGroup {
     private boolean recovering;
     private Stream liveClock;
     private long nextLiveSync;
+    Runnable onLiveChange;
     float speed=1;
     // Freeze the initial common timeline once all initial streams are known.
     // Closing a shorter view must not change the recording's resume identity.
@@ -125,9 +127,11 @@ final class ClassroomPlayerGroup {
             return;
         }
         // Each HLS rendition can have a different moving window origin.
-        long offset=clock.player.getCurrentLiveOffset(),now=SystemClock.elapsedRealtime();
-        if(offset==C.TIME_UNSET||now<nextLiveSync)return;
-        nextLiveSync=now+2000;
+        long now=SystemClock.elapsedRealtime();
+        if(streams.size()<2||now<nextLiveSync)return;
+        nextLiveSync=now+LIVE_SYNC_MS;
+        long offset=clock.player.getCurrentLiveOffset();
+        if(offset==C.TIME_UNSET)return;
         for(Stream stream:streams.values()) {
             ExoPlayer player=stream.player;
             long other=player.getCurrentLiveOffset(),length=player.getDuration();
@@ -135,6 +139,18 @@ final class ClassroomPlayerGroup {
             long drift=other-offset;
             if(Math.abs(drift)>750)player.seekTo(Math.max(0,Math.min(length-1,player.getCurrentPosition()+drift)));
         }
+    }
+    // Only drift and the clock handoff deadline can change without a Media3 event.
+    long liveMaintenanceDelay() {
+        if(!want||streams.size()<2||error!=null)return C.TIME_UNSET;
+        long now=SystemClock.elapsedRealtime();
+        long delay=nextLiveSync>now?nextLiveSync-now:LIVE_SYNC_MS;
+        long since=preferredClock().bufferingSince;
+        if(since!=C.TIME_UNSET&&master()==preferredClock()) {
+            long remaining=since+LIVE_CLOCK_GRACE_MS-now;
+            if(remaining>0)delay=Math.min(delay,remaining);
+        }
+        return delay;
     }
     private void playbackError(Stream source,PlaybackException failure) {
         if(streams.get(source.kind)!=source||error!=null)return;
@@ -235,7 +251,7 @@ final class ClassroomPlayerGroup {
         boolean buffering=!ready||(live&&streams.get(main).player.getPlaybackState()==Player.STATE_BUFFERING);
         result.put("playing",playing);result.put("wanted",want);result.put("buffering",buffering&&error==null&&!ended());
         result.put("live",live);result.put("ended",ended());result.put("recovering",recovering);
-        result.put("position",clock==null?0:clock.player.getCurrentPosition());result.put("duration",duration());result.put("speed",(double)speed);
+        result.put("position",live||clock==null?0:clock.player.getCurrentPosition());result.put("duration",duration());result.put("speed",(double)speed);
         result.put("watermark",watermark);result.put("error",error);
         List<Map<String,Object>> values=new ArrayList<>();
         for(Stream s:streams.values()){
@@ -267,7 +283,10 @@ final class ClassroomPlayerGroup {
                 player.setVideoSurface(surface.getSurface());
                 surface.setCallback(new TextureRegistry.SurfaceProducer.Callback(){
                     @Override public void onSurfaceAvailable(){surfaceAvailable=true;player.setVideoSurface(surface.getSurface());}
-                    @Override public void onSurfaceCleanup(){surfaceAvailable=false;firstFrame=false;pause();player.clearVideoSurface();}
+                    @Override public void onSurfaceCleanup(){
+                        surfaceAvailable=false;firstFrame=false;pause();player.clearVideoSurface();
+                        if(onLiveChange!=null)onLiveChange.run();
+                    }
                 });
                 player.addListener(this);
                 player.setMediaSource(new HlsMediaSource.Factory(dataSources).createMediaSource(MediaItem.fromUri(urls.get(kind))));
@@ -276,6 +295,12 @@ final class ClassroomPlayerGroup {
             }catch(RuntimeException failure){surface.setCallback(null);player.release();surface.release();throw failure;}
         }
 
+        @Override public void onEvents(Player player,Player.Events events) {
+            if(onLiveChange!=null&&events.containsAny(Player.EVENT_PLAYBACK_STATE_CHANGED,
+                    Player.EVENT_PLAY_WHEN_READY_CHANGED,Player.EVENT_PLAYBACK_SUPPRESSION_REASON_CHANGED,
+                    Player.EVENT_IS_PLAYING_CHANGED,Player.EVENT_PLAYER_ERROR,Player.EVENT_VIDEO_SIZE_CHANGED,
+                    Player.EVENT_RENDERED_FIRST_FRAME))onLiveChange.run();
+        }
         @Override public void onPlaybackStateChanged(int state) {
             if(live)bufferingSince=state==Player.STATE_BUFFERING?SystemClock.elapsedRealtime():C.TIME_UNSET;
             else if(state==Player.STATE_ENDED)pause();
