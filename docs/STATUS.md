@@ -11,6 +11,10 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## 0.66 发布验证
+
+2026-12-14，直播优化经 [PR #38](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/38) 合入 `main@827c945`。合并后的文件树与审核分支一致，[主线全量宿主检查](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/49272315200) 28 步通过。0.66（26）候选沿用双包和正式更新配置，发布结果按候选提交单独核验。
+
 ## 直播状态同步第四阶段
 
 2026-12-14，直播优化四阶段已全部审核通过。[第四阶段 `de5995d` 的分支检查](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/49258516730)通过。第四阶段将直播的 400 毫秒定时查询改为[按状态变化通知](PLAYER.md#直播状态同步)。稳定时只保留一个等待，播放器操作独立返回。双路校时和缓冲移交仍在 Android 端执行，录播保留进度轮询。
