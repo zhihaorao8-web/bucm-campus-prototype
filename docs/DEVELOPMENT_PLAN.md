@@ -1,6 +1,6 @@
 # 当前开发进度与下一步
 
-更新：2026-12-13。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+更新：2026-12-14。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
 ## 当前基线
 
@@ -70,7 +70,11 @@ Glisse 底栏经用户审核及远端 `quality` 验证，已按授权合入。[P
 
 ## 轻新课堂直播
 
-实施分支 `zhihaorao8-web/research-qingxin-live-integration` 已按授权合入 `main@a44b0fc`。[PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)。调研以 `4ef8eb6` 为基线，开发从文档提交 `9bd0700` 接续，并在阶段 0 同步至 0.63 基线。下表保留实施分工与验收目标。课程入口和原生播放已随 [0.64 预发布](releases/0.64.md)交付，活跃场次和物理真机实播仍待验证。[已确认范围](PROJECT_BRIEF.md#轻新课堂规则) · [会话与媒体契约](CLASSROOM.md#直播接入契约) · [桌面实测](STATUS.md#2026-11-30-轻新课堂直播调研)
+**直播优化。** `codex/live-window-phase1` 的[第一阶段](STATUS.md#直播移动窗口第一阶段)（`ec719a0`）、[第二阶段](STATUS.md#直播查询第二阶段)（`8c08a6e`）和[第三阶段](STATUS.md#多路直播第三阶段)（`cd2f13a`）已审核通过，分别完成直播窗口与录播时间轴分离、前台受限课程中心复用及查询失败分类、[单路重试与故障切换](PLAYER.md#多路直播容错)。
+
+[第四阶段](STATUS.md#直播状态同步第四阶段)（`de5995d`）已审核通过。直播由 Media3 事件触发状态同步，保留双路校时、缓冲移交和录播进度。宿主检查和隔离模拟器 14 项媒体测试通过。合成双路稳定播放 30 秒期间新增状态回包由 75 次降至 0 次。正常 Debug 包已重建并核验，覆盖安装受限。本阶段未复测校方实播和物理真机。
+
+实施分支 `zhihaorao8-web/research-qingxin-live-integration` 已按授权合入 `main@a44b0fc`。[PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)。调研以 `4ef8eb6` 为基线，开发从文档提交 `9bd0700` 接续，并在阶段 0 同步至 0.63 基线。下表保留实施分工与验收目标。课程入口和原生播放已随 [0.64 预发布](releases/0.64.md)交付。[已确认范围](PROJECT_BRIEF.md#轻新课堂规则) · [会话与媒体契约](CLASSROOM.md#直播接入契约) · [桌面实测](STATUS.md#2026-11-30-轻新课堂直播调研)
 
 | 实施顺序 | 负责方与交付 | 可复核结果 |
 |---|---|---|
@@ -84,7 +88,7 @@ Glisse 底栏经用户审核及远端 `quality` 验证，已按授权合入。[P
 - **阶段 3A 已审核通过。** 直播读取器与控制器已对齐 0.63 的受限 WebView 和会话代次守卫。`ClassroomPlayerPage` 已加入直播模式和浅色主题下的全屏控件对比度修正，新增 19 项播放器 Widget 测试，宿主检查通过。[实现与验证](STATUS.md#2026-12-07-轻新课堂直播阶段-3a-实现与验证)
 - **阶段 3B 已审核通过（`419fd1aac2b0cfe9738559b4d458f13d44ca86be`）。** 课程页「直播」页签接入按需查询、手动认证、HTTPS 直连官方课程中心与原生播放器。[实现与验证](STATUS.md#2026-12-07-轻新课堂直播阶段-3b-入口集成)
 - **分项 4 已推进至阶段 4A/4B，模拟器与预览包验收完成。** 在 `419fd1aac2b0cfe9738559b4d458f13d44ca86be` 上完成 `check.py --changed --dry-run`，Android 16 `Pixel_8_API_36`（`emulator-5554`）8/8 隔离原生媒体检查（`check_native_media.py`），正常包（`cn.bucm.campus_schedule`，Android `0.63 / code23`）双预览 APK 构建与 `verify_apks.py`，以及 `emulator-5554` 上的只读真实校方非直播核验（直播页签查询、刷新、HTTPS 直连官方课程中心打开与返回、浅／深色布局，0 崩溃、0 Flutter 异常）。[阶段 4A/4B 验证](STATUS.md#2026-12-07-轻新课堂直播阶段-4-模拟器与预览包验收)
-- **分项 4 仍待验证。** 真实校方活跃直播会话（`queryVideoInfo`、`getWaterMarkStatus(type=1)`、首帧与听音、三路画面切换、断线恢复、自然下播）、物理 Android 真机整版验收，待实际开播后验证。合并树的 `--all` 全量检查已通过。[合并验证](STATUS.md#2026-12-08-轻新课堂直播合入-main-全量验证)。[底层实现记录](STATUS.md#2026-11-30-轻新课堂直播底层实现)
+- **分项 4 部分通过。** 模拟器真实场次通过媒体与水印配置读取、首帧状态、三路切换与单路音频计数。人工听音、断线恢复、自然下播和物理 Android 真机整版验收仍待验证。合并树的 `--all` 全量检查已通过。[合并验证](STATUS.md#2026-12-08-轻新课堂直播合入-main-全量验证)。[底层实现记录](STATUS.md#2026-11-30-轻新课堂直播底层实现)
 
 ## 0.63 发布与主线同步
 
@@ -183,4 +187,4 @@ P7 已封档。原生与插件空页销毁后均可复现系统 WebView 平台�
 | 分支保护与发布 | `main` 已启用 `quality` 必过保护。正式生产签名待建立，后续版本待对应发布授权。[版本与发布规范](VERSIONING.md) |
 | 结构整理 | 阶段 1–4B 已合入 `main@7114dc1`。本分支已提取教务结果绑定、校园登录恢复判断与课表导入协调逻辑，见[架构优化协作看板](#架构优化协作看板)的 AO-5、AO-6B、AO-6D。上述分支改动尚未合入。播放器等[大页面](ARCHITECTURE.md#结构边界与遗留大文件)的进一步拆解尚未排期。 |
 
-学校观看记录、图书馆其他业务、提醒、社区、下载、后台播放及 iOS/Windows 均需另行确认。[课堂直播首版](#轻新课堂直播)仍待真实活跃场次和物理真机整版实播。上述待验事项由用户确认阶段后安排。
+学校观看记录、图书馆其他业务、提醒、社区、下载、后台播放及 iOS/Windows 均需另行确认。[课堂直播首版](#轻新课堂直播)仍待物理真机整版实播。上述待验事项由用户确认阶段后安排。

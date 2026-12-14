@@ -75,7 +75,7 @@ Widget _wrap(
 );
 
 void main() {
-  testWidgets('renders the exact title and subtitle for all 11 phases', (
+  testWidgets('renders the exact title and subtitle for all 17 phases', (
     tester,
   ) async {
     final cases = <ClassroomLivePhase, (String, String)>{
@@ -100,6 +100,27 @@ void main() {
       ClassroomLivePhase.authentication: (
         '需要登录校园账号',
         '当前学校会话不可用，请完成官方登录后再查看当日直播（直播不会自动提交已保存密码）。',
+      ),
+      ClassroomLivePhase.centerFailure: (
+        '课程中心加载失败',
+        '轻新课堂课程中心加载失败、超时或当前客户端不兼容，请重新查询或打开官方课程中心。',
+      ),
+      ClassroomLivePhase.permissionFailure: (
+        '无法核实直播权限',
+        '未能从学校平台核实本场直播权限，暂无法确认观看资格，请重新查询或打开官方课程中心。',
+      ),
+      ClassroomLivePhase.scheduleFailure: (
+        '无法获取直播课时',
+        '未能获取或核对今日直播课时数据，请重新查询或打开官方课程中心查看。',
+      ),
+      ClassroomLivePhase.changed: ('直播场次已变化', '原匹配的直播场次状态或时段已发生变化，请重新查询最新安排。'),
+      ClassroomLivePhase.mediaFailure: (
+        '直播媒体准备失败',
+        '直播媒体流查询或播放准备失败，请重新查询后再试，或打开官方课程中心观看。',
+      ),
+      ClassroomLivePhase.watermarkFailure: (
+        '水印配置暂不可用',
+        '未能获取可用的学校直播水印配置，暂无法进入播放，请重新查询或打开官方课程中心。',
       ),
       ClassroomLivePhase.unavailable: (
         '暂无法读取直播',
@@ -132,7 +153,7 @@ void main() {
     }
   });
 
-  testWidgets('wires every action callback for all 11 phases', (tester) async {
+  testWidgets('wires every action callback for all 17 phases', (tester) async {
     final cases = <ClassroomLivePhase, List<(String, int Function(_Taps))>>{
       ClassroomLivePhase.idle: [
         ('查询直播', (t) => t.refresh),
@@ -175,6 +196,30 @@ void main() {
         ('登录校园账号', (t) => t.signIn),
         ('打开官方课程中心', (t) => t.open),
       ],
+      ClassroomLivePhase.centerFailure: [
+        ('重新查询', (t) => t.refresh),
+        ('打开官方课程中心', (t) => t.open),
+      ],
+      ClassroomLivePhase.permissionFailure: [
+        ('重新查询', (t) => t.refresh),
+        ('打开官方课程中心', (t) => t.open),
+      ],
+      ClassroomLivePhase.scheduleFailure: [
+        ('重新查询', (t) => t.refresh),
+        ('打开官方课程中心', (t) => t.open),
+      ],
+      ClassroomLivePhase.changed: [
+        ('重新查询', (t) => t.refresh),
+        ('打开官方课程中心', (t) => t.open),
+      ],
+      ClassroomLivePhase.mediaFailure: [
+        ('重新查询', (t) => t.refresh),
+        ('打开官方课程中心', (t) => t.open),
+      ],
+      ClassroomLivePhase.watermarkFailure: [
+        ('重新查询', (t) => t.refresh),
+        ('打开官方课程中心', (t) => t.open),
+      ],
       ClassroomLivePhase.unavailable: [
         ('重试', (t) => t.refresh),
         ('打开官方课程中心', (t) => t.open),
@@ -207,6 +252,71 @@ void main() {
       expect(tester.takeException(), isNull, reason: '${entry.key} taps');
     }
   });
+
+  testWidgets(
+    'classified failure and changed phases reuse requery keys without claiming forbidden',
+    (tester) async {
+      const classifiedPhases = [
+        ClassroomLivePhase.centerFailure,
+        ClassroomLivePhase.permissionFailure,
+        ClassroomLivePhase.scheduleFailure,
+        ClassroomLivePhase.changed,
+        ClassroomLivePhase.mediaFailure,
+        ClassroomLivePhase.watermarkFailure,
+      ];
+      for (final phase in classifiedPhases) {
+        await tester.pumpWidget(_wrap(_panel(_Taps(), phase)));
+        await tester.pumpAndSettle();
+
+        final refresh = tester.widget<AppActionButton>(
+          find.byKey(const ValueKey('classroom-live-refresh')),
+        );
+        expect(refresh.label, '重新查询', reason: '$phase refresh label');
+        expect(refresh.prominent, isTrue, reason: '$phase refresh prominent');
+        expect(
+          refresh.outlined,
+          isFalse,
+          reason: '$phase refresh not outlined',
+        );
+
+        final openCenter = tester.widget<AppActionButton>(
+          find.byKey(const ValueKey('classroom-live-open-center')),
+        );
+        expect(
+          openCenter.label,
+          '打开官方课程中心',
+          reason: '$phase open center label',
+        );
+        expect(
+          openCenter.prominent,
+          isFalse,
+          reason: '$phase open center not prominent',
+        );
+        expect(
+          openCenter.outlined,
+          isTrue,
+          reason: '$phase open center outlined',
+        );
+        expect(
+          find.byKey(const ValueKey('classroom-live-signin')),
+          findsNothing,
+          reason: '$phase does not render sign-in key',
+        );
+        expect(
+          find.byKey(const ValueKey('classroom-live-watch')),
+          findsNothing,
+          reason: '$phase does not render watch key',
+        );
+        if (phase == ClassroomLivePhase.permissionFailure) {
+          expect(find.textContaining('暂无直播观看权限'), findsNothing);
+          expect(find.textContaining('无本场直播观看权限'), findsNothing);
+          expect(find.textContaining('无权限'), findsNothing);
+          expect(find.textContaining('被拒绝'), findsNothing);
+        }
+        expect(tester.takeException(), isNull, reason: '$phase layout');
+      }
+    },
+  );
 
   testWidgets(
     'synthetic course overrides every phase and hides school actions',
@@ -420,6 +530,14 @@ void main() {
       'loading': (t) => _panel(t, ClassroomLivePhase.loading),
       'authentication': (t) => _panel(t, ClassroomLivePhase.authentication),
       'ambiguous': (t) => _panel(t, ClassroomLivePhase.ambiguous),
+      'center-failure': (t) => _panel(t, ClassroomLivePhase.centerFailure),
+      'permission-failure': (t) =>
+          _panel(t, ClassroomLivePhase.permissionFailure),
+      'schedule-failure': (t) => _panel(t, ClassroomLivePhase.scheduleFailure),
+      'changed': (t) => _panel(t, ClassroomLivePhase.changed),
+      'media-failure': (t) => _panel(t, ClassroomLivePhase.mediaFailure),
+      'watermark-failure': (t) =>
+          _panel(t, ClassroomLivePhase.watermarkFailure),
       'unavailable': (t) => _panel(t, ClassroomLivePhase.unavailable),
       'synthetic': (t) =>
           _panel(t, ClassroomLivePhase.ready, synthetic: true, slot: _slot()),

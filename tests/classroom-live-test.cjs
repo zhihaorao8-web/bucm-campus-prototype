@@ -15,16 +15,20 @@ const table = {
   beginTime: '10:00:00', endTime: '11:00:00', flag: 1,
 };
 const live = 'https://qxkt3.bucm.edu.cn/live/synthetic/index.m3u8';
-async function run({action = 'prepare', permitted = true, row = table,
+async function run({action = 'prepare', permitted = true, row = table, rows = [row],
+    failAt, status, moveAt,
     address = center, stream = live, mark = {waterMark: 0}, framed = false} = {}) {
   const seen = [];
+  const location = new URL(address);
   const client = async ({url, method, data}) => {
     seen.push(url);
     assert.equal(method, 'post');
+    if (seen.length === failAt) throw {response: {status}, message: 'synthetic'};
+    if (seen.length === moveAt) location.hash = '#/other';
     if (url.endsWith('getStudentLivePermission')) return {livePermission: permitted};
     if (url.endsWith('getTimeTable')) {
       assert.equal(data.date, '2026-01-05');
-      return [row];
+      return rows;
     }
     if (url.endsWith('queryVideoInfo')) {
       assert.equal(data.get('courseId'), slot.courseCode);
@@ -45,7 +49,7 @@ async function run({action = 'prepare', permitted = true, row = table,
   const result = await vm.runInNewContext(
     '(async () => {' + source.replace('__CLASSROOM_LIVE_COMMAND__',
       JSON.stringify({action, date: '2026-01-05', slot})) + '})()',
-    {window, location: new URL(address), URL, FormData},
+    {window, location, URL, FormData},
   );
   return [JSON.parse(result), seen];
 }
@@ -55,6 +59,35 @@ async function run({action = 'prepare', permitted = true, row = table,
     watermark: {enabled: false, text: ''},
   });
   assert.equal((await run({action: 'list'}))[0].slots[0].begin, '10:00');
+  assert.deepEqual((await run())[1].map(url => url.split('/').pop()), [
+    'getStudentLivePermission', 'getTimeTable', 'queryVideoInfo', 'getWaterMarkStatus',
+  ]);
+  for (const [index, state] of ['permission','schedule','media','watermark'].entries()) {
+    const failAt = index + 1;
+    const [result, seen] = await run({failAt});
+    assert.deepEqual(result, {state});
+    assert.equal(seen.length, failAt);
+    assert.deepEqual((await run({failAt, status: 401}))[0], {state:'authentication'});
+    assert.deepEqual((await run({failAt, status: 403}))[0], {state:'forbidden'});
+    const [moved, requests] = await run({moveAt: failAt});
+    assert.equal(moved.state, 'untrusted');
+    assert.equal(requests.length, failAt);
+  }
+  const bad = {...table, id: 'other', courseName: 'other', beginTime: null};
+  const [partial] = await run({action:'list', rows:[bad, table]});
+  assert.deepEqual(partial.invalidNames, ['other']);
+  assert.equal(partial.slots.length, 1);
+  assert.equal((await run({rows:[bad, table]}))[0].state, 'ready');
+  for (const malformed of [
+    {...bad, courseName:table.courseName}, {...bad, id:table.id},
+    {...bad, courseName:null}, null,
+  ]) {
+    const [denied, seen] = await run({rows:[table, malformed]});
+    assert.deepEqual(denied, {state:'schedule'});
+    assert.equal(seen.length, 2);
+  }
+  assert.equal((await run({rows:[]}))[0].state, 'changed');
+  assert.equal((await run({action:'list', rows:[]}))[0].slots.length, 0);
   assert.equal((await run({permitted: false}))[1].length, 1);
   assert.equal((await run({row: {...table, roomId: 'different'}}))[0].state, 'changed');
   assert.equal((await run({row: {...table, flag: 2}}))[0].state, 'ended');

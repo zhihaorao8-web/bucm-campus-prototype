@@ -1,6 +1,6 @@
 # 分层测试与排查入口
 
-更新：2026-12-13。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见[版本规范](VERSIONING.md#分支与ci分工)。
+更新：2026-12-14。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见[版本规范](VERSIONING.md#分支与ci分工)。
 
 ## 日常命令
 
@@ -133,7 +133,7 @@ if ($LASTEXITCODE) { throw '清单回读失败' }
 
 预览：在mobile目录运行`flutter test --no-pub test/preview_capture_test.dart --dart-define=CAPTURE_PREVIEW=true`，需要该测试约定的本机字体，只生成合成图。不会用截图存在代替目检或真机体验。
 
-方法通道按[隔离模拟器要求](#分层与触发条件)执行。R8 XLS 使用 `connectedReleaseAndroidTest -PcampusReleaseParserTest=true` 隔离目标。`scripts/check_native_media.py` 运行八项原生媒体检查，覆盖录播、小窗 HLS 档位与合成直播起播和下播。完整参数、设备限制和隔离后重建正常包名规则见 [FLUTTER](FLUTTER.md#原生合成媒体检查)。
+方法通道按[隔离模拟器要求](#分层与触发条件)执行。R8 XLS 使用 `connectedReleaseAndroidTest -PcampusReleaseParserTest=true` 隔离目标。`scripts/check_native_media.py` 运行 14 项原生媒体检查，覆盖录播、小窗 HLS 档位与合成直播起播、[状态同步](PLAYER.md#直播状态同步)、[多路直播容错](PLAYER.md#多路直播容错)和下播。完整参数、设备限制和隔离后重建正常包名规则见 [FLUTTER](FLUTTER.md#原生合成媒体检查)。
 
 液态玻璃底座：`flutter test --no-pub integration_test/liquid_glass_test.dart -d <指定模拟器>` 使用合成渐变背景，检查 Impeller 支持、两种尺寸/主题的采样方向与 Shader 相对普通滤镜的像素差异。测试应用直接构造公共组件，后续业务入口及物理真机性能另验。设备命令与宿主 Flutter 检查串行执行。
 

@@ -37,16 +37,23 @@ class ClassroomPlayerState {
       playing = value['playing'] == true,
       wanted = value['wanted'] == true,
       buffering = value['buffering'] == true,
-      live = value['live'] == true,
+      liveRevision = value['liveUpdates'] == true
+          ? value['liveRevision'] as int?
+          : null,
+      _recording = value['live'] == true
+          ? null
+          : (
+              position: (value['position'] as num).toInt(),
+              duration: (value['duration'] as num).toInt(),
+            ),
       ended = value['ended'] == true,
       recovering = value['recovering'] == true,
-      position = (value['position'] as num).toInt(),
-      duration = (value['duration'] as num).toInt(),
       speed = (value['speed'] as num).toDouble(),
       watermark = value['watermark'] as String,
       error = value['error'] as String? {
     const kinds = {'ppt', 'teacher', 'student'};
-    if (available.isEmpty ||
+    if ((value['liveUpdates'] == true && (!live || (liveRevision ?? 0) < 1)) ||
+        available.isEmpty ||
         available.length > 3 ||
         available.toSet().length != available.length ||
         !kinds.containsAll(available) ||
@@ -79,8 +86,17 @@ class ClassroomPlayerState {
   final String? small, error;
   final List<String> available;
   final List<Map<String, Object?>> textures;
-  final bool playing, wanted, buffering, live, ended, recovering;
-  final int position, duration;
+  final bool playing, wanted, buffering, ended, recovering;
+  // Only native live groups advertising watchLive have a revision.
+  final int? liveRevision;
+
+  // Media3 positions are relative to a moving live window and can be negative.
+  // Only recordings expose a seekable timeline. Native live sync uses its own clock.
+  final ({int position, int duration})? _recording;
+  bool get live => _recording == null;
+  int get position => _recording?.position ?? 0;
+  int get duration => _recording?.duration ?? 0;
+
   final double speed;
   Map<String, Object?>? texture(String kind) {
     for (final item in textures) {
@@ -100,12 +116,72 @@ class ClassroomPlayerController extends ChangeNotifier {
   String? failure;
   Timer? _timer;
   bool _disposed = false, _reading = false, _sessionDisposed = false;
+  bool _watching = false;
   int _generation = 0;
   int _commands = 0;
 
   void start() {
     if (_disposed || _sessionDisposed) return;
+    if (state.liveRevision != null) {
+      if (!_watching) unawaited(_watchLive());
+      return;
+    }
     _timer ??= Timer.periodic(PlaybackPolicy.statePoll, (_) => refresh());
+  }
+
+  bool get _watchStopped =>
+      _disposed || _sessionDisposed || state.ended || state.error != null;
+
+  // The wait is independent of the command generation. Pause, layout and
+  // liveEdge may complete while the same native wait remains outstanding.
+  Future<void> _watchLive() async {
+    _watching = true;
+    try {
+      while (!_watchStopped) {
+        final before = state.liveRevision!;
+        final data = await channel.invokeMapMethod<Object?, Object?>(
+          'watchLive',
+          {'session': state.session},
+        );
+        if (_watchStopped) return;
+        final next = _decode(data);
+        if (next.liveRevision! <= before) throw const FormatException();
+        if (_accept(next)) notifyListeners();
+      }
+    } catch (error) {
+      if (_watchStopped) return;
+      // Android onPause can precede Flutter's lifecycle notification.
+      if (error is PlatformException && error.code == 'BACKGROUND') {
+        stopLiveForBackground();
+        return;
+      }
+      failure = '直播连接已中断，请返回课堂重试。';
+      _disposeSession();
+      notifyListeners();
+    } finally {
+      _watching = false;
+    }
+  }
+
+  ClassroomPlayerState _decode(Map<Object?, Object?>? data) {
+    final next = ClassroomPlayerState(data!);
+    if (next.session != state.session ||
+        next.live != state.live ||
+        (next.liveRevision == null) != (state.liveRevision == null)) {
+      throw const FormatException();
+    }
+    return next;
+  }
+
+  bool _accept(ClassroomPlayerState next) {
+    final current = state.liveRevision;
+    if (current != null) {
+      if (next.liveRevision! < current) return false;
+      if (next.liveRevision == current && failure == null) return false;
+    }
+    state = next;
+    failure = null;
+    return true;
   }
 
   Future<void> refresh() async {
@@ -124,19 +200,22 @@ class ClassroomPlayerController extends ChangeNotifier {
   ]) async {
     if (_disposed || _sessionDisposed) return;
     final ticket = ++_generation;
+    final issuedAt = state.liveRevision;
     if (action != 'state') _commands++;
     try {
       final data = await channel.invokeMapMethod<Object?, Object?>(action, {
         'session': state.session,
         ...args,
       });
-      if (_disposed || ticket != _generation) return;
-      final next = ClassroomPlayerState(data!);
-      if (next.session != state.session) throw const FormatException();
-      state = next;
-      failure = null;
+      if (_disposed || _sessionDisposed || ticket != _generation) return;
+      if (!_accept(_decode(data))) return;
     } catch (_) {
-      if (_disposed || ticket != _generation) return;
+      if (_disposed ||
+          _sessionDisposed ||
+          ticket != _generation ||
+          issuedAt != state.liveRevision) {
+        return;
+      }
       failure = state.live ? '直播连接已中断，请返回课堂重试。' : '播放连接已中断，请返回录播列表重试。';
     } finally {
       if (action != 'state') _commands--;
@@ -144,7 +223,7 @@ class ClassroomPlayerController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  /// Android releases live playback in the background. Stop polling and keep
+  /// Android releases live playback in the background. Stop observing and keep
   /// late responses from replacing the message shown on return.
   void stopLiveForBackground() {
     if (!state.live || _disposed || _sessionDisposed) return;

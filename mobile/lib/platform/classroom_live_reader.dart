@@ -4,169 +4,227 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
+import '../config/classroom_limits.dart';
 import '../config/network_policy.dart';
 import '../config/runtime_config.dart';
 import '../domain/classroom_live.dart';
 import 'campus_login_navigation.dart';
 import 'restricted_webview.dart';
 
-/// Runs a bounded query inside the HTTPS course center's existing session.
-/// No official playback page is opened and no credentials are extracted.
+/// One foreground course owns this reader. Only a successful list may leave
+/// a document for the next prepare. No permissions or media are cached.
 class ClassroomLiveReader {
-  static const _unavailable = {'state': 'error'};
+  _LiveCenter? _center;
+  Timer? _idle;
+
+  Future<Map<String, dynamic>> list(String date) => _read(date, null);
+
+  Future<Map<String, dynamic>> prepare(String date, ClassroomLiveSlot slot) =>
+      _read(date, slot);
+
+  void cancel() {
+    _idle?.cancel();
+    _idle = null;
+    final center = _center;
+    _center = null;
+    center?.close({'state': 'error'});
+  }
+
+  Future<Map<String, dynamic>> _read(
+    String date,
+    ClassroomLiveSlot? slot,
+  ) async {
+    final previous = _center;
+    final reuse =
+        slot != null &&
+        _idle != null &&
+        previous != null &&
+        previous.date == date &&
+        !previous.closed;
+    if (!reuse) cancel();
+    _idle?.cancel();
+    _idle = null;
+    final center = _center = reuse ? previous : _LiveCenter(date);
+    final result = await center.read(slot);
+    if (!identical(_center, center)) return {'state': 'error'};
+    if (slot == null && result['state'] == 'slots' && !center.closed) {
+      _idle = Timer(ClassroomLimits.liveCenterIdle, cancel);
+    } else {
+      cancel();
+    }
+    return result;
+  }
+}
+
+/// Never follow a new document after accepting the course center. The script
+/// independently checks the current top-level location around every request.
+class _LiveCenter {
+  _LiveCenter(this.date);
+
+  static const _failure = {'state': 'center'};
   static const _timeout = Duration(seconds: 25);
   static const _pollInterval = Duration(milliseconds: 400);
   static const _maxResponse = 256 * 1024;
-  Completer<Map<String, dynamic>>? _pending;
 
-  Future<Map<String, dynamic>> list(String date) =>
-      _read({'action': 'list', 'date': date});
+  final String date;
+  final _loaded = Completer<InAppWebViewController?>();
+  final _stopped = Completer<Map<String, dynamic>>();
+  bool _returnedToCenter = false;
+  HeadlessInAppWebView? _view;
+  bool get closed => _stopped.isCompleted;
 
-  Future<Map<String, dynamic>> prepare(String date, ClassroomLiveSlot slot) =>
-      _read({'action': 'prepare', 'date': date, 'slot': slot.identity});
+  void close([Map<String, dynamic> reason = _failure]) {
+    if (closed) return;
+    _stopped.complete(reason);
+    if (!_loaded.isCompleted) _loaded.complete(null);
+    final view = _view;
+    _view = null;
+    if (view != null) unawaited(_dispose(view));
+  }
 
-  void cancel() {
-    final pending = _pending;
-    _pending = null;
-    if (pending != null && !pending.isCompleted) {
-      pending.complete(_unavailable);
+  Future<void> _dispose(HeadlessInAppWebView view) async {
+    try {
+      await view.dispose();
+    } catch (_) {
+      // Android may have already destroyed the document.
     }
   }
 
-  Future<Map<String, dynamic>> _read(Map<String, Object> command) async {
-    cancel();
-    final done = Completer<Map<String, dynamic>>();
-    _pending = done;
-    HeadlessInAppWebView? view;
-    int? inspecting;
-    var navigation = 0;
-    var returnedToCenter = false;
-    Timer? poll;
-
-    bool current() => identical(_pending, done) && !done.isCompleted;
-    void finish(Map<String, dynamic> value) {
-      poll?.cancel();
-      if (current()) done.complete(value);
-    }
-
+  Future<Map<String, dynamic>> read(ClassroomLiveSlot? slot) async {
     try {
-      final source = await rootBundle.loadString(AppAssets.classroomLive);
-      if (!current()) return _unavailable;
-      final body = source.replaceFirst(
-        '__CLASSROOM_LIVE_COMMAND__',
-        jsonEncode(command),
-      );
+      return await Future.any([
+        _stopped.future,
+        _execute(slot),
+      ]).timeout(_timeout);
+    } catch (_) {
+      close();
+      return _failure;
+    }
+  }
 
-      Future<void> inspect(InAppWebViewController web, int document) async {
-        if (!current() || inspecting == document || document != navigation) {
-          return;
-        }
-        inspecting = document;
-        try {
-          final answer = await web.callAsyncJavaScript(functionBody: body);
-          if (!current() || document != navigation) return;
-          final value = answer?.value;
-          if (answer?.error != null ||
-              value is! String ||
-              value.length > _maxResponse) {
-            finish(_unavailable);
-            return;
-          }
-          final result = Map<String, dynamic>.from(jsonDecode(value) as Map);
-          if (result['state'] == 'initializing') {
-            poll = Timer(
-              _pollInterval,
-              () => unawaited(inspect(web, document)),
-            );
-          } else {
-            finish(result);
-          }
-        } catch (_) {
-          if (document == navigation) finish(_unavailable);
-        } finally {
-          if (inspecting == document) inspecting = null;
+  Future<Map<String, dynamic>> _execute(ClassroomLiveSlot? slot) async {
+    final source = await rootBundle.loadString(AppAssets.classroomLive);
+    if (closed) return _stopped.future;
+    if (!_loaded.isCompleted) await _open();
+    final web = await _loaded.future;
+    if (web == null || closed) return _stopped.future;
+    final body = source.replaceFirst(
+      '__CLASSROOM_LIVE_COMMAND__',
+      jsonEncode({
+        'action': slot == null ? 'list' : 'prepare',
+        'date': date,
+        if (slot != null) 'slot': slot.identity,
+      }),
+    );
+    while (!closed) {
+      // A hash-only route change need not fire onLoadStart. Check before
+      // sending the selected slot to the page, including on a warm prepare.
+      if (slot != null) {
+        final url = await web.getUrl();
+        if (closed) break;
+        if (!_courseCenter(url)) {
+          _rejectNavigation(url);
+          break;
         }
       }
+      final answer = await web.callAsyncJavaScript(functionBody: body);
+      if (closed) break;
+      final value = answer?.value;
+      if (answer?.error != null ||
+          value is! String ||
+          value.length > _maxResponse) {
+        return _failure;
+      }
+      final result = Map<String, dynamic>.from(jsonDecode(value) as Map);
+      if (result['state'] != 'initializing') return result;
+      await Future<void>.delayed(_pollInterval);
+    }
+    return _stopped.future;
+  }
 
-      await ensureWebViewDebuggingDisabled();
-      if (!current()) return _unavailable;
-
-      view = HeadlessInAppWebView(
-        initialUrlRequest: URLRequest(
-          url: WebUri(SchoolEndpoints.classroomCourses),
-        ),
-        initialSettings: restrictedWebViewSettings(
-          supportMultipleWindows: true,
-          cacheEnabled: false,
-          saveFormData: false,
-        ),
-        shouldOverrideUrlLoading: (_, action) async {
-          if (current() &&
-              action.isForMainFrame &&
-              _allowed(action.request.url)) {
-            return NavigationActionPolicy.ALLOW;
-          }
-          if (action.isForMainFrame) finish(_unavailable);
-          return NavigationActionPolicy.CANCEL;
-        },
-        onLoadStart: (_, url) {
-          navigation++;
-          poll?.cancel();
-          if (!_allowed(url)) finish(_unavailable);
-        },
-        onLoadStop: (web, url) async {
-          if (!current()) return;
-          if (campusCasForm(url?.toString())) {
-            finish({'state': 'authentication'});
-          } else if (_courseCenter(url)) {
-            await inspect(web, navigation);
-          } else if (url?.host == SchoolEndpoints.classroomHost &&
-              url?.path == '/cc/' &&
-              !returnedToCenter) {
-            returnedToCenter = true;
+  Future<void> _open() async {
+    await ensureWebViewDebuggingDisabled();
+    if (closed) return;
+    final view = HeadlessInAppWebView(
+      initialUrlRequest: URLRequest(
+        url: WebUri(SchoolEndpoints.classroomCourses),
+      ),
+      initialSettings: restrictedWebViewSettings(
+        supportMultipleWindows: true,
+        cacheEnabled: false,
+        saveFormData: false,
+      ),
+      shouldOverrideUrlLoading: (_, action) async {
+        if (!closed &&
+            !_loaded.isCompleted &&
+            action.isForMainFrame &&
+            _allowed(action.request.url)) {
+          return NavigationActionPolicy.ALLOW;
+        }
+        if (action.isForMainFrame) _rejectNavigation(action.request.url);
+        return NavigationActionPolicy.CANCEL;
+      },
+      onLoadStart: (_, url) {
+        if (_loaded.isCompleted || !_allowed(url)) _rejectNavigation(url);
+      },
+      onLoadStop: (web, url) async {
+        if (closed) return;
+        if (_courseCenter(url)) {
+          if (!_loaded.isCompleted) _loaded.complete(web);
+        } else if (!_loaded.isCompleted &&
+            _allowed(url) &&
+            url?.host == SchoolEndpoints.classroomHost &&
+            url?.path == '/cc/' &&
+            !_returnedToCenter) {
+          _returnedToCenter = true;
+          try {
             await web.loadUrl(
               urlRequest: URLRequest(
                 url: WebUri(SchoolEndpoints.classroomCourses),
               ),
             );
-          } else {
-            finish(_unavailable);
+          } catch (_) {
+            close();
           }
-        },
-        onCreateWindow: (_, _) async => false,
-        onPermissionRequest: denyWebViewPermission,
-        onReceivedServerTrustAuthRequest: (_, _) async {
-          finish(_unavailable);
-          return ServerTrustAuthResponse(
-            action: ServerTrustAuthResponseAction.CANCEL,
-          );
-        },
-        onReceivedError: (_, request, _) {
-          if (request.isForMainFrame == true) finish(_unavailable);
-        },
-        onReceivedHttpError: (_, request, response) {
-          if (request.isForMainFrame != true) return;
-          finish(switch (response.statusCode) {
-            401 => {'state': 'authentication'},
-            403 => {'state': 'forbidden'},
-            _ => _unavailable,
-          });
-        },
-      );
-      await view.run().timeout(_timeout);
-      return await done.future.timeout(_timeout, onTimeout: () => _unavailable);
-    } catch (_) {
-      return _unavailable;
+        } else {
+          _rejectNavigation(url);
+        }
+      },
+      onCreateWindow: (_, _) async => false,
+      onPermissionRequest: denyWebViewPermission,
+      onReceivedServerTrustAuthRequest: (_, _) async {
+        close();
+        return ServerTrustAuthResponse(
+          action: ServerTrustAuthResponseAction.CANCEL,
+        );
+      },
+      onReceivedError: (_, request, _) {
+        if (request.isForMainFrame == true) close();
+      },
+      onReceivedHttpError: (_, request, response) {
+        if (request.isForMainFrame != true) return;
+        close(switch (response.statusCode) {
+          401 => {'state': 'authentication'},
+          403 => {'state': 'forbidden'},
+          _ => _failure,
+        });
+      },
+    );
+    // Android's headless dispose is a no-op until run finishes.
+    try {
+      await view.run();
+      if (!closed) _view = view;
     } finally {
-      poll?.cancel();
-      if (identical(_pending, done)) _pending = null;
-      // Closing the document stops any late school client requests or callbacks.
-      try {
-        await view?.dispose();
-      } catch (_) {
-        // The WebView may already have been torn down by Android.
-      }
+      if (_view == null) await _dispose(view);
     }
+  }
+
+  void _rejectNavigation(WebUri? url) {
+    close(
+      _allowed(url) && campusCasForm(url.toString())
+          ? {'state': 'authentication'}
+          : _failure,
+    );
   }
 
   static bool _allowed(WebUri? address) {

@@ -1,6 +1,6 @@
 # 架构与公共能力索引
 
-更新于 2026-12-12。本页索引当前分支的业务链路、公共能力与测试入口。决定代码归属、依赖方向和失败处理时，先读[项目架构设计规范](ARCHITECTURE_STANDARDS.md)。需求见[生效需求](PROJECT_BRIEF.md)，交互见[界面规范](../DESIGN.md)，当前进度和验收分别见[开发进度](DEVELOPMENT_PLAN.md)与[验证记录](STATUS.md)。
+更新于 2026-12-14。本页索引当前分支的业务链路、公共能力与测试入口。决定代码归属、依赖方向和失败处理时，先读[项目架构设计规范](ARCHITECTURE_STANDARDS.md)。需求见[生效需求](PROJECT_BRIEF.md)，交互见[界面规范](../DESIGN.md)，当前进度和验收分别见[开发进度](DEVELOPMENT_PLAN.md)与[验证记录](STATUS.md)。
 
 课堂连接/目录协议与排查见[CLASSROOM](CLASSROOM.md)，播放所有权/媒体边界与公开来源见[PLAYER](PLAYER.md)；不要从已删除的旧专项计划重新实现功能。
 
@@ -41,7 +41,9 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 
 认证由用户在可见官方页面或阶段 2/3 直连原生表单完成；仅在本人主动勾选并完成全部验证后由 Android Keystore 本机加密保存一组账密（手机号与扫码登录不保存账密）；二维码仅在用户明确点击「保存二维码」后通过 `cn.bucm.campus/login_actions` 写入系统相册，并仅允许按固定包名白名单唤起企业微信/微信。阶段 4 的 `takeForRecovery` 方法通道仅接受获准业务对应的官方 CAS HTTPS 地址，Android 前台代次与清除代次变更时丢弃结果。凭据仅在当次 Flutter 认证调用中短暂使用，在同一次脚本调用内重新核对当前顶层文档、服务与表单提交目标。下载Cookie仅在原生内存中按验证后的目标使用，不返回Dart。学校导出、主文档、认证和媒体分别校验用途/域名/端口/路径，不能合并为宽泛白名单。真实数据不进入测试或Git。
 
-直播业务由 `ClassroomLiveController` 暴露单课时查询、可见认证回调和播放准备。取消、退后台或退出会话终止 WebView 查询并丢弃迟到的准备结果，已返回而未移交的原生会话释放。接手播放器的调用者负责释放会话。学校客户端约束及播放器状态分别见[直播接入契约](CLASSROOM.md#直播接入契约)和[直播播放底层](PLAYER.md#直播播放底层)。
+直播业务由 `ClassroomLiveController` 暴露单课时查询、可见认证回调和播放准备。[ClassroomLiveReader](../mobile/lib/platform/classroom_live_reader.dart) 仅在本次课时查询与准备之间持有受限文档，空闲上限由 `ClassroomLimits.liveCenterIdle` 控制。每次准备都重新核验学校权限和场次。取消、退后台或退出会话时终止 WebView 查询，丢弃迟到的准备结果，释放已返回而未移交的原生会话。接手播放器的调用者负责释放会话。详见[直播接入契约](CLASSROOM.md#直播接入契约)。
+
+直播媒体由原生 `ClassroomPlayerGroup` 处理[逐路恢复、画面切换和音频移交](PLAYER.md#多路直播容错)。[ClassroomLiveUpdates](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/ClassroomLiveUpdates.java) 负责[直播状态同步](PLAYER.md#直播状态同步)，在同一播放通道合并事件并维护会话内版本。Flutter 控制器按版本接收变化，录播进度仍独立轮询。权限与安全校验失败作用于整组，界面不自行重建媒体连接。
 
 ## 开发前先复用的能力
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,7 +20,10 @@ Map<String, Object?> liveSnapshot({
   String? small = 'teacher',
   List<String> available = const ['ppt', 'teacher', 'student'],
   String watermark = '合成水印',
+  bool? liveUpdates,
+  int? liveRevision,
 }) {
+  final revision = liveRevision ?? (liveUpdates == true ? 1 : null);
   return {
     'session': 'synthetic-live-session',
     'main': main,
@@ -39,6 +44,8 @@ Map<String, Object?> liveSnapshot({
     'speed': 1.0,
     'watermark': watermark,
     'error': error,
+    'liveUpdates': ?liveUpdates,
+    'liveRevision': ?revision,
   };
 }
 
@@ -92,11 +99,75 @@ Finder semanticsWithLabel(String label) => find.byWidgetPredicate(
   (widget) => widget is Semantics && widget.properties.label == label,
 );
 
+Finder _textButtonWithLabel(String label) => find.ancestor(
+  of: find.text(label),
+  matching: find.byWidgetPredicate((widget) => widget is TextButton),
+);
+
+Finder _iconButtonWithTooltip(String tooltip) => find.byWidgetPredicate(
+  (widget) => widget is IconButton && widget.tooltip == tooltip,
+);
+
+LiveHarness _dualStreamLiveHarness({bool? liveUpdates}) => LiveHarness(
+  liveSnapshot(
+    playing: true,
+    wanted: true,
+    main: 'ppt',
+    small: 'teacher',
+    available: const ['ppt', 'teacher'],
+    liveUpdates: liveUpdates,
+  ),
+);
+
+Map<String, Object?> _singleTeacherLiveSnapshot({
+  bool? liveUpdates,
+  int? liveRevision,
+  bool playing = true,
+  bool wanted = true,
+  bool ended = false,
+  String? error,
+}) => {
+  ...liveSnapshot(
+    playing: playing,
+    wanted: wanted,
+    ended: ended,
+    error: error,
+    main: 'teacher',
+    small: null,
+    available: const ['teacher'],
+    liveUpdates: liveUpdates,
+    liveRevision: liveRevision,
+  ),
+  'textures': const [
+    {'kind': 'teacher', 'texture': 2, 'ratio': 16 / 9},
+  ],
+};
+
+Future<void> _degradeDualStreamByPoll(
+  WidgetTester tester,
+  LiveHarness h,
+) async {
+  h.data
+    ..clear()
+    ..addAll(_singleTeacherLiveSnapshot());
+
+  final pollsBefore = h.calls.where((call) => call.method == 'state').length;
+  await tester.pump(PlaybackPolicy.statePoll);
+  await tester.pump();
+  await tester.pump();
+  expect(
+    h.calls.where((call) => call.method == 'state').length,
+    greaterThan(pollsBefore),
+  );
+}
+
 class LiveHarness {
   LiveHarness([Map<String, Object?>? data]) : data = data ?? liveSnapshot();
   final Map<String, Object?> data;
   final List<MethodCall> calls = <MethodCall>[];
   final List<MethodCall> systemCalls = <MethodCall>[];
+  final List<Completer<Map<String, Object?>?>> watchLiveWaiters =
+      <Completer<Map<String, Object?>?>>[];
   late ClassroomPlayerController player;
   Brightness brightness = Brightness.light;
   double textScale = 1.0;
@@ -113,6 +184,10 @@ class LiveHarness {
       calls.add(call);
       final args = Map<String, Object?>.from(call.arguments as Map);
       switch (call.method) {
+        case 'watchLive':
+          final waiter = Completer<Map<String, Object?>?>();
+          watchLiveWaiters.add(waiter);
+          return waiter.future;
         case 'layout':
           data['main'] = args['main'];
           data['small'] = args['small'];
@@ -196,6 +271,21 @@ class LiveHarness {
     await player.refresh();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
+  }
+
+  Future<void> pushWatchLive(
+    WidgetTester tester,
+    Map<String, Object?> next,
+  ) async {
+    final waiter = watchLiveWaiters.last;
+    expect(waiter.isCompleted, isFalse);
+    data
+      ..clear()
+      ..addAll(next)
+      ..['liveRevision'] = watchLiveWaiters.length + 1;
+    waiter.complete(Map<String, Object?>.from(data));
+    await tester.pump();
+    await tester.pump();
   }
 
   Future<void> close(WidgetTester tester) async {
@@ -612,6 +702,433 @@ void main() {
     await h.close(tester);
     expect(h.calls.where((call) => call.method == 'dispose').length, 1);
   });
+
+  testWidgets('polled negative live position keeps 正在直播, controls and errors', (
+    tester,
+  ) async {
+    final h = LiveHarness(
+      liveSnapshot(wanted: true, playing: false, buffering: true),
+    );
+    await h.open(tester);
+    expect(find.text('连接中'), findsOneWidget);
+
+    h.data['playing'] = true;
+    h.data['wanted'] = true;
+    h.data['buffering'] = false;
+    h.data['position'] = -1500;
+    h.data['duration'] = 12000;
+
+    final pollsBefore = h.calls.where((call) => call.method == 'state').length;
+    await tester.pump(PlaybackPolicy.statePoll);
+    await tester.pump();
+    await tester.pump();
+
+    expect(
+      h.calls.where((call) => call.method == 'state').length,
+      greaterThan(pollsBefore),
+    );
+    expect(h.player.failure, isNull);
+    expect(h.player.state.live, isTrue);
+    expect(h.player.state.position, 0);
+    expect(h.player.state.duration, 0);
+    expect(find.text('正在直播'), findsOneWidget);
+    expect(find.text('暂不可播'), findsNothing);
+    expect(find.text('直播连接已中断，请返回课堂重试。'), findsNothing);
+    expect(find.byKey(const ValueKey('classroom-live-notice')), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    final edge = find.byKey(const ValueKey('classroom-live-edge'));
+    expect(tester.widget<TextButton>(edge).onPressed, isNotNull);
+    await tester.tap(edge);
+    await tester.pump();
+    await tester.pump();
+    expect(h.calls.where((call) => call.method == 'liveEdge').length, 1);
+    expect(h.player.failure, isNull);
+    expect(find.text('正在直播'), findsOneWidget);
+    expect(find.byKey(const ValueKey('classroom-live-notice')), findsNothing);
+
+    final pause = find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == '暂停',
+    );
+    final play = find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == '播放',
+    );
+    expect(pause, findsOneWidget);
+    expect(tester.widget<IconButton>(pause).onPressed, isNotNull);
+    await tester.tap(pause);
+    await tester.pump();
+    await tester.pump();
+    expect(h.calls.where((call) => call.method == 'pause').length, 1);
+    expect(h.player.failure, isNull);
+    expect(find.text('已暂停'), findsOneWidget);
+    expect(find.text('暂不可播'), findsNothing);
+    expect(find.byKey(const ValueKey('classroom-live-notice')), findsNothing);
+    expect(play, findsOneWidget);
+    expect(tester.widget<IconButton>(play).onPressed, isNotNull);
+
+    h.data['position'] = -2000;
+    h.data['duration'] = -1;
+    h.data['error'] = 'NETWORK';
+    final pollsBeforeError = h.calls
+        .where((call) => call.method == 'state')
+        .length;
+    await tester.pump(PlaybackPolicy.statePoll);
+    await tester.pump();
+    await tester.pump();
+    expect(
+      h.calls.where((call) => call.method == 'state').length,
+      greaterThan(pollsBeforeError),
+    );
+    expect(h.player.failure, isNull);
+    expect(find.text('暂不可播'), findsOneWidget);
+    expect(find.text('直播网络连接异常，请返回课堂重试。'), findsOneWidget);
+    expect(find.text('直播连接已中断，请返回课堂重试。'), findsNothing);
+    expect(tester.widget<TextButton>(edge).onPressed, isNull);
+    expect(tester.widget<IconButton>(play).onPressed, isNull);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    await h.close(tester);
+  });
+
+  testWidgets(
+    'polled dual-stream degradation keeps 正在直播, drops failed view and keeps live controls',
+    (tester) async {
+      final h = _dualStreamLiveHarness();
+      await h.open(tester);
+      expect(find.text('正在直播'), findsOneWidget);
+      expect(semanticsWithLabel('PPT主画面'), findsOneWidget);
+      expect(semanticsWithLabel('教师小窗，点击交换主画面'), findsOneWidget);
+      expect(find.text('主画面 · PPT'), findsOneWidget);
+      expect(find.text('小窗 · 教师'), findsOneWidget);
+      expect(find.textContaining('单指拖动、双指缩放小窗'), findsOneWidget);
+
+      await _degradeDualStreamByPoll(tester, h);
+
+      expect(h.player.failure, isNull);
+      expect(h.player.state.session, 'synthetic-live-session');
+      expect(h.player.state.live, isTrue);
+      expect(h.player.state.main, 'teacher');
+      expect(h.player.state.small, isNull);
+      expect(h.player.state.available, ['teacher']);
+      expect(h.player.state.textures, hasLength(1));
+      expect(h.player.state.textures.single['kind'], 'teacher');
+      expect(h.player.state.textures.single['texture'], 2);
+      expect(h.player.state.playing, isTrue);
+      expect(h.player.state.error, isNull);
+
+      expect(find.text('正在直播'), findsOneWidget);
+      expect(find.text('暂不可播'), findsNothing);
+      expect(find.text('已结束'), findsNothing);
+      expect(find.byKey(const ValueKey('classroom-live-notice')), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('合成水印'), findsOneWidget);
+
+      // Main viewport switched to teacher, small window and small hint gone.
+      expect(semanticsWithLabel('教师主画面'), findsOneWidget);
+      expect(semanticsWithLabel('PPT主画面'), findsNothing);
+      expect(semanticsWithLabel('教师小窗，点击交换主画面'), findsNothing);
+      expect(find.byType(Texture), findsOneWidget);
+      expect(tester.widget<Texture>(find.byType(Texture)).textureId, 2);
+      expect(find.text('主画面 · 教师'), findsOneWidget);
+      expect(find.text('主画面 · PPT'), findsNothing);
+      expect(find.text('小窗 · 已关闭'), findsOneWidget);
+      expect(find.textContaining('单指拖动、双指缩放小窗'), findsNothing);
+      expect(find.text('退到后台将停止直播；学校观看记录尚未接入。'), findsOneWidget);
+
+      // No VOD controls appear after degradation.
+      expect(find.byType(Slider), findsNothing);
+      expect(find.byType(ClassroomSeekSurface), findsNothing);
+      expect(find.text('播放速度'), findsNothing);
+      expect(find.text('1.0×'), findsNothing);
+      expect(find.byTooltip('后退10秒'), findsNothing);
+      expect(find.byTooltip('前进10秒'), findsNothing);
+      expect(
+        tester.widget<Semantics>(semanticsWithLabel('教师主画面')).properties.hint,
+        isNull,
+      );
+      expect(h.calls.where((call) => call.method == 'seek'), isEmpty);
+
+      // Portrait main menu omits PPT; reselecting active main sends no layout.
+      await tester.tap(find.byTooltip('选择主画面'));
+      await tester.pumpAndSettle();
+      expect(find.text('PPT'), findsNothing);
+      expect(find.text('教师'), findsOneWidget);
+      await tester.tap(find.text('教师'));
+      await tester.pumpAndSettle();
+      expect(h.calls.where((call) => call.method == 'layout'), isEmpty);
+
+      // Single-stream live disables small-window menu, restore and swap.
+      final smallMenu = find.byWidgetPredicate(
+        (widget) =>
+            widget is PopupMenuButton<String> && widget.tooltip == '选择小窗画面',
+      );
+      expect(smallMenu, findsOneWidget);
+      expect(
+        tester.widget<PopupMenuButton<String>>(smallMenu).enabled,
+        isFalse,
+      );
+      await tester.tap(smallMenu);
+      await tester.pumpAndSettle();
+      expect(find.text('教师'), findsNothing);
+      expect(
+        tester.widget<TextButton>(_textButtonWithLabel('显示小窗')).onPressed,
+        isNull,
+      );
+      expect(
+        tester.widget<IconButton>(_iconButtonWithTooltip('交换主画面与小窗')).onPressed,
+        isNull,
+      );
+
+      // Live controls remain active: liveEdge, pause/play, fullscreen drawer.
+      final edge = find.byKey(const ValueKey('classroom-live-edge'));
+      expect(tester.widget<TextButton>(edge).onPressed, isNotNull);
+      await tester.tap(edge);
+      await tester.pump();
+      await tester.pump();
+      expect(h.calls.where((call) => call.method == 'liveEdge').length, 1);
+
+      final pause = _iconButtonWithTooltip('暂停');
+      final play = _iconButtonWithTooltip('播放');
+      expect(tester.widget<IconButton>(pause).onPressed, isNotNull);
+      await tester.tap(pause);
+      await tester.pump();
+      await tester.pump();
+      expect(h.calls.where((call) => call.method == 'pause').length, 1);
+      expect(find.text('已暂停'), findsOneWidget);
+      expect(tester.widget<IconButton>(play).onPressed, isNotNull);
+      await tester.tap(play);
+      await tester.pump();
+      await tester.pump();
+      expect(h.calls.where((call) => call.method == 'play').length, 1);
+      expect(find.text('正在直播'), findsOneWidget);
+
+      await tester.tap(find.text('横屏'));
+      await tester.pumpAndSettle();
+      expect(find.text('正在直播'), findsOneWidget);
+      expect(find.byType(Slider), findsNothing);
+      await tester.tap(find.byTooltip('切换画面'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('main-view-teacher')), findsOneWidget);
+      expect(find.byKey(const ValueKey('main-view-ppt')), findsNothing);
+      expect(find.byKey(const ValueKey('small-view-off')), findsOneWidget);
+      expect(find.byKey(const ValueKey('small-view-ppt')), findsNothing);
+      expect(find.byKey(const ValueKey('small-view-teacher')), findsNothing);
+      expect(
+        tester.widget<TextButton>(_textButtonWithLabel('交换主画面与小窗')).onPressed,
+        isNull,
+      );
+      await tester.tap(find.text('完成'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('退出全屏'), findsOneWidget);
+      await h.close(tester);
+    },
+  );
+
+  for (final tooltip in ['选择主画面', '选择小窗画面']) {
+    testWidgets(
+      'open $tooltip menu ignores expired stream after degradation poll',
+      (tester) async {
+        final h = _dualStreamLiveHarness();
+        await h.open(tester);
+        await tester.tap(find.byTooltip(tooltip));
+        await tester.pumpAndSettle();
+        expect(find.text('PPT'), findsOneWidget);
+
+        await _degradeDualStreamByPoll(tester, h);
+        await tester.tap(find.text('PPT'));
+        await tester.pumpAndSettle();
+
+        expect(h.calls.where((call) => call.method == 'layout'), isEmpty);
+        expect(h.player.failure, isNull);
+        expect(h.player.state.main, 'teacher');
+        expect(h.player.state.small, isNull);
+        expect(find.text('正在直播'), findsOneWidget);
+        expect(semanticsWithLabel('教师主画面'), findsOneWidget);
+        await h.close(tester);
+      },
+    );
+  }
+
+  testWidgets('open fullscreen view drawer drops failed stream on poll', (
+    tester,
+  ) async {
+    final h = _dualStreamLiveHarness();
+    await h.open(tester);
+    await tester.tap(find.text('横屏'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('切换画面'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('main-view-ppt')), findsOneWidget);
+    expect(find.byKey(const ValueKey('small-view-teacher')), findsOneWidget);
+
+    await _degradeDualStreamByPoll(tester, h);
+
+    expect(find.byKey(const ValueKey('classroom-view-drawer')), findsOneWidget);
+    expect(find.byKey(const ValueKey('main-view-ppt')), findsNothing);
+    expect(find.byKey(const ValueKey('small-view-teacher')), findsNothing);
+    expect(
+      tester
+          .widget<ChoiceChip>(find.byKey(const ValueKey('main-view-teacher')))
+          .selected,
+      isTrue,
+    );
+    expect(
+      tester
+          .widget<ChoiceChip>(find.byKey(const ValueKey('small-view-off')))
+          .selected,
+      isTrue,
+    );
+    expect(
+      tester.widget<TextButton>(_textButtonWithLabel('交换主画面与小窗')).onPressed,
+      isNull,
+    );
+
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    expect(find.text('正在直播'), findsOneWidget);
+    expect(semanticsWithLabel('教师主画面'), findsOneWidget);
+    expect(semanticsWithLabel('教师小窗，点击交换主画面'), findsNothing);
+    await h.close(tester);
+  });
+
+  for (final terminal in ['ended', 'error']) {
+    testWidgets(
+      'watchLive pushes degradation without state polling and stops on $terminal',
+      (tester) async {
+        final h = _dualStreamLiveHarness(liveUpdates: true);
+        await h.open(tester);
+
+        final initialWatch = h.calls
+            .where((call) => call.method == 'watchLive')
+            .single;
+        expect(initialWatch.arguments, {'session': 'synthetic-live-session'});
+        expect(h.calls.where((call) => call.method == 'state'), isEmpty);
+        expect(find.text('正在直播'), findsOneWidget);
+        expect(semanticsWithLabel('PPT主画面'), findsOneWidget);
+
+        // Steady wait triggers neither periodic state nor duplicate watchLive.
+        await tester.pump(PlaybackPolicy.statePoll * 5);
+        await tester.pump();
+        expect(h.calls.where((call) => call.method == 'state'), isEmpty);
+        expect(
+          h.calls.where((call) => call.method == 'watchLive'),
+          hasLength(1),
+        );
+
+        // Commands respond independently while watchLive is waiting.
+        final edge = find.byKey(const ValueKey('classroom-live-edge'));
+        await tester.tap(edge);
+        await tester.pump();
+        await tester.pump();
+        expect(
+          h.calls.where((call) => call.method == 'liveEdge'),
+          hasLength(1),
+        );
+        expect(
+          h.calls.where((call) => call.method == 'watchLive'),
+          hasLength(1),
+        );
+
+        // Passive push degrades dual-stream to teacher without manual refresh.
+        await h.pushWatchLive(
+          tester,
+          _singleTeacherLiveSnapshot(liveUpdates: true),
+        );
+        expect(h.calls.where((call) => call.method == 'state'), isEmpty);
+        expect(
+          h.calls.where((call) => call.method == 'watchLive'),
+          hasLength(2),
+        );
+        expect(find.text('正在直播'), findsOneWidget);
+        expect(semanticsWithLabel('教师主画面'), findsOneWidget);
+        expect(semanticsWithLabel('PPT主画面'), findsNothing);
+        expect(semanticsWithLabel('教师小窗，点击交换主画面'), findsNothing);
+        expect(tester.widget<Texture>(find.byType(Texture)).textureId, 2);
+        expect(find.byType(Slider), findsNothing);
+        expect(tester.widget<TextButton>(edge).onPressed, isNotNull);
+
+        // Terminal update updates UI, disables controls, and stops waiting.
+        await h.pushWatchLive(
+          tester,
+          _singleTeacherLiveSnapshot(
+            liveUpdates: true,
+            playing: false,
+            wanted: terminal == 'error',
+            ended: terminal == 'ended',
+            error: terminal == 'error' ? 'NETWORK' : null,
+          ),
+        );
+        await tester.pump(PlaybackPolicy.statePoll * 3);
+        await tester.pump();
+        expect(
+          h.calls.where((call) => call.method == 'watchLive'),
+          hasLength(2),
+        );
+        expect(h.calls.where((call) => call.method == 'state'), isEmpty);
+        expect(find.text(terminal == 'ended' ? '已结束' : '暂不可播'), findsOneWidget);
+        expect(
+          find.text(
+            terminal == 'ended' ? '本节课堂直播已结束，请返回课程页。' : '直播网络连接异常，请返回课堂重试。',
+          ),
+          findsOneWidget,
+        );
+        expect(tester.widget<TextButton>(edge).onPressed, isNull);
+        final playPause = find.byWidgetPredicate(
+          (widget) =>
+              widget is IconButton &&
+              (widget.tooltip == '播放' || widget.tooltip == '暂停'),
+        );
+        expect(tester.widget<IconButton>(playPause).onPressed, isNull);
+
+        await h.close(tester);
+        expect(h.calls.where((call) => call.method == 'dispose'), hasLength(1));
+      },
+    );
+  }
+
+  testWidgets(
+    'watchLive late update after background release cannot overwrite notice',
+    (tester) async {
+      addTearDown(() {
+        if (WidgetsBinding.instance.lifecycleState !=
+            AppLifecycleState.resumed) {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+        }
+      });
+      final h = LiveHarness(
+        liveSnapshot(playing: true, wanted: true, liveUpdates: true),
+      );
+      await h.open(tester);
+      expect(h.calls.where((call) => call.method == 'watchLive'), hasLength(1));
+      final pendingWatch = h.watchLiveWaiters.single;
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(h.calls.where((call) => call.method == 'pause'), isEmpty);
+      expect(h.calls.where((call) => call.method == 'dispose'), hasLength(1));
+
+      // A late watchLive response must not overwrite the background notice.
+      pendingWatch.complete(
+        _singleTeacherLiveSnapshot(liveUpdates: true, liveRevision: 2),
+      );
+      await tester.pump();
+      await tester.pump(PlaybackPolicy.statePoll * 3);
+      await tester.pump();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(find.text('暂不可播'), findsOneWidget);
+      expect(find.text('已退到后台，直播已停止，请返回课堂重新进入。'), findsOneWidget);
+      expect(find.text('正在直播'), findsNothing);
+      expect(h.calls.where((call) => call.method == 'watchLive'), hasLength(1));
+      expect(h.calls.where((call) => call.method == 'state'), isEmpty);
+
+      await h.close(tester);
+      expect(h.calls.where((call) => call.method == 'dispose'), hasLength(1));
+    },
+  );
 
   for (final brightness in Brightness.values) {
     for (final (size, orientation) in [

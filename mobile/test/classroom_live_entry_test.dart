@@ -402,4 +402,52 @@ void main() {
     );
     expect(reader.lists, 1);
   }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
+
+  testWidgets(
+    'backgrounding a ready live card resumes in idle without auto-query until tapped',
+    (tester) async {
+      addTearDown(() {
+        if (WidgetsBinding.instance.lifecycleState !=
+            AppLifecycleState.resumed) {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+        }
+      });
+      final reader = _Reader();
+      var signIns = 0;
+      await _openCourse(
+        tester,
+        reader,
+        signIn: (_) async {
+          signIns++;
+          return true;
+        },
+      );
+      await _tap(tester, '直播');
+      await tester.pumpAndSettle();
+      expect(reader.lists, 1);
+      expect(find.text('进入直播'), findsOneWidget);
+
+      final before = reader.cancellations;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(reader.cancellations, before + 1);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('查询直播'), findsOneWidget);
+      expect(find.text('进入直播'), findsNothing);
+      expect(reader.lists, 1);
+      expect(reader.preparations, 0);
+      expect(signIns, 0);
+
+      await _tap(tester, '查询直播');
+      await tester.pumpAndSettle();
+      expect(reader.lists, 2);
+      expect(reader.preparations, 0);
+      expect(signIns, 0);
+      expect(find.text('进入直播'), findsOneWidget);
+    },
+  );
 }
