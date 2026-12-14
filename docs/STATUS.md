@@ -6,14 +6,22 @@
 
 | 维度 | 当前状态 |
 |---|---|
-| 最新公开发布 | Android 预发布 **小杏er `0.65 / code25`**（`v0.65@4770998`）。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.65) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.65) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/49002304039) |
+| 最新公开发布 | Android 预发布 **小杏er `0.66 / code26`**（`v0.66@225bb13`）。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.66) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.66) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/49274933332) |
 | 0.64 的主线起点 | `main@a44b0fc` 包含 Glisse 液态玻璃底栏和轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32) |
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
 ## 0.66 发布验证
 
-2026-12-14，直播优化经 [PR #38](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/38) 合入 `main@827c945`。合并后的文件树与审核分支一致，[主线全量宿主检查](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/49272315200) 28 步通过。0.66（26）候选沿用双包和正式更新配置，发布结果按候选提交单独核验。
+2026-12-14，直播优化经 [PR #38](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/38) 合入 `main@827c945`。合并后的文件树与审核分支一致，[主线全量宿主检查](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/49272315200) 28 步通过。
+
+- **构建与检查**。`python scripts/check.py --all` 通过，Python 62 项、Java 5 组、Node 15 组通过。Flutter 静态分析无问题，默认 830 通过、16 跳过，直取专项 24 通过。模拟器上 Media3 合成测试 14 项、R8 压缩后的 XLS 解析测试 1 项通过。发布提交 `225bb13` 的 [quality 和 dual-preview](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/49274933332) 均通过。从同一干净提交顺序重建正常版和测试版，复核报告与归档逐字节一致。
+- **发布与更新源**。GitHub 标签 `v0.66` 指向发布提交，四份附件与[发布记录](releases/0.66.md#验证范围)的大小和 SHA-256 一致。CNB 两个 APK 均经匿名分段下载（206 + 206）拼接核验，摘要与 GitHub 一致。随后分别切换[正常版清单](https://cnb.cool/xiaoxinger/releases/-/commit/be21a8c86a9dc52abb6a9a89a7fac7bf35beabbb)和[测试版清单](https://cnb.cool/xiaoxinger/releases/-/commit/4c7dc5471462e9fc44fa1f1d3ba6f328a0320950)至序号 3，匿名回读与本地签名文件逐字节一致。客户端验签及版本判断覆盖发现新版、已是最新、降级、重放和类型不匹配。
+- **模拟器覆盖升级**。两个独立模拟器分别从 0.65 原包覆盖到同类型的 0.66。安装包摘要、首次安装时间、深色偏好和启动结果均符合预期。切换更新源后，两种构建手动检查均显示「当前已是最新版本」。
+- **正常版应用内升级**。独立模拟器上的 0.65 从 CNB 发现并下载 0.66，完成大小、摘要和证书校验。首次确认后进入系统授权，返回应用后需再次确认才调起 Android 安装器。系统升级完成后核实版本码为 26，APK 摘要与公开正常版一致，首次安装时间不变，应用正常启动。已撤回测试时授予的安装权限。
+- **下载暂停与恢复**。另一台隔离模拟器上的 0.65 正常版两次切到后台，再返回时分别显示「下载已暂停」并保留 11% 和 55% 的进度。两次手动继续后，67.8 MB 安装包通过大小、摘要和证书校验，停留在「确认安装」。
+
+校方实播范围见下方各阶段记录。公开双包未另做完整课时、跨网络或物理真机验收。
 
 ## 直播状态同步第四阶段
 

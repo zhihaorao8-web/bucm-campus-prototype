@@ -9,7 +9,7 @@
 官方页面本人认证 · 离线课表 · 本科教务查询 · 轻新课堂录播与受控直播 · 图书馆选座 · Glisse 液态玻璃底栏
 
 <p>
-  <a href="https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.65"><img src="https://img.shields.io/badge/Release-v0.65%20Pre--release-4A7C9B?style=flat-square" alt="Release v0.65 Pre-release" /></a>
+  <a href="https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.66"><img src="https://img.shields.io/badge/Release-v0.66%20Pre--release-4A7C9B?style=flat-square" alt="Release v0.66 Pre-release" /></a>
   <img src="https://img.shields.io/badge/Platform-Android%208.0%2B-3D7A5A?style=flat-square" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/Flutter-3.47.9-3B6FA8?style=flat-square" alt="Flutter 3.47.9" />
   <img src="https://img.shields.io/badge/Privacy-零凭据记录%20·%20仅合成样本-6E665E?style=flat-square" alt="Privacy" />
@@ -175,21 +175,21 @@ flowchart LR
 
 ## 下载安装
 
-**小杏er 0.65 已预发布，适用于 Android 8.0 及以上。** 从 0.64 升级或检查新版本，请看[应用内更新](#应用内更新)。
+**小杏er 0.66 已预发布，适用于 Android 8.0 及以上。** 从 0.65 升级或检查新版本，请看[应用内更新](#应用内更新)。
 
 | 安装包 | 适用场景 | 下载链接 |
 |---|---|---|
-| **正常版（release）** | 日常使用，关闭测试诊断与测试入口 | [下载 0.65 正常版 APK](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.65/campus-schedule-0.65-android-release.apk) |
-| **测试版（debug）** | 问题排查，内置可复制、可清空的白名单内存诊断 | [下载 0.65 测试版 APK](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.65/campus-schedule-0.65-android-debug.apk) |
+| **正常版（release）** | 日常使用，关闭测试诊断与测试入口 | [下载 0.66 正常版 APK](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.66/campus-schedule-0.66-android-release.apk) |
+| **测试版（debug）** | 问题排查，内置可复制、可清空的白名单内存诊断 | [下载 0.66 测试版 APK](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.66/campus-schedule-0.66-android-debug.apk) |
 
-[CNB 国内下载](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.65) · [GitHub 发布页与 SHA-256 校验文件](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.65) · [0.65 详细版本说明](docs/releases/0.65.md) · [完整变更记录](CHANGELOG.md)
+[CNB 国内下载](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.66) · [GitHub 发布页与 SHA-256 校验文件](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.66) · [0.66 详细版本说明](docs/releases/0.66.md) · [完整变更记录](CHANGELOG.md)
 
 > [!TIP]
 > 两包均启用录播目录直取，包名与兼容开发签名相同。手动安装可在同签名的两种构建间切换，应用内更新只推荐同类型版本。早期 Java 原型使用不同包名。
 
 ### 应用内更新
 
-1. **首次升级**。0.64 没有更新入口，请从上方 CNB 或 GitHub 下载同类型的 0.65 APK，直接覆盖安装，无需卸载。普通开发包与 CI 预览包未启用正式更新。
+1. **首次升级**。0.65 用户可直接在应用内检查更新。使用 0.64 或更早版本时，请从上方 CNB 或 GitHub 下载同类型的 0.66 APK，直接覆盖安装，无需卸载。普通开发包与 CI 预览包未启用正式更新。
 2. **检查版本**。打开「应用设置 → 项目信息 → 检查更新」。应用在前台默认每 24 小时至多自动检查一次。关闭自动检查后仍可手动检查。「稍后提醒」仅本次运行有效，跳过版本后可在同页恢复提醒。
 3. **下载更新**。发现新版后查看说明，点「下载更新」。切到后台会暂停，回到前台可从「项目信息」继续下载。也可选「前往浏览器下载」。
 4. **确认安装**。校验通过后点「确认安装」。如 Android 要求授权，点「前往系统授权」，允许小杏er安装未知应用，返回后再次确认。取消系统安装后可以重试或清理安装包。
@@ -220,7 +220,7 @@ flowchart LR
 | **Glisse 液态玻璃底栏** | LG-1–LG-4 已获审核。`25102RKBEC`（Android 17，120 Hz Impeller Vulkan）配对合成实测及视觉评分 94/100。`Pixel_8_API_36` 上的 LG-4 合成视觉评分 95/100 | 更多设备与刷新率组合的独立验证 |
 | **界面与无障碍** | 柔光亚克力、液态玻璃阶段 1–3、`0.41.1` 转场黑块修复、B1 艺术标题及 `0.42` 新启动图标已有验证记录 | 更多真机 Vulkan 渲染样本、完整 TalkBack、系统预测返回预览与取消 |
 
-精确源码 SHA、CI 记录、双包核验与各阶段实测证据见 [STATUS](docs/STATUS.md)、[第二轮真机对照](docs/STATUS.md#性能优化第二轮真机合并验收)、[0.65 发布说明](docs/releases/0.65.md) 与 [当前开发进度](docs/DEVELOPMENT_PLAN.md)。
+精确源码 SHA、CI 记录、双包核验与各阶段实测证据见 [STATUS](docs/STATUS.md)、[第二轮真机对照](docs/STATUS.md#性能优化第二轮真机合并验收)、[0.66 发布说明](docs/releases/0.66.md) 与 [当前开发进度](docs/DEVELOPMENT_PLAN.md)。
 
 ---
 
