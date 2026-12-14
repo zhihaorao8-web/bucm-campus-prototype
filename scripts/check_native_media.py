@@ -136,7 +136,10 @@ def main():
     expected = {'decodePauseUnifiedSeekSpeedAndAudio', 'layoutKeepsPositionAndReleasesDroppedDecoders',
                 'unequalStreamDurationSurvivesLayoutAndReopen', 'missingLocalAssetReportsErrorAndStops',
                 'onlyClockDecodesAudioAndFallbackRestoresIt', 'transientFocusStopsBothViewsAndExplicitPausePreventsResume',
-                'decodedVideoTracksFollowMainAndSmallRoles', 'liveStartsNearDefaultPositionAndEndsWhenPlaylistCloses'}
+                'decodedVideoTracksFollowMainAndSmallRoles', 'liveStartsNearDefaultPositionAndEndsWhenPlaylistCloses',
+                'livePromotesSmallOnMainFailureAndRejectsStaleLayout', 'liveContinuesWhenOnlySmallEnds',
+                'liveRetriesOnlyFailedFeedOncePerRole', 'livePermissionFailureStopsBothFeeds',
+                'liveSlowTeacherDoesNotBlockMainAndReclaimsAudio'}
     if set(cases) != expected or len(cases) != len(expected):
         raise SystemExit(f'Fresh JUnit reports did not include all {len(expected)} native media checks.')
     if fingerprints != {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest() for path in sources}:

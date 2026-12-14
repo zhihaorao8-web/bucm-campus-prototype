@@ -426,6 +426,25 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
     return '${hour > 0 ? '$hour:' : ''}${(seconds ~/ 60 % 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
   }
 
+  bool _hasOtherStream(ClassroomPlayerState state) =>
+      state.available.any((kind) => kind != state.main);
+
+  void _selectView(String kind, {required bool small}) {
+    final state = player.state;
+    if (!state.available.contains(kind)) return;
+    if (small) {
+      if (kind == state.main) {
+        if (state.small != null) layout(state.small!, state.main);
+      } else if (kind != state.small) {
+        layout(state.main, kind);
+      }
+    } else if (kind == state.small) {
+      layout(kind, state.main);
+    } else if (kind != state.main) {
+      layout(kind, state.small);
+    }
+  }
+
   void layout(String main, String? small) {
     unawaited(player.command('layout', {'main': main, 'small': small}));
   }
@@ -512,13 +531,9 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
                                           label: Text(classroomViewName(kind)),
                                           selected: current.main == kind,
                                           onSelected: (selected) {
-                                            if (!selected) return;
-                                            layout(
-                                              kind,
-                                              kind == current.small
-                                                  ? current.main
-                                                  : current.small,
-                                            );
+                                            if (selected) {
+                                              _selectView(kind, small: false);
+                                            }
                                           },
                                         ),
                                     ],
@@ -548,7 +563,7 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
                                           selected: current.small == kind,
                                           onSelected: (selected) {
                                             if (selected) {
-                                              layout(current.main, kind);
+                                              _selectView(kind, small: true);
                                             }
                                           },
                                         ),
@@ -558,10 +573,12 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
                                   TextButton.icon(
                                     onPressed: current.small == null
                                         ? null
-                                        : () => layout(
-                                            current.small!,
-                                            current.main,
-                                          ),
+                                        : () {
+                                            final state = player.state;
+                                            if (state.small != null) {
+                                              layout(state.small!, state.main);
+                                            }
+                                          },
                                     icon: const AppIcon(
                                       AppIcons.swapHorizontal,
                                     ),
@@ -746,29 +763,23 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
 
   Widget viewMenu({required bool small}) {
     final state = player.state;
+    final enabled = !state.live || !small || _hasOtherStream(state);
+    final disabledColor = enabled ? null : Theme.of(context).disabledColor;
     final label = Text(
       '${small ? '小窗' : '主画面'} · ${small && state.small == null ? '已关闭' : classroomViewName(small ? state.small! : state.main)}',
+      style: disabledColor == null ? null : TextStyle(color: disabledColor),
     );
     return PopupMenuButton<String>(
       tooltip: small ? '选择小窗画面' : '选择主画面',
+      enabled: enabled,
       onOpened: () => setMenuOpen(true),
       onCanceled: () => setMenuOpen(false),
       onSelected: (kind) {
         setMenuOpen(false);
-        if (small) {
-          if (kind == state.main) {
-            if (state.small != null) layout(state.small!, state.main);
-          } else {
-            layout(state.main, kind);
-          }
-        } else if (kind == state.small) {
-          layout(kind, state.main);
-        } else {
-          layout(kind, state.small);
-        }
+        _selectView(kind, small: small);
       },
       itemBuilder: (_) => [
-        for (final kind in state.available)
+        for (final kind in player.state.available)
           PopupMenuItem(value: kind, child: Text(classroomViewName(kind))),
       ],
       child: Padding(
@@ -781,7 +792,7 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
           children: [
             if (state.live) Flexible(child: label) else label,
             const SizedBox(width: 4),
-            const AppIcon(AppIcons.chevronDown, size: 16),
+            AppIcon(AppIcons.chevronDown, size: 16, color: disabledColor),
           ],
         ),
       ),
@@ -985,9 +996,7 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
       viewMenu(small: true),
       if (state.small == null)
         TextButton.icon(
-          onPressed: state.available.any((kind) => kind != state.main)
-              ? showSmall
-              : null,
+          onPressed: _hasOtherStream(state) ? showSmall : null,
           icon: const AppIcon(AppIcons.pictureInPicture),
           label: const Text('显示小窗'),
         ),
@@ -1223,7 +1232,9 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
                       padding: const EdgeInsets.all(AppSpace.lg),
                       child: Text(
                         player.state.live
-                            ? '单指拖动、双指缩放小窗，点按可交换主画面。退到后台将停止直播；学校观看记录尚未接入。'
+                            ? _hasOtherStream(player.state)
+                                  ? '单指拖动、双指缩放小窗，点按可交换主画面。退到后台将停止直播；学校观看记录尚未接入。'
+                                  : '退到后台将停止直播；学校观看记录尚未接入。'
                             : '左右滑动主画面调整进度，松手跳转；单指拖动、双指缩放小窗，点按可交换主画面。学校观看记录尚未接入，本地播放不代表学校记录已更新。',
                       ),
                     ),

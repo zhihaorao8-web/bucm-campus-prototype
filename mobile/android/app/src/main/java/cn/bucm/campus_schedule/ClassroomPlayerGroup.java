@@ -18,6 +18,7 @@ import java.util.*;
  */
 final class ClassroomPlayerGroup {
     private static final int SMALL_WIDTH=640,SMALL_HEIGHT=360,SMALL_BITRATE=1_200_000;
+    private static final long LIVE_CLOCK_GRACE_MS=2000;
     private static final AudioAttributes MEDIA_AUDIO=new AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build();
     final Activity activity;
@@ -29,7 +30,9 @@ final class ClassroomPlayerGroup {
     final LinkedHashMap<String,Stream> streams=new LinkedHashMap<>();
     String main,small,error;
     boolean want;
-    private boolean liveRecovered, recovering;
+    private final Set<String> retried=new HashSet<>(), retired=new HashSet<>();
+    private boolean recovering;
+    private Stream liveClock;
     private long nextLiveSync;
     float speed=1;
     // Freeze the initial common timeline once all initial streams are known.
@@ -53,7 +56,8 @@ final class ClassroomPlayerGroup {
         try {layout(main,small);}catch(RuntimeException failure){close();throw failure;}
     }
     void play(){
-        if(live&&(error!=null||ended()))return;
+        // Loading may fail before the initial play command reaches the group.
+        if(error!=null||(live&&ended()))return;
         want=true;
         if(ended())seek(0);
     }
@@ -66,23 +70,31 @@ final class ClassroomPlayerGroup {
         speed=next;for(Stream s:streams.values())s.player.setPlaybackSpeed(speed);
     }
     void layout(String nextMain,String nextSmall) {
+        if(live&&error==null&&!streams.isEmpty())reconcileLive();
+        // A Flutter selection may have been sent just before failover.
+        if(live&&(retired.contains(nextMain)||retired.contains(nextSmall)||error!=null||ended()))return;
         if(!urls.containsKey(nextMain)||(nextSmall!=null&&(!urls.containsKey(nextSmall)||nextMain.equals(nextSmall))))
             throw new IllegalArgumentException();
+        applyLayout(nextMain,nextSmall);
+    }
+    private void applyLayout(String nextMain,String nextSmall) {
         long position=master()==null?0:master().player.getCurrentPosition();
         duration();
         main=nextMain;small=nextSmall;
         for(String kind:new ArrayList<>(streams.keySet()))if(!kind.equals(main)&&!kind.equals(small)){streams.remove(kind).close();}
         for(String kind:Arrays.asList(main,small))if(kind!=null&&!streams.containsKey(kind))streams.put(kind,new Stream(kind,position));
-        for(Stream s:streams.values()) {
-            boolean audible=s==master();
-            s.player.setTrackSelectionParameters(s.videoParameters()
-                    .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO,!audible).build());
-            s.player.setAudioAttributes(MEDIA_AUDIO,audible);
-            s.player.setVolume(audible?1:0);
-            s.resizeSurface(s.player.getVideoSize());
-        }
+        liveClock=null;
+        configureStreams();
     }
-    Stream master(){return streams.containsKey("teacher")?streams.get("teacher"):streams.containsKey("student")?streams.get("student"):streams.get(main);}
+    private void configureStreams() {
+        Stream clock=master();
+        // Relinquish focus before another decoder requests it, regardless of
+        // which stream was inserted first.
+        for(Stream s:streams.values())if(s!=clock)s.configure(false);
+        clock.configure(true);
+    }
+    private Stream preferredClock(){return streams.containsKey("teacher")?streams.get("teacher"):streams.containsKey("student")?streams.get("student"):streams.get(main);}
+    Stream master(){return liveClock!=null?liveClock:preferredClock();}
     void pause(){want=false;activity.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);for(Stream s:streams.values())s.player.pause();}
     void seek(long ms){if(live)throw new IllegalStateException();long end=duration();long target=Math.max(0,end>0?Math.min(ms,end):ms);for(Stream s:streams.values())s.player.seekTo(target);}
     long duration(){
@@ -98,8 +110,12 @@ final class ClassroomPlayerGroup {
     }
     boolean ended(){
         if(timelineDuration>0&&master()!=null&&master().player.getCurrentPosition()>=timelineDuration)return true;
-        for(Stream s:streams.values())if(s.player.getPlaybackState()==Player.STATE_ENDED)return true;
-        return false;
+        for(Stream s:streams.values()) {
+            boolean finished=s.player.getPlaybackState()==Player.STATE_ENDED;
+            if(live&&!finished)return false;
+            if(!live&&finished)return true;
+        }
+        return live&&!streams.isEmpty();
     }
     private void synchronize(Stream clock) {
         if(!live) {
@@ -115,12 +131,13 @@ final class ClassroomPlayerGroup {
         for(Stream stream:streams.values()) {
             ExoPlayer player=stream.player;
             long other=player.getCurrentLiveOffset(),length=player.getDuration();
-            if(stream==clock||other==C.TIME_UNSET||length<=0||!player.isCurrentMediaItemSeekable())continue;
+            if(stream==clock||player.getPlaybackState()!=Player.STATE_READY||other==C.TIME_UNSET||length<=0||!player.isCurrentMediaItemSeekable())continue;
             long drift=other-offset;
             if(Math.abs(drift)>750)player.seekTo(Math.max(0,Math.min(length-1,player.getCurrentPosition()+drift)));
         }
     }
-    private void playbackError(PlaybackException failure) {
+    private void playbackError(Stream source,PlaybackException failure) {
+        if(streams.get(source.kind)!=source||error!=null)return;
         String category="PLAYBACK";
         Throwable cause=failure;
         for(int i=0;i<8&&cause!=null;i++,cause=cause.getCause()) {
@@ -128,26 +145,78 @@ final class ClassroomPlayerGroup {
             if(live&&(cause instanceof HlsPlaylistTracker.PlaylistStuckException||
                     cause instanceof HlsPlaylistTracker.PlaylistResetException))category="PLAYLIST";
         }
-        boolean retry="NETWORK".equals(category)||"PLAYLIST".equals(category)||
-                failure.errorCode==PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW;
-        if(live&&retry&&want&&!liveRecovered) {
-            liveRecovered=true;
-            recovering=true;
-            for(Stream stream:streams.values()) {
-                stream.firstFrame=false;
-                stream.player.seekToDefaultPosition();
-                stream.player.prepare();
-            }
+        // Only media-local errors may be isolated. Authentication, source
+        // validation and unknown transport failures stop the whole session.
+        if(!live||!Arrays.asList("PLAYBACK","NETWORK","PLAYLIST","HTTP","TRUNCATED").contains(category)) {
+            stopWithError(category);
             return;
         }
+        boolean retry="NETWORK".equals(category)||"PLAYLIST".equals(category)||
+                failure.errorCode==PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW;
+        if(retry&&want&&retried.add(source.kind)) {
+            source.reconnecting=true;
+            source.firstFrame=false;
+            source.player.seekToDefaultPosition();
+            source.player.prepare();
+        } else source.failure=category;
+    }
+    private void stopWithError(String category) {
         error=category;
         recovering=false;
         pause();
+        // Pausing alone still lets a live playlist refresh in the background.
+        if(live)for(Stream stream:streams.values())stream.player.stop();
+    }
+    // Resolve both callbacks together, outside Media3 listener dispatch. Never
+    // open a hidden third feed or restart the healthy decoder on failover.
+    private void reconcileLive() {
+        Stream survivor=null, dropped=null;
+        String failure=null;
+        recovering=false;
+        for(Stream s:streams.values()) {
+            if(s.failure!=null||s.player.getPlaybackState()==Player.STATE_ENDED) {
+                if(s.failure!=null)failure=s.failure;
+                dropped=s;
+            } else {
+                survivor=s;
+                if(s.firstFrame&&s.player.getPlaybackState()==Player.STATE_READY)s.reconnecting=false;
+                recovering|=s.reconnecting;
+            }
+        }
+        if(survivor==null) {
+            if(failure!=null)stopWithError(failure);
+            return;
+        }
+        if(dropped!=null) {
+            retired.add(dropped.kind);
+            urls.remove(dropped.kind);
+            applyLayout(survivor.kind,null);
+            return;
+        }
+        if(small==null)return;
+        // Keep the other feed moving while the preferred audio clock retries.
+        Stream preferred=preferredClock();
+        Stream other=streams.get(preferred.kind.equals(main)?small:main);
+        boolean stalled=preferred.bufferingSince!=C.TIME_UNSET&&
+                SystemClock.elapsedRealtime()-preferred.bufferingSince>=LIVE_CLOCK_GRACE_MS;
+        // A short re-prepare can complete before Android delivers focus loss
+        // from the previous request. Do not churn ownership on brief stalls.
+        boolean useOther=stalled&&!other.reconnecting&&
+                (other.player.getPlaybackState()==Player.STATE_READY||master()==other);
+        Stream next=useOther?other:preferred;
+        if(next!=master()) {
+            master().player.pause();
+            liveClock=next;
+            configureStreams();
+        }
     }
     Map<String,Object> snapshot() {
+        if(live&&error==null&&!streams.isEmpty())reconcileLive();
         boolean ready=error==null&&!streams.isEmpty();
-        for(Stream s:streams.values())ready&=s.player.getPlaybackState()==Player.STATE_READY;
         Stream clock=master();
+        for(Stream s:streams.values()) {
+            if(!live||s==clock)ready&=s.player.getPlaybackState()==Player.STATE_READY;
+        }
         if(want&&ended())pause();
         boolean advancing=clock!=null&&ready&&want&&clock.player.getPlaybackSuppressionReason()==Player.PLAYBACK_SUPPRESSION_REASON_NONE;
         if(advancing)synchronize(clock);
@@ -156,13 +225,15 @@ final class ClassroomPlayerGroup {
             // Reissuing true would request audio focus again during suppression.
             if(s.player.getPlayWhenReady()!=next)s.player.setPlayWhenReady(next);
         }
-        boolean playing=advancing&&clock.player.isPlaying()&&(!live||streams.get(main).firstFrame);
+        boolean playing=advancing&&clock.player.isPlaying()&&(!live||
+                (streams.get(main).firstFrame&&streams.get(main).player.isPlaying()));
         if(playing)recovering=false;
         if(playing)activity.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else activity.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         Map<String,Object> result=new HashMap<>();
         result.put("session",id);result.put("main",main);result.put("small",small);result.put("available",new ArrayList<>(urls.keySet()));
-        result.put("playing",playing);result.put("wanted",want);result.put("buffering",!ready&&error==null&&!ended());
+        boolean buffering=!ready||(live&&streams.get(main).player.getPlaybackState()==Player.STATE_BUFFERING);
+        result.put("playing",playing);result.put("wanted",want);result.put("buffering",buffering&&error==null&&!ended());
         result.put("live",live);result.put("ended",ended());result.put("recovering",recovering);
         result.put("position",clock==null?0:clock.player.getCurrentPosition());result.put("duration",duration());result.put("speed",(double)speed);
         result.put("watermark",watermark);result.put("error",error);
@@ -173,13 +244,15 @@ final class ClassroomPlayerGroup {
         }
         result.put("textures",values);return result;
     }
-    void close(){pause();for(Stream s:streams.values())s.close();streams.clear();urls.clear();}
+    void close(){pause();liveClock=null;for(Stream s:streams.values())s.close();streams.clear();urls.clear();}
 
-    final class Stream {
+    final class Stream implements Player.Listener {
         final String kind;
         final ExoPlayer player;
         final TextureRegistry.SurfaceProducer surface;
-        boolean firstFrame;
+        boolean firstFrame,reconnecting;
+        String failure;
+        long bufferingSince=C.TIME_UNSET;
         boolean surfaceAvailable=true;
         Stream(String kind,long position) {
             this.kind=kind;
@@ -196,22 +269,35 @@ final class ClassroomPlayerGroup {
                     @Override public void onSurfaceAvailable(){surfaceAvailable=true;player.setVideoSurface(surface.getSurface());}
                     @Override public void onSurfaceCleanup(){surfaceAvailable=false;firstFrame=false;pause();player.clearVideoSurface();}
                 });
-                player.addListener(new Player.Listener(){
-                    @Override public void onPlaybackStateChanged(int state){if(state==Player.STATE_ENDED)pause();}
-                    @Override public void onPlayWhenReadyChanged(boolean playing,int reason){
-                        if(!playing&&reason==Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS)pause();
-                    }
-                    @Override public void onVideoSizeChanged(VideoSize size){resizeSurface(size);}
-                    @Override public void onRenderedFirstFrame(){firstFrame=true;}
-                    @Override public void onPlayerError(PlaybackException failure){playbackError(failure);}
-                });
+                player.addListener(this);
                 player.setMediaSource(new HlsMediaSource.Factory(dataSources).createMediaSource(MediaItem.fromUri(urls.get(kind))));
                 if(!live){player.setPlaybackSpeed(speed);player.seekTo(position);}
                 player.prepare();
             }catch(RuntimeException failure){surface.setCallback(null);player.release();surface.release();throw failure;}
         }
 
+        @Override public void onPlaybackStateChanged(int state) {
+            if(live)bufferingSince=state==Player.STATE_BUFFERING?SystemClock.elapsedRealtime():C.TIME_UNSET;
+            else if(state==Player.STATE_ENDED)pause();
+        }
+        @Override public void onPlayWhenReadyChanged(boolean playing,int reason) {
+            // Focus loss from the previous owner can arrive after handoff.
+            if(!playing&&reason==Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS&&this==master())pause();
+        }
+        @Override public void onVideoSizeChanged(VideoSize size){resizeSurface(size);}
+        @Override public void onRenderedFirstFrame(){firstFrame=true;}
+        @Override public void onPlayerError(PlaybackException failure){playbackError(this,failure);}
+
         private boolean isSmall(){return kind.equals(small);}
+
+        private void configure(boolean audible) {
+            if(!audible)player.setVolume(0);
+            player.setAudioAttributes(MEDIA_AUDIO,audible);
+            player.setTrackSelectionParameters(videoParameters()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO,!audible).build());
+            if(audible)player.setVolume(1);
+            resizeSurface(player.getVideoSize());
+        }
 
         private TrackSelectionParameters.Builder videoParameters() {
             // Keep Media3's default fallback for a source with no fitting rendition.
@@ -237,6 +323,6 @@ final class ClassroomPlayerGroup {
             if(surfaceAvailable)player.setVideoSurface(surface.getSurface());
         }
 
-        void close(){surface.setCallback(null);player.release();surface.release();}
+        void close(){surface.setCallback(null);player.removeListener(this);player.release();surface.release();}
     }
 }

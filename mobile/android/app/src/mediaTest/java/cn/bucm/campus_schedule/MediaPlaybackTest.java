@@ -7,6 +7,8 @@ import android.media.AudioFocusRequest;
 import android.os.SystemClock;
 import android.view.WindowManager;
 import androidx.media3.common.Player;
+import androidx.media3.common.PlaybackException;
+import cn.bucm.campusprobe.ClassroomMediaTransport;
 import androidx.media3.common.C;
 import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.Tracks;
@@ -229,7 +231,147 @@ public class MediaPlaybackTest {
         create("asset:///missing-synthetic.m3u8");
         main(()->{group.play();return null;});
         await("asset failure",()->group.error!=null);
-        main(()->{assertEquals("PLAYBACK",group.error);assertFalse(group.want);for(ClassroomPlayerGroup.Stream stream:group.streams.values())assertFalse(stream.player.getPlayWhenReady());return null;});
+        main(()->{
+            assertEquals("PLAYBACK",group.error);assertFalse(group.want);
+            group.play();
+            assertFalse("late play cannot revive a failed group",group.want);
+            for(ClassroomPlayerGroup.Stream stream:group.streams.values())assertFalse(stream.player.getPlayWhenReady());
+            return null;
+        });
+    }
+
+    private static final String LIVE="asset:///live-start.m3u8";
+
+    private void startLive(String ppt,String teacher) throws Exception {
+        create(ppt,teacher,()->new AssetDataSource(assets),true);
+        main(()->{group.play();return null;});
+    }
+
+    private static PlaybackException transportError(String code) {
+        return new PlaybackException("Synthetic transport",new ClassroomMediaTransport.Failure(code),
+                PlaybackException.ERROR_CODE_IO_UNSPECIFIED);
+    }
+
+    @Test public void livePromotesSmallOnMainFailureAndRejectsStaleLayout() throws Exception {
+        startLive("asset:///missing.m3u8",LIVE);
+        await("teacher promoted",()->group.streams.size()==1&&Boolean.TRUE.equals(group.snapshot().get("playing")));
+        main(()->{
+            ClassroomPlayerGroup.Stream teacher=group.streams.get("teacher");
+            assertNotNull(teacher);assertTrue(teacher.firstFrame);
+            assertEquals("teacher",group.main);assertNull(group.small);
+            assertFalse(group.urls.containsKey("ppt"));assertTrue(group.urls.containsKey("student"));
+            group.layout("ppt","teacher");
+            assertSame(teacher,group.master());assertEquals(1,group.streams.size());
+            assertNull(group.error);assertSingleAudio();
+            return null;
+        });
+    }
+
+    @Test public void liveContinuesWhenOnlySmallEnds() throws Exception {
+        startLive(LIVE,"asset:///live-end.m3u8");
+        await("two live views",()->ready()&&rendered.size()==2);
+        ClassroomPlayerGroup.Stream ppt=main(()->{
+            Player small=group.streams.get("teacher").player;
+            small.seekTo(small.getDuration()-250);
+            return group.streams.get("ppt");
+        });
+        await("audio handed to PPT",()->group.small==null&&Boolean.TRUE.equals(group.snapshot().get("playing")));
+        main(()->{
+            assertSame(ppt,group.master());assertSingleAudio();
+            assertFalse(group.ended());assertTrue(group.want);assertFalse(group.urls.containsKey("teacher"));
+            return null;
+        });
+    }
+
+    @Test public void liveRetriesOnlyFailedFeedOncePerRole() throws Exception {
+        startLive(LIVE,LIVE);
+        await("both live decoders",()->ready()&&rendered.size()==2);
+        for(String role:Arrays.asList("teacher","ppt")) {
+            main(()->{
+                ClassroomPlayerGroup.Stream failed=group.streams.get(role);
+                // Simulate the idle player and error notification from Media3.
+                failed.player.stop();
+                failed.onPlayerError(transportError("NETWORK"));
+                group.snapshot();
+                assertTrue(failed.reconnecting);
+                if(group.streams.size()==2) {
+                    assertSame("brief retry keeps audio ownership",failed,group.master());
+                    assertTrue("unaffected decoder retained its frame",group.streams.get("ppt").firstFrame);
+                    assertSingleAudio();
+                }
+                return null;
+            });
+            await("recovered "+role,()->ready()&&!group.streams.get(role).reconnecting&&
+                    Boolean.TRUE.equals(group.snapshot().get("playing")));
+            main(()->{
+                ClassroomPlayerGroup.Stream failed=group.streams.get(role);
+                assertSame(failed,group.master());assertSingleAudio();
+                failed.onPlayerError(transportError("NETWORK"));
+                group.snapshot();
+                if(role.equals("teacher")) {
+                    assertNull(group.error);assertNull(group.small);assertTrue(group.want);
+                    assertFalse(group.urls.containsKey(role));assertSingleAudio();
+                    failed.onPlayerError(transportError("CERTIFICATE"));
+                    assertNull(group.error);
+                } else {
+                    assertEquals("NETWORK",group.error);assertFalse(group.want);
+                    assertFalse((Boolean)group.snapshot().get("recovering"));
+                }
+                return null;
+            });
+            if(role.equals("teacher"))await("remaining feed",()->ready()&&group.master().player.isPlaying());
+        }
+    }
+
+    @Test public void liveSlowTeacherDoesNotBlockMainAndReclaimsAudio() throws Exception {
+        CountDownLatch gate=new CountDownLatch(1);
+        DataSource.Factory factory=()->new ResolvingDataSource(new AssetDataSource(assets),spec->{
+            if(!"/teacher.m3u8".equals(spec.uri.getPath()))return spec;
+            try {
+                if(!gate.await(12,TimeUnit.SECONDS))throw new IOException("Synthetic gate timed out");
+            } catch(InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new InterruptedIOException();
+            }
+            return spec.withUri(android.net.Uri.parse(LIVE));
+        });
+        create(LIVE,"asset:///teacher.m3u8",factory,true);
+        try {
+            main(()->{group.play();return null;});
+            await("main continues while teacher loads",()->group.streams.size()==2&&
+                    group.master().kind.equals("ppt")&&Boolean.TRUE.equals(group.snapshot().get("playing")));
+            main(()->{
+                assertSingleAudio();
+                group.streams.get("teacher").onPlayWhenReadyChanged(false,Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS);
+                assertTrue("late focus loss from previous owner",group.want);
+                return null;
+            });
+        } finally {
+            gate.countDown();
+        }
+        await("teacher audio restored",()->ready()&&group.master().kind.equals("teacher")&&
+                Boolean.TRUE.equals(group.snapshot().get("playing")));
+        main(()->{
+            assertSingleAudio();assertEquals("teacher",group.small);
+            group.master().onPlayWhenReadyChanged(false,Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS);
+            assertFalse("current owner lost audio focus",group.want);
+            return null;
+        });
+    }
+
+    @Test public void livePermissionFailureStopsBothFeeds() throws Exception {
+        startLive(LIVE,LIVE);
+        await("playing before denial",()->ready()&&rendered.size()==2);
+        main(()->{
+            group.streams.get("teacher").onPlayerError(transportError("FORBIDDEN"));
+            group.play();
+            assertEquals("FORBIDDEN",group.snapshot().get("error"));assertFalse(group.want);
+            for(ClassroomPlayerGroup.Stream s:group.streams.values()) {
+                assertFalse(s.player.getPlayWhenReady());
+                assertEquals(Player.STATE_IDLE,s.player.getPlaybackState());
+            }
+            return null;
+        });
     }
 
     @Test public void liveStartsNearDefaultPositionAndEndsWhenPlaylistCloses() throws Exception {
