@@ -37,11 +37,14 @@ class ClassroomPlayerState {
       playing = value['playing'] == true,
       wanted = value['wanted'] == true,
       buffering = value['buffering'] == true,
-      live = value['live'] == true,
+      _recording = value['live'] == true
+          ? null
+          : (
+              position: (value['position'] as num).toInt(),
+              duration: (value['duration'] as num).toInt(),
+            ),
       ended = value['ended'] == true,
       recovering = value['recovering'] == true,
-      position = (value['position'] as num).toInt(),
-      duration = (value['duration'] as num).toInt(),
       speed = (value['speed'] as num).toDouble(),
       watermark = value['watermark'] as String,
       error = value['error'] as String? {
@@ -79,8 +82,15 @@ class ClassroomPlayerState {
   final String? small, error;
   final List<String> available;
   final List<Map<String, Object?>> textures;
-  final bool playing, wanted, buffering, live, ended, recovering;
-  final int position, duration;
+  final bool playing, wanted, buffering, ended, recovering;
+
+  // Media3 positions are relative to a moving live window and can be negative.
+  // Only recordings expose a seekable timeline. Native live sync uses its own clock.
+  final ({int position, int duration})? _recording;
+  bool get live => _recording == null;
+  int get position => _recording?.position ?? 0;
+  int get duration => _recording?.duration ?? 0;
+
   final double speed;
   Map<String, Object?>? texture(String kind) {
     for (final item in textures) {
@@ -132,7 +142,9 @@ class ClassroomPlayerController extends ChangeNotifier {
       });
       if (_disposed || ticket != _generation) return;
       final next = ClassroomPlayerState(data!);
-      if (next.session != state.session) throw const FormatException();
+      if (next.session != state.session || next.live != state.live) {
+        throw const FormatException();
+      }
       state = next;
       failure = null;
     } catch (_) {

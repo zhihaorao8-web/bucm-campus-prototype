@@ -613,6 +613,93 @@ void main() {
     expect(h.calls.where((call) => call.method == 'dispose').length, 1);
   });
 
+  testWidgets('polled negative live position keeps 正在直播, controls and errors', (
+    tester,
+  ) async {
+    final h = LiveHarness(
+      liveSnapshot(wanted: true, playing: false, buffering: true),
+    );
+    await h.open(tester);
+    expect(find.text('连接中'), findsOneWidget);
+
+    h.data['playing'] = true;
+    h.data['wanted'] = true;
+    h.data['buffering'] = false;
+    h.data['position'] = -1500;
+    h.data['duration'] = 12000;
+
+    final pollsBefore = h.calls.where((call) => call.method == 'state').length;
+    await tester.pump(PlaybackPolicy.statePoll);
+    await tester.pump();
+    await tester.pump();
+
+    expect(
+      h.calls.where((call) => call.method == 'state').length,
+      greaterThan(pollsBefore),
+    );
+    expect(h.player.failure, isNull);
+    expect(h.player.state.live, isTrue);
+    expect(h.player.state.position, 0);
+    expect(h.player.state.duration, 0);
+    expect(find.text('正在直播'), findsOneWidget);
+    expect(find.text('暂不可播'), findsNothing);
+    expect(find.text('直播连接已中断，请返回课堂重试。'), findsNothing);
+    expect(find.byKey(const ValueKey('classroom-live-notice')), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    final edge = find.byKey(const ValueKey('classroom-live-edge'));
+    expect(tester.widget<TextButton>(edge).onPressed, isNotNull);
+    await tester.tap(edge);
+    await tester.pump();
+    await tester.pump();
+    expect(h.calls.where((call) => call.method == 'liveEdge').length, 1);
+    expect(h.player.failure, isNull);
+    expect(find.text('正在直播'), findsOneWidget);
+    expect(find.byKey(const ValueKey('classroom-live-notice')), findsNothing);
+
+    final pause = find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == '暂停',
+    );
+    final play = find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == '播放',
+    );
+    expect(pause, findsOneWidget);
+    expect(tester.widget<IconButton>(pause).onPressed, isNotNull);
+    await tester.tap(pause);
+    await tester.pump();
+    await tester.pump();
+    expect(h.calls.where((call) => call.method == 'pause').length, 1);
+    expect(h.player.failure, isNull);
+    expect(find.text('已暂停'), findsOneWidget);
+    expect(find.text('暂不可播'), findsNothing);
+    expect(find.byKey(const ValueKey('classroom-live-notice')), findsNothing);
+    expect(play, findsOneWidget);
+    expect(tester.widget<IconButton>(play).onPressed, isNotNull);
+
+    h.data['position'] = -2000;
+    h.data['duration'] = -1;
+    h.data['error'] = 'NETWORK';
+    final pollsBeforeError = h.calls
+        .where((call) => call.method == 'state')
+        .length;
+    await tester.pump(PlaybackPolicy.statePoll);
+    await tester.pump();
+    await tester.pump();
+    expect(
+      h.calls.where((call) => call.method == 'state').length,
+      greaterThan(pollsBeforeError),
+    );
+    expect(h.player.failure, isNull);
+    expect(find.text('暂不可播'), findsOneWidget);
+    expect(find.text('直播网络连接异常，请返回课堂重试。'), findsOneWidget);
+    expect(find.text('直播连接已中断，请返回课堂重试。'), findsNothing);
+    expect(tester.widget<TextButton>(edge).onPressed, isNull);
+    expect(tester.widget<IconButton>(play).onPressed, isNull);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    await h.close(tester);
+  });
+
   for (final brightness in Brightness.values) {
     for (final (size, orientation) in [
       (const Size(320, 740), 'portrait'),

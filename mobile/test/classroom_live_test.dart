@@ -159,7 +159,7 @@ void main() {
         'main': 'teacher',
         'available': ['teacher'],
         'textures': [],
-        'position': 0,
+        'position': -750,
         'duration': 0,
         'speed': 1.0,
         'watermark': '',
@@ -177,6 +177,8 @@ void main() {
       },
     );
     expect(state?.live, isTrue);
+    expect(state?.position, 0);
+    expect(state?.duration, 0);
     expect(reader.prepared?.identity['timetableId'], row['timetableId']);
     expect(reader.preparations, 2);
     expect(signIns, 1);
@@ -340,6 +342,71 @@ void main() {
     });
   });
 
+  test('only recordings expose and validate a seekable timeline', () {
+    final recording = snapshot();
+    final state = ClassroomPlayerState(recording);
+    expect(state.live, isFalse);
+    expect(state.position, recording['position']);
+    expect(state.duration, recording['duration']);
+    for (final field in ['position', 'duration']) {
+      expect(
+        () => ClassroomPlayerState({...recording, field: -1}),
+        throwsFormatException,
+      );
+    }
+    final live = {...recording, 'live': true};
+    for (final position in [-2000, 0, 3000, -1]) {
+      final sample = ClassroomPlayerState({...live, 'position': position});
+      expect(sample.live, isTrue);
+      expect(sample.position, 0);
+      expect(sample.duration, 0);
+    }
+    expect(
+      () => ClassroomPlayerState({...live, 'position': -1, 'main': 'invalid'}),
+      throwsFormatException,
+    );
+  });
+
+  test(
+    'moving live window preserves errors, recovery and session identity',
+    () async {
+      const channel = MethodChannel('classroom.live.window');
+      final initial = {...snapshot(), 'live': true};
+      var response = {...initial, 'position': -800, 'recovering': true};
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'dispose') return null;
+        return response;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final controller = ClassroomPlayerController(
+        ClassroomPlayerState(initial),
+        channel: channel,
+      );
+      addTearDown(controller.dispose);
+      await controller.refresh();
+      expect(controller.failure, isNull);
+      expect(controller.state.recovering, isTrue);
+      response = {...initial, 'position': -1, 'error': 'NETWORK'};
+      await controller.refresh();
+      expect(controller.failure, isNull);
+      expect(controller.state.error, 'NETWORK');
+      for (final invalid in [
+        {...initial, 'live': false},
+        {...initial, 'session': 'other-session'},
+      ]) {
+        response = invalid;
+        await controller.refresh();
+        expect(controller.failure, isNotNull);
+        expect(controller.state.live, isTrue);
+        expect(controller.state.error, 'NETWORK');
+      }
+      response = {...initial, 'position': -200, 'ended': true};
+      await controller.refresh();
+      expect(controller.failure, isNull);
+      expect(controller.state.ended, isTrue);
+    },
+  );
+
   testWidgets('background stops live polling and releases the session once', (
     tester,
   ) async {
@@ -370,9 +437,9 @@ void main() {
     const stopped = '已退到后台，直播已停止，请返回课堂重新进入。';
     expect(controller.failure, stopped);
     expect(notifications, 1);
-    poll.complete({...initial, 'position': 99000});
+    poll.complete({...initial, 'position': -100, 'ended': true});
     await tester.pump();
-    expect(controller.state.position, initial['position']);
+    expect(controller.state.ended, isFalse);
     expect(controller.failure, stopped);
     expect(notifications, 1);
 
