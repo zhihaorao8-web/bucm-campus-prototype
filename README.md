@@ -1,62 +1,75 @@
 <div align="center">
 
-<img src="docs/showcase/app-icon-rounded.png" width="96" height="96" alt="小杏er 应用图标" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/showcase/readme-hero-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/showcase/readme-hero-light.svg" />
+  <img src="docs/showcase/readme-hero-light.svg" width="100%" alt="小杏er — 面向北京中医药大学的非官方 Flutter Android 校园应用" />
+</picture>
 
-# 小杏er
-
-**面向北京中医药大学的非官方 Flutter Android 校园应用**
-
-官方页面本人认证 · 离线课表 · 本科教务查询 · 轻新课堂录播与受控直播 · 图书馆选座 · Glisse 液态玻璃底栏
+<br />
 
 <p>
-  <a href="https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.66"><img src="https://img.shields.io/badge/Release-v0.66%20Pre--release-4A7C9B?style=flat-square" alt="Release v0.66 Pre-release" /></a>
-  <img src="https://img.shields.io/badge/Platform-Android%208.0%2B-3D7A5A?style=flat-square" alt="Android 8.0+" />
+  <a href="https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.66"><img src="https://img.shields.io/badge/Release-v0.66%20Pre--release-B65B3A?style=flat-square" alt="Release v0.66 Pre-release" /></a>
+  <a href="https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.66"><img src="https://img.shields.io/badge/CNB%20国内源-v0.66-257A54?style=flat-square" alt="CNB 国内源 v0.66" /></a>
+  <img src="https://img.shields.io/badge/Platform-Android%208.0%2B-3482FF?style=flat-square" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/Flutter-3.47.9-3B6FA8?style=flat-square" alt="Flutter 3.47.9" />
-  <img src="https://img.shields.io/badge/Privacy-零凭据记录%20·%20仅合成样本-6E665E?style=flat-square" alt="Privacy" />
+  <img src="https://img.shields.io/badge/Privacy-零凭据记录%20·%20仅合成样本-5C6168?style=flat-square" alt="Privacy 零凭据记录 · 仅合成样本" />
 </p>
 
 <p>
   <a href="#界面预览">界面预览</a> ·
-  <a href="#功能列表">功能列表</a> ·
-  <a href="#功能实现与架构">功能实现与架构</a> ·
+  <a href="#核心能力">核心能力</a> ·
+  <a href="#开发进度与演进">开发进度与演进</a> ·
   <a href="#下载安装">下载安装</a> ·
-  <a href="#安全与验证范围">安全与验证范围</a> ·
+  <a href="#技术架构">技术架构</a> ·
+  <a href="#安全与验证边界">安全与验证边界</a> ·
   <a href="#开发与构建">开发与构建</a>
 </p>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/showcase/readme-highlights-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/showcase/readme-highlights-light.svg" />
+  <img src="docs/showcase/readme-highlights-light.svg" width="100%" alt="小杏er v0.66 版本与性能实测指标摘要" />
+</picture>
+
+<sub>指标源自隔离 Release 真机合成对照（Android 17 / 120 Hz）与 Android 16 模拟器合成双流媒体测试；完整对照条件与物理真机待验边界见<a href="#安全与验证边界">安全与验证边界</a>。</sub>
+
 </div>
+
+<br />
+
+**小杏er** 是一款克制、静谧的第三方 Flutter Android 校园应用。认证全部在学校官方页面或 App 直连原生校园登录页由本人完成，当前交付 **离线课表与找课**、**本科教务查询**、**轻新课堂录播与受控直播**、**图书馆三级空间选座** 及 **Glisse 液态玻璃底栏**；主线工程位于 `mobile/`，默认分支为 `main`，完整迭代记录见 [CHANGELOG](CHANGELOG.md)。
 
 ---
 
-本应用在学校官方页面由本人完成认证，支持离线课表与找课、本科教务查询、轻新课堂录播及受控直播、图书馆座位预约。应用使用 Glisse 液态玻璃底栏。主线工程位于 `mobile/`，默认分支为 `main`，更新记录见 [CHANGELOG](CHANGELOG.md)。
-
 ## 界面预览
 
-> 以下界面均结合**合成示例数据**导出，不含任何真实课表、个人账号或真机敏感截图（部分预览图为底栏 3/4 席改版前样式，当前实装以「今日／课表／[可选固定项]／更多」及顶栏「应用设置」为准）。
+> [!NOTE]
+> 以下界面全部基于**合成示例数据**导出，不含任何真实课表、个人账号或真机敏感截图。部分旧预览图拍摄于底栏 3/4 席可固定改版前，当前实装以「今日／课表／[可选固定项]／更多」及顶栏「应用设置」为准。
 
-### 浅色核心页面
+### 浅色核心体验
 
 <table>
   <tr>
     <td align="center" valign="top" width="25%">
-      <img src="docs/showcase/today-light.png" width="200" alt="今日焦点 · 浅色" /><br />
+      <img src="docs/showcase/today-light.png" width="196" alt="今日焦点 · 浅色" /><br />
       <b>今日焦点</b><br />
-      <sub>本地语录 · 授课分段进度 · 时间轴</sub>
+      <sub>本地语录 · 分段波浪进度 · 时间轴</sub>
     </td>
     <td align="center" valign="top" width="25%">
-      <img src="docs/showcase/schedule-week-light.png" width="200" alt="课表周视图 · 浅色" /><br />
+      <img src="docs/showcase/schedule-week-light.png" width="196" alt="课表周视图 · 浅色" /><br />
       <b>课表周视图</b><br />
       <sub>相邻错色 · 全宽层叠冲突抽屉</sub>
     </td>
     <td align="center" valign="top" width="25%">
-      <img src="docs/showcase/library-l2-light.png" width="200" alt="图书馆 L2 楼层平面示意图" /><br />
+      <img src="docs/showcase/library-l2-light.png" width="196" alt="图书馆 L2 楼层平面示意图" /><br />
       <b>图书馆 L2 示意</b><br />
-      <sub>楼层方位图 · 区域热区导览</sub>
+      <sub>专绘楼层方位 · 区域热区导览</sub>
     </td>
     <td align="center" valign="top" width="25%">
-      <img src="docs/showcase/library-l3-light.png" width="200" alt="图书馆 L3 选座与胶囊" /><br />
+      <img src="docs/showcase/library-l3-light.png" width="196" alt="图书馆 L3 选座与胶囊" /><br />
       <b>图书馆 L3 选座</b><br />
-      <sub>等比平面选座 · 悬浮预约胶囊</sub>
+      <sub>1.72:1 等比选座 · 悬浮预约胶囊</sub>
     </td>
   </tr>
 </table>
@@ -66,126 +79,148 @@
 <table>
   <tr>
     <td align="center" valign="top" width="25%">
-      <img src="docs/showcase/today-dark.png" width="200" alt="今日焦点 · 深色" /><br />
+      <img src="docs/showcase/today-dark.png" width="196" alt="今日焦点 · 深色" /><br />
       <b>今日 · 深色</b><br />
-      <sub>暗色柔光场 · 授课进度卡片</sub>
+      <sub>暗色柔光场 · 授课进度焦点卡</sub>
     </td>
     <td align="center" valign="top" width="25%">
-      <img src="docs/showcase/library-l3-dark.png" width="200" alt="图书馆 L3 选座 · 深色" /><br />
+      <img src="docs/showcase/library-l3-dark.png" width="196" alt="图书馆 L3 选座 · 深色" /><br />
       <b>图书馆选座 · 深色</b><br />
-      <sub>状态色阶 · 底部快捷预约</sub>
+      <sub>状态色阶 · 时段轴快捷预约</sub>
     </td>
     <td align="center" valign="top" width="25%">
-      <img src="docs/showcase/settings-dark.png" width="200" alt="设置页历史预览 · 深色" /><br />
+      <img src="docs/showcase/course-search-light.png" width="196" alt="学期内找课" /><br />
+      <b>学期内找课</b><br />
+      <sub>本机离线搜索 · 按日期聚合排课</sub>
+    </td>
+    <td align="center" valign="top" width="25%">
+      <img src="docs/showcase/settings-dark.png" width="196" alt="设置页改版前预览 · 深色" /><br />
       <b>设置页（改版前预览）</b><br />
       <sub>现已拆分为「更多」与顶栏「应用设置」</sub>
-    </td>
-    <td align="center" valign="top" width="25%">
-      <img src="docs/showcase/course-search-light.png" width="200" alt="学期内找课" /><br />
-      <b>学期内找课</b><br />
-      <sub>本机离线搜索 · 按日期聚合</sub>
     </td>
   </tr>
 </table>
 
 <details>
-<summary><b>展开查看：着色器背景主题预览（浅色 / 深色 · 12 套主题中的首批 4 套）</b></summary>
+<summary><b>展开查看：12 套着色器背景主题与「宣纸双杏」品牌图标（28B-1）</b></summary>
 <br />
 <p align="center">
   <img src="docs/showcase/backdrop-themes.png" width="760" alt="四套背景主题预览：柔和弥散、流光丝绸雾、极光柔幕、晨昏地平线" /><br />
-  <sub>单 Pass FragmentProgram 背景主题示例（柔和弥散 / 流光丝绸雾 / 极光柔幕 / 晨昏地平线）；当前已随 <code>0.5.1–0.6</code> 交付完整 12 套浅/深色背景预设、浅深色独立偏好与持续流动动效。</sub>
+  <sub>单 Pass <code>FragmentProgram</code> 背景主题首批示例（柔和弥散 / 流光丝绸雾 / 极光柔幕 / 晨昏地平线）；当前已交付完整 12 套浅/深色背景预设、浅深色独立偏好保存、前台持续流动与切页 400 ms 最高 1.9× 加速。</sub>
+</p>
+
+| 适用亮度 | 主题预设 | 视觉特征 |
+|---|---|---|
+| **浅 / 深色自适应（4 套）** | `柔和弥散`（默认） · `流光丝绸雾` · `极光柔幕` · `晨昏地平线` | 四色光场、域扭曲丝绸柔雾、垂幕光带、弧形天际线 |
+| **浅色专属（4 套）** | `紫藤薄雾` · `青屿水彩` · `蜜桃水彩` · `蓝天云雾` | 雾紫网格渐变、纸纹湿边水彩、晴空疏云 |
+| **深色专属（4 套）** | `月弧微光`（静态） · `深海涡流` · `翡翠极光` · `黑灰轨迹` | 冷月夜幕、青蓝漩涡、星光极光帘、墨黑锥形光轨 |
+
+<br />
+<p align="center">
+  <img src="docs/showcase/app-icon-rounded.png" width="72" height="72" alt="小杏er 宣纸米暖底双杏仁嫩芽启动图标" /><br />
+  <sub>应用启动图标 <code>28B-1</code>：宣纸米暖底（<code>#F7EEDF</code>）镂空双杏仁与夹缝嫩芽，矢量原稿见 <a href="design/app-icon-v28b-paper.svg">app-icon-v28b-paper.svg</a>。</sub>
 </p>
 </details>
 
 ---
 
-## 功能列表
+## 核心能力
 
-### 1. 课表导入、离线阅读与学期内找课
-- **高可靠官方导入**：优先读取教务官方二进制 XLS（DOM 备用），整批校验与完全重复去重（兼容全/半角括号），失败自动保留既有课表，提供备份恢复与导入变更摘要。
-- **学期内离线找课**：从「课表」右上角按部分课名离线搜索当前所选学期，保留全部同名课程排课并按日期列出，复用日视图卡片、冲突标记与课程详情入口。
-- **多视图课表体验**：
-  - **今日**：教学周、此刻/下一节焦点大卡、授课分段波浪进度条、连接时间轴与本地 24 条语录（可选开启默认关闭的「在线一言」）。
-  - **周视图 / 日视图**：默认工作日五列同屏（外观可选周末七列）、相邻错色、全列宽层叠冲突 + 底部详情抽屉、周次横滑、单层磨砂星期栏与多学期切换。
-
-### 2. 轻新课堂与多画面播放
-- **目录直取与离线翻页**：支持统一批量导入或单课刷新，按同学期精确匹配全部同名课程来源（兼容全/半角括号），完整分页成功后原子保存；离线可查看目录，点播时重新核验当次学校权限。
-- **课程课堂二级页**默认显示录播，按日期和来源组织回放。切入「直播」页签后才查询当日匹配场次，支持手动校园认证后续接、刷新及打开 HTTPS 直连的官方课程中心。没有匹配场次时显示「今日暂无匹配直播」。
-- **原生直播**使用 Android Media3，可按校方实际提供的来源切换画面，任一时刻只输出一路音频，并支持有界断线恢复和自然下播。
-- **内置原生多画面播放器**：
-  - 默认 PPT 主画面 + 教师小窗，按实际来源自由切换学生画面；支持主小画面交换、小窗单指拖动与双指缩放、独立关闭/恢复、倍速、前后 10 秒跳转、本机续播与点击播放 `280ms` 圆形扩张入场。
-  - 横竖屏均支持主画面左右滑动与进度条拖动实时预览时间（松手单次跳转）；沉浸式横屏透明控件闲置自动隐藏，右上角单按钮展开不超过半屏的画面切换侧抽屉。
-
-### 3. 图书馆座位预约
-- **从更多进入，也可固定到底栏**。底栏默认是「今日／课表／更多」。从「更多」进入图书馆座位预约，点击预约页右上角的图钉，将图书馆固定在「课表」和「更多」之间。固定入口切入后按需加载，合成示例模式不发起学校请求。
-- **三级渐进空间选座**：
-  - **L1 楼层目录** → **L2 平面示意图**（专绘 2F 独立构图与 3–5F 含中庭、北向标识及连续 L 形西 C 区）→ **L3 区域具体座位**（`1.72:1` 等比平面选座图 / 紧凑 4 列可搜网格双视图）。
-- **克制防误操作流程**：内置 `08:30–22:00` 时段轴抽屉、余位复核与防连点 `QuietSheet` 二次确认、「我的预约」焦点票卡及原生查单与取消。
-
-### 4. 统一校园账号认证
-- **独立校园登录入口**：直连提供 App 内原生登录页（账号密码、企业微信扫码、手机号，支持本人主动勾选后以 Android Keystore 加密保存一组账密及短信二次验证），并保留官方 WebView 兜底；校外 WebVPN 保留独立扫码通道（图书馆仅直连）。
-- **自动回跳恢复**：课表导入、录播点播与图书馆查单触发认证时保留原业务上下文，本人完成后自动回跳目标任务并重新校验权限；写操作认证中断后仅查单，不自动重发。
-
-### 5. 本科教务查询
-
-- 从「更多」查看考试安排、课程成绩和体测成绩，也可用查询页右上角的图钉将其中一项固定到底栏。支持校园网直连与学校 WebVPN。切入固定页后，由用户先点击连接教务系统，再选择学期并查询。
-- 考试安排合并提前与期末场次并标明来源，课程成绩可查看单学期或全部学期。体测成绩按学校计划展示总分、等级和有值单项。
-
-### 6. 柔光视觉系统、品牌图标与无障碍
-- **材质与动效**：MIUIX 界面体系、12 套浅/深色单 Pass 背景主题（含持续流动与切页加速动效）、Glisse 双状态悬浮液态玻璃底栏（静止时单 Pass 模糊外壳，按压或拖动时由独立放大透镜跟随并预览高亮，含路由/Hero 转场滤镜暂停保护），支持 Monet 动态配色、系统字号/缩放、高对比度与减少动画完整降级。
-- **原创艺术标题与品牌素材**：「今日」「课表」「图书馆」展开大标题采用自研 **B1 Macintosh Skeletal Filled** 矢量轮廓与 `1350ms` 逐笔描边入场动效（上滑折叠、「更多」、「应用设置」与固定教务页保持系统字体）；全新宣纸米暖底双杏仁嫩芽应用启动图标（`28B-1`），全应用统一 50 个离线 IconMCP SVG 功能图标，许可随包提供。
-
-> [!NOTE]
-> 活跃校方直播场次与物理 Android 真机整版实播待实际开播后验证。
->
-> **当前未开放范围**包括学校观看记录上报、图书馆其他业务、课程提醒、社区、视频下载、后台播放及 iOS / Windows 交付。
+<table>
+  <tr>
+    <td valign="top" width="50%">
+      <h4>课表导入、多视图与离线找课</h4>
+      <ul>
+        <li><strong>官方导出优先</strong>：优先解析教务二进制 XLS（DOM 同次校验备用），整批校核与完全重复去重（兼容全/半角括号），失败自动保留既有课表与备份。</li>
+        <li><strong>今日 / 周 / 日视图</strong>：「今日」汇聚教学周、此刻/下一节焦点卡、分段波浪进度、时间轴与 24 条离线语录（可选「在线一言」）；周表默认五列同屏（可选周末七列）、相邻错色与全宽层叠冲突抽屉。</li>
+        <li><strong>学期内离线找课</strong>：在「课表」顶栏按部分课名检索当前所选学期，保留全部同名排课并按日期列出，直达详情与课堂入口。</li>
+      </ul>
+    </td>
+    <td valign="top" width="50%">
+      <h4>轻新课堂录播与受控直播</h4>
+      <ul>
+        <li><strong>目录直取与离线浏览</strong>：支持批量导入或单课刷新，按同学期精确汇总全部同名课程来源；分页完整后原子入库，点播前再核验当次学校权限。</li>
+        <li><strong>0.66 四阶段受控直播</strong>：默认显示录播，切入「直播」按需走受限 HTTPS 直连查询；分离直播窗口与录播进度、复用课程中心并细分失败提示、支持单路重试与小窗自动补位及安全音频移交，稳定播放由 Media3 事件驱动同步。</li>
+        <li><strong>原生多画面播放器</strong>：默认 PPT 主画面 + 教师小窗（可切学生画面），支持小窗拖放与双指缩放、主辅互换、横竖屏滑动/拖动居中预览时间、单音频焦点及本机续播。</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
+    <td valign="top" width="50%">
+      <h4>图书馆三级空间选座</h4>
+      <ul>
+        <li><strong>可固定常用入口</strong>：从「更多」进入，或点击右上角图钉固定在底栏第 3 席；固定页切入后按需加载，合成示例零学校请求。</li>
+        <li><strong>L1 → L2 → L3 渐进选座</strong>：L1 楼层目录 → L2 专绘平面示意图（独立 2F 构图与 3–5F 含中庭、北向及连续 L 形西 C 区）→ L3 等比 <code>1.72:1</code> 平面选座图 / 4 列可搜网格双视图。</li>
+        <li><strong>防误触确认流</strong>：内置 <code>08:30–22:00</code> 时段轴、余位复核与防连点 <code>QuietSheet</code> 二次确认、「我的预约」焦点票卡及原生取消。</li>
+      </ul>
+    </td>
+    <td valign="top" width="50%">
+      <h4>本科教务三项只读查询</h4>
+      <ul>
+        <li><strong>三项查询入口</strong>：覆盖<strong>考试安排</strong>（合并提前与期末场次并标明来源）、<strong>课程成绩</strong>（单学期或全部学期，含分页完整性校验）与<strong>体测成绩</strong>（展示总分、等级及有值单项原文）。</li>
+        <li><strong>顶栏双线路切换</strong>：校园网直连与学校 WebVPN 一键切换，独立会话隔离与受限官方网页回退；查询后自动折叠为页顶紧凑筛选卡。</li>
+        <li><strong>固定席零自动联网</strong>：固定到底栏的教务页在恢复、横滑经过与切入时保持零自动联网、零查询、零认证，仅由本人点击「连接教务系统」后手动发起。</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
+    <td valign="top" width="50%">
+      <h4>原生校园认证与双源应用更新</h4>
+      <ul>
+        <li><strong>直连原生登录</strong>：提供账号密码、6 位短信二次验证、企业微信扫码（仅主动点击后导出相册）与手机号登录，保留官方 WebView 兜底及 WebVPN 扫码。</li>
+        <li><strong>Keystore 加密边界</strong>：默认不保存密码；仅主动勾选并完成全套验证与服务票据回跳后才本机 <code>AES/GCM</code> 加密保存一组账密，且仅限前台查看录播或图书馆时单次自动提交。</li>
+        <li><strong>CNB + GitHub 双源更新</strong>：0.65 起正式双包启用 P-256 签名清单检测、前台断点续传（HTTP 206）、包身份复验与双确认系统安装。</li>
+      </ul>
+    </td>
+    <td valign="top" width="50%">
+      <h4>柔光视觉、Glisse 底栏与无障碍</h4>
+      <ul>
+        <li><strong>Glisse 液态玻璃底栏</strong>：静止态单 Pass 模糊外壳配上下边缘高光；按压或横向拖动由闭式阻尼弹簧驱动 <code>1.06×</code> 零模糊放大透镜 <code>liftedLens</code> 与滑动预览高亮，路由与 Hero 期间暂停采样。</li>
+        <li><strong>原创字体与图标体系</strong>：「今日」「课表」「图书馆」展开大标题采用自研 <strong>B1 Macintosh Skeletal Filled</strong> 矢量轮廓及 <code>1350 ms</code> 逐笔描边；全应用统一 50 个离线 IconMCP SVG 图标。</li>
+        <li><strong>完整降级与适配</strong>：支持 Monet 动态配色、系统字号/整体缩放（<code>320dp</code> + <code>2.0×</code>）、高对比度实底轮廓及减少动画静帧切换。</li>
+      </ul>
+    </td>
+  </tr>
+</table>
 
 ---
 
-## 功能实现与架构
+## 开发进度与演进
 
-应用采用 **Flutter + Riverpod 主工程 + 共享 Java 解析核心 + 受控公开网页脚本 + Android 原生媒体播放组** 的分层混合架构：
+当前 `main` 分支最新公开基线为 **小杏er `0.66 / versionCode 26`**（`v0.66@225bb13`，Flutter `0.66.0+26`，2026-12-14 预发布），主线已启用 `quality` 必过分支保护。
 
-```mermaid
-flowchart LR
-  UI["Flutter UI & Design Tokens<br/>(mobile/lib/ui, design, shaders)"]
-  APP["Riverpod 状态与业务协调<br/>(application, domain, data)"]
-  PLAT["受控桥接与公开网页脚本<br/>(mobile/lib/platform, assets/*.js)"]
-  NATIVE["Android 宿主与原生能力<br/>(mobile/android, WebView, Media3)"]
-  JAVA["7 个共享 Java 核心<br/>(src/cn/bucm/campusprobe)"]
+### 版本与里程碑演进
 
-  UI --> APP
-  APP --> PLAT
-  PLAT --> NATIVE
-  NATIVE --> JAVA
-```
+| 阶段 / 版本 | 主要交付与合入线索 | 验证与当前状态 |
+|---|---|---|
+| **v0.66（当前预发布）** | 课堂直播四阶段优化（[PR #38](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/38) · [PR #39](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/39)）：窗口与录播分离、课程中心复用与失败分类、单路重试与小窗补位、Media3 事件驱动状态同步 | 已合入 `main` 并双源预发布；宿主全量、14 项模拟器 Media3 合成测试及 0.65→0.66 升级验证通过；物理真机实播待校方开播后验 |
+| **v0.65 & CNB 更新体系** | Android 应用内更新 U1–U5（[PR #36](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/36) · [PR #37](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/37)）：P-256 离线验签清单、前台检查、HTTP 206 断点续传与退后台恢复、授权后二次确认安装 | 已合入 `main`；GitHub 归档 + CNB 正式清单序号 3 线上可用；模拟器双通道升级与暂停恢复通过 |
+| **架构优化 AO-1–AO-7** | 会话代次与清理协调、部分退出重试提示、教务结果绑定、课堂点播/登录恢复/图书馆写后查单/课表导入隔离、原生通道拆分与资源清单校验（[PR #35](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/35)） | 已合入 `main@0b53669`；全量宿主回归、集成测试分析、4 项原生通道隔离测试与 R8 XLS 验证通过 |
+| **v0.64** | Glisse 双状态液态玻璃底栏 LG-1–LG-4（[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31)）+ 轻新课堂 HTTPS 直连直播首版（[PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)） | 已合入 `main@a44b0fc`；`25102RKBEC` 真机与 `Pixel_8_API_36` 底栏视觉评分 94–95/100 |
+| **v0.62–v0.63** | 性能优化首轮与第二轮（[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29)）：1/4 离屏动态背景与 33 ms 共享脉冲、Worker Isolate 大档案处理、成绩按需构建、WebView 延后初始化 | 已合入 `main@6f0451b`；Android 17 真机冷启动 PSS 223.54→171.39 MiB，稳态背景 GPU 192–196 MHz；切周 Raster 与 60/90 Hz 复测见进度文档 |
+| **v0.6–v0.61** | 更名「小杏er」、本科三项教务查询、3/4 席可自选固定底栏、UI 目录 8 域归档与代码结构阶段 1–4B（[PR #23](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/23) · [PR #24](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/24) · [PR #26](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/26)） | 已合入 `main`；模拟器与真机完成校园网/WebVPN 双线教务核验 |
+| **v0.1–v0.5.2** | 共享 Java XLS 核心、录播直取与原生双流播放器、图书馆三级空间选座、原生校园登录、柔光亚克力、B1 艺术字、12 套主题与 `28B-1` 图标 | 已随历次预发布交付；详见[开发进度与下一步](docs/DEVELOPMENT_PLAN.md) |
 
-| 核心模块 | 简要实现机制 |
-|---|---|
-| **课表解析与离线找课** | 复用根目录 `src/` 下 7 个共享 Java 核心（基于 Apache POI HSSF 解析官方二进制 XLS、处理北京时间作息分段与周次），通过 Android 方法通道返回结构化结果；DOM 备用由 `assets/coverage-check.js` 与 `assets/extract.js` 同次校验提取，原子持久化并保留有效备份；`searchCourseOccurrences` 复用教学周与授课分段在本地完成当前学期课名检索。 |
-| **录播直取与多画面播放** | 自动按服务可达性选择校园直连或官方 WebVPN（保留手动切换，不读取 Wi-Fi 名称）；在已认证官方会话内直取完整分页并原子归档。点播时按原学校课程 ID + 录播 ID 核验当次权限与媒体边界，移交 Android 原生 Media3 `ClassroomPlayerGroup` 多路同步解码与单音频焦点管理。 |
-| **受控课堂直播** | `classroom_live_*` 负责课时匹配、学生权限复核与手动认证续接。直播查询使用独立受限 HTTPS 直连会话，与录播 WebVPN 路径隔离。`ClassroomPlayerGroup` 复用原生纹理、画面选择和音频焦点管理，并处理实时起播、恢复和下播。 |
-| **图书馆三级空间选座** | L1/L2 仅同源只读拉取 `/ic-web/seatMenu` 构建楼层与区域模型，进入 L3 后按需加载座位并依据归一化坐标与 `1.72:1` 校方画布比例等比布局（缺坐标自动回落可搜网格）；预约/取消由学校平台校验资格与余位，仅在用户确认后单次提交。 |
-| **Glisse 双状态底栏与无障碍** | `GlassNavigation` 和 `AppLiquidGlass` 管理单 Pass 静止外壳、独立 `liftedLens`、闭式阻尼弹簧和滑动预览高亮。`AppVisualPolicy` 统一处理高对比度、减少动画与关闭模糊，转场由 `BackdropSuspensionScope` 暂停采样。 |
-| **界面与大档案性能** | 首轮优化已缩小录播状态更新范围、限制双路播放小窗画质并按需回收图书馆 WebView。第二轮将多数动态背景的离屏贴图宽高降为原画面的 1/4，稳态共用 33 ms 脉冲。大课表及录播目录交由 Worker Isolate 处理，录播角标复用内存索引。固定底栏复用滤镜，成绩、考试和体测结果使用 Sliver 按需构建。WebView 首用前由主线程守卫禁用调试，课表切周、选座布局、找课与录播时间线减少重复计算。 |
-
-设计改动时，先用[项目架构设计规范](docs/ARCHITECTURE_STANDARDS.md)确定职责、提交条件和清理责任，再从[架构与复用索引](docs/ARCHITECTURE.md)查找已有实现。专项规则见[课堂协议与恢复](docs/CLASSROOM.md)、[播放器与来源](docs/PLAYER.md)和[界面与交互规范](DESIGN.md)。
+> [!NOTE]
+> **持续待验与未开放范围**
+> - **独立待验**：原生校园登录阶段 5（24h/72h/7 天自然跨天复用、直连扫码与手机号真机实测）、活跃校方直播物理真机整版实播、图书馆物理真机提交/取消、完整 TalkBack 与系统预测返回、以及正式生产签名建立（跟踪清单见 [DEVELOPMENT_PLAN](docs/DEVELOPMENT_PLAN.md#独立待验与待确认事项)）。
+> - **当前未开放**：WebVPN 直播、校方观看记录上报、线上互动、图书馆其他业务、课程提醒、社区、视频离线下载、后台播放及 iOS / Windows 交付。
 
 ---
 
 ## 下载安装
 
-**小杏er 0.66 已预发布，适用于 Android 8.0 及以上。** 从 0.65 升级或检查新版本，请看[应用内更新](#应用内更新)。
+**小杏er 0.66 已预发布，适用于 Android 8.0 及以上（API 26+）。** 若已安装 0.65，可直接在应用内升级，详见[应用内更新](#应用内更新)。
 
-| 安装包 | 适用场景 | 下载链接 |
-|---|---|---|
-| **正常版（release）** | 日常使用，关闭测试诊断与测试入口 | [下载 0.66 正常版 APK](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.66/campus-schedule-0.66-android-release.apk) |
-| **测试版（debug）** | 问题排查，内置可复制、可清空的白名单内存诊断 | [下载 0.66 测试版 APK](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.66/campus-schedule-0.66-android-debug.apk) |
+| 安装包类型 | 适用场景 | 大小 | CNB 国内直连（推荐） | GitHub 归档 |
+|---|---|---|---|---|
+| **正常版（release）** | 日常使用，关闭测试诊断与测试入口 | ~67.8 MB | [CNB 下载 0.66 正常版](https://cnb.cool/xiaoxinger/releases/-/releases/download/v0.66/campus-schedule-0.66-android-release.apk) | [GitHub 下载 0.66 正常版](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.66/campus-schedule-0.66-android-release.apk) |
+| **测试版（debug）** | 问题排查，内置可复制、可清空的白名单内存诊断 | ~176.4 MB | [CNB 下载 0.66 测试版](https://cnb.cool/xiaoxinger/releases/-/releases/download/v0.66/campus-schedule-0.66-android-debug.apk) | [GitHub 下载 0.66 测试版](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.66/campus-schedule-0.66-android-debug.apk) |
 
-[CNB 国内下载](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.66) · [GitHub 发布页与 SHA-256 校验文件](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.66) · [0.66 详细版本说明](docs/releases/0.66.md) · [完整变更记录](CHANGELOG.md)
+[CNB 发布页](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.66) · [GitHub 发布页与 SHA-256 校验文件](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.66) · [0.66 详细版本说明](docs/releases/0.66.md) · [完整变更记录](CHANGELOG.md)
 
 > [!TIP]
-> 两包均启用录播目录直取，包名与兼容开发签名相同。手动安装可在同签名的两种构建间切换，应用内更新只推荐同类型版本。早期 Java 原型使用不同包名。
+> 两包均启用录播目录直取，包名（`cn.bucm.campus_schedule`）与兼容开发签名相同。手动安装可在同签名的两种构建间切换，应用内更新仅推荐同类型版本；早期 Java 原型使用不同包名。
 
 ### 应用内更新
 
@@ -197,39 +232,71 @@ flowchart LR
 
 ---
 
-## 安全与验证范围
+## 技术架构
+
+应用采用 **Flutter + Riverpod 分层主工程 + 共享 Java 解析核心 + 受控公开网页脚本 + Android 原生媒体与验签组件** 的混合架构：
+
+```mermaid
+flowchart LR
+  UI["Flutter UI & Design Tokens<br/>(mobile/lib/ui, design, shaders)"]
+  APP["Riverpod 状态 · 协调器 · 更新模块<br/>(application, domain, data)"]
+  PLAT["受控桥接与公开网页脚本<br/>(mobile/lib/platform, assets/*.js)"]
+  NATIVE["Android 宿主 · Media3 · Keystore · 验签<br/>(mobile/android, WebView)"]
+  JAVA["7 个共享 Java 核心<br/>(src/cn/bucm/campusprobe)"]
+
+  UI --> APP
+  APP --> PLAT
+  PLAT --> NATIVE
+  NATIVE --> JAVA
+```
+
+| 核心模块 | 实现机制与架构职责 |
+|---|---|
+| **课表解析与离线找课** | 复用根目录 `src/` 下 7 个共享 Java 核心（基于 Apache POI HSSF 解析官方二进制 XLS、处理北京时间作息分段与周次），通过方法通道返回结构化结果；`ScheduleImportCoordinator` 管理 DOM 备用提取、轮询取消与学期起点，原子持久化并保留有效备份；`searchCourseOccurrences` 在本地完成当前学期检索。 |
+| **录播直取与多画面播放** | 按服务可达性自动选择校园直连或官方 WebVPN（保留手动切换，不读取 Wi-Fi 名称）；`ClassroomImportCoordinator` 与 `ClassroomCourseController` 协调完整分页原子归档；点播时核验原学校课程 ID + 录播 ID 与当次权限，移交 Android 原生 Media3 `ClassroomPlayerGroup` 多路同步解码与单音频焦点管理。 |
+| **受控课堂直播（0.66 升级）** | `ClassroomLiveController` 与隔离受限 HTTPS 直连会话隔离录播 WebVPN 路径，分离直播窗口与录播进度、复用课程中心并细分失败类型；原生侧支持单路重试、小窗自动升为主画面、2 秒持续缓冲音频移交及 Media3 事件驱动状态通知。 |
+| **图书馆三级空间选座** | L1/L2 仅同源只读拉取 `/ic-web/seatMenu` 构建楼层与专绘示意图；进入 L3 后按需加载座位并按 `1.72:1` 校方画布比例映射（缺坐标自动回落可搜网格）；`LibrarySeatQueries` 将预约/取消确认绑定到当前会话与查询，中断后只读查单不自动重发写操作。 |
+| **本科教务与原生校园认证** | `TeachingQueryView` 复用双线路顶栏胶囊、结果请求绑定与按视口构建；直连原生登录支持密码、短信、扫码与手机号，`CampusLoginRecovery` 严控前台录播/图书馆单次恢复边界，退出清理支持部分失败复核与重试。 |
+| **Glisse 底栏与两轮性能优化** | `GlassNavigation` 与 `AppLiquidGlass` 管理单 Pass 静止外壳、闭式阻尼弹簧 `liftedLens` 与 `BackdropSuspensionScope` 转场暂停；第二轮优化采用 1/4 离屏背景贴图与 33 ms 共享脉冲、Worker Isolate 大档案处理、角标内存索引及首用前主线程 WebView 守卫。 |
+| **CNB 双源更新与架构治理** | `UpdateManifestVerifier` 与客户端更新模块实现 P-256 离线签名校验、环境/构建隔离、HTTP 206 断点续传及安装前双重核验；AO-1–AO-7 拆解原生通道并建立 `flutter_sources.py` 资源一致性检验。 |
+
+设计改动须先查[项目架构设计规范](docs/ARCHITECTURE_STANDARDS.md)与[架构与复用索引](docs/ARCHITECTURE.md)；专项协议见[课堂协议与恢复](docs/CLASSROOM.md)、[播放器与来源](docs/PLAYER.md)和[界面与交互规范](DESIGN.md)。
+
+---
+
+## 安全与验证边界
 
 > [!IMPORTANT]
 > **认证与数据保护底线**
-> - 本人在 App 原生校园登录页或学校官方页面完成认证。主动勾选并完成校方验证后，App 才在 Android Keystore 保护下保存一组账密，可在「隐私与数据」独立清除。录播和图书馆仅在本人前台查看且需要重新认证时，使用保存的账密提交一次。验证码仅用于本次验证，认证不经开发者服务器。
-> - 始终保持正常 TLS 校验、逐跳域名与媒体路径检查；自动网络路径按服务可达性判断，**不读取 Wi-Fi 名称**或申请位置权限。
-> - 课表、录播目录及续播元数据保存在本机。成功退出学校会话后，已保存的账密、录播上下文与续播进度会清除，离线课表保留。若提示「退出未完成」，部分数据可能已清除。请再次点击「退出学校会话」并确认重试。
-> - 测试诊断仅在 `debug` 包内存中保留阶段、类别、计数和耗时，不含学校地址、课程或认证内容，不自动上传。
+> - 认证全部由本人在 App 直连原生校园登录页或学校官方页面完成；仅当本人主动勾选并完成全套验证与服务票据回跳后，才通过 Android Keystore（`AES/GCM/NoPadding`）加密保存一组账密，并在「隐私与数据」提供独立清除入口；**不保存短信/图形验证码或二维码原图**，认证不经开发者服务器。
+> - 始终保持正常 TLS 校验、逐跳域名与媒体路径白名单校验；**不读取 Wi-Fi 名称**或申请位置权限。
+> - 课表、录播目录与本机续播元数据保存在本地；退出学校会话时清除已保存账密、录播上下文、续播进度与学校会话并保留离线课表，部分失败时明确提示并支持重试。
+> - 诊断记录仅在 `debug` 包内存中保留脱敏阶段、类别、计数与耗时，不含学校地址、课程或凭据，不自动上传。
 
 ### 验证状态概览
 
 | 维度 | 已有验证证据 | 仍待独立验证 |
 |---|---|---|
-| **课表、导入与找课** | 官方 XLS 与稳定 DOM 各 31 条整学期逐项对照（0 差异）、单周切换保护、WebVPN 扫码回跳后手动继续导入、隔离 R8 XLS 实测、学期内离线找课 | 「无课表课程」独立列表待产品确认 |
-| **校园认证** | 真机原生密码与短信、本机加密保存、图书馆使用保存账密接续短信并恢复楼层查询 | 直连 CAS 扫码与手机号、录播自然失效后的重登、长期会话采样 |
-| **本科教务查询** | 模拟器和真机验证校园网直连与学校 WebVPN，全部学期课程成绩 47 条与校方逐字段核对 | 非空期末考试、真实课程成绩分页、有值体测单项及补测和免测样本 |
-| **轻新课堂录播及直播** | 录播的校园直连目录、WebVPN 回跳、双流与续播已有验证，录播真机听音和完整课时已通过。直播阶段 0–4 已完成宿主检查、8/8 原生媒体模拟器检查、双预览包和授权非直播校方会话验证 | 活跃校方直播与物理真机实播待实际开播。录播仍待覆盖水印组合、门户直连回跳、自然会话失效恢复和 7 天跨天会话 |
-| **图书馆座位预约** | 模拟器真实校园会话下通过原生提交、非空查单、原生取消、三级空间示意图、双视图及退出会话清理 | 物理真机提交、查单与取消 |
-| **首轮性能优化** | 已合入主线。Android 17 真机 Release 合成样本覆盖分档小窗播放、图书馆 WebView 驻留与固定底栏成绩列表 | 各网络及设备组合的性能、实播功耗及长时驻留 |
-| **第二轮性能优化** | 已合入主线。Android 17 真机 120 Hz 隔离 Release 合成对照中，三个稳态背景 GPU 均频由约 827–1,004 MHz 降至 192–196 MHz，冷启动总 PSS 由 223.54 降至 171.39 MiB，固定底栏 400 条成绩滚动的 Raster p95 由 8.80 降至 7.32 ms。切周 UI p99 下降，Raster p95 与超预算帧占比上升 | 60/90 Hz 同档切周与滚动、动态背景视觉连续性目检和长时温升、首次打开真实学校页面 |
-| **Glisse 液态玻璃底栏** | LG-1–LG-4 已获审核。`25102RKBEC`（Android 17，120 Hz Impeller Vulkan）配对合成实测及视觉评分 94/100。`Pixel_8_API_36` 上的 LG-4 合成视觉评分 95/100 | 更多设备与刷新率组合的独立验证 |
-| **界面与无障碍** | 柔光亚克力、液态玻璃阶段 1–3、`0.41.1` 转场黑块修复、B1 艺术标题及 `0.42` 新启动图标已有验证记录 | 更多真机 Vulkan 渲染样本、完整 TalkBack、系统预测返回预览与取消 |
+| **课表、导入与找课** | 官方 XLS 与稳定 DOM 各 31 条整学期逐项对照（0 差异）、单周切换保护、WebVPN 回跳后手动继续导入、隔离 R8 XLS 实测、学期内离线找课 | 「无课表课程」独立列表待产品确认 |
+| **校园认证与退出清理** | 真机原生密码与短信、本机加密保存、图书馆复用账密接续短信并恢复查询；AO-2/AO-4/AO-7 隔离清理与部分失败重试覆盖 | 直连 CAS 扫码与手机号真机实测、录播自然失效重登、7 天自然跨天会话、设备端模拟清理失败 |
+| **本科教务查询** | 模拟器与真机完成校园网直连及学校 WebVPN 双线验收，全部学期课程成绩 47 条与校方逐字段核对 | 非空期末考试、真实多页课程成绩分页、有值体测单项及补测/免测样本 |
+| **轻新课堂录播与直播** | 录播校园直连、WebVPN 回跳、真机听音与完整课时已通过；0.66 直播四阶段完成宿主全量（830 默认 + 24 直取）、14 项模拟器 Media3 合成测试，前三阶段含模拟器校方实播短测 | 活跃校方直播与物理真机整版实播（含第四阶段代码）；录播水印组合、门户直连回跳、自然失效恢复与 7 天跨天 |
+| **图书馆座位预约** | 模拟器真实校园会话下通过原生提交、非空查单、原生取消、L1–L3 三级空间示意图、双视图与退出会话清理 | 物理真机提交、查单与取消 |
+| **CNB 双源与应用内更新** | 0.66 双包完成 CNB 206 分段回读一致性、清单序号 3 P-256 验签；独立模拟器完成 0.65→0.66 应用内检查、下载、两次退后台暂停恢复（11%/55%）、校验、系统授权双确认及覆盖升级 | 物理真机线上应用内完整升级、弱网与多运营商长链实测 |
+| **两轮性能优化** | Android 17 真机 120 Hz 隔离 Release 合成对照：稳态背景 GPU 均频 827–1,004 → 192–196 MHz，冷启动总 PSS 223.54 → 171.39 MiB，固定底栏 400 条成绩滚动 Raster p95 8.80 → 7.32 ms | 60/90 Hz 同档切周与滚动复核、Phase 1C 动态背景视觉连续性目检、长时温升与首次打开真实学校页面 |
+| **Glisse 液态玻璃底栏** | LG-1–LG-4 均获审核通过；`25102RKBEC`（Android 17 / 120 Hz Impeller Vulkan）配对合成实测视觉评分 94/100，`Pixel_8_API_36` 上 LG-4 合成视觉评分 95/100 | 更多机型与刷新率组合独立验证 |
+| **界面与无障碍** | 柔光亚克力、B1 艺术标题、`28B-1` 图标、`0.41.1` 转场黑块修复及窄屏/2.0× 大字/高对比合成预览持续覆盖 | 更多真机 Vulkan 样本、完整 TalkBack 朗读、系统预测返回预览与取消 |
 
-精确源码 SHA、CI 记录、双包核验与各阶段实测证据见 [STATUS](docs/STATUS.md)、[第二轮真机对照](docs/STATUS.md#性能优化第二轮真机合并验收)、[0.66 发布说明](docs/releases/0.66.md) 与 [当前开发进度](docs/DEVELOPMENT_PLAN.md)。
+精确源码 SHA、CI 运行记录、双包摘要与各阶段详细对照数据见 [STATUS](docs/STATUS.md)、[0.66 发布验证](docs/STATUS.md#066-发布验证)、[第二轮真机对照](docs/STATUS.md#性能优化第二轮真机合并验收)、[0.66 发布说明](docs/releases/0.66.md) 与 [当前开发进度](docs/DEVELOPMENT_PLAN.md)。
 
 ---
 
 ## 开发与构建
 
-Flutter SDK 固定为 `3.47.9`（引擎提交 `c197ca5199e9ee5661e865596c9c07294dfab51c`）。根目录**不是 Gradle 工程**，Android 主工程位于 `mobile/android/`；根目录共享 Java 核心与 `AndroidManifest.xml`（唯一版本来源）仍参与构建，请勿删除。
+Flutter SDK 固定为 `3.47.9`（引擎提交 `c197ca5199e9ee5661e865596c9c07294dfab51c`），Windows 命令行统一使用 PowerShell 7（`pwsh`）。根目录**不是 Gradle 工程**，Android 主工程位于 `mobile/android/`；根目录 7 个共享 Java 核心与 `AndroidManifest.xml`（唯一版本来源）仍参与构建，请勿删除。
 
 ```powershell
-# 1. 校验锁定依赖并同步共享核心与公开资产
+# 1. 校验锁定依赖并同步共享 Java 核心与公开网页资产
 python scripts/dependencies.py
 python scripts/prepare_flutter.py
 
@@ -244,7 +311,7 @@ python scripts/check.py --module classroom --direct-catalog
 ```
 
 <details>
-<summary><b>展开查看：工程结构、发布构建命令、分支说明与完整文档索引</b></summary>
+<summary><b>展开查看：工程结构、双包构建命令与分支说明</b></summary>
 
 ### 工程结构
 
@@ -252,25 +319,27 @@ python scripts/check.py --module classroom --direct-catalog
 mobile/                      Flutter Android 主应用、着色器与合成测试
 src/cn/bucm/campusprobe/     7 个共享 Java XLS / 作息 / 媒体核心
 assets/                      受控公开网页脚本与第三方许可
-scripts/                     依赖准备、分层检查与双包构建核验工具
-design/                      品牌图标与离线 IconMCP SVG 素材
+scripts/                     依赖准备、分层检查、更新签名与双包构建核验工具
+design/                      品牌图标（28B-1）与 50 个离线 IconMCP SVG 素材
 docs/                        生效需求、进度、架构、验证证据、发布记录与界面预览
 AndroidManifest.xml          应用唯一版本来源
 ```
 
 ### 双包构建与 CI 说明
 
-- **发布候选检查**：运行 `python scripts/check.py --all` 并补齐专项验证。
-- **双包构建**（在 `mobile/` 目录顺序执行，避免插件注册表冲突）：
+- **发布候选检查**：运行 `python scripts/check.py --all` 并补齐 Android 宿主、R8 XLS 与 Media3 专项验证。
+- **双包构建**（在 `mobile/` 目录顺序执行，避免插件注册表冲突；正式发布双包另按 [双包规范](docs/BUILD_VARIANTS.md) 传入 U5 更新公钥配置）：
   - 正常版：`flutter build apk --release --dart-define=CAMPUS_DIRECT_CATALOG=true --dart-define=CAMPUS_TEST_DIAGNOSTICS=false`
   - 测试版：`flutter build apk --debug --dart-define=CAMPUS_DIRECT_CATALOG=true --dart-define=CAMPUS_TEST_DIAGNOSTICS=true`
-- Windows 建议将 pub 缓存与工程置于同盘，本地依赖源与锁文件匹配；GitHub Actions 按分支分层检查，详情见 [Flutter 开发说明](docs/FLUTTER.md) 与 [双包规范](docs/BUILD_VARIANTS.md)。
+- Windows 建议将 pub 缓存与工程置于同盘，CI 按分支分层执行检查，详情见 [Flutter 开发说明](docs/FLUTTER.md) 与 [双包规范](docs/BUILD_VARIANTS.md)。
 
 ### 分支说明
 
-- `main` 为 Flutter Android 主线。预发布 `v0.6` 将应用更名为「小杏er」，新增本科教务查询。
+- `main`：经审核的 Flutter Android 主线，已启用 `quality` 必过保护。
 - [`codex/legacy-java-prototype`](https://github.com/zhihaorao8-web/bucm-campus-prototype/tree/codex/legacy-java-prototype)：早期 Java 测试原型，固定保留原主线 `611ec8e` 与历史发布附件。
-- 日常功能迭代在独立工作分支推进，阶段进展见 [当前开发进度](docs/DEVELOPMENT_PLAN.md)。
+- 日常功能与结构迭代在独立工作分支推进，阶段进展见 [当前开发进度](docs/DEVELOPMENT_PLAN.md)。
+
+</details>
 
 ### 文档索引
 
@@ -284,8 +353,8 @@ AndroidManifest.xml          应用唯一版本来源
 | **调研与验收方法** | [教务查询调研](docs/research/TEACHING_QUERIES.md) · [会话跨天验证](docs/research/SESSION_LONGEVITY_TEST.md) · [播放器验收](docs/research/PLAYER_ACCEPTANCE.md) |
 | **版本与历史资料** | [更新日志](CHANGELOG.md) · [历版说明与复盘](docs/releases/) · [原始需求](docs/requirements/) · [A–F 优化台账](docs/MAINTENANCE_PLAN.md) · [早期 UI 验证](docs/research/UI_VALIDATION.md) |
 
-</details>
-
 ---
 
+<div align="center">
 <sub>本项目为非官方研究与个人使用预发布，不代表学校开放了第三方 API 或正式单点登录接入。仓库与 CI 仅允许合成样本，真实课程、截图、HAR、学校会话、设备标识及签名密钥均不提交。</sub>
+</div>
