@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 132" width="1200" height="132" role="img" aria-label="小杏er 当前版本与实测指标摘要">
+  <defs>
+    <linearGradient id="cardBg1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E1715" />
+      <stop offset="100%" stop-color="#161314" />
+    </linearGradient>
+    <linearGradient id="cardBg2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#121B2B" />
+      <stop offset="100%" stop-color="#0F1521" />
+    </linearGradient>
+    <linearGradient id="cardBg3" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#121F1A" />
+      <stop offset="100%" stop-color="#0F1714" />
+    </linearGradient>
+    <linearGradient id="cardBg4" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1A1629" />
+      <stop offset="100%" stop-color="#13111E" />
+    </linearGradient>
+  </defs>
+
+  <g font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <rect x="8" y="8" width="287" height="116" rx="20" fill="url(#cardBg1)" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="1" />
+    <rect x="30" y="24" width="22" height="4" rx="2" fill="#E08663" />
+    <text x="60" y="29.5" font-size="10.5" font-weight="600" letter-spacing="1.0" fill="#B8988C">RELEASE</text>
+    <text x="30" y="68" font-size="30" font-weight="700" fill="#F4F6FA">v0.66</text>
+    <text x="30" y="92" font-size="12.5" font-weight="600" fill="#DCE2EC">最新公开预发布 · code 26</text>
+    <text x="30" y="110" font-size="11" font-weight="400" fill="#95A0B0">CNB + GitHub 双源 · P-256 签名更新</text>
+
+    <rect x="307" y="8" width="287" height="116" rx="20" fill="url(#cardBg2)" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="1" />
+    <rect x="329" y="24" width="22" height="4" rx="2" fill="#6BA4FF" />
+    <text x="359" y="29.5" font-size="10.5" font-weight="600" letter-spacing="1.0" fill="#89A2C7">120 HZ GPU</text>
+    <text x="329" y="68" font-size="30" font-weight="700" fill="#F4F6FA">192 MHz</text>
+    <text x="329" y="92" font-size="12.5" font-weight="600" fill="#DCE2EC">真机稳态背景 GPU 均频</text>
+    <text x="329" y="110" font-size="11" font-weight="400" fill="#95A0B0">较优化前 827–1,004 MHz 显著回落</text>
+
+    <rect x="606" y="8" width="287" height="116" rx="20" fill="url(#cardBg3)" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="1" />
+    <rect x="628" y="24" width="22" height="4" rx="2" fill="#5EE0A8" />
+    <text x="658" y="29.5" font-size="10.5" font-weight="600" letter-spacing="1.0" fill="#84B39E">COLD START PSS</text>
+    <text x="628" y="68" font-size="30" font-weight="700" fill="#F4F6FA">171.4 MiB</text>
+    <text x="628" y="92" font-size="12.5" font-weight="600" fill="#DCE2EC">真机冷启动总内存占用</text>
+    <text x="628" y="110" font-size="11" font-weight="400" fill="#95A0B0">WebView 延后初始化（原 223.5 MiB）</text>
+
+    <rect x="905" y="8" width="287" height="116" rx="20" fill="url(#cardBg4)" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="1" />
+    <rect x="927" y="24" width="22" height="4" rx="2" fill="#A78BFA" />
+    <text x="957" y="29.5" font-size="10.5" font-weight="600" letter-spacing="1.0" fill="#9E92C2">LIVE SYNC</text>
+    <text x="927" y="68" font-size="30" font-weight="700" fill="#F4F6FA">0 次</text>
+    <text x="927" y="92" font-size="12.5" font-weight="600" fill="#DCE2EC">直播稳态 30s 冗余状态回包</text>
+    <text x="927" y="110" font-size="11" font-weight="400" fill="#95A0B0">0.66 Media3 事件驱动（原 75 次）</text>
+  </g>
+</svg>
