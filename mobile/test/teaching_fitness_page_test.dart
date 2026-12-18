@@ -1015,6 +1015,20 @@ void main() {
         if (previous != null) {
           addTearDown(() => InAppWebViewPlatform.instance = previous);
         }
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(
+          CampusNativeLogin.channel,
+          (call) async => call.method == 'teachingConsent'
+              ? {'hasSaved': false, 'enabled': false, 'generation': 0}
+              : null,
+        );
+        addTearDown(
+          () => messenger.setMockMethodCallHandler(
+            CampusNativeLogin.channel,
+            null,
+          ),
+        );
 
         tester.view.physicalSize = const Size(390, 900);
         tester.view.devicePixelRatio = 1;

@@ -4,6 +4,13 @@
 
 ## 当前总览
 
+### 2026-12-18 教务前台恢复 P2
+
+- **前台主动连接接入。** [teaching_query_view.dart](../mobile/lib/ui/teaching/teaching_query_view.dart) 已接入考试安排、课程成绩、体测查询的本人前台主动直连连接，并新增非阻塞元数据读取 `CampusNativeLogin.teachingConsentForRecovery`。连接优先复用有效会话（有效时零授权查询、零取密）；仅在直连连接返回 `TeachingQueryStatus.login` 且页面处于前台活动路由、Android 平台且独立授权有效时自动打开 `CampusLoginPage` 尝试单次恢复；登录返回后仅重新连接准备可选学期，不自动提交查询，且不再触发二次恢复。取消、撤销授权、切换嵌入页签、退后台、路由遮挡、清除会话与官方页返回均不会触发自动恢复。
+- **范围隔离与文案同步。** 固定页预建/恢复/切入、未授权或未保存账密、WebVPN 线路、查询期失效、课表导入和「更多 → 校园账号登录」均保持零自动恢复、零借用教务授权。已同步「隐私与数据」开关及确认弹窗与登录表单勾选说明，移除 P1 临时「尚未接入自动登录」占位文案。
+- **本机检查。** `python scripts/check.py --changed --base HEAD --direct-catalog` 通过：文档检查（760 个本地路径、276 个标题链接）、工具测试 63 项、Java 5 组、Node 15 组、Flutter 静态分析无问题、默认 853 通过 / 16 跳过、直取 24 通过。新增 [teaching_recovery_test.dart](../mobile/test/teaching_recovery_test.dart)（6 组综合用例）并登记至 `scripts/check_plan.py`（`ui` 与 `auth-recovery`）。另通过 `python scripts/check.py --flow auth-recovery` 与最终 `python scripts/check.py --module docs` 检查。本阶段未修改 Android 原生 Java/Gradle 代码。
+- **待验证。** 未构建或安装 P2 APK，未在模拟器/真机上验证 Android Keystore 与真实学校会话自然失效及跨天恢复；集成真机对照与跨天记录留到 P3。
+
 ### 2026-12-18 教务前台恢复 P1
 
 - **独立授权。** 「隐私与数据 → 学校会话」新增教务查询单独授权，默认关闭，开启需确认，关闭保留账密。授权绑定本次保存的加密文件。旧安装不会自动获得授权，重存、换号、清除或退出后需重新确认。明文账密不进入授权设置页。授权状态异常或迟到时拒绝恢复。

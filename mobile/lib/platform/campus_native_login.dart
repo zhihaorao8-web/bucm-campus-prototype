@@ -241,6 +241,37 @@ class CampusNativeLogin {
   }
 
   /// A metadata check cannot hold up credential submission or clearing.
+  static Future<TeachingRecoveryConsent?> teachingConsentForRecovery() async {
+    final epoch = _teachingEpoch;
+    try {
+      final data = await channel
+          .invokeMapMethod<Object?, Object?>('teachingConsent')
+          .timeout(CampusLoginPolicy.asyncReadinessTimeout);
+      final saved = data?['hasSaved'];
+      final enabled = data?['enabled'];
+      final generation = data?['generation'];
+      if (epoch != _teachingEpoch ||
+          saved is! bool ||
+          enabled is! bool ||
+          generation is! int ||
+          generation < 0 ||
+          !saved ||
+          !enabled) {
+        return null;
+      }
+      final consent = TeachingRecoveryConsent._(
+        saved,
+        enabled,
+        generation,
+        epoch,
+      );
+      return consent.authorized ? consent : null;
+    } on Exception {
+      return null;
+    }
+  }
+
+  /// A metadata check cannot hold up credential submission or clearing.
   static Future<bool> hasSavedForRecovery() async {
     final expected = _revision;
     try {

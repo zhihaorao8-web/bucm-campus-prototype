@@ -250,7 +250,7 @@ void main() {
       expect(tester.widget<MiuixSwitchPreference>(toggle).enabled, isTrue);
       expect(tester.widget<MiuixSwitchPreference>(toggle).value, isFalse);
       expect(find.textContaining('考试安排、课程成绩和体测查询'), findsOneWidget);
-      expect(find.textContaining('暂不触发自动登录'), findsOneWidget);
+      expect(find.textContaining('登录后仅准备学期'), findsOneWidget);
 
       // Cancel confirmation dialog does not write.
       await tester.tap(toggle);
@@ -258,8 +258,8 @@ void main() {
       expect(find.text('开启教务查询单独授权？'), findsOneWidget);
       expect(find.textContaining('每次至多提交一次'), findsAtLeastNWidgets(1));
       expect(find.textContaining('短信等学校验证仍由本人完成'), findsOneWidget);
+      expect(find.textContaining('登录后仅准备可选学期'), findsOneWidget);
       expect(find.textContaining('不覆盖课表导入、通用登录或 WebVPN'), findsOneWidget);
-      expect(find.textContaining('尚未接入教务自动登录'), findsOneWidget);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
 
@@ -280,8 +280,11 @@ void main() {
       expect(consentReads, greaterThan(readsBeforeEnable));
       expect(tester.widget<MiuixSwitchPreference>(toggle).value, isTrue);
       expect(tester.widget<MiuixSwitchPreference>(toggle).enabled, isTrue);
-      expect(find.textContaining('已保存授权（尚未接入自动登录）'), findsOneWidget);
-      expect(find.text('已保存教务查询授权，当前尚未接入自动登录'), findsOneWidget);
+      expect(
+        find.textContaining('已开启。仅限本人前台主动连接直连考试安排、课程成绩和体测查询'),
+        findsOneWidget,
+      );
+      expect(find.text('已开启教务查询单独授权'), findsOneWidget);
 
       // Turning off revokes teaching consent alone without clearing saved credentials.
       await tester.tap(toggle);
@@ -575,7 +578,7 @@ void main() {
 
       expect(tester.widget<MiuixSwitchPreference>(toggle).value, isTrue);
       expect(tester.widget<MiuixSwitchPreference>(toggle).enabled, isTrue);
-      expect(find.text('当前已保存教务查询授权，尚未接入自动登录'), findsOneWidget);
+      expect(find.text('当前已开启教务查询单独授权'), findsOneWidget);
 
       // 3. Exception during revoke with unchanged re-read keeps switch on and reports current state.
       commitBeforeThrow = false;
@@ -711,7 +714,7 @@ void main() {
             node,
             matchesSemantics(
               label:
-                  '教务查询单独授权\n已关闭。仅限本人前台直连考试安排、课程成绩和体测查询，每次至多提交一次，验证由本人完成，不覆盖课表与 WebVPN，当前仅保存授权，暂不触发自动登录',
+                  '教务查询单独授权\n已关闭。仅限本人前台主动连接直连考试安排、课程成绩和体测查询，每次至多提交一次，验证由本人完成，登录后仅准备学期，不覆盖课表与 WebVPN',
               hasToggledState: true,
               isToggled: false,
               hasEnabledState: true,
@@ -734,7 +737,7 @@ void main() {
             tester.getSemantics(toggle),
             matchesSemantics(
               label:
-                  '教务查询单独授权\n已保存授权（尚未接入自动登录）。仅限本人前台直连考试安排、课程成绩和体测查询，每次至多提交一次，验证由本人完成，不覆盖课表与 WebVPN，关闭可单独撤销',
+                  '教务查询单独授权\n已开启。仅限本人前台主动连接直连考试安排、课程成绩和体测查询，每次至多提交一次，验证由本人完成，登录后仅准备学期，不覆盖课表与 WebVPN，关闭可单独撤销',
               hasToggledState: true,
               isToggled: true,
               hasEnabledState: true,

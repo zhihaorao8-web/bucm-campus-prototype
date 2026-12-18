@@ -246,8 +246,8 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
       final confirmed = await _confirm(
         title: '开启教务查询单独授权？',
         detail:
-            '仅限本人在前台直连查询考试安排、课程成绩和体测成绩时使用当前已保存的校园账号密码，每次至多提交一次，短信等学校验证仍由本人完成，不覆盖课表导入、通用登录或 WebVPN。\n\n'
-            '当前阶段仅保存授权状态，尚未接入教务自动登录。清除、替换已保存账密或退出学校会话后需重新授权，可随时关闭单独撤销。',
+            '仅限本人在前台主动连接直连考试安排、课程成绩和体测成绩时使用当前已保存的校园账号密码，每次至多提交一次，短信等学校验证仍由本人完成，登录后仅准备可选学期，不覆盖课表导入、通用登录或 WebVPN。\n\n'
+            '清除、替换已保存账密或退出学校会话后需重新授权，可随时关闭单独撤销。',
         confirmLabel: '确认授权',
       );
       if (!mounted) return;
@@ -300,7 +300,7 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
       } else if (updated.enabled == nextEnabled) {
         showAppNotice(
           context,
-          nextEnabled ? '当前已保存教务查询授权，尚未接入自动登录' : '当前已关闭教务查询单独授权，已保存账密仍保留',
+          nextEnabled ? '当前已开启教务查询单独授权' : '当前已关闭教务查询单独授权，已保存账密仍保留',
         );
       } else {
         showAppNotice(
@@ -323,7 +323,7 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
       return;
     }
     if (nextEnabled) {
-      showAppNotice(context, '已保存教务查询授权，当前尚未接入自动登录', success: true);
+      showAppNotice(context, '已开启教务查询单独授权', success: true);
     } else {
       showAppNotice(context, '已撤销教务查询单独授权，已保存账密仍保留');
     }
@@ -372,10 +372,10 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
       teachingConsentSummary = '需先勾选保存校园账号密码，才可为考试安排、课程成绩和体测直连查询单独授权';
     } else if (teachingConsent.enabled) {
       teachingConsentSummary =
-          '已保存授权（尚未接入自动登录）。仅限本人前台直连考试安排、课程成绩和体测查询，每次至多提交一次，验证由本人完成，不覆盖课表与 WebVPN，关闭可单独撤销';
+          '已开启。仅限本人前台主动连接直连考试安排、课程成绩和体测查询，每次至多提交一次，验证由本人完成，登录后仅准备学期，不覆盖课表与 WebVPN，关闭可单独撤销';
     } else {
       teachingConsentSummary =
-          '已关闭。仅限本人前台直连考试安排、课程成绩和体测查询，每次至多提交一次，验证由本人完成，不覆盖课表与 WebVPN，当前仅保存授权，暂不触发自动登录';
+          '已关闭。仅限本人前台主动连接直连考试安排、课程成绩和体测查询，每次至多提交一次，验证由本人完成，登录后仅准备学期，不覆盖课表与 WebVPN';
     }
     final canClearSchedule = !actionBusy && !widget.demo && hasCourses;
     Widget rowDivider() => Divider(

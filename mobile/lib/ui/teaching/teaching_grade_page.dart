@@ -4,6 +4,7 @@ import '../../application/teaching_query_controller.dart';
 import '../../data/appearance_repository.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/teaching_grade.dart';
+import '../../platform/campus_native_login.dart';
 import '../../platform/teaching_grade_session.dart';
 import '../common/app_icons.dart';
 import '../common/app_theme.dart';
@@ -98,6 +99,7 @@ class TeachingGradePage extends StatelessWidget {
       demo: demo,
       onExitDemo: onExitDemo,
       autoConnect: embedded ? false : autoConnect,
+      purpose: TeachingQueryPurpose.grade,
       embedded: embedded,
       active: active,
       scrollController: scrollController,

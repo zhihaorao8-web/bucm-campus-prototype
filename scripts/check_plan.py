@@ -33,7 +33,7 @@ FLUTTER_TESTS = {
            'app_icons', 'navigation_motion', 'schedule_motion', 'course_interaction',
            'classroom_ui_polish', 'quote_service', 'library_seat_queries', 'campus_login_forms',
            'campus_login_native', 'school_loading_view', 'teaching_exam_page', 'teaching_grade_page',
-           'teaching_fitness_page', 'teaching_consent_settings'),
+           'teaching_fitness_page', 'teaching_consent_settings', 'teaching_recovery'),
 }
 DIRECT_TESTS = ('test/classroom_api_reader_test.dart', 'test/classroom_direct_import_test.dart')
 DEBUG_FLOWS = {
@@ -50,7 +50,7 @@ DEBUG_FLOWS = {
         'host': ('classroom',), 'tests': ('classroom_access', 'classroom_read_progress',
             'classroom_connection', 'classroom_recovery_page', 'classroom_coordinator', 'classroom_api_reader',
             'classroom_name_merge', 'classroom_preparation', 'campus_login_contract', 'campus_login_native',
-            'school_loading_view', 'teaching_consent_settings'),
+            'school_loading_view', 'teaching_consent_settings', 'teaching_recovery'),
         'direct': True,
     },
     'playback-resume': {

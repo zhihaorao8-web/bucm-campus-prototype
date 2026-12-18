@@ -8,6 +8,7 @@ import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/domain/teaching_exam.dart';
 import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
+import 'package:campus_schedule/platform/campus_native_login.dart';
 import 'package:campus_schedule/platform/session_epoch_guard.dart';
 import 'package:campus_schedule/platform/teaching_exam_session.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
@@ -1675,6 +1676,20 @@ void main() {
         if (previous != null) {
           addTearDown(() => InAppWebViewPlatform.instance = previous);
         }
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(
+          CampusNativeLogin.channel,
+          (call) async => call.method == 'teachingConsent'
+              ? {'hasSaved': false, 'enabled': false, 'generation': 0}
+              : null,
+        );
+        addTearDown(
+          () => messenger.setMockMethodCallHandler(
+            CampusNativeLogin.channel,
+            null,
+          ),
+        );
 
         tester.view.physicalSize = const Size(390, 900);
         tester.view.devicePixelRatio = 1;
