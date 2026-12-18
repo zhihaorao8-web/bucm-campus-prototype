@@ -190,6 +190,7 @@ Widget _hostApp(
   List<bool> outcomes, {
   CampusLoginTarget target = CampusLoginTarget.teaching,
   bool recoverSavedCredentials = false,
+  TeachingQueryRecovery? teachingQuery,
 }) => MaterialApp(
   key: UniqueKey(),
   locale: const Locale('zh', 'CN'),
@@ -205,6 +206,7 @@ Widget _hostApp(
               target: target,
               reason: '登录后继续课表操作',
               recoverSavedCredentials: recoverSavedCredentials,
+              teachingQuery: teachingQuery,
             ),
           ),
           child: const Text('打开登录'),
@@ -220,6 +222,7 @@ Future<CampusLoginTestView> _openPage(
   List<bool> outcomes, {
   CampusLoginTarget target = CampusLoginTarget.teaching,
   bool recoverSavedCredentials = false,
+  TeachingQueryRecovery? teachingQuery,
 }) async {
   final before = platform.views.length;
   await tester.pumpWidget(
@@ -227,6 +230,7 @@ Future<CampusLoginTestView> _openPage(
       outcomes,
       target: target,
       recoverSavedCredentials: recoverSavedCredentials,
+      teachingQuery: teachingQuery,
     ),
   );
   await tester.pumpAndSettle();
@@ -1814,6 +1818,187 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
+
+  testWidgets(
+    'teaching recovery needs current consent and an exact query purpose',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+      var enabled = false;
+      mocks.setHandler((call) async {
+        if (call.method == 'teachingConsent') {
+          return {'hasSaved': true, 'enabled': enabled, 'generation': 9};
+        }
+        if (call.method == 'takeForRecovery') {
+          return {'account': _syntheticAccount, 'password': _syntheticPassword};
+        }
+        return null;
+      });
+      final old = await CampusNativeLogin.teachingConsent();
+      enabled = true;
+      final grant = await CampusNativeLogin.teachingConsent();
+      for (final (consent, purpose, url, allowed) in [
+        (old, TeachingQueryPurpose.exam, _teachingCas, false),
+        (grant, TeachingQueryPurpose.exam, '${_teachingCas}other', false),
+        (grant, TeachingQueryPurpose.grade, '$_teachingCas&service=x', false),
+        for (final purpose in TeachingQueryPurpose.values)
+          (grant, purpose, _teachingCas, true),
+      ]) {
+        mocks.credentialCalls.clear();
+        final view = await _openPage(
+          tester,
+          platform,
+          [],
+          recoverSavedCredentials: true,
+          teachingQuery: (purpose: purpose, consent: consent),
+        );
+        var submits = 0;
+        view.controller.execute = (source) => _recoveryExecute(view, source);
+        view.controller.executeAsync = (_, args) {
+          if (args['account'] != null) {
+            submits++;
+            return true;
+          }
+          return {'form': 'password', 'error': 'none'};
+        };
+        view.visit(url);
+        await tester.pump();
+        await tester.pump();
+        view.visit(url);
+        await tester.pump();
+        expect(submits, allowed ? 1 : 0);
+        expect(mocks.credentialCalls.length, allowed ? 1 : 0);
+        if (allowed) {
+          expect(mocks.credentialCalls.single.method, 'takeForRecovery');
+          expect(mocks.credentialCalls.single.arguments, {
+            'target': 'teachingQuery',
+            'purpose': purpose.name,
+            'generation': 9,
+            'address': _teachingCas,
+          });
+        }
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+    },
+  );
+
+  testWidgets('revocation during a teaching read drops its delayed reply', (
+    tester,
+  ) async {
+    final platform = _installWebPlatform();
+    final mocks = _installChannelMocks();
+    final pending = Completer<Object?>();
+    mocks.setHandler((call) async {
+      if (call.method == 'teachingConsent') {
+        return {'hasSaved': true, 'enabled': true, 'generation': 4};
+      }
+      if (call.method == 'takeForRecovery') return pending.future;
+      if (call.method == 'setTeachingConsent') return true;
+      return null;
+    });
+    final grant = await CampusNativeLogin.teachingConsent();
+    final view = await _openPage(
+      tester,
+      platform,
+      [],
+      recoverSavedCredentials: true,
+      teachingQuery: (purpose: TeachingQueryPurpose.grade, consent: grant),
+    );
+    var submits = 0;
+    view.controller.execute = (source) => _recoveryExecute(view, source);
+    view.controller.executeAsync = (_, args) {
+      if (args['account'] != null) submits++;
+      return {'form': 'password', 'error': 'none'};
+    };
+    view.visit(_teachingCas);
+    await tester.pump();
+    expect(mocks.credentialCalls.last.method, 'takeForRecovery');
+    final revoked = CampusNativeLogin.setTeachingConsent(grant, enabled: false);
+    expect(grant.authorized, isFalse);
+    pending.complete({
+      'account': _syntheticAccount,
+      'password': _syntheticPassword,
+    });
+    await tester.pump();
+    expect(await revoked, isTrue);
+    expect(submits, 0);
+    expect(mocks.credentialCalls.last.arguments, {
+      'enabled': false,
+      'generation': 4,
+    });
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+    'stale teaching authorization cannot be reused across storage changes',
+    (tester) async {
+      final mocks = _installChannelMocks();
+      mocks.setHandler(
+        (call) async => call.method == 'teachingConsent'
+            ? {'hasSaved': true, 'enabled': true, 'generation': 5}
+            : null,
+      );
+      for (final change in [
+        () async {
+          await CampusNativeLogin.save(
+            const CampusCredentials(
+              account: _syntheticAltAccount,
+              password: _syntheticNewPassword,
+            ),
+          );
+        },
+        CampusNativeLogin.clear,
+        CampusNativeLogin.clearWithSession,
+      ]) {
+        final grant = await CampusNativeLogin.teachingConsent();
+        expect(grant.authorized, isTrue);
+        await change();
+        expect(grant.authorized, isFalse);
+        expect(
+          await CampusNativeLogin.setTeachingConsent(grant, enabled: true),
+          isFalse,
+        );
+      }
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'setTeachingConsent'),
+        isEmpty,
+      );
+      mocks.setHandler(
+        (_) async => {'hasSaved': false, 'enabled': true, 'generation': 6},
+      );
+      await expectLater(
+        CampusNativeLogin.teachingConsent(),
+        throwsFormatException,
+      );
+    },
+  );
+
+  testWidgets('queued teaching metadata cannot survive a credential clear', (
+    tester,
+  ) async {
+    final mocks = _installChannelMocks();
+    final gate = Completer<bool>();
+    mocks.setHandler((call) async {
+      if (call.method == 'hasSaved') return gate.future;
+      if (call.method == 'teachingConsent') {
+        return {'hasSaved': true, 'enabled': true, 'generation': 1};
+      }
+      return null;
+    });
+    final first = CampusNativeLogin.hasSaved();
+    final metadata = expectLater(
+      CampusNativeLogin.teachingConsent(),
+      throwsFormatException,
+    );
+    final clearing = CampusNativeLogin.clear();
+    gate.complete(true);
+    expect(await first, isFalse);
+    await metadata;
+    await clearing;
+    expect(mocks.credentialCalls.map((c) => c.method), ['hasSaved', 'clear']);
+  });
 
   testWidgets(
     'saved recovery submits once for approved classroom and library entries, handles unavailable and unconfirmed',

@@ -25,6 +25,7 @@ Future<bool> openCampusLogin(
   required CampusLoginTarget target,
   required String reason,
   bool recoverSavedCredentials = false,
+  TeachingQueryRecovery? teachingQuery,
 }) async =>
     await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -32,6 +33,7 @@ Future<bool> openCampusLogin(
           target: target,
           reason: reason,
           recoverSavedCredentials: recoverSavedCredentials,
+          teachingQuery: teachingQuery,
         ),
       ),
     ) ??
@@ -43,11 +45,13 @@ class CampusLoginPage extends StatefulWidget {
     required this.target,
     required this.reason,
     this.recoverSavedCredentials = false,
+    this.teachingQuery,
   });
 
   final CampusLoginTarget target;
   final String reason;
   final bool recoverSavedCredentials;
+  final TeachingQueryRecovery? teachingQuery;
 
   @override
   State<CampusLoginPage> createState() => _CampusLoginPageState();
@@ -283,7 +287,9 @@ class _CampusLoginPageState extends State<CampusLoginPage>
 
   void _credentialsChanged() {
     final read = _recovery.read;
-    if (read != null && CampusNativeLogin.revision != read.credentialRevision) {
+    if (read != null &&
+        (CampusNativeLogin.revision != read.credentialRevision ||
+            read.teachingQuery?.consent.authorized == false)) {
       _interruptSavedRecovery(disableFuture: true, revealPasswordForm: true);
     }
   }
@@ -917,6 +923,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   ) => CampusRecoveryCheck(
     target: widget.target,
     requested: widget.recoverSavedCredentials,
+    teachingQuery: widget.teachingQuery,
     currentDocument: _current(web, document),
     foregroundRoute: _isForegroundAndCurrentRoute,
     method: _method,
@@ -1019,6 +1026,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       web,
       address: address,
       target: read.target,
+      teachingQuery: read.teachingQuery,
       isCurrent: () =>
           mounted &&
           _recovery.canSubmit(

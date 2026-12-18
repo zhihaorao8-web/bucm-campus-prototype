@@ -261,7 +261,7 @@ class _CampusPasswordFormState extends State<CampusPasswordForm> {
                         ),
                       ),
                       subtitle: Text(
-                        '仅保存在此设备，后续只在查看录播或图书馆座位时用于自动登录。学校要求短信验证时，仍需本人完成。',
+                        '仅保存在此设备，当前仅用于查看录播或图书馆座位。教务查询默认不启用，可在「隐私与数据」单独管理授权（尚未接入自动登录）。学校要求短信验证时，仍需本人完成。',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
                           height: 1.45,

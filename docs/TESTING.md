@@ -96,7 +96,7 @@ if ($LASTEXITCODE) { throw '清单回读失败' }
 |---|---|
 | schedule-import | Java XLS、DOM 导航与覆盖检查、`schedule_import_test.dart` 的轮询取消、迟到下载及学期确认、课程模型、差异和存储恢复。登录回跳后再次点击另见 `settings_test.dart`。不操作 Android 设备或真实导出 |
 | classroom-import | 元数据/完整名称→全部来源分页→任务/整组保存；含API及DOM桥，自动跑开启直取专项 |
-| auth-recovery | 访问探测、认证等待/门户/超时、取消/迟到回调、恢复录播目录或重新核对原课时与播放权限。包含直取时序、`campus_login_contract_test.dart`、`campus_login_native_test.dart` 与 `school_loading_view_test.dart` 的录播、图书馆账号密码、短信接续及原生加载视图合成模型 |
+| auth-recovery | 访问探测、认证等待、取消、迟到回调、录播与图书馆单次重登、短信接续及原生加载视图。教务 P1 用 `teaching_consent_settings_test.dart` 与 `campus_login_native_test.dart` 验证独立授权、精确用途、旧快照失效和撤销。另用 `python -m unittest discover -s tests -p test_teaching_consent.py` 在主机 JDK 检查授权绑定和用途，随 tooling 执行。Android Keystore 与真实服务另验。 |
 | playback-resume | 原生准备/移交→路由→续播选择/保存/清理及控制；仅Java传输/JS准备与Dart模拟，不实际解码或访问学校 |
 | storage-recovery | 原子暂存/提交/失败→课表备份→目录旧文件清理→进度/外观；仅合成临时文件 |
 

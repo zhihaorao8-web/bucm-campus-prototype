@@ -49,9 +49,11 @@ final class CampusCredentialStore {
     private static final int GCM_TAG_BYTES = 16;
     private static final int MAX_FILE_BYTES = 16 * 1024;
     private final AtomicFile file;
+    private final AtomicFile teachingGrant;
 
     CampusCredentialStore(Context context) {
         file = new AtomicFile(new File(context.getNoBackupFilesDir(), FILE_NAME));
+        teachingGrant = new AtomicFile(new File(context.getNoBackupFilesDir(), "teaching-consent-v1.enc"));
     }
 
     private static boolean isValid(String account, String password) {
@@ -87,13 +89,46 @@ final class CampusCredentialStore {
             output.write(iv);
             output.write(encrypted);
             file.finishWrite(output);
+            // Even after a crash before deletion, the fresh IV invalidates the old grant.
+            teachingGrant.delete();
         } catch (Exception error) {
             file.failWrite(output);
             throw error;
         }
     }
 
-    synchronized Credentials read() throws Exception {
+    private boolean matchesGrant(SecretKey key, byte[] envelope) throws IOException {
+        return teachingGrant.getBaseFile().length() == TeachingConsent.SIZE
+                && TeachingConsent.valid(key, envelope, teachingGrant.readFully());
+    }
+
+    synchronized boolean teachingEnabled() throws Exception {
+        if (!teachingGrant.getBaseFile().isFile() || !hasSaved()) return false;
+        Key key = keyStore().getKey(KEY_ALIAS, null);
+        return key instanceof SecretKey && matchesGrant((SecretKey) key, file.readFully());
+    }
+
+    synchronized boolean setTeachingEnabled(boolean enabled) throws Exception {
+        if (!enabled) {
+            teachingGrant.delete();
+            return !teachingGrant.getBaseFile().exists();
+        }
+        if (!hasSaved()) return false;
+        Key key = keyStore().getKey(KEY_ALIAS, null);
+        if (!(key instanceof SecretKey)) return false;
+        byte[] grant = TeachingConsent.issue((SecretKey) key, file.readFully());
+        FileOutputStream output = teachingGrant.startWrite();
+        try {
+            output.write(grant);
+            teachingGrant.finishWrite(output);
+        } catch (Exception error) {
+            teachingGrant.failWrite(output);
+            throw error;
+        }
+        return teachingEnabled();
+    }
+
+    synchronized Credentials read(boolean teachingQuery) throws Exception {
         File base = file.getBaseFile();
         if (!base.isFile()) {
             return null;
@@ -124,6 +159,9 @@ final class CampusCredentialStore {
             deleteKeyQuietly();
             return null;
         }
+        // Verify against the exact bytes about to be decrypted, outside the
+        // credential repair path. A damaged grant cannot erase the password.
+        if (teachingQuery && !matchesGrant((SecretKey) key, data)) return null;
         byte[] plain = null;
         try {
             Cipher cipher = Cipher.getInstance(TRANSFORMATION);
@@ -182,9 +220,10 @@ final class CampusCredentialStore {
         } catch (Exception error) {
             keyError = error;
         } finally {
+            teachingGrant.delete();
             file.delete();
         }
-        if (file.getBaseFile().exists()) {
+        if (file.getBaseFile().exists() || teachingGrant.getBaseFile().exists()) {
             throw new IOException("CREDENTIAL_FILE_REMAINS");
         }
         if (keyError != null) {

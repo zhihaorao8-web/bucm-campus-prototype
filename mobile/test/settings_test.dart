@@ -763,6 +763,7 @@ void main() {
       messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (
         call,
       ) async {
+        if (call.method == 'teachingConsent') return null;
         expect(call.method, 'hasSaved');
         reads++;
         return hasSaved;

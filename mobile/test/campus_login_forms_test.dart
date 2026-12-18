@@ -151,10 +151,14 @@ void main() {
       final rememberFinder = find.byKey(
         const ValueKey('campus-password-remember-checkbox'),
       );
+      expect(find.byType(CheckboxListTile), findsOneWidget);
       expect(tester.widget<CheckboxListTile>(rememberFinder).value, isFalse);
       expect(find.text('保存账号密码'), findsOneWidget);
       expect(find.textContaining('仅保存在此设备'), findsOneWidget);
       expect(find.textContaining('录播或图书馆座位'), findsOneWidget);
+      expect(find.textContaining('教务查询默认不启用'), findsOneWidget);
+      expect(find.textContaining('隐私与数据'), findsOneWidget);
+      expect(find.textContaining('尚未接入自动登录'), findsOneWidget);
       expect(find.textContaining('学校要求短信验证时，仍需本人完成'), findsOneWidget);
 
       final accountFinder = find.byKey(
