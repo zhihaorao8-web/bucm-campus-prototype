@@ -4,6 +4,13 @@
 
 ## 当前总览
 
+### 2026-12-18 教务前台恢复 P3 真机初验
+
+- **CI、集成分析与双包核验。** P2 提交 `8d19f6a` 的 [CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/50251723737) 中 `quality` 通过、`dual-preview` 按分支策略跳过；`flutter analyze --no-pub integration_test/pinned_dock_teaching_test.dart integration_test/school_adapter_test.dart` 通过。基于精确源码 `8d19f6a9f58be13f01cc9441900b1ead85235cd3` 顺序构建 0.66（code26）双预览包并通过 `verify_apks.py`（包名 `cn.bucm.campus_schedule`，不含正式更新公钥；Release SHA-256 `61e6eed2389956fe2935810d151ee6e0e1ce64c92b8f5e3d9506befd439fa3e6`，Debug SHA-256 `ea1b98788bf2ccfba8f7dba9519f88f093b461923f60bc9c06a04aa8ffaa2639`）。
+- **物理真机覆盖安装与 Keystore 实机验证。** 在物理 Android 17 手机上保留数据覆盖安装上述 Release 预览包，核对设备端安装包摘要与本地产物一致，首次安装时间 `2026-11-21 13:33:05` 未变。在本人授权会话下核对「应用设置 → 隐私与数据」：原有已保存账密保留（「清除已保存的校园账号密码」可用），旧安装升级后「教务查询单独授权」默认关闭；点击开关弹出确认框，点「取消」保持关闭；点「确认授权」提示开启成功，退出重进仍回读为开启（验证真实 Android Keystore `TeachingConsent` 密文绑定写入与回读）；关闭开关立即提示撤销成功且保留已保存账密；随后重新开启供自然跨天观察。
+- **校园网会话复用对照。** 校园 Wi-Fi 环境下依次连接考试安排（未授权时，67 个可选学期）、课程成绩（开启授权后，68 个可选学期）和体测成绩（开启授权后，9 个可选学期），三项均直接复用当前有效学校会话进入「已就绪」，均未弹出登录页、均未自动提交查询。
+- **未验证边界与观测起点。** 观察期间手机现有教务会话处于有效态，未主动清除会话制造过期。真实学校会话自然隔夜失效后的教务单次自动提交（及可能触发的短信二次验证）和 24h / 72h / 7 天跨天样本，以 UTC+8 `2026-12-18 16:12`（教务查询单独授权开启、沿用现有会话，不冒充签发时间）为观测起点另行采样，见[会话采样方法](research/SESSION_LONGEVITY_TEST.md)。
+
 ### 2026-12-18 教务前台恢复 P2
 
 - **前台主动连接接入。** [teaching_query_view.dart](../mobile/lib/ui/teaching/teaching_query_view.dart) 已接入考试安排、课程成绩、体测查询的本人前台主动直连连接，并新增非阻塞元数据读取 `CampusNativeLogin.teachingConsentForRecovery`。连接优先复用有效会话（有效时零授权查询、零取密）；仅在直连连接返回 `TeachingQueryStatus.login` 且页面处于前台活动路由、Android 平台且独立授权有效时自动打开 `CampusLoginPage` 尝试单次恢复；登录返回后仅重新连接准备可选学期，不自动提交查询，且不再触发二次恢复。取消、撤销授权、切换嵌入页签、退后台、路由遮挡、清除会话与官方页返回均不会触发自动恢复。
