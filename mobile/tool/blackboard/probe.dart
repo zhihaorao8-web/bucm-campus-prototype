@@ -1,0 +1,91 @@
+import 'dart:async';
+
+import 'package:campus_schedule/config/network_policy.dart';
+import 'package:campus_schedule/platform/campus_login_navigation.dart';
+import 'package:campus_schedule/platform/session_epoch_guard.dart';
+
+const host = 'bb.bucm.edu.cn';
+const entry = 'https://$host/webapps/bb-sso-BBLEARN/index.jsp';
+const _allowed = {
+  '/webapps/bb-sso-BBLEARN/index.jsp',
+  '/webapps/bb-social-learning-BBLEARN/execute/mybb',
+  '/webapps/portal/execute/tabs/tabAction',
+  '/webapps/blackboard/execute/launcher',
+  '/webapps/blackboard/execute/announcement',
+  '/webapps/blackboard/execute/courseMain',
+  '/webapps/blackboard/content/listContent.jsp',
+  '/webapps/streamViewer/streamViewer',
+  '/webapps/bb-mygrades-BBLEARN/myGrades',
+  '/webapps/gradebook/do/student/viewGrades',
+  '/webapps/gradebook/do/student/viewAttempts',
+  '/webapps/assessment/review/review.jsp',
+};
+
+bool permitted(String? address) {
+  if (address == null) return false;
+  final uri = Uri.tryParse(address);
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      uri.port != 443 ||
+      uri.userInfo.isNotEmpty ||
+      address.contains(r'\')) {
+    return false;
+  }
+  final authority = RegExp(r'^https://([^/?#]+)').firstMatch(address)?.group(1);
+  if (authority != uri.host && authority != '${uri.host}:443') return false;
+  if (uri.host == host) return _allowed.contains(uri.path);
+  if (!campusCasForm(address)) return false;
+  final services = uri.queryParametersAll['service'];
+  return services != null && services.length == 1 && services.single == entry;
+}
+
+const unknown = '未识别或尚未加载';
+String summary(Object? value) {
+  if (value is! List ||
+      value.isEmpty ||
+      value.skip(1).any((n) => n is! int || n < 0 || n > 10000)) {
+    return unknown;
+  }
+  return switch (value) {
+    ['courses', int n] when n > 0 => '课程 $n',
+    ['catalog', int n] when n > 0 => '测验入口 $n',
+    ['graded', int n] when n > 0 => '已评分 $n',
+    ['attempts', int n] when n > 0 => '复查入口 $n',
+    ['review', int n, int one, int many, int stems]
+        when n > 0 && one + many + stems <= n =>
+      '共$n 单标$one 多标$many 仅题干$stems 待核${n - one - many - stems}',
+    _ => unknown,
+  };
+}
+
+class Observation {
+  Observation({this.timeout = CampusLoginPolicy.asyncReadinessTimeout});
+  final Duration timeout;
+  int _generation = 0;
+  bool _busy = false;
+
+  void cancel() {
+    _generation++;
+    _busy = false;
+  }
+
+  Future<String?> inspect(Future<Object?> Function() read) async {
+    if (_busy) return null;
+    _busy = true;
+    final request = ++_generation;
+    final epoch = schoolSessionEpoch.capture();
+    String result;
+    try {
+      result = summary(await read().timeout(timeout));
+    } on TimeoutException {
+      result = '读取超时';
+    } catch (_) {
+      result = '读取失败';
+    } finally {
+      if (request == _generation) _busy = false;
+    }
+    return request == _generation && schoolSessionEpoch.isCurrent(epoch)
+        ? result
+        : null;
+  }
+}

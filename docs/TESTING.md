@@ -1,6 +1,6 @@
 # 分层测试与排查入口
 
-更新：2026-12-14。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见[版本规范](VERSIONING.md#分支与ci分工)。
+更新：2026-12-19。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见[版本规范](VERSIONING.md#分支与ci分工)。
 
 ## 日常命令
 
@@ -26,6 +26,26 @@ python scripts/check.py --module docs --module tooling
 ```
 
 `--module`、`--flow`、`--changed`、`--all`四选一；无选择时是旧离线检查。`--flutter PATH`可指定Flutter可执行文件，否则先PATH，再找仓库build/toolchain/flutter/bin。dry-run只输出选择理由、测试集合、Flutter命令与设备补验提示，不调用SDK、不创建报告。
+
+## Blackboard P1 独立验证
+
+只在 `mobile/tool/blackboard/` 维护调试入口。正常应用不引用它。准备好[Flutter 环境](FLUTTER.md)后，从 `mobile/` 执行以下 PowerShell 7 命令。第一组仅用合成数据。
+
+```powershell
+dart analyze tool/blackboard
+flutter test --no-pub tool/blackboard
+```
+
+仅本人授权的模拟器前台操作使用第二组。Gradle 的 `-I` 仅本次生效，限定目标并给 debug 包增加后缀。安装前用 SDK 的 aapt 核对包名为 `cn.bucm.campus_schedule.bbprobe`，安装后核对 APK SHA-256。该工具启动时也会核对包名，避免操作常规应用的 WebView 存储。调试产物占用常规构建输出位置，不作分发，后续正常包须重建。
+
+```powershell
+Set-Location android
+.\gradlew.bat -I ../tool/blackboard/isolate.gradle "-Ptarget=tool/blackboard/main.dart" "-Ptarget-platform=android-x64" :app:assembleDebug
+```
+
+1. 启动独立调试包，先用本地 WebView 自检课程、测验、单标、多标、本人选项与答案分离、仅题干及未完成样本。自检通过后进入学校官方认证页，不从桌面迁移会话。调试输出只核对 `BB_P1` 固定状态与匿名计数。
+2. 本人登录后进入课程及测验目录，等页面完成加载再点「读取本页」。不点击开始、继续或重新尝试。另从「我的成绩」进入已评分项目，选定可复查的已完成记录。一次性、限时或不确定的反馈不打开。切换记录后重新读取。
+3. 核对课程入口、测验入口、历次复查入口和题数。单标、多标表示完整答案区中可见的正确标记数，不推断题型或成绩。无答案时仅计题干，未知状态不能视为零题。取消、离开前台或导航时撤下计数。用「退出」结束并清理独立包 Cookie 和 WebStorage。真实验证不进 CI。
 
 ## 模块与检查范围
 

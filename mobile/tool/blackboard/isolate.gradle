@@ -1,0 +1,14 @@
+// Explicit -I only. Keep the probe out of the regular app's WebView profile.
+gradle.beforeProject { p ->
+    if (p.path == ':app') {
+        p.pluginManager.withPlugin('com.android.application') {
+            p.androidComponents.finalizeDsl { dsl ->
+                if (p.findProperty('target') != 'tool/blackboard/main.dart' ||
+                    dsl.defaultConfig.applicationId != 'cn.bucm.campus_schedule') {
+                    throw new GradleException('Unexpected Blackboard probe target')
+                }
+                dsl.buildTypes.debug.applicationIdSuffix = '.bbprobe'
+            }
+        }
+    }
+}

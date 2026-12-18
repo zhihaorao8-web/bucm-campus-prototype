@@ -1,6 +1,6 @@
 # 当前验证概览
 
-更新：2026-12-14。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2026-12-19。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
 ## 当前总览
 
@@ -10,6 +10,16 @@
 | 0.64 的主线起点 | `main@a44b0fc` 包含 Glisse 液态玻璃底栏和轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32) |
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
+
+## Blackboard P1 验证
+
+2026-12-19，基线 `6f13ade` 加本分项改动。[独立验证工具](../mobile/tool/blackboard/main.dart)只在指定调试包运行，复用受限 WebView、学校会话代次及 CAS 页面判断。正式应用未接入。步骤见[专项检查](TESTING.md#blackboard-p1-独立验证)。
+
+- 桌面学校实测：在本人已登录的 Ego 中使用[读取函数](../mobile/tool/blackboard/reader.dart)核对当前文档，动态加载后识别 3 个课程入口。抽一门课，目录有 44 个测验入口，成绩页有 5 个已评分项目。每项选一份已完成复查，合计 100 题。19 题单个正确标记、11 题多个、70 题仅题干和得分。只验证结构统计，不能外推全校题库、未做题内容、判分准确性或留存权限。未开始或提交测验。
+- 合成：`dart analyze tool/blackboard` 无问题，`flutter test --no-pub tool/blackboard` 8 项通过。覆盖 HTTPS 来源和服务匹配、计数校验、超时、取消及迟到结果、语义和窄屏大字。独立输入只用本地合成网页验证，未做通用题包导入。
+- Android 模拟器 API 36，WebView 134，独立包 `cn.bucm.campus_schedule.bbprobe` debug 0.66/code26。首次构建 SHA-256 `70854bab6a72e9612f652ba8e59787671f71d7a8ce48ebfdce38900a97dd3c26` 与安装包一致，保留原应用。构建时工作树有修改，随后仅补 Dart 条件大括号、修正测试与文档，不作发布包。模拟器本地 WebView 合成自检通过，实际到达学校 CAS 认证页。观察到未确认的导航被拦截，未确定原因，未放宽来源检查。
+- 宿主回归：`scripts/check.py --changed --base origin/main` 对新增工具路径保守扩大检查，静态分析及所选宿主检查通过，默认 Flutter 830 通过、16 跳过，直取专项 24 通过。独立工具的 8 项另跑。文档链接另用 `--module docs` 复核。
+- 按本人要求暂停登录。Android 登录成功回跳、登录后页面读取、嵌套框架与真机均待验。无 P2 或上线授权。
 
 ## 0.66 发布验证
 
