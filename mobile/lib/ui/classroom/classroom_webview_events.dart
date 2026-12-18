@@ -15,6 +15,10 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
     }
     if (!validateRestored) return;
     validateRestored = false;
+    await connection.inspectOnce(() => validateRetainedDocument(tab));
+  }
+
+  Future<void> validateRetainedDocument(ClassroomSchoolTab tab) async {
     final ticket = generation;
     var valid = false;
     try {
@@ -65,6 +69,7 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
         unawaited(fallbackToVpn());
         return NavigationActionPolicy.CANCEL;
       }
+      stopDocumentReads(tab);
       _updatePage(() {
         loading = false;
         busy = false;
@@ -84,8 +89,15 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
     tab.loadTimedOut = false;
     if (mounted && tabs.isNotEmpty && tabs[active] == tab) {
       connection.advance();
-      connection.cancelPoll();
-      _updatePage(() => loading = true);
+      readProgress.reset();
+      attempts = 0;
+      _updatePage(() {
+        if (tab.readsStopped) {
+          tab.readsStopped = false;
+          connectionPhase = ClassroomConnectionPhase.connecting;
+        }
+        loading = true;
+      });
       if (_liveCourseCenter) {
         armPageLoadTimeout(tab);
       } else {
@@ -103,7 +115,7 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
         tab.purpose != ClassroomTabPurpose.playback) {
       // Read the committed document without waiting for
       // every stylesheet/image/analytics request to end.
-      scheduleRead(tab, restart: true);
+      scheduleRead(tab);
     }
   }
 
@@ -112,9 +124,9 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
       tab.loadTimer?.cancel();
       tab.loadTimer = null;
       tab.ccLoads = 0;
-      if (tab.loadTimedOut) return;
-      _updatePage(() => loading = false);
-      scheduleRead(tab, restart: true);
+      if (tab.loadTimedOut || tab.readsStopped) return;
+      if (loading) _updatePage(() => loading = false);
+      scheduleRead(tab);
     }
   }
 
@@ -123,7 +135,7 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
         tabs.isNotEmpty &&
         tabs[active] == tab &&
         tab.purpose != ClassroomTabPurpose.playback) {
-      scheduleRead(tab, restart: true);
+      scheduleRead(tab);
     }
   }
 
@@ -132,7 +144,7 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
         tabs.isNotEmpty &&
         tabs[active] == tab &&
         tab.purpose == ClassroomTabPurpose.browse) {
-      scheduleRead(tab, restart: true);
+      scheduleRead(tab);
     }
   }
 
@@ -167,6 +179,7 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
 
   void onTrustFailure(ClassroomSchoolTab tab) {
     if (mounted && tabs.contains(tab) && tabs[active] == tab) {
+      stopDocumentReads(tab);
       _updatePage(() {
         loading = false;
         busy = false;
@@ -199,6 +212,7 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
         unawaited(fallbackToVpn());
         return;
       }
+      stopDocumentReads(tab);
       _updatePage(() {
         loading = false;
         busy = false;

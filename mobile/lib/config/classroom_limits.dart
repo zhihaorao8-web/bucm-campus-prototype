@@ -19,6 +19,7 @@ abstract final class ClassroomLimits {
   static const cancelTimeout = Duration(seconds: 2);
   static const documentTimeout = Duration(seconds: 30);
   static const readyTimeout = Duration(seconds: 3);
+  static const scriptTimeout = Duration(seconds: 6);
   static const authenticationPoll = Duration(seconds: 2);
   static const dataPoll = Duration(milliseconds: 900);
 }

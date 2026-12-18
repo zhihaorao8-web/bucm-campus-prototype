@@ -35,6 +35,9 @@ enum TestEvent {
   officialContextWebVpn,
   officialContextUnknown,
   upstreamConnectionFailed,
+  inspectionFinished,
+  scriptTimeout,
+  readBudgetExhausted,
 }
 
 /// Only fixed enums and bounded numeric fields enter stored/exported events.

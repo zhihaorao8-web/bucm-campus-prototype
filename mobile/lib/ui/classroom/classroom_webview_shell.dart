@@ -28,6 +28,7 @@ class ClassroomSchoolTab {
   int ccLoads = 0;
   String? dedicatedTarget;
   bool dedicatedRecovered = false, loadTimedOut = false;
+  bool readsStopped = false;
 }
 
 // Dispose only after the old platform widgets have detached.

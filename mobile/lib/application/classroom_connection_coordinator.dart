@@ -19,8 +19,17 @@ class ClassroomConnectionCoordinator {
   int _generation = 0;
   bool _disposed = false;
   Timer? _poll;
+  Stopwatch? _inspection;
+  void Function()? _deferred;
+  bool get inspecting => _inspection != null;
+  bool get pollScheduled => _poll?.isActive == true || _deferred != null;
   int get generation => _generation;
-  int advance() => ++_generation;
+  int advance() {
+    cancelPoll();
+    _inspection = null;
+    return ++_generation;
+  }
+
   bool current(int ticket) => !_disposed && ticket == _generation;
 
   Future<AccessDecision?> select(
@@ -49,10 +58,49 @@ class ClassroomConnectionCoordinator {
     return decision;
   }
 
-  void cancelPoll() => _poll?.cancel();
+  void cancelPoll() {
+    _poll?.cancel();
+    _deferred = null;
+  }
+
+  /// A document deadline and normal polling share one slot. A late completion
+  /// from a replaced document must never unlock the new document's reader.
+  Future<void> inspectOnce(Future<void> Function() read) async {
+    if (_disposed || inspecting) return;
+    final owner = _inspection = Stopwatch();
+    if (diagnostics.enabled) owner.start();
+    try {
+      await read();
+    } finally {
+      if (identical(_inspection, owner)) finishInspection();
+    }
+  }
+
+  /// The import coordinator owns the direct API request. Release the DOM
+  /// reader so an authentication redirect can invalidate that request.
+  void finishInspection() {
+    final watch = _inspection;
+    if (watch == null) return;
+    _inspection = null;
+    final next = _deferred;
+    _deferred = null;
+    next?.call();
+    if (watch.isRunning) {
+      diagnostics.record(
+        TestEvent.inspectionFinished,
+        elapsedMs: watch.elapsedMilliseconds,
+        count: readProgress.attempts,
+      );
+    }
+  }
+
   void schedulePoll(ClassroomReadStage? stage, void Function() read) {
     cancelPoll();
     if (_disposed) return;
+    if (inspecting) {
+      _deferred = () => schedulePoll(stage, read);
+      return;
+    }
     _poll = Timer(
       stage == ClassroomReadStage.authentication
           ? ClassroomLimits.authenticationPoll
