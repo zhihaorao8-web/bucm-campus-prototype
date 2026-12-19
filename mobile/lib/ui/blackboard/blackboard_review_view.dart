@@ -9,6 +9,7 @@ import '../common/app_icons.dart';
 import '../common/app_theme.dart';
 import '../common/course_surface.dart';
 import '../common/visual_policy.dart';
+import 'blackboard_practice.dart';
 
 /// Native read-only review screen for submitted Blackboard questions.
 ///
@@ -200,6 +201,7 @@ class _BlackboardReviewViewState extends ConsumerState<BlackboardReviewView> {
           ),
         ),
         const SizedBox(height: AppSpace.md),
+        BlackboardPracticeLauncher(review: widget.review),
         switch (question) {
           final BlackboardChoice choice => _BlackboardChoiceCard(
             question: choice,

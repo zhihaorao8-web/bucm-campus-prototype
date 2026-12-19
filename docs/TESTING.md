@@ -27,6 +27,10 @@ python scripts/check.py --module docs --module tooling
 
 `--module`、`--flow`、`--changed`、`--all`四选一；无选择时是旧离线检查。`--flutter PATH`可指定Flutter可执行文件，否则先PATH，再找仓库build/toolchain/flutter/bin。dry-run只输出选择理由、测试集合、Flutter命令与设备补验提示，不调用SDK、不创建报告。
 
+## Blackboard 本地练习
+
+在 `mobile/` 执行 `flutter test --no-pub test/blackboard_practice_test.dart test/blackboard_practice_page_test.dart`。核对无可练题、未知题型多选、明确单选替换、少选和多选、检查后锁定、随机顺序、结果统计和只重练错题。使用合成材料，测试不得向学校发请求。
+
 ## Blackboard P2.3 原生复习
 
 在 `mobile/` 下执行 `flutter test --no-pub test/blackboard_controller_test.dart test/blackboard_page_test.dart test/blackboard_session_test.dart test/blackboard_review_test.dart`。控制器与解析属于 adapter，交互属于 ui。空目录必须有对应类别的可见空状态文案。未发现行、正在加载和不认识的页面不可当作空目录。
