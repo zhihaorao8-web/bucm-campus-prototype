@@ -1,12 +1,12 @@
 # 当前开发进度与下一步
 
-更新：2026-12-19。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+更新：2026-12-20。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
 ## Blackboard 刷题 P1
 
 2026-12-19 选择已交复习、未做练习和独立题库方向。仅批准 P1 技术验证，使用独立 Android 调试包，不接入正式入口。验证 HTTPS 统一认证、本人可见课程与测验目录、已交复查的选项及答案标记覆盖，仅回传匿名计数。未做测验止于目录，不创建尝试。独立题库仅验证合成输入，不导入真实内容。
 
-**部分通过，2026-12-20 恢复验证。** [桌面学校样本、模拟器合成检查及真实学校扫码登录和目录计数](STATUS.md#blackboard-p1-验证)通过。修复限独立包，已按本人要求取消站内逐页导航限制。按[独立验证步骤](TESTING.md#blackboard-p1-独立验证)继续核实两类复查。未批准 P2、持久化、判分或校方写操作。
+**P1 抽样验证通过，2026-12-20 待审核。** [桌面和 Android 模拟器的真实学校样本](STATUS.md#blackboard-p1-验证)均能区分两类已交复查。模拟器已验证扫码回跳、课程与测验目录、已评分列表及两份复查。仅在学校展示完整选项和明确正确标记时，才有依据评估本地练习；只展示题干与分数时仅适合回顾。独立题库仅通过合成验证，物理真机未验。未批准 P2、持久化、判分或校方写操作。
 
 ## 当前基线
 
