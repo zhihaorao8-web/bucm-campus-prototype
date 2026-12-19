@@ -1,6 +1,7 @@
 /// Fixed public entries are separate from navigation/download/media allowlists.
 /// Keep the purpose-specific TLS, host, port and path checks at each boundary.
 abstract final class SchoolEndpoints {
+  static const blackboardHost = 'bb.bucm.edu.cn';
   static const portal = 'https://i.bucm.edu.cn/tp_nup/';
   static const portalHost = 'i.bucm.edu.cn';
   static const casHost = 'cas.bucm.edu.cn';

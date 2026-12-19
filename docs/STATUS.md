@@ -11,6 +11,13 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## Blackboard P2 验证
+
+2026-12-20，P2.1 在 `0e806ad` 上实现。独立包使用本人可见的官方 WebView，手动进入课程、已评分和历次记录，点「读取本页」后仅显示匿名行数与可定位链接数。不能识别的地址不提供原生跳转。无自动认证或自动打开记录。
+
+- 受影响 Dart 文件静态分析无问题，专项 19 项通过（含列表顺序、重复请求、页面切换、会话失效、超时、504 及不可信目的地）。新增测试登记在 adapter。文档及 tooling 检查通过。
+- API 36 模拟器上 `cn.bucm.campus_schedule.bbreader` debug 0.66/code26 在提交前构建，SHA-256 `33500f503b5c19fc035087f3d7fbf07efbe0369e9dba1ff5177d5c97d2d1743b` 已与安装包核对。WebView 合成自检通过，已到学校认证页。P1 与正式应用未覆盖。P2 真实登录和列表字段对应待验，P1 计数不能替代。
+
 ## Blackboard P1 验证
 
 2026-12-20，沿用 `f9d2143` 对应的 API 36 独立调试包及本人登录的学校会话，按[独立验证步骤](TESTING.md#blackboard-p1-独立验证)完成两类已交记录抽样。模拟器从「我的成绩」选择课程卡片，切到「已评分」后识别 5 个项目。页面加载期间的未识别结果不计入统计。以下各取一条已交记录，均在复查页加载完成后再次读取，计数一致。

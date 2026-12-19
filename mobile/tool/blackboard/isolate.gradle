@@ -7,7 +7,7 @@ gradle.beforeProject { p ->
                     dsl.defaultConfig.applicationId != 'cn.bucm.campus_schedule') {
                     throw new GradleException('Unexpected Blackboard probe target')
                 }
-                dsl.buildTypes.debug.applicationIdSuffix = '.bbprobe'
+                dsl.buildTypes.debug.applicationIdSuffix = '.bbreader'
             }
         }
     }

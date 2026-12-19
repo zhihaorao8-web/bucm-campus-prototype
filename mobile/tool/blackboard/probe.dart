@@ -1,74 +1,14 @@
 import 'dart:async';
 
 import 'package:campus_schedule/config/network_policy.dart';
+import 'package:campus_schedule/domain/blackboard.dart';
+import 'package:campus_schedule/platform/blackboard_navigation.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
 import 'package:campus_schedule/platform/session_epoch_guard.dart';
 
-const host = 'bb.bucm.edu.cn';
-const entry = 'https://$host/webapps/bb-sso-BBLEARN/index.jsp';
+export 'package:campus_schedule/platform/blackboard_navigation.dart';
+
 const _sso = '/webapps/bb-sso-BBLEARN/';
-const _review = '/webapps/assessment/review/review.jsp';
-
-// Navigation is site-scoped. Page interpretation remains limited to BB readers.
-bool permitsInspection(String? address) {
-  if (!permitted(address)) return false;
-  final uri = Uri.parse(address!);
-  return uri.host == host &&
-      const {
-        '/webapps/bb-social-learning-BBLEARN/execute/mybb',
-        '/webapps/portal/execute/tabs/tabAction',
-        '/webapps/portal/execute/defaultTab',
-        '/webapps/blackboard/content/listContent.jsp',
-        '/webapps/streamViewer/streamViewer',
-        '/webapps/bb-mygrades-BBLEARN/myGrades',
-        '/webapps/gradebook/do/student/viewGrades',
-        '/webapps/gradebook/do/student/viewAttempts',
-        _review,
-      }.contains(uri.path);
-}
-
-// Also apply to subframes and resources, where navigation callbacks may not run.
-bool blocksAssessment(Uri uri) {
-  if (uri.host != host) return false;
-  final path = uri.path.toLowerCase();
-  if (path.contains(RegExp(r'%(?:2f|5c|25|00)'))) return true;
-  if (path.contains('launchassessment')) return true;
-  if (path.contains('/assessment/') && uri.path != _review) return true;
-  return uri.queryParametersAll.entries.any(
-    (param) =>
-        const {
-          'action',
-          'operation',
-          'cmd',
-          'method',
-        }.contains(param.key.toLowerCase()) &&
-        param.value.any(
-          (v) => RegExp(
-            r'^(?:start|begin|resume|continue|take|submit|save|launch)(?:test|attempt|assessment|answer)s?$',
-            caseSensitive: false,
-          ).hasMatch(v),
-        ),
-  );
-}
-
-bool permitted(String? address) {
-  if (address == null) return false;
-  final uri = Uri.tryParse(address);
-  if (uri == null ||
-      uri.scheme != 'https' ||
-      uri.port != 443 ||
-      uri.userInfo.isNotEmpty ||
-      address.contains(r'\')) {
-    return false;
-  }
-  final authority = RegExp(r'^https://([^/?#]+)').firstMatch(address)?.group(1);
-  if (authority != uri.host && authority != '${uri.host}:443') return false;
-  if (uri.host == host) return !blocksAssessment(uri);
-  if (uri.host != SchoolEndpoints.casHost) return false;
-  final services = uri.queryParametersAll['service'];
-  if (services == null) return !campusCasForm(address);
-  return services.length == 1 && services.single == entry;
-}
 
 /// Diagnostic labels only. Never return arbitrary URL parts, even on failure.
 String navigationKind(String? address) {
@@ -114,6 +54,15 @@ String navigationKind(String? address) {
   return 'bb-$transport-$kind';
 }
 
+Object? anonymousPage(BlackboardPage? page) {
+  if (page is BlackboardList) {
+    final count = page.items.where((i) => i.destination != null).length;
+    return ['directory', page.kind.index, page.items.length, count];
+  }
+  if (page is BlackboardFailure) return ['issue', page.issue.index];
+  return null;
+}
+
 const unknown = '未识别或尚未加载';
 String summary(Object? value) {
   if (value is! List ||
@@ -122,6 +71,20 @@ String summary(Object? value) {
     return unknown;
   }
   return switch (value) {
+    ['directory', int kind, int total, int links]
+        when kind < BlackboardListKind.values.length &&
+            total > 0 &&
+            links <= total =>
+      '${const ['课程', '已评分', '复查入口'][kind]} $total 可定位 $links',
+    ['issue', int i] when i < BlackboardIssue.values.length =>
+      switch (BlackboardIssue.values[i]) {
+        BlackboardIssue.authentication => '请本人认证',
+        BlackboardIssue.restricted => '已限制读取',
+        BlackboardIssue.unsupported => '页面暂不支持',
+        BlackboardIssue.timeout => '读取超时',
+        BlackboardIssue.gateway => '学校网关超时',
+        BlackboardIssue.network => '读取失败',
+      },
     ['courses', int n] when n > 0 => '课程 $n',
     ['catalog', int n] when n > 0 => '测验入口 $n',
     ['graded', int n] when n > 0 => '已评分 $n',

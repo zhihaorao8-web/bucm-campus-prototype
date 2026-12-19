@@ -29,14 +29,14 @@ python scripts/check.py --module docs --module tooling
 
 ## Blackboard P1 独立验证
 
-只在 `mobile/tool/blackboard/` 维护调试入口。正常应用不引用它。准备好[Flutter 环境](FLUTTER.md)后，从 `mobile/` 执行以下 PowerShell 7 命令。第一组仅用合成数据。
+P2 沿用 `mobile/tool/blackboard/` 调试入口，正常应用不引用它。共享导航策略与读取模块位于 `mobile/lib/platform/blackboard_*.dart`。准备好[Flutter 环境](FLUTTER.md)后，从 `mobile/` 执行以下 PowerShell 7 命令。第一组仅用合成数据。
 
 ```powershell
-dart analyze tool/blackboard
-flutter test --no-pub tool/blackboard
+dart analyze tool/blackboard lib/platform lib/domain
+flutter test --no-pub tool/blackboard test/blackboard_session_test.dart
 ```
 
-仅本人授权的模拟器前台操作使用第二组。Gradle 的 `-I` 仅本次生效，限定目标并给 debug 包增加后缀。安装前用 SDK 的 aapt 核对包名为 `cn.bucm.campus_schedule.bbprobe`，安装后核对 APK SHA-256。该工具启动时也会核对包名，避免操作常规应用的 WebView 存储。调试产物占用常规构建输出位置，不作分发，后续正常包须重建。
+仅本人授权的模拟器前台操作使用第二组。Gradle 的 `-I` 仅本次生效，限定目标并给 debug 包增加后缀。P2 使用 `cn.bucm.campus_schedule.bbreader`，与 P1 的 `.bbprobe` 及正式应用分开。安装前用 SDK 的 aapt 核对包名，安装后核对 APK SHA-256。该工具启动时也会核对包名，避免操作常规应用的 WebView 存储。调试产物占用常规构建输出位置，不作分发，后续正常包须重建。
 
 ```powershell
 Set-Location android

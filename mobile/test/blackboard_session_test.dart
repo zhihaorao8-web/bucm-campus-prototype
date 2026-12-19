@@ -1,0 +1,157 @@
+import 'dart:async';
+
+import 'package:campus_schedule/domain/blackboard.dart';
+import 'package:campus_schedule/platform/blackboard_navigation.dart' as bb;
+import 'package:campus_schedule/platform/blackboard_reader.dart';
+import 'package:campus_schedule/platform/blackboard_session.dart';
+import 'package:campus_schedule/platform/session_epoch_guard.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const base = 'https://bb.bucm.edu.cn/webapps/';
+const current = '${base}gradebook/do/student/viewAttempts';
+const target = '${base}assessment/review/review.jsp?attempt_id=_1_1';
+const sample = [
+  'attempts',
+  [
+    ['date', '0', target],
+    ['date', '1', '${target}1'],
+  ],
+];
+
+void main() {
+  test(
+    'attempt rows preserve order, original zero and distinct destinations',
+    () {
+      final data = decodeBlackboardPage(sample) as BlackboardList;
+      expect(data.items.first.detail, '0');
+      expect(data.items.last.destination.toString(), '${target}1');
+      expect(() => data.items.clear(), throwsUnsupportedError);
+      expect(data.toString(), isNot(contains('date')));
+    },
+  );
+  test('course and grade rows have different destination policies', () {
+    for (final (kind, url) in [
+      ('courses', '${base}blackboard/execute/launcher?type=Course&id=_2_1'),
+      ('graded', '$current?course_id=_3_1'),
+    ]) {
+      final data =
+          decodeBlackboardPage([
+                kind,
+                [
+                  ['title', null, url],
+                  ['other', null, target],
+                ],
+              ])
+              as BlackboardList;
+      expect(data.items.first.destination, Uri.parse(url));
+      expect(data.items.last.destination, isNull);
+    }
+  });
+  test(
+    'invalid or sensitive destinations are not available to native callers',
+    () {
+      for (final url in [
+        null,
+        'javascript:void(0)',
+        target.replaceFirst('https', 'http'),
+        target.replaceFirst('bb.bucm.edu.cn', 'other.invalid'),
+        '$target&ticket=demo',
+        '$target&attempt_id=other',
+        '$target#demo',
+        '$target&action=submit',
+        bb.entry,
+        '${base}blackboard/content/launchAssessment.jsp',
+      ]) {
+        final data =
+            decodeBlackboardPage([
+                  'attempts',
+                  [
+                    ['date', null, url],
+                  ],
+                ])
+                as BlackboardList;
+        expect(data.items.single.destination, isNull);
+      }
+      expect(bb.permitted('$target&action=start'), isFalse);
+    },
+  );
+  test('empty, malformed or ambiguous pages never become a partial list', () {
+    for (final v in [
+      null,
+      ['attempts', []],
+      ['unknown'],
+      [
+        'graded',
+        [
+          ['a', null, null],
+          ['', null, null],
+        ],
+      ],
+      [
+        'courses',
+        [
+          ['a', true, null],
+        ],
+      ],
+    ]) {
+      expect(decodeBlackboardPage(v), isA<BlackboardFailure>());
+    }
+  });
+  test('authentication and gateway failures never read DOM', () async {
+    var url =
+        'https://cas.bucm.edu.cn/cas/login?service=${Uri.encodeComponent(bb.entry)}';
+    var calls = 0;
+    final s = BlackboardSession(
+      address: () async => url,
+      evaluate: () async => calls++,
+    );
+    Future<BlackboardIssue> result() async =>
+        (await s.read() as BlackboardFailure).issue;
+    expect(await result(), BlackboardIssue.authentication);
+    url = 'https://example.invalid/';
+    expect(await result(), BlackboardIssue.restricted);
+    s.invalidate(problem: BlackboardIssue.gateway);
+    expect(await result(), BlackboardIssue.gateway);
+    expect(calls, 0);
+  });
+  test('delayed grades retry and time out without empty success', () async {
+    var calls = 0;
+    final s = BlackboardSession(
+      address: () async => current,
+      evaluate: () async => calls++ == 0 ? ['pending'] : sample,
+    );
+    expect(await s.read(), isA<BlackboardList>());
+    expect(calls, 2);
+    final stalled = BlackboardSession(
+      address: () async => current,
+      evaluate: () async => ['pending'],
+      timeout: const Duration(milliseconds: 15),
+    );
+    expect(
+      (await stalled.read() as BlackboardFailure).issue,
+      BlackboardIssue.timeout,
+    );
+  });
+  test(
+    'duplicate, late after navigation, logout, and changed URLs are dropped',
+    () async {
+      for (final event in ['navigation', 'logout', 'url']) {
+        final delayed = Completer<Object?>();
+        var url = current;
+        final s = BlackboardSession(
+          address: () async => url,
+          evaluate: () => delayed.future,
+        );
+        final operation = s.read();
+        await Future<void>.delayed(Duration.zero);
+        expect(await s.read(), isNull);
+        if (event == 'navigation') s.invalidate();
+        if (event == 'logout') invalidateSchoolSession();
+        if (event == 'url') url = '$current?course_id=_2_1';
+        delayed.complete(sample);
+        expect(await operation, isNull);
+        expect(await s.read(), isA<BlackboardList>());
+      }
+    },
+  );
+}

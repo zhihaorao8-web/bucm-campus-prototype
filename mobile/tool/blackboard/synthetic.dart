@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:campus_schedule/platform/restricted_webview.dart';
+import 'package:campus_schedule/platform/blackboard_script.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import 'reader.dart';
@@ -30,6 +31,7 @@ const _fixture =
 (() => {
   if (location.protocol !== 'about:' && location.protocol !== 'data:') return false;
   const read = ($reader);
+  const directory=($directoryReader);
   const check = (path,expected) =>
     JSON.stringify(read(document,'/webapps/'+path)) === JSON.stringify(expected);
   const bb = 'https://bb.bucm.edu.cn/webapps/blackboard/';
@@ -37,6 +39,21 @@ const _fixture =
   document.body.innerHTML = link + '<div hidden>'+link+'</div>' +
     link.replace('bb.bucm.edu.cn','example.invalid');
   if (!check('portal/execute/tabs/tabAction',['courses',1])) return false;
+  const rows=directory(document,'/webapps/portal/execute/tabs/tabAction');
+  if(rows[0]!=='courses'||rows[1].length!==1||rows[1][0][0]!=='demo')return false;
+  const school='https://bb.bucm.edu.cn/webapps/';
+  const attempts='gradebook/do/student/viewAttempts';
+  const graded='bb-mygrades-BBLEARN/myGrades';
+  document.body.innerHTML='<div class="graded_item_row"><a href="'+school+attempts+
+    '?course_id=_1_1">unit</a></div>';
+  if(directory(document,'/webapps/'+graded)[1][0][0]!=='unit')return false;
+  const record='<tr><td>date</td><td><a href="'+school+
+    'assessment/review/review.jsp?attempt_id=_1_1">0</a></td></tr>';
+  document.body.innerHTML='<table>'+record+record.replace('_1_1','_2_1')+'</table>';
+  const attemptsRead=directory(document,'/webapps/'+attempts);
+  if(attemptsRead[1].length!==2||attemptsRead[1][1][1]!=='0')return false;
+  document.body.prepend('只能查看一次');
+  if(directory(document,'/webapps/'+attempts)[0]!=='restricted')return false;
   const quiz = '<a href="'+bb+'content/launchAssessment.jsp">demo</a>';
   document.body.innerHTML = '<section id="content_listContainer"><h3>'+quiz+'</h3></section>'+quiz;
   if (!check('blackboard/content/listContent.jsp',['catalog',1])) return false;
