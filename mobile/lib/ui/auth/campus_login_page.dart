@@ -72,6 +72,7 @@ class _PasswordAttempt {
   bool authenticatedReturn = false;
   bool passwordDispatched = false;
   bool challenged = false;
+  bool smsSubmitted = false;
   bool smsDispatched = false;
   int? submittingDocument;
 
@@ -857,13 +858,14 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       }
       if (afterSubmit) _cancelTimers();
       attempt.challenged = true;
-      final notice = switch ((probe.maskedPhone, probe.smsSent)) {
+      final baseNotice = switch ((probe.maskedPhone, probe.smsSent)) {
         (final phone?, true) => '验证码已发送至 $phone',
         (final phone?, false) => '验证手机号：$phone',
         (null, true) => '学校已发送短信验证码，请查收。',
         (null, false) => null,
       };
       var expired = false;
+      String? extraNotice;
       String? errorMessage;
       switch (probe.errorKind) {
         case CampusNativeErrorKind.smsExpired:
@@ -879,12 +881,22 @@ class _CampusLoginPageState extends State<CampusLoginPage>
         case CampusNativeErrorKind.invalidPassword:
         case CampusNativeErrorKind.invalidPhone:
         case CampusNativeErrorKind.invalidCaptcha:
-          errorMessage = '学校未通过短信验证，请核对验证码后重试。';
+          if (attempt.smsSubmitted) {
+            errorMessage = '学校未通过短信验证，请核对验证码后重试。';
+          } else {
+            extraNotice = '学校页面有额外提示，如需查看详情可打开学校官方页面。';
+          }
         case CampusNativeErrorKind.none:
           if (attempt.smsDispatched) {
             errorMessage = '学校未通过短信验证，请核对验证码后重试。';
           }
       }
+      final notice = switch ((baseNotice, extraNotice)) {
+        (final base?, final extra?) => '$base\n$extra',
+        (final base?, null) => base,
+        (null, final extra?) => extra,
+        (null, null) => null,
+      };
       setState(() {
         _probingNative = false;
         _nativeForm = (
@@ -1001,6 +1013,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     if (isPassword) {
       attempt.passwordDispatched = true;
     } else {
+      attempt.smsSubmitted = true;
       attempt.smsDispatched = true;
     }
     if (_current(web, document)) {

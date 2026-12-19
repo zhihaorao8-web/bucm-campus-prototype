@@ -960,6 +960,108 @@ void main() {
   );
 
   testWidgets(
+    'initial SMS generic notice guides to official page without error, while post-submit generic keeps fallback error with zero auto-submit or save',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+      final outcomes = <bool>[];
+      final view = await _openPage(tester, platform, outcomes);
+      var phase = 'password';
+      String? maskedPhone = _syntheticMaskedPhone;
+      var smsDispatches = 0;
+      view.controller.executeAsync = (_, args) {
+        if (args['account'] != null) {
+          phase = 'sms';
+          return true;
+        }
+        if (args['code'] != null) {
+          smsDispatches++;
+          return true;
+        }
+        if (phase == 'sms') {
+          return {
+            'form': 'sms',
+            'error': 'generic',
+            'maskedPhone': maskedPhone,
+            'smsSent': false,
+          };
+        }
+        return {'form': 'password', 'error': 'none'};
+      };
+
+      view.visit(_teachingCas);
+      await tester.pumpAndSettle();
+      await _submitPassword(tester, remember: true);
+      view.visit(_teachingCas);
+      await tester.pumpAndSettle();
+
+      // 1. Initial SMS generic challenge shows neutral guidance with no error banner.
+      expect(smsDispatches, 0);
+      expect(mocks.credentialCalls, isEmpty);
+      expect(find.byKey(const ValueKey('campus-sms-error')), findsNothing);
+      expect(find.text('学校未通过短信验证，请核对验证码后重试。'), findsNothing);
+      expect(find.textContaining('验证码错误'), findsNothing);
+      expect(find.byKey(const ValueKey('campus-sms-notice')), findsOneWidget);
+      expect(
+        find.text('验证手机号：$_syntheticMaskedPhone\n学校页面有额外提示，如需查看详情可打开学校官方页面。'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('campus-login-open-official')),
+        findsOneWidget,
+      );
+
+      // Re-probing before any SMS submit without masked phone keeps neutral guidance.
+      maskedPhone = null;
+      view.visit(_teachingCas);
+      await tester.pumpAndSettle();
+      expect(smsDispatches, 0);
+      expect(mocks.credentialCalls, isEmpty);
+      expect(find.byKey(const ValueKey('campus-sms-error')), findsNothing);
+      expect(find.text('学校页面有额外提示，如需查看详情可打开学校官方页面。'), findsOneWidget);
+
+      // 2. Post-submit generic keeps the original fallback error and clears input.
+      maskedPhone = _syntheticMaskedPhone;
+      await _submitSms(tester, code: _syntheticSmsCode);
+      view.visit(_teachingCas);
+      await tester.pumpAndSettle();
+
+      expect(smsDispatches, 1);
+      expect(mocks.credentialCalls, isEmpty);
+      expect(find.byKey(const ValueKey('campus-sms-error')), findsOneWidget);
+      expect(find.text('学校未通过短信验证，请核对验证码后重试。'), findsOneWidget);
+      expect(find.text('验证手机号：$_syntheticMaskedPhone'), findsOneWidget);
+      expect(find.textContaining('学校页面有额外提示'), findsNothing);
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const ValueKey('campus-sms-code-field')),
+            )
+            .controller!
+            .text,
+        isEmpty,
+      );
+
+      // Duplicate load after a submitted SMS error preserves the fallback error.
+      view.visit(_teachingCas);
+      await tester.pumpAndSettle();
+      expect(smsDispatches, 1);
+      expect(find.byKey(const ValueKey('campus-sms-error')), findsOneWidget);
+      expect(find.text('学校未通过短信验证，请核对验证码后重试。'), findsOneWidget);
+      expect(find.textContaining('学校页面有额外提示'), findsNothing);
+
+      // Cancel exits cleanly with zero saves and no extra SMS dispatch.
+      await tester.tap(find.byKey(const ValueKey('campus-sms-cancel')));
+      await tester.pumpAndSettle();
+      expect(outcomes, [false]);
+      expect(smsDispatches, 1);
+      expect(mocks.credentialCalls, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
     'existing session without ST return and destination without ticket save nothing',
     (tester) async {
       final platform = _installWebPlatform();

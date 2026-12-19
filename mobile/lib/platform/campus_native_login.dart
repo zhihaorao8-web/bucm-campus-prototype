@@ -646,22 +646,35 @@ function classifyPasswordError(form) {
   }
   return dedicated ? 'generic' : 'none';
 }
-function classifySmsError(form) {
+function smsSentNotice(text) {
+  return /已发送|发送成功/.test(text) && !/未发送|未能发送|发送未成功/.test(text);
+}
+function classifySmsError(scopeText) {
   const dedicated = errorBoxText();
-  const text = dedicated || (form?.innerText ?? document.body?.innerText ?? '');
+  // #msg and .tips can carry instructions and delivery receipts too.
+  // A notice there must not hide an explicit failure in the form.
+  const text = dedicated + '\n' + scopeText;
   if (/验证码已过期|验证码过期|验证码失效|已超时|认证已过期|会话已过期|请重新登录/.test(text)) {
     return 'smsExpired';
   }
-  if (/发送次数|次数已达上限|次数过多|过于频繁|操作频繁|超出限制|稍后再试|上限/.test(text)) {
+  if (/次数(?:过多|受限|已用完|已满)|(?:已达|达到|超过|超出).{0,8}上限|过于频繁|操作频繁|超出限制/.test(text)) {
     return 'smsRateLimited';
   }
-  if (/发送失败|获取失败|短信发送异常|无法发送/.test(text)) {
+  if (/发送失败|获取失败|短信发送异常|无法发送|未能发送|未发送成功|发送未成功/.test(text)) {
     return 'smsSendFailed';
   }
   if (/验证码错误|验证码不正确|验证码有误|动态码错误|校验失败|验证失败|请输入正确的验证码/.test(text)) {
     return 'invalidSmsCode';
   }
-  return dedicated ? 'generic' : 'none';
+  if (text.split('\n').some(line => /稍后再试/.test(line) && !smsSentNotice(line))) {
+    return 'smsRateLimited';
+  }
+  const unknown = dedicated.split('\n').some(line => {
+    const value = line.replace(/\s+/g, '');
+    if (!value || smsSentNotice(value)) return false;
+    return !/^请输入(?:收到的)?(?:6位)?(?:短信)?验证码[。！!：:]*$/.test(value);
+  });
+  return unknown ? 'generic' : 'none';
 }
 function classifyMobileError(dedicated) {
   if (!dedicated) return 'none';
@@ -736,12 +749,12 @@ if (noMobileArgs && sms instanceof HTMLInputElement && sms.type === 'text' &&
     const scopeText = form.innerText || bodyText;
     const phoneMatch = /(?:^|[^\d*])(1[3-9]\d\*{4,5}\d{3,4})(?:[^\d*]|$)/.exec(scopeText);
     const maskedPhone = phoneMatch && phoneMatch[1].length === 11 ? phoneMatch[1] : null;
-    const error = classifySmsError(form);
+    const error = classifySmsError(scopeText);
     return {
       form: 'sms',
       error,
       maskedPhone,
-      smsSent: error === 'none' && /已发送|发送成功/.test(bodyText),
+      smsSent: error === 'none' && smsSentNotice(bodyText),
     };
   }
   if (!/^\d{6}$/.test(code)) return false;

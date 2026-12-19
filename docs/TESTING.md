@@ -1,6 +1,6 @@
 # 分层测试与排查入口
 
-更新：2026-12-14。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见[版本规范](VERSIONING.md#分支与ci分工)。
+更新：2026-12-20。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见[版本规范](VERSIONING.md#分支与ci分工)。
 
 ## 日常命令
 
@@ -13,6 +13,8 @@ python scripts/check.py
 python scripts/check.py --module schedule
 python scripts/check.py --module player --module storage
 python scripts/check.py --module classroom --direct-catalog
+# 短信二次验证提示分类，使用合成 DOM 运行应用内探测脚本，也随 adapter 和 auth-recovery 执行
+node tests/campus-sms-test.cjs
 # 具名调试链路：不操作学校或设备
 python scripts/check.py --flow auth-recovery --dry-run
 python scripts/check.py --flow playback-resume
