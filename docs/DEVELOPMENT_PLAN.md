@@ -1,6 +1,10 @@
 # 当前开发进度与下一步
 
-更新：2026-12-20。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+**2026-12-20 · [Blackboard 刷题](#blackboard-刷题-p2)** 已完成 P2–P5 开发与自查，待统一审核。未做测验仅展示目录。校方抽样与主应用验证范围见[验收记录](STATUS.md#blackboard-p2-验证)。
+
+## 主线进度说明
+
+更新：2026-12-14。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
 ## 当前基线
 
