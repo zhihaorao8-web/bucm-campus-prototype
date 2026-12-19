@@ -118,6 +118,21 @@ void main() {
       expect(bb.permitted('$target&action=start'), isFalse);
     },
   );
+  test(
+    'only explicit empty messages for known directories yield zero rows',
+    () {
+      for (final kind in BlackboardListKind.values) {
+        final page =
+            decodeBlackboardPage(['empty', kind.name]) as BlackboardList;
+        expect(page.kind, kind);
+        expect(page.items, isEmpty);
+      }
+      expect(
+        decodeBlackboardPage(['empty', 'review']),
+        isA<BlackboardFailure>(),
+      );
+    },
+  );
   test('empty, malformed or ambiguous pages never become a partial list', () {
     for (final v in [
       null,

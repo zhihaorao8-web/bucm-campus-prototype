@@ -108,6 +108,13 @@ const _fixture =
   const school='https://bb.bucm.edu.cn/webapps/';
   const attempts='gradebook/do/student/viewAttempts';
   const graded='bb-mygrades-BBLEARN/myGrades';
+  document.body.innerHTML='<div role="status">暂无成绩</div>';
+  if(directory(document,'/webapps/'+graded)?.join()!=='empty,graded')return false;
+  if(directory(document,'/webapps/'+attempts)!==null)return false;
+  document.body.firstChild.hidden=true;
+  if(directory(document,'/webapps/'+graded)!==null)return false;
+  document.body.innerHTML='<div class="noData">加载中</div>';
+  if(directory(document,'/webapps/'+graded)!==null)return false;
   document.body.innerHTML='<div class="graded_item_row"><a href="'+school+attempts+
     '?course_id=_1_1">unit</a></div>';
   if(directory(document,'/webapps/'+graded)[1][0][0]!=='unit')return false;

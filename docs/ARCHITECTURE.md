@@ -1,6 +1,6 @@
 # 架构与公共能力索引
 
-Blackboard P2 独立调试入口只由 [tool/blackboard](../mobile/tool/blackboard/main.dart) 持有可见 WebView。[导航策略](../mobile/lib/platform/blackboard_navigation.dart)限制学校站点、认证目标及测验动作。[BlackboardSession](../mobile/lib/platform/blackboard_session.dart) 仅在前台请求读取，校验前后地址、操作代次与校园会话，页面导航、离开前台和退出时由持有者取消。[页面脚本](../mobile/lib/platform/blackboard_script.dart) 只读同源可见页面，[解码器](../mobile/lib/platform/blackboard_reader.dart) 校验并返回[内存模型](../mobile/lib/domain/blackboard.dart)。无持久化。验收见[独立验证](TESTING.md#blackboard-p1-独立验证)。
+Blackboard [复习页](../mobile/lib/ui/blackboard/blackboard_page.dart)按路由持有 [BlackboardController](../mobile/lib/application/blackboard_controller.dart)。本人连接后才挂载[官方 WebView](../mobile/lib/platform/blackboard_web_view.dart)，复用校园会话。[导航策略](../mobile/lib/platform/blackboard_navigation.dart)限制学校站点、认证目标及测验动作。[BlackboardSession](../mobile/lib/platform/blackboard_session.dart) 校验读取前后地址、操作代次与校园会话。[页面脚本](../mobile/lib/platform/blackboard_script.dart)只读同源可见页面，[解码器](../mobile/lib/platform/blackboard_reader.dart)返回[内存模型](../mobile/lib/domain/blackboard.dart)。原生跳转只接受当前列表原有行，再按列表种类校验目标。导航废弃原结果，离开前台取消在途读取，断开、销毁或校园退出清空本页数据。普通断开不清理其他模块的 Cookie。[独立调试工具](../mobile/tool/blackboard/main.dart)只与应用共用读取及导航逻辑。验收见[复习验证](TESTING.md#blackboard-p23-原生复习)。
 
 更新于 2026-12-14。本页索引当前分支的业务链路、公共能力与测试入口。决定代码归属、依赖方向和失败处理时，先读[项目架构设计规范](ARCHITECTURE_STANDARDS.md)。需求见[生效需求](PROJECT_BRIEF.md)，交互见[界面规范](../DESIGN.md)，当前进度和验收分别见[开发进度](DEVELOPMENT_PLAN.md)与[验证记录](STATUS.md)。
 

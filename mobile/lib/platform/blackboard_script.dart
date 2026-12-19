@@ -13,7 +13,17 @@ const directoryReader = r'''
     a.origin === 'https://bb.bucm.edu.cn' && !a.username && !a.password &&
     a.pathname === '/webapps/'+end;
   const list = (type, rows) => {
-    if (!rows.length) return null;
+    if (!rows.length) {
+      // No rows alone can mean a delayed iframe. Require an explicit, visible
+      // empty message for the matching list before surfacing a zero count.
+      const empty = {
+        courses: /^(?:暂无课程|没有可用的课程)[。.]?$/,
+        graded: /^(?:暂无成绩|没有已评分的项目)[。.]?$/,
+        attempts: /^(?:暂无尝试记录|没有已提交的尝试)[。.]?$/
+      }[type];
+      const messages = all(doc,'.noItems,.noData,[role="status"]').filter(visible);
+      return messages.some(e => empty.test(text(e))) ? ['empty',type] : null;
+    }
     if (rows.length > 1000 || rows.some(r => !r[0] || r[0].length>1024))
       return ['unsupported'];
     return [type,rows];

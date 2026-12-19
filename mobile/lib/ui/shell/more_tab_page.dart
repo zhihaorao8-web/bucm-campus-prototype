@@ -22,6 +22,7 @@ class MoreTabPage extends StatelessWidget {
     required this.onOpenTeachingExam,
     required this.onOpenTeachingGrade,
     required this.onOpenTeachingFitness,
+    required this.onOpenBlackboard,
     required this.onCampusLogin,
     required this.onOpenImport,
     required this.onImportClassroom,
@@ -38,6 +39,7 @@ class MoreTabPage extends StatelessWidget {
   final VoidCallback onOpenTeachingExam;
   final VoidCallback onOpenTeachingGrade;
   final VoidCallback onOpenTeachingFitness;
+  final VoidCallback onOpenBlackboard;
   final VoidCallback onCampusLogin;
   final VoidCallback onOpenImport;
   final VoidCallback onImportClassroom;
@@ -159,6 +161,21 @@ class MoreTabPage extends StatelessWidget {
                         startAction: const AppIcon(AppIcons.clock),
                         enabled: accountEnabled,
                         onClick: onOpenTeachingFitness,
+                      ),
+                      Divider(
+                        height: 1,
+                        thickness: 0.5,
+                        indent: AppSpace.comfortable,
+                        endIndent: AppSpace.comfortable,
+                        color: colors.outlineVariant,
+                      ),
+                      AppArrowPreference(
+                        key: const ValueKey('more-blackboard'),
+                        title: '刷题',
+                        summary: 'Blackboard 已交复习',
+                        startAction: const AppIcon(AppIcons.book),
+                        enabled: accountEnabled,
+                        onClick: onOpenBlackboard,
                       ),
                     ],
                   ),

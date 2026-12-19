@@ -27,6 +27,12 @@ python scripts/check.py --module docs --module tooling
 
 `--module`、`--flow`、`--changed`、`--all`四选一；无选择时是旧离线检查。`--flutter PATH`可指定Flutter可执行文件，否则先PATH，再找仓库build/toolchain/flutter/bin。dry-run只输出选择理由、测试集合、Flutter命令与设备补验提示，不调用SDK、不创建报告。
 
+## Blackboard P2.3 原生复习
+
+在 `mobile/` 下执行 `flutter test --no-pub test/blackboard_controller_test.dart test/blackboard_page_test.dart test/blackboard_session_test.dart test/blackboard_review_test.dart`。控制器与解析属于 adapter，交互属于 ui。空目录必须有对应类别的可见空状态文案。未发现行、正在加载和不认识的页面不可当作空目录。
+
+Android 从「更多 → 刷题」进入，连接前不得加载网页。连接后由本人完成认证。在课程或「我的成绩」列表加载完毕后按需读取。选行后回到学校页面，必要时手动进入「我的成绩」，不构造未验证的课程成绩地址。仅在确认允许重复复查时选择已交记录，遇到限时、一次性、开始或重做提示即停。分别核对有答案和仅题干样本、返回官方页、断开再连及退出。只记录匿名状态与计数。合成验证不能代替真实学校跳转与物理真机验收。
+
 ## Blackboard P1 独立验证
 
 P2 沿用 `mobile/tool/blackboard/` 调试入口，正常应用不引用它。共享导航策略与读取模块位于 `mobile/lib/platform/blackboard_*.dart`。准备好[Flutter 环境](FLUTTER.md)后，从 `mobile/` 执行以下 PowerShell 7 命令。第一组仅用合成数据。

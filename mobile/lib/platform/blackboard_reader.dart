@@ -10,7 +10,7 @@ const _paths = {
 
 // Only known list/review destinations. No session tokens, fragments, action
 // commands or arbitrary return URLs are carried into the native model.
-Uri? _destination(BlackboardListKind kind, Object? value) {
+Uri? blackboardDestination(BlackboardListKind kind, Object? value) {
   if (value is! String || value.length > 4096 || !bb.permitted(value)) {
     return null;
   }
@@ -82,6 +82,12 @@ BlackboardPage decodeBlackboardPage(Object? input) {
   if (input case ['restricted']) {
     return BlackboardFailure(BlackboardIssue.restricted);
   }
+  if (input case ['empty', String tag]) {
+    for (final kind in BlackboardListKind.values) {
+      if (tag == kind.name) return BlackboardList(kind, const []);
+    }
+    return invalid();
+  }
   if (input case [String tag, List rows]) {
     if (tag == 'review') return decodeReview(rows);
     final kind = switch (tag) {
@@ -104,7 +110,7 @@ BlackboardPage decodeBlackboardPage(Object? input) {
           BlackboardItem(
             title.trim(),
             detail as String?,
-            _destination(kind, url),
+            blackboardDestination(kind, url),
           ),
         );
       } else {

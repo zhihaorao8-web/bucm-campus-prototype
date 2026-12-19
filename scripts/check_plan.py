@@ -12,7 +12,8 @@ FLUTTER_TESTS = {
     'update': ('update_manifest', 'app_update_controller', 'update_download', 'update_install'),
     'adapter': ('schedule', 'classroom_policy', 'library_seat_navigation', 'library_seat_queries',
                 'campus_login_contract', 'campus_login_native', 'teaching_exam_session', 'teaching_grade_session',
-                'teaching_fitness_session', 'restricted_webview', 'blackboard_session', 'blackboard_review'),
+                'teaching_fitness_session', 'restricted_webview', 'blackboard_session', 'blackboard_review',
+                'blackboard_controller'),
     'schedule': ('schedule', 'schedule_import', 'schedule_difference', 'schedule_freshness', 'schedule_search',
                  'today_focus', 'week_grid', 'week_stack', 'weekday_tabs', 'course_colors'),
     'storage': ('atomic_file', 'schedule_recovery', 'classroom_library',
@@ -33,7 +34,7 @@ FLUTTER_TESTS = {
            'app_icons', 'navigation_motion', 'schedule_motion', 'course_interaction',
            'classroom_ui_polish', 'quote_service', 'library_seat_queries', 'campus_login_forms',
            'campus_login_native', 'school_loading_view', 'teaching_exam_page', 'teaching_grade_page',
-           'teaching_fitness_page'),
+           'teaching_fitness_page', 'blackboard_page'),
 }
 DIRECT_TESTS = ('test/classroom_api_reader_test.dart', 'test/classroom_direct_import_test.dart')
 DEBUG_FLOWS = {
@@ -151,6 +152,7 @@ _TEST_IMPORTS = {
     'weekday_tabs': 'ui week_grid',
 }
 _UI_IMPORTS = {
+    'blackboard/blackboard_page': 'settings/settings_scaffold',
     'classroom/classroom_course_page': 'auth/campus_login_page',
     'library/library_seat_query_page': 'auth/campus_login_page shell/dock_pin_button',
     'schedule/import_page': 'auth/campus_login_page',
@@ -159,7 +161,7 @@ _UI_IMPORTS = {
     'shell/app_shell': ('auth/campus_login_page classroom/classroom_import_page library/library_seat_query_page '
                         'schedule/course_widgets schedule/import_page schedule/schedule_search_page '
                         'settings/app_settings_page teaching/teaching_exam_page teaching/teaching_fitness_page '
-                        'teaching/teaching_grade_page teaching/teaching_query_view'),
+                        'teaching/teaching_grade_page teaching/teaching_query_view blackboard/blackboard_page'),
     'shell/course_routes': 'classroom/classroom_course_page schedule/course_widgets',
     'shell/more_tab_page': 'schedule/schedule_sync_card',
     'shell/schedule_tab_page': 'schedule/course_widgets schedule/week_grid schedule/week_navigation schedule/weekday_tabs',

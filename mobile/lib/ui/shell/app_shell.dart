@@ -16,6 +16,7 @@ import '../../domain/schedule.dart';
 import '../../platform/library_seat_reader.dart';
 import '../../platform/campus_login_navigation.dart';
 import '../auth/campus_login_page.dart';
+import '../blackboard/blackboard_page.dart';
 import '../common/app_controls.dart';
 import '../common/app_icons.dart';
 import '../common/app_update_sheet.dart';
@@ -617,6 +618,15 @@ class _AppShellState extends ConsumerState<AppShell>
     );
   }
 
+  Future<void> openBlackboard() async {
+    if (demo || busy) return;
+    await runAction(
+      () => Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(builder: (_) => const BlackboardPageView()),
+      ),
+    );
+  }
+
   Future<void> openMoreCampusLogin() => runAction(() async {
     final opened = await openCampusLogin(
       context,
@@ -1091,6 +1101,7 @@ class _AppShellState extends ConsumerState<AppShell>
     onOpenTeachingExam: openTeachingExam,
     onOpenTeachingGrade: openTeachingGrade,
     onOpenTeachingFitness: openTeachingFitness,
+    onOpenBlackboard: openBlackboard,
     onCampusLogin: openMoreCampusLogin,
     onOpenImport: openImport,
     onImportClassroom: importClassroom,
