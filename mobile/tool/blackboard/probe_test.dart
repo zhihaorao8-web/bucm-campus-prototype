@@ -30,6 +30,20 @@ void main() {
     }
   });
 
+  test('BB home is exact and diagnostics only emit fixed categories', () {
+    expect(permitted('https://$host/'), isTrue);
+    expect(permitted('https://$host/?action=other'), isFalse);
+    expect(permitted('http://$host/'), isFalse);
+    expect(permitted('https://$host/webapps/login/'), isFalse);
+    expect(navigationKind('$entry?ticket=sample'), 'bb-tls-return');
+    expect(navigationKind('https://$host/opaque?value=sample'), 'bb-tls-other');
+    expect(
+      navigationKind('https://cas.bucm.edu.cn/cas/login?service=sample'),
+      'cas-other-service',
+    );
+    expect(navigationKind('https://other.invalid/opaque'), 'other');
+  });
+
   test('only bounded anonymous counts are shown', () {
     expect(summary(['courses', 3]), '课程 3');
     expect(summary(['review', 4, 1, 1, 1]), '共4 单标1 多标1 仅题干1 待核1');

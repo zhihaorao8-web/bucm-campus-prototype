@@ -33,10 +33,58 @@ bool permitted(String? address) {
   }
   final authority = RegExp(r'^https://([^/?#]+)').firstMatch(address)?.group(1);
   if (authority != uri.host && authority != '${uri.host}:443') return false;
-  if (uri.host == host) return _allowed.contains(uri.path);
+  if (uri.host == host) {
+    // The public BB landing page is also a valid destination after SSO.
+    if (uri.path == '/' || uri.path.isEmpty) return !uri.hasQuery;
+    return _allowed.contains(uri.path);
+  }
   if (!campusCasForm(address)) return false;
   final services = uri.queryParametersAll['service'];
   return services != null && services.length == 1 && services.single == entry;
+}
+
+/// Diagnostic labels only. Never return arbitrary URL parts, even on failure.
+String navigationKind(String? address) {
+  final uri = address == null ? null : Uri.tryParse(address);
+  if (uri == null) return 'invalid';
+  final site = switch (uri.host) {
+    host => 'bb',
+    SchoolEndpoints.casHost => 'cas',
+    _ => 'other',
+  };
+  if (site == 'other') return 'other';
+  final transport = uri.scheme == 'https' && uri.port == 443
+      ? 'tls'
+      : 'nonstandard';
+  if (site == 'cas') {
+    if (!campusCasForm(address)) {
+      return switch (uri.path) {
+        '/cas/qrCodeLogin' || '/cas/qyQrLogin' => 'cas-qr',
+        _ => 'cas-other',
+      };
+    }
+    final services = uri.queryParametersAll['service'];
+    if (services == null) return 'cas-missing-service';
+    if (services.length != 1) return 'cas-ambiguous-service';
+    return services.single == entry ? 'cas-bb' : 'cas-other-service';
+  }
+  final kind = switch (uri.path) {
+    '/webapps/bb-sso-BBLEARN/index.jsp' =>
+      uri.queryParametersAll.containsKey('ticket') ? 'return' : 'entry',
+    '' || '/' => 'home',
+    '/webapps/login/' || '/webapps/login' => 'login',
+    '/webapps/portal/execute/defaultTab' => 'default-tab',
+    '/webapps/portal/execute/tabs/tabAction' => 'tab',
+    '/webapps/portal/frameset.jsp' => 'frameset',
+    '/webapps/blackboard/content/launchAssessment.jsp' => 'launch',
+    '/webapps/assessment/review/review.jsp' => 'review',
+    final path when path.startsWith('/webapps/assessment/') => 'assessment',
+    final path when path.startsWith('/webapps/bb-silkV-BBLEARN/') => 'silk',
+    final path when path.startsWith('/webapps/portal/') => 'portal',
+    final path when path.startsWith('/webapps/bb-sso-BBLEARN/') => 'sso',
+    _ => 'other',
+  };
+  return 'bb-$transport-$kind';
 }
 
 const unknown = '未识别或尚未加载';

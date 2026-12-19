@@ -38,6 +38,7 @@ Future<void> main() async {
   final status = ValueNotifier('正在连接');
   InAppWebViewController? controller;
   bool closed = false;
+  bool blocked = false;
 
   // Never send page strings, addresses or exception details to the console.
   void reset(String message) {
@@ -115,6 +116,13 @@ Future<void> main() async {
                               u.path !=
                                   '/webapps/assessment/review/review.jsp' ||
                           u.path.endsWith('/launchAssessment.jsp')))) {
+                if (req.isForMainFrame == true) {
+                  debugPrint(
+                    'BB_P1 request-denied ${navigationKind(u.toString())}',
+                  );
+                  blocked = true;
+                  reset('已阻止非复查导航');
+                }
                 return WebResourceResponse(
                   contentType: 'text/plain',
                   data: Uint8List(0),
@@ -127,11 +135,27 @@ Future<void> main() async {
                   permitted(action.request.url?.toString())) {
                 return NavigationActionPolicy.ALLOW;
               }
+              debugPrint(
+                'BB_P1 denied ${navigationKind(action.request.url?.toString())}',
+              );
+              blocked = true;
               reset('已阻止非复查导航');
               return NavigationActionPolicy.CANCEL;
             },
-            onLoadStart: (_, _) => reset('加载中'),
+            onLoadStart: (_, url) {
+              if (permitted(url?.toString())) blocked = false;
+              debugPrint('BB_P1 start ${navigationKind(url?.toString())}');
+              reset('加载中');
+            },
+            onReceivedHttpError: (_, request, response) {
+              if (request.isForMainFrame == true) {
+                debugPrint('BB_P1 http ${response.statusCode}');
+                reset('主页面加载失败');
+              }
+            },
             onLoadStop: (web, url) async {
+              debugPrint('BB_P1 stop ${navigationKind(url?.toString())}');
+              if (blocked) return;
               if (!permitted(url?.toString())) {
                 reset('地址未确认');
                 return;
