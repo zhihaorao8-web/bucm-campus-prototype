@@ -6,20 +6,50 @@ import 'package:campus_schedule/platform/session_epoch_guard.dart';
 
 const host = 'bb.bucm.edu.cn';
 const entry = 'https://$host/webapps/bb-sso-BBLEARN/index.jsp';
-const _allowed = {
-  '/webapps/bb-sso-BBLEARN/index.jsp',
-  '/webapps/bb-social-learning-BBLEARN/execute/mybb',
-  '/webapps/portal/execute/tabs/tabAction',
-  '/webapps/blackboard/execute/launcher',
-  '/webapps/blackboard/execute/announcement',
-  '/webapps/blackboard/execute/courseMain',
-  '/webapps/blackboard/content/listContent.jsp',
-  '/webapps/streamViewer/streamViewer',
-  '/webapps/bb-mygrades-BBLEARN/myGrades',
-  '/webapps/gradebook/do/student/viewGrades',
-  '/webapps/gradebook/do/student/viewAttempts',
-  '/webapps/assessment/review/review.jsp',
-};
+const _sso = '/webapps/bb-sso-BBLEARN/';
+const _review = '/webapps/assessment/review/review.jsp';
+
+// Navigation is site-scoped. Page interpretation remains limited to BB readers.
+bool permitsInspection(String? address) {
+  if (!permitted(address)) return false;
+  final uri = Uri.parse(address!);
+  return uri.host == host &&
+      const {
+        '/webapps/bb-social-learning-BBLEARN/execute/mybb',
+        '/webapps/portal/execute/tabs/tabAction',
+        '/webapps/portal/execute/defaultTab',
+        '/webapps/blackboard/content/listContent.jsp',
+        '/webapps/streamViewer/streamViewer',
+        '/webapps/bb-mygrades-BBLEARN/myGrades',
+        '/webapps/gradebook/do/student/viewGrades',
+        '/webapps/gradebook/do/student/viewAttempts',
+        _review,
+      }.contains(uri.path);
+}
+
+// Also apply to subframes and resources, where navigation callbacks may not run.
+bool blocksAssessment(Uri uri) {
+  if (uri.host != host) return false;
+  final path = uri.path.toLowerCase();
+  if (path.contains(RegExp(r'%(?:2f|5c|25|00)'))) return true;
+  if (path.contains('launchassessment')) return true;
+  if (path.contains('/assessment/') && uri.path != _review) return true;
+  return uri.queryParametersAll.entries.any(
+    (param) =>
+        const {
+          'action',
+          'operation',
+          'cmd',
+          'method',
+        }.contains(param.key.toLowerCase()) &&
+        param.value.any(
+          (v) => RegExp(
+            r'^(?:start|begin|resume|continue|take|submit|save|launch)(?:test|attempt|assessment|answer)s?$',
+            caseSensitive: false,
+          ).hasMatch(v),
+        ),
+  );
+}
 
 bool permitted(String? address) {
   if (address == null) return false;
@@ -33,14 +63,11 @@ bool permitted(String? address) {
   }
   final authority = RegExp(r'^https://([^/?#]+)').firstMatch(address)?.group(1);
   if (authority != uri.host && authority != '${uri.host}:443') return false;
-  if (uri.host == host) {
-    // The public BB landing page is also a valid destination after SSO.
-    if (uri.path == '/' || uri.path.isEmpty) return !uri.hasQuery;
-    return _allowed.contains(uri.path);
-  }
-  if (!campusCasForm(address)) return false;
+  if (uri.host == host) return !blocksAssessment(uri);
+  if (uri.host != SchoolEndpoints.casHost) return false;
   final services = uri.queryParametersAll['service'];
-  return services != null && services.length == 1 && services.single == entry;
+  if (services == null) return !campusCasForm(address);
+  return services.length == 1 && services.single == entry;
 }
 
 /// Diagnostic labels only. Never return arbitrary URL parts, even on failure.
@@ -81,7 +108,7 @@ String navigationKind(String? address) {
     final path when path.startsWith('/webapps/assessment/') => 'assessment',
     final path when path.startsWith('/webapps/bb-silkV-BBLEARN/') => 'silk',
     final path when path.startsWith('/webapps/portal/') => 'portal',
-    final path when path.startsWith('/webapps/bb-sso-BBLEARN/') => 'sso',
+    final path when path.startsWith(_sso) => 'sso',
     _ => 'other',
   };
   return 'bb-$transport-$kind';

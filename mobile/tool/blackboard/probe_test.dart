@@ -6,7 +6,51 @@ import 'package:flutter_test/flutter_test.dart';
 import 'probe.dart';
 
 void main() {
-  test('only the observed HTTPS service and review routes are eligible', () {
+  test(
+    'QR return, SSO intermediates, portal and new school pages can navigate',
+    () {
+      for (final page in [
+        'https://cas.bucm.edu.cn/cas/login?service=${Uri.encodeComponent(entry)}',
+        'https://cas.bucm.edu.cn/cas/qr/next',
+        '$entry?ticket=ST-synthetic',
+        entry,
+        'https://$host/webapps/bb-sso-BBLEARN/step.jsp',
+        'https://$host/webapps/portal/execute/defaultTab',
+        'https://$host/webapps/portal/execute/tabs/tabAction',
+        'https://$host/webapps/login/',
+        'https://$host/?tab=home',
+        'https://$host/new/portal',
+      ]) {
+        expect(permitted(page), isTrue);
+      }
+    },
+  );
+
+  test('navigation does not grant access to inspect arbitrary documents', () {
+    expect(permitsInspection(entry), isFalse);
+    expect(permitsInspection('https://$host/unknown'), isFalse);
+    expect(permitsInspection('https://cas.bucm.edu.cn/cas/other'), isFalse);
+    expect(
+      permitsInspection('https://$host/webapps/assessment/review/review.jsp'),
+      isTrue,
+    );
+  });
+
+  test('assessment actions stay closed in top documents and resources', () {
+    for (final path in [
+      '/webapps/blackboard/content/launchAssessment.jsp;session',
+      '/webapps/ASSESSMENT/attempt/continue',
+      '/webapps/assessment%2Ftake/launch.jsp',
+      '/webapps/blackboard/execute/launcher?action=submitAttempt',
+      '/webapps/assessment/review/review.jsp?method=saveAnswer',
+    ]) {
+      final url = 'https://$host$path';
+      expect(blocksAssessment(Uri.parse(url)), isTrue);
+      expect(permitted(url), isFalse);
+    }
+  });
+
+  test('only matching HTTPS origins and CAS services are eligible', () {
     const cas = 'https://cas.bucm.edu.cn/cas/login?service=';
     expect(permitted(entry), isTrue);
     expect(permitted(cas + Uri.encodeComponent(entry)), isTrue);
@@ -30,11 +74,11 @@ void main() {
     }
   });
 
-  test('BB home is exact and diagnostics only emit fixed categories', () {
+  test('diagnostics only emit fixed categories', () {
     expect(permitted('https://$host/'), isTrue);
-    expect(permitted('https://$host/?action=other'), isFalse);
+    expect(permitted('https://$host/?action=other'), isTrue);
     expect(permitted('http://$host/'), isFalse);
-    expect(permitted('https://$host/webapps/login/'), isFalse);
+    expect(permitted('https://$host/webapps/login/'), isTrue);
     expect(navigationKind('$entry?ticket=sample'), 'bb-tls-return');
     expect(navigationKind('https://$host/opaque?value=sample'), 'bb-tls-other');
     expect(
