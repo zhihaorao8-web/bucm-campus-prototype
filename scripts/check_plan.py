@@ -13,7 +13,7 @@ FLUTTER_TESTS = {
     'adapter': ('schedule', 'classroom_policy', 'library_seat_navigation', 'library_seat_queries',
                 'campus_login_contract', 'campus_login_native', 'teaching_exam_session', 'teaching_grade_session',
                 'teaching_fitness_session', 'restricted_webview', 'blackboard_session', 'blackboard_review',
-                'blackboard_controller', 'blackboard_practice'),
+                'blackboard_controller', 'blackboard_practice', 'blackboard_import'),
     'schedule': ('schedule', 'schedule_import', 'schedule_difference', 'schedule_freshness', 'schedule_search',
                  'today_focus', 'week_grid', 'week_stack', 'weekday_tabs', 'course_colors'),
     'storage': ('atomic_file', 'schedule_recovery', 'classroom_library',
@@ -32,9 +32,10 @@ FLUTTER_TESTS = {
                'classroom_small_window', 'classroom_playback_progress', 'classroom_live_player'),
     'ui': ('ui', 'settings', 'app_update_ui', 'appearance', 'quiet_design', 'liquid_glass', 'atmosphere', 'artistic_title',
            'app_icons', 'navigation_motion', 'schedule_motion', 'course_interaction',
+           'blackboard_page', 'blackboard_practice_page', 'blackboard_notebook_page', 'blackboard_import_page',
            'classroom_ui_polish', 'quote_service', 'library_seat_queries', 'campus_login_forms',
            'campus_login_native', 'school_loading_view', 'teaching_exam_page', 'teaching_grade_page',
-           'teaching_fitness_page', 'blackboard_page', 'blackboard_practice_page', 'blackboard_notebook_page'),
+           'teaching_fitness_page'),
 }
 DIRECT_TESTS = ('test/classroom_api_reader_test.dart', 'test/classroom_direct_import_test.dart')
 DEBUG_FLOWS = {

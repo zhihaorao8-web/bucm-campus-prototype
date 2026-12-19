@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../data/blackboard_records.dart';
 import '../domain/blackboard.dart';
+import '../domain/blackboard_practice.dart';
 import '../platform/session_epoch_guard.dart';
 
 /// Opt-in for this material only. Load keys lazily; opening a review performs
@@ -22,7 +23,9 @@ class BlackboardNotebook extends ChangeNotifier {
   final PracticeStore _store;
   late final VoidCallback _unsubscribe;
   late final _keys = {
-    for (final q in review.questions.whereType<BlackboardChoice>())
+    for (final q in review.questions.whereType<BlackboardChoice>().where(
+      BlackboardPractice.isEligible,
+    ))
       q: questionKey(q, independent ? 'import' : 'school/${review.attempt}'),
   };
   final _marks = <String, PracticeMark>{};

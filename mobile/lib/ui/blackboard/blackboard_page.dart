@@ -14,6 +14,7 @@ import '../common/app_icons.dart';
 import '../common/course_surface.dart';
 import '../common/visual_policy.dart';
 import '../settings/settings_scaffold.dart';
+import 'blackboard_import_page.dart';
 import 'blackboard_list_view.dart';
 import 'blackboard_practice.dart';
 import 'blackboard_review_view.dart';
@@ -54,6 +55,7 @@ class _BlackboardPageViewState extends ConsumerState<BlackboardPageView> {
   BlackboardPage? _lastPage;
   bool _confirmingAttempt = false;
   bool _confirmingClearAll = false;
+  bool _openingImport = false;
   bool _clearingRecords = false;
   bool _clearRecordsFailed = false;
   bool _showOfficialGuide = true;
@@ -150,6 +152,20 @@ class _BlackboardPageViewState extends ConsumerState<BlackboardPageView> {
       }
       unawaited(_controller.read());
     });
+  }
+
+  Future<void> _openImportPage() async {
+    if (_openingImport || _controller.connected) {
+      return;
+    }
+    _openingImport = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(builder: (_) => const BlackboardImportPage()),
+      );
+    } finally {
+      _openingImport = false;
+    }
   }
 
   Future<void> _handleClearAllRecords() async {
@@ -309,6 +325,7 @@ class _BlackboardPageViewState extends ConsumerState<BlackboardPageView> {
       return [
         _BlackboardPreConnectView(
           onConnect: _controller.connect,
+          onOpenImport: () => unawaited(_openImportPage()),
           clearingRecords: _clearingRecords,
           clearRecordsFailed: _clearRecordsFailed,
           onClearAllRecords: () => unawaited(_handleClearAllRecords()),
@@ -355,12 +372,14 @@ class _BlackboardPageViewState extends ConsumerState<BlackboardPageView> {
 class _BlackboardPreConnectView extends ConsumerWidget {
   const _BlackboardPreConnectView({
     required this.onConnect,
+    required this.onOpenImport,
     required this.clearingRecords,
     required this.clearRecordsFailed,
     required this.onClearAllRecords,
   });
 
   final VoidCallback onConnect;
+  final VoidCallback onOpenImport;
   final bool clearingRecords;
   final bool clearRecordsFailed;
   final VoidCallback onClearAllRecords;
@@ -454,6 +473,31 @@ class _BlackboardPreConnectView extends ConsumerWidget {
                 prominent: true,
                 expand: true,
                 onPressed: onConnect,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpace.lg),
+        QuietCard(
+          cornerRadius: AppRadius.card,
+          insideMargin: const EdgeInsets.all(AppLayout.compactCardInset),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('独立题库（离线）', style: theme.textTheme.titleMedium),
+              const SizedBox(height: AppSpace.xs),
+              _GuideBullet(
+                text: '无需联网或校园登录，手动粘贴自有 JSON 题库即可使用本机练习与独立记录，不与学校会话混用。',
+                color: muted,
+              ),
+              const SizedBox(height: AppSpace.md),
+              AppActionButton(
+                key: const ValueKey('blackboard-open-import'),
+                label: '打开独立题库',
+                icon: AppIcons.code,
+                outlined: true,
+                expand: true,
+                onPressed: onOpenImport,
               ),
             ],
           ),

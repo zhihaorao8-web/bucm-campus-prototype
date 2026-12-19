@@ -31,28 +31,147 @@ class _PracticeHandle {
   }
 }
 
-bool _isEligibleChoice(BlackboardChoice q) =>
-    q.options.length >= 2 &&
-    q.correct.isNotEmpty &&
-    q.correct.every((i) => i >= 0 && i < q.options.length) &&
-    (q.type != BlackboardQuestionType.singleChoice || q.correct.length == 1);
+/// Shared MIUIX scaffold with QuietBackdrop for Blackboard subpages.
+class BlackboardMiuixScaffold extends ConsumerStatefulWidget {
+  const BlackboardMiuixScaffold({
+    super.key,
+    required this.title,
+    required this.scrollController,
+    required this.children,
+    this.scaffoldKey,
+    this.scrollKey,
+    this.backButtonKey,
+    this.backTooltip = '返回',
+  });
+
+  final String title;
+  final ScrollController scrollController;
+  final List<Widget> children;
+  final Key? scaffoldKey;
+  final Key? scrollKey;
+  final Key? backButtonKey;
+  final String backTooltip;
+
+  @override
+  ConsumerState<BlackboardMiuixScaffold> createState() =>
+      _BlackboardMiuixScaffoldState();
+}
+
+class _BlackboardMiuixScaffoldState
+    extends ConsumerState<BlackboardMiuixScaffold> {
+  final _scrollBehavior = miuixScrollBehavior(snapOnRelease: false);
+
+  @override
+  void dispose() {
+    _scrollBehavior.state.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(currentAppearanceProvider);
+    final policy = AppVisualPolicy.of(context, settings);
+    return Scaffold(
+      key: widget.scaffoldKey,
+      body: QuietBackdrop(
+        tab: 3,
+        child: MiuixScaffold(
+          containerColor: Colors.transparent,
+          topBar: HeaderTintBuilder(
+            scroll: widget.scrollController,
+            builder: (context, tint) => BackdropTransitionBuilder(
+              builder: (context, suspended) {
+                final translucent = policy.translucent;
+                final surface = Theme.of(context).colorScheme.surface;
+                return MiuixTopAppBar(
+                  title: widget.title,
+                  color: translucent && suspended
+                      ? surface.withValues(alpha: tint)
+                      : surface,
+                  scrollBehavior: _scrollBehavior,
+                  blurred: translucent && !suspended,
+                  blurRadius: AppHeader.blur,
+                  blurTintAlpha: tint,
+                  navigationIcon: IconButton(
+                    key: widget.backButtonKey,
+                    tooltip: widget.backTooltip,
+                    icon: const AppIcon(AppIcons.arrowBack),
+                    onPressed: () => Navigator.maybePop(context),
+                  ),
+                );
+              },
+            ),
+          ),
+          content: (insets) => FocusTraversalGroup(
+            child: MiuixScrollBehaviorListener(
+              behavior: _scrollBehavior,
+              child: CustomScrollView(
+                key: widget.scrollKey,
+                controller: widget.scrollController,
+                slivers: [
+                  PinnedHeaderSliver(child: SizedBox(height: insets.top)),
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      AppSpace.lg + insets.left,
+                      AppSpace.lg,
+                      AppSpace.lg + insets.right,
+                      insets.bottom + AppSpace.xxl,
+                    ),
+                    sliver: SliverList.list(children: widget.children),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shared confirmation sheet for Blackboard local actions.
+Future<bool?> showBlackboardConfirmSheet(
+  BuildContext context, {
+  required String barrierLabel,
+  required Key sheetKey,
+  required String title,
+  required String message,
+  required Key cancelKey,
+  required String cancelLabel,
+  required AppIconData cancelIcon,
+  required Key confirmKey,
+  required String confirmLabel,
+  required AppIconData confirmIcon,
+}) => showQuietSheet<bool>(
+  context,
+  barrierLabel: barrierLabel,
+  builder: (_) => _PracticeConfirmSheet(
+    sheetKey: sheetKey,
+    title: title,
+    message: message,
+    cancelKey: cancelKey,
+    cancelLabel: cancelLabel,
+    cancelIcon: cancelIcon,
+    confirmKey: confirmKey,
+    confirmLabel: confirmLabel,
+    confirmIcon: confirmIcon,
+  ),
+);
 
 /// Shared confirmation sheet before wiping all local Blackboard practice records.
 Future<bool?> showBlackboardClearRecordsSheet(BuildContext context) =>
-    showQuietSheet<bool>(
+    showBlackboardConfirmSheet(
       context,
       barrierLabel: '取消清空本机刷题记录',
-      builder: (_) => const _PracticeConfirmSheet(
-        sheetKey: ValueKey('blackboard-clear-records-sheet'),
-        title: '清空全部本机刷题记录？',
-        message: '将删除本机保存的全部收藏、近期错题与练习计数，不会影响学校页面或本地课表，且无法恢复。',
-        cancelKey: ValueKey('blackboard-clear-records-cancel'),
-        cancelLabel: '取消',
-        cancelIcon: AppIcons.close,
-        confirmKey: ValueKey('blackboard-clear-records-confirm'),
-        confirmLabel: '确认清空',
-        confirmIcon: AppIcons.trash,
-      ),
+      sheetKey: const ValueKey('blackboard-clear-records-sheet'),
+      title: '清空全部本机刷题记录？',
+      message: '将删除本机保存的全部收藏、近期错题与练习计数，不会影响学校页面或本地课表，且无法恢复。',
+      cancelKey: const ValueKey('blackboard-clear-records-cancel'),
+      cancelLabel: '取消',
+      cancelIcon: AppIcons.close,
+      confirmKey: const ValueKey('blackboard-clear-records-confirm'),
+      confirmLabel: '确认清空',
+      confirmIcon: AppIcons.trash,
     );
 
 /// Reusable local-only practice and optional opt-in record entry embedded in
@@ -231,7 +350,9 @@ class _BlackboardPracticeLauncherState
         ? '可练 ${_probe.total} 题，已跳过 ${_probe.skipped} 题（仅本机练习，不回传）'
         : '可练 ${_probe.total} 题（仅本机练习，不回传）';
     final currentChoice = switch (widget.currentQuestion) {
-      final BlackboardChoice choice when _isEligibleChoice(choice) => choice,
+      final BlackboardChoice choice
+          when BlackboardPractice.isEligible(choice) =>
+        choice,
       _ => null,
     };
     final favoritesReview = _notebook.enabled ? _notebook.favorites : null;
@@ -257,7 +378,10 @@ class _BlackboardPracticeLauncherState
                   widget.independent ? '本机练习 · 独立题库' : '本机练习 · 不回传',
                   style: theme.textTheme.titleMedium,
                 ),
-                _PracticeTag(label: '不提交学校', highContrast: policy.highContrast),
+                _PracticeTag(
+                  label: widget.independent ? '自带答案 · 离线独立' : '不提交学校',
+                  highContrast: policy.highContrast,
+                ),
               ],
             ),
             const SizedBox(height: AppSpace.xs),
@@ -313,7 +437,9 @@ class _BlackboardPracticeLauncherState
               )
             else if (!_notebook.enabled) ...[
               Text(
-                '仅在本机保存题目标识摘要、收藏、答题计数与最近对错，需重新打开相同试卷匹配，不保存题目与答案，校方记录与导入隔离。',
+                widget.independent
+                    ? '仅在本机保存题目标识摘要、收藏、答题计数与最近对错，需重新导入相同题目匹配，不保存题目与答案，与学校记录隔离。'
+                    : '仅在本机保存题目标识摘要、收藏、答题计数与最近对错，需重新打开相同试卷匹配，不保存题目与答案，校方记录与导入隔离。',
                 key: const ValueKey('blackboard-records-disclosure'),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: muted,
@@ -475,7 +601,6 @@ class _BlackboardPracticePage extends ConsumerStatefulWidget {
 
 class _BlackboardPracticePageState
     extends ConsumerState<_BlackboardPracticePage> {
-  final _scrollBehavior = miuixScrollBehavior(snapOnRelease: false);
   final _scrollController = ScrollController();
 
   BlackboardPractice? _practice;
@@ -509,7 +634,6 @@ class _BlackboardPracticePageState
     _unsubscribeSession?.call();
     _unsubscribeSession = null;
     _scrollController.dispose();
-    _scrollBehavior.state.dispose();
     super.dispose();
   }
 
@@ -642,20 +766,20 @@ class _BlackboardPracticePageState
     }
     _confirmingExit = true;
     try {
-      final confirmed = await showQuietSheet<bool>(
+      final confirmed = await showBlackboardConfirmSheet(
         context,
         barrierLabel: '取消退出练习',
-        builder: (_) => const _PracticeConfirmSheet(
-          sheetKey: ValueKey('blackboard-practice-exit-sheet'),
-          title: '退出本机练习？',
-          message: '当前本机练习尚未完成，退出后将清除本轮作答与统计进度，不影响学校记录。',
-          cancelKey: ValueKey('blackboard-practice-exit-cancel'),
-          cancelLabel: '继续练习',
-          cancelIcon: AppIcons.play,
-          confirmKey: ValueKey('blackboard-practice-exit-confirm'),
-          confirmLabel: '退出并清除',
-          confirmIcon: AppIcons.close,
-        ),
+        sheetKey: const ValueKey('blackboard-practice-exit-sheet'),
+        title: '退出本机练习？',
+        message: widget.independent
+            ? '当前独立题库本机练习尚未完成，退出后将清除本轮作答与统计进度。'
+            : '当前本机练习尚未完成，退出后将清除本轮作答与统计进度，不影响学校记录。',
+        cancelKey: const ValueKey('blackboard-practice-exit-cancel'),
+        cancelLabel: '继续练习',
+        cancelIcon: AppIcons.play,
+        confirmKey: const ValueKey('blackboard-practice-exit-confirm'),
+        confirmLabel: '退出并清除',
+        confirmIcon: AppIcons.close,
       );
       if (confirmed == true && mounted && !_closing) {
         _exitImmediately();
@@ -699,101 +823,51 @@ class _BlackboardPracticePageState
           _practice = null;
         }
       },
-      child: Scaffold(
-        key: const ValueKey('blackboard-practice-page'),
-        body: QuietBackdrop(
-          tab: 3,
-          child: MiuixScaffold(
-            containerColor: Colors.transparent,
-            topBar: HeaderTintBuilder(
-              scroll: _scrollController,
-              builder: (context, tint) => BackdropTransitionBuilder(
-                builder: (context, suspended) {
-                  final translucent = policy.translucent;
-                  final surface = Theme.of(context).colorScheme.surface;
-                  return MiuixTopAppBar(
-                    title: '本机练习',
-                    color: translucent && suspended
-                        ? surface.withValues(alpha: tint)
-                        : surface,
-                    scrollBehavior: _scrollBehavior,
-                    blurred: translucent && !suspended,
-                    blurRadius: AppHeader.blur,
-                    blurTintAlpha: tint,
-                    navigationIcon: IconButton(
-                      key: const ValueKey('blackboard-practice-back'),
-                      tooltip: '退出本机练习',
-                      icon: const AppIcon(AppIcons.arrowBack),
-                      onPressed: () => Navigator.maybePop(context),
-                    ),
-                  );
-                },
-              ),
-            ),
-            content: (insets) => FocusTraversalGroup(
-              child: MiuixScrollBehaviorListener(
-                behavior: _scrollBehavior,
-                child: CustomScrollView(
-                  key: const ValueKey('blackboard-practice-scroll'),
-                  controller: _scrollController,
-                  slivers: [
-                    PinnedHeaderSliver(child: SizedBox(height: insets.top)),
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(
-                        AppSpace.lg + insets.left,
-                        AppSpace.lg,
-                        AppSpace.lg + insets.right,
-                        insets.bottom + AppSpace.xxl,
-                      ),
-                      sliver: SliverList.list(
-                        children: practice == null
-                            ? const [SizedBox.shrink()]
-                            : practice.finished
-                            ? [
-                                _PracticeSummaryCard(
-                                  practice: practice,
-                                  highContrast: policy.highContrast,
-                                  onRetryWrong: _handleRetryWrong,
-                                  onExit: _exitImmediately,
-                                ),
-                              ]
-                            : [
-                                _PracticeQuestionBody(
-                                  practice: practice,
-                                  notebook: widget.notebook,
-                                  recordBusy: _recordBusy,
-                                  canRetryRecord:
-                                      _recordFailedThisTurn && !_recordBusy,
-                                  highContrast: policy.highContrast,
-                                  onToggle: (index) {
-                                    setState(() {
-                                      practice.toggle(index);
-                                    });
-                                  },
-                                  onCheck: _handleCheck,
-                                  onNext: _handleNext,
-                                  onToggleFavorite: () {
-                                    if (!widget.notebook.busy) {
-                                      unawaited(
-                                        widget.notebook.toggleFavorite(
-                                          practice.current,
-                                        ),
-                                      );
-                                    }
-                                  },
-                                  onRetryRecord: _handleRetryRecord,
-                                  onRequestExit: () =>
-                                      unawaited(_confirmExit()),
-                                ),
-                              ],
-                      ),
-                    ),
-                  ],
+      child: BlackboardMiuixScaffold(
+        scaffoldKey: const ValueKey('blackboard-practice-page'),
+        scrollKey: const ValueKey('blackboard-practice-scroll'),
+        backButtonKey: const ValueKey('blackboard-practice-back'),
+        backTooltip: '退出本机练习',
+        title: widget.independent ? '本机练习（独立题库）' : '本机练习',
+        scrollController: _scrollController,
+        children: practice == null
+            ? const [SizedBox.shrink()]
+            : practice.finished
+            ? [
+                _PracticeSummaryCard(
+                  practice: practice,
+                  independent: widget.independent,
+                  highContrast: policy.highContrast,
+                  onRetryWrong: _handleRetryWrong,
+                  onExit: _exitImmediately,
                 ),
-              ),
-            ),
-          ),
-        ),
+              ]
+            : [
+                _PracticeQuestionBody(
+                  practice: practice,
+                  notebook: widget.notebook,
+                  independent: widget.independent,
+                  recordBusy: _recordBusy,
+                  canRetryRecord: _recordFailedThisTurn && !_recordBusy,
+                  highContrast: policy.highContrast,
+                  onToggle: (index) {
+                    setState(() {
+                      practice.toggle(index);
+                    });
+                  },
+                  onCheck: _handleCheck,
+                  onNext: _handleNext,
+                  onToggleFavorite: () {
+                    if (!widget.notebook.busy) {
+                      unawaited(
+                        widget.notebook.toggleFavorite(practice.current),
+                      );
+                    }
+                  },
+                  onRetryRecord: _handleRetryRecord,
+                  onRequestExit: () => unawaited(_confirmExit()),
+                ),
+              ],
       ),
     );
   }
@@ -803,6 +877,7 @@ class _PracticeQuestionBody extends StatelessWidget {
   const _PracticeQuestionBody({
     required this.practice,
     required this.notebook,
+    required this.independent,
     required this.recordBusy,
     required this.canRetryRecord,
     required this.highContrast,
@@ -816,6 +891,7 @@ class _PracticeQuestionBody extends StatelessWidget {
 
   final BlackboardPractice practice;
   final BlackboardNotebook notebook;
+  final bool independent;
   final bool recordBusy;
   final bool canRetryRecord;
   final bool highContrast;
@@ -859,15 +935,23 @@ class _PracticeQuestionBody extends StatelessWidget {
       BlackboardQuestionType.multipleChoice => '多选',
       BlackboardQuestionType.unknown => '题型未明示',
     };
-    final selectionHint = switch (question.type) {
-      BlackboardQuestionType.singleChoice => '请选择一个选项（本机核对，不回传学校）',
-      BlackboardQuestionType.multipleChoice => '可选择多个选项（本机核对，不回传学校）',
-      BlackboardQuestionType.unknown => '未明示题型，可单选或多选，不自动猜测答案（不回传学校）',
-    };
+    final selectionHint = independent
+        ? switch (question.type) {
+            BlackboardQuestionType.singleChoice => '请选择一个选项（按题库自带答案本机核对）',
+            BlackboardQuestionType.multipleChoice => '可选择多个选项（按题库自带答案本机核对）',
+            BlackboardQuestionType.unknown => '未明示题型，可单选或多选（按题库自带答案本机核对）',
+          }
+        : switch (question.type) {
+            BlackboardQuestionType.singleChoice => '请选择一个选项（本机核对，不回传学校）',
+            BlackboardQuestionType.multipleChoice => '可选择多个选项（本机核对，不回传学校）',
+            BlackboardQuestionType.unknown => '未明示题型，可单选或多选，不自动猜测答案（不回传学校）',
+          };
     final isLast = practice.index == practice.total - 1;
     final sortedCorrect = question.correct.toList()..sort();
     final recordEnabled = notebook.enabled;
     final isFavorite = recordEnabled && notebook.favorite(question);
+    final answerSourceLabel = independent ? '题库自带答案' : '学校答案';
+    final correctPillLabel = independent ? '自带答案' : '学校答案';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -896,7 +980,7 @@ class _PracticeQuestionBody extends StatelessWidget {
                     tagKey: const ValueKey('blackboard-practice-type'),
                   ),
                   _PracticeTag(
-                    label: '仅本机练习 · 不回传',
+                    label: independent ? '独立题库 · 离线本机' : '仅本机练习 · 不回传',
                     highContrast: highContrast,
                   ),
                 ],
@@ -997,6 +1081,7 @@ class _PracticeQuestionBody extends StatelessWidget {
                   checked: practice.checked,
                   isSelected: practice.selection.contains(i),
                   isCorrectOption: question.correct.contains(i),
+                  correctPillLabel: correctPillLabel,
                   highContrast: highContrast,
                   correctAccent: correctAccent,
                   correctBg: correctBg,
@@ -1042,9 +1127,13 @@ class _PracticeQuestionBody extends StatelessWidget {
                             const SizedBox(width: AppSpace.xs),
                             Expanded(
                               child: Text(
-                                practice.isCorrect
-                                    ? '回答正确（本机核对）'
-                                    : '回答有误（本机核对）',
+                                independent
+                                    ? (practice.isCorrect
+                                          ? '回答正确（按题库自带答案）'
+                                          : '回答有误（按题库自带答案）')
+                                    : (practice.isCorrect
+                                          ? '回答正确（本机核对）'
+                                          : '回答有误（本机核对）'),
                                 style: theme.textTheme.titleSmall?.copyWith(
                                   color: practice.isCorrect
                                       ? correctAccent
@@ -1057,7 +1146,7 @@ class _PracticeQuestionBody extends StatelessWidget {
                         ),
                         const SizedBox(height: AppSpace.xs),
                         Text(
-                          '正确答案：\n${sortedCorrect.map((i) => '第 ${i + 1} 项：${question.options[i]}').join('\n')}',
+                          '$answerSourceLabel：\n${sortedCorrect.map((i) => '第 ${i + 1} 项：${question.options[i]}').join('\n')}',
                           key: const ValueKey('blackboard-practice-answer'),
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: practice.isCorrect
@@ -1076,7 +1165,9 @@ class _PracticeQuestionBody extends StatelessWidget {
               if (!practice.checked)
                 AppActionButton(
                   key: const ValueKey('blackboard-practice-check'),
-                  label: recordBusy ? '正在保存记录…' : '确认本题（仅本机判对）',
+                  label: recordBusy
+                      ? '正在保存记录…'
+                      : (independent ? '确认本题（按自带答案核对）' : '确认本题（仅本机判对）'),
                   icon: AppIcons.check,
                   prominent: true,
                   expand: true,
@@ -1124,6 +1215,7 @@ class _PracticeOptionTile extends StatelessWidget {
     required this.checked,
     required this.isSelected,
     required this.isCorrectOption,
+    required this.correctPillLabel,
     required this.highContrast,
     required this.correctAccent,
     required this.correctBg,
@@ -1140,6 +1232,7 @@ class _PracticeOptionTile extends StatelessWidget {
   final bool checked;
   final bool isSelected;
   final bool isCorrectOption;
+  final String correctPillLabel;
   final bool highContrast;
   final Color correctAccent;
   final Color correctBg;
@@ -1268,7 +1361,7 @@ class _PracticeOptionTile extends StatelessWidget {
                             pillKey: ValueKey(
                               'blackboard-practice-correct-$index',
                             ),
-                            label: '正确答案',
+                            label: correctPillLabel,
                             icon: AppIcons.check,
                             foreground: correctAccent,
                             background: correctBg,
@@ -1305,12 +1398,14 @@ class _PracticeOptionTile extends StatelessWidget {
 class _PracticeSummaryCard extends StatelessWidget {
   const _PracticeSummaryCard({
     required this.practice,
+    required this.independent,
     required this.highContrast,
     required this.onRetryWrong,
     required this.onExit,
   });
 
   final BlackboardPractice practice;
+  final bool independent;
   final bool highContrast;
   final VoidCallback onRetryWrong;
   final VoidCallback onExit;
@@ -1334,7 +1429,10 @@ class _PracticeSummaryCard extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text('本机练习完成', style: theme.textTheme.titleLarge),
-              _PracticeTag(label: '仅本机统计 · 不回传', highContrast: highContrast),
+              _PracticeTag(
+                label: independent ? '仅本机统计 · 自带答案' : '仅本机统计 · 不回传',
+                highContrast: highContrast,
+              ),
             ],
           ),
           const SizedBox(height: AppSpace.md),

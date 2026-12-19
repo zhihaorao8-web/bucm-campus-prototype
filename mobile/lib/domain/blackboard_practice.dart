@@ -11,13 +11,13 @@ class BlackboardPractice {
     Random? random,
   }) : _questions = review.questions
            .whereType<BlackboardChoice>()
-           .where(_eligible)
+           .where(isEligible)
            .toList() {
     skipped = review.questions.length - total;
     if (randomize) _questions.shuffle(random);
   }
 
-  static bool _eligible(BlackboardChoice q) =>
+  static bool isEligible(BlackboardChoice q) =>
       q.options.length >= 2 &&
       q.correct.isNotEmpty &&
       q.correct.every((i) => i >= 0 && i < q.options.length) &&

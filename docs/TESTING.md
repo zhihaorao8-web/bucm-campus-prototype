@@ -29,6 +29,16 @@ python scripts/check.py --module docs --module tooling
 
 ## Blackboard 本地练习
 
+### 独立题库
+
+「更多 → 刷题 → 独立题库」无需登录。手动粘贴有权使用的 JSON 文本或填入合成示例。导入只在本次页面有效。版本 1 的答案是从 1 开始的选项序号，只有一个答案表示单选。每次 1 到 500 题，每题 2 到 40 个选项，题干与单个选项各不超过 4000 个 UTF-16 码元，整份文本最多 262144 个码元。任一题错误都需修正后重新导入。
+
+```json
+{"version":1,"questions":[{"stem":"请选择偶数。","options":["2","3","4"],"answers":[1,3]}]}
+```
+
+本地专项 `flutter test --no-pub test/blackboard_import_test.dart test/blackboard_import_page_test.dart`。覆盖示例到练习、错误提示、超限、题目重复、选项歧义和答案越界。
+
 未做测验的验证边界为「自我测验」目录。在合成 WebView 中同时放置目录内、外的启动链接，验证只提取目录标题，不返回链接，原生行不可点击。已交、未交及允许次数不能从标题推断。真实验证不得打开未做记录。
 
 记录专项为 `test/blackboard_notebook_test.dart` 和 `test/blackboard_notebook_page_test.dart`。只用临时目录和合成题目。验证默认无写入、区分提交、同题重新匹配、错题订正、主动清空、损坏保护、校园退出和并发清理。
