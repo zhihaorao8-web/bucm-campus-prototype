@@ -31,3 +31,47 @@ final class BlackboardFailure extends BlackboardPage {
   BlackboardFailure(this.issue);
   final BlackboardIssue issue;
 }
+
+final class BlackboardReview extends BlackboardPage {
+  BlackboardReview(List<BlackboardQuestion> questions)
+    : questions = List.unmodifiable(questions);
+  final List<BlackboardQuestion> questions;
+}
+
+enum BlackboardQuestionType { unknown, singleChoice, multipleChoice }
+
+sealed class BlackboardQuestion {
+  const BlackboardQuestion(this.number);
+  final int number;
+}
+
+/// Do not present partial text as a valid question.
+final class OfficialOnly extends BlackboardQuestion {
+  const OfficialOnly(super.number);
+}
+
+final class BlackboardStem extends BlackboardQuestion {
+  const BlackboardStem(super.number, this.stem, this.score);
+  final String stem;
+  final String score;
+}
+
+final class BlackboardChoice extends BlackboardStem {
+  BlackboardChoice(
+    super.number,
+    super.stem,
+    super.score,
+    this.type,
+    List<String> options,
+    Set<int> correct,
+    Set<int>? selected,
+  ) : options = List.unmodifiable(options),
+      correct = Set.unmodifiable(correct),
+      selected = selected == null ? null : Set.unmodifiable(selected);
+  final BlackboardQuestionType type;
+  final List<String> options;
+  // Indices refer to the original displayed order, never shuffled labels.
+  final Set<int> correct;
+  // null means the original selection could not be uniquely identified.
+  final Set<int>? selected;
+}

@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:campus_schedule/platform/restricted_webview.dart';
 import 'package:campus_schedule/platform/blackboard_script.dart';
+import 'package:campus_schedule/domain/blackboard.dart';
+import 'package:campus_schedule/platform/blackboard_review_script.dart';
+import 'package:campus_schedule/platform/blackboard_reader.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import 'reader.dart';
@@ -15,7 +18,9 @@ Future<bool> syntheticCheck() async {
     onLoadStop: (web, _) async {
       if (done.isCompleted) return;
       final ok = await web.evaluateJavascript(source: _fixture);
-      if (!done.isCompleted) done.complete(ok == true);
+      final example = await web.evaluateJavascript(source: _reviewFixture);
+      final parsed = decodeBlackboardPage(example);
+      if (!done.isCompleted) done.complete(ok == true && _valid(parsed));
     },
   );
   try {
@@ -25,6 +30,52 @@ Future<bool> syntheticCheck() async {
     await view.dispose();
   }
 }
+
+bool _valid(BlackboardPage page) {
+  if (page is! BlackboardReview || page.questions.length != 4) return false;
+  final first = page.questions.first;
+  final second = page.questions[1];
+  return first is BlackboardChoice &&
+      first.stem == 'demo' &&
+      first.options.join() == 'ABC' &&
+      first.correct.single == 1 &&
+      first.selected?.single == 0 &&
+      first.type == BlackboardQuestionType.unknown &&
+      second is BlackboardChoice &&
+      second.correct.length == 2 &&
+      second.correct.containsAll([0, 2]) &&
+      second.selected?.length == 2 &&
+      second.type == BlackboardQuestionType.multipleChoice &&
+      page.questions[2] is OfficialOnly &&
+      page.questions[3] is OfficialOnly;
+}
+
+const _reviewFixture =
+    '''
+(() => {
+  if(location.protocol!=='about:'&&location.protocol!=='data:')return false;
+  const parse=($reviewReader);
+  const row=(label,v,flag=false)=>'<tr><td>'+label+'</td><td>'+
+    (flag?'<span class="correctAnswerFlag"><img width="8" height="8" alt="正确"></span>':'')+
+    '<div class="vtbegenerated">'+v+'</div></td></tr>';
+  const item=(n,opts,stem='demo')=>'<li class="liItem"><h3>问题 '+n+
+    (n===2?' 多选题':'')+'</h3>0 分，满分 1 分<table>'+row('',stem)+
+    row('所选答案','A',true)+(n===2?row('','C',true):'')+opts+'</table></li>';
+  const full=row('答案：','A')+row('','B',true)+row('','C');
+  const partial='<li class="liItem"><h3>问题 1</h3>0 分，满分 1 分<table>'+row('','demo')+'</table></li>';
+  const header='复查 已完成 ';
+  document.body.innerHTML=header+partial;
+  if(parse(document)[1][0][1]!=='stem')return false;
+  for(const prefix of ['复查 进行中',header+'一次性查看',header+'限时查看']){
+    document.body.innerHTML=prefix+partial;
+    if(parse(document)[0]!=='restricted')return false;
+  }
+  document.body.innerHTML=header+'显示的结果 所有答案 正确答案'+
+    item(1,full)+item(2,row('答案:','A',true)+row('','B')+row('','C',true))+
+    item(3,row('答案','A')+row('','B'))+item(4,full,'image<img alt="demo">');
+  return parse(document);
+})()
+''';
 
 const _fixture =
     '''

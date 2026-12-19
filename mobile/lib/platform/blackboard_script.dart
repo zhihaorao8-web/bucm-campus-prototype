@@ -1,3 +1,5 @@
+import 'blackboard_review_script.dart';
+
 // Read the visible document only. Never click, fetch, inspect form values or
 // return arbitrary HTML. The caller separately checks navigation/epoch.
 const directoryReader = r'''
@@ -51,6 +53,7 @@ const blackboardScript =
     '''
 (() => {
   const readDirectory = ($directoryReader);
+  const readReview = ($reviewReader);
   const origin='https://bb.bucm.edu.cn';
   if (window!==top || location.origin!==origin ||
       document.visibilityState!=='visible') return ['restricted'];
@@ -58,7 +61,8 @@ const blackboardScript =
   const visit=(doc, depth)=>{
     if(!doc?.body || doc.location.origin!==origin || doc.readyState!=='complete') return;
     const path=doc.location.pathname;
-    const value=readDirectory(doc,path);
+    const value=path==='/webapps/assessment/review/review.jsp'
+      ? readReview(doc) : readDirectory(doc,path);
     if(value) results.push(value);
     if(depth) for(const f of doc.querySelectorAll('iframe')){
       if(!f.getClientRects().length || f.closest('[hidden],[aria-hidden=true]') ||

@@ -1,5 +1,6 @@
 import '../domain/blackboard.dart';
 import 'blackboard_navigation.dart' as bb;
+import 'blackboard_review.dart';
 
 const _paths = {
   BlackboardListKind.courses: '/webapps/blackboard/execute/launcher',
@@ -54,6 +55,7 @@ BlackboardPage decodeBlackboardPage(Object? input) {
     return BlackboardFailure(BlackboardIssue.restricted);
   }
   if (input case [String tag, List rows]) {
+    if (tag == 'review') return decodeReview(rows);
     final kind = switch (tag) {
       'courses' => BlackboardListKind.courses,
       'graded' => BlackboardListKind.graded,

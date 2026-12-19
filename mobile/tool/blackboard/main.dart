@@ -86,10 +86,8 @@ Future<void> main() async {
     final result = await observation.inspect(() async {
       final url = (await web.getUrl())?.toString();
       if (!permitsInspection(url) ||
-          !const {
-            '/webapps/blackboard/content/listContent.jsp',
-            '/webapps/assessment/review/review.jsp',
-          }.contains(Uri.tryParse(url ?? '')?.path)) {
+          Uri.tryParse(url ?? '')?.path !=
+              '/webapps/blackboard/content/listContent.jsp') {
         return anonymousPage(await session?.read());
       }
       final value = await web.evaluateJavascript(source: inspectPage);

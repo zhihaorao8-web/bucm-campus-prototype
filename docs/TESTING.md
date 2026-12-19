@@ -33,7 +33,7 @@ P2 沿用 `mobile/tool/blackboard/` 调试入口，正常应用不引用它。�
 
 ```powershell
 dart analyze tool/blackboard lib/platform lib/domain
-flutter test --no-pub tool/blackboard test/blackboard_session_test.dart
+flutter test --no-pub tool/blackboard test/blackboard_session_test.dart test/blackboard_review_test.dart
 ```
 
 仅本人授权的模拟器前台操作使用第二组。Gradle 的 `-I` 仅本次生效，限定目标并给 debug 包增加后缀。P2 使用 `cn.bucm.campus_schedule.bbreader`，与 P1 的 `.bbprobe` 及正式应用分开。安装前用 SDK 的 aapt 核对包名，安装后核对 APK SHA-256。该工具启动时也会核对包名，避免操作常规应用的 WebView 存储。调试产物占用常规构建输出位置，不作分发，后续正常包须重建。
@@ -46,6 +46,8 @@ Set-Location android
 1. 启动独立调试包，先用本地 WebView 自检课程、测验、单标、多标、本人选项与答案分离、仅题干及未完成样本。自检通过后进入学校官方认证页，不从桌面迁移会话。调试输出只核对 `BB_P1` 固定状态与匿名计数。
 2. 本人登录后进入课程及测验目录，等页面完成加载再点「读取本页」。不点击开始、继续或重新尝试。另从「我的成绩」进入已评分项目，选定可复查的已完成记录。一次性、限时或不确定的反馈不打开。切换记录后重新读取。
 3. 核对课程入口、测验入口、历次复查入口和题数。单标、多标表示完整答案区中可见的正确标记数，不推断题型或成绩。无答案时仅计题干，未知状态不能视为零题。取消、离开前台或导航时撤下计数。用「退出」结束并清理独立包 Cookie 和 WebStorage。真实验证不进 CI。
+
+P2 沿用 `BB_P1` 匿名输出前缀。列表的「可定位」仅代表通过地址校验，须与读取行数分别记录。数值偏低时仍从官方页面进入，不手拼链接。「原选」统计能与选项唯一对应的本人原答案题数，「明确题型」仅统计题号标题明确写出单选或多选的题数。题号不连续则拒绝整页，选项重复、答案区不明确或含复杂内容时该题计为「待核」。核对两类页面时只在设备前台比对，不拷贝题目、原始分数、地址或身份信息。遇到条款确认由本人处理。
 
 扫码后若停在原页，只核对独立包当前进程的 `BB_P1` 匿名事件。主文档 `start` / `stop` 表示加载过程，`denied` / `request-denied` 表示导航或请求被本机拦截，`http` 后为状态码。诊断分类不授权导航，`return` 仅说明回跳含票据参数，不证明票据有效。必须在本人进入目标页面并实测目录后才能确认登录验证通过。不得记录完整地址、参数值或原始日志。
 

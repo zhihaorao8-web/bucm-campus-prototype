@@ -55,6 +55,21 @@ String navigationKind(String? address) {
 }
 
 Object? anonymousPage(BlackboardPage? page) {
+  if (page is BlackboardReview) {
+    final questions = page.questions;
+    final choices = questions.whereType<BlackboardChoice>();
+    final one = choices.where((q) => q.correct.length == 1).length;
+    final stems = questions.whereType<BlackboardStem>().length - choices.length;
+    return [
+      'structured',
+      questions.length,
+      one,
+      choices.length - one,
+      stems,
+      choices.where((q) => q.selected != null).length,
+      choices.where((q) => q.type != BlackboardQuestionType.unknown).length,
+    ];
+  }
   if (page is BlackboardList) {
     final count = page.items.where((i) => i.destination != null).length;
     return ['directory', page.kind.index, page.items.length, count];
@@ -71,6 +86,12 @@ String summary(Object? value) {
     return unknown;
   }
   return switch (value) {
+    ['structured', int n, int one, int many, int stems, int selected, int typed]
+        when n > 0 &&
+            one + many + stems <= n &&
+            selected <= one + many &&
+            typed <= one + many =>
+      '共$n 单标$one 多标$many 仅题干$stems 待核${n - one - many - stems} 原选$selected 明确题型$typed',
     ['directory', int kind, int total, int links]
         when kind < BlackboardListKind.values.length &&
             total > 0 &&
