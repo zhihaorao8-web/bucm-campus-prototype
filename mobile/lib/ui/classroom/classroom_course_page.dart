@@ -99,6 +99,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
   ClassroomPlaybackRequest? get pending => courseController.pending;
   bool get campusLoginOpen => courseController.loginOpen;
   int get generation => connection.generation;
+  int? _directTicket;
   bool currentDocument(ClassroomSchoolTab tab, int ticket) =>
       mounted &&
       connection.current(ticket) &&
@@ -296,6 +297,9 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     if (!mounted || !tabs.contains(tab)) return;
     collection.reset();
     if (!bulk) {
+      // Late SPA notifications must not start another import of the same group.
+      connection.cancelPoll();
+      tab.readsStopped = true;
       setState(() {
         recordings = archive!.pages.first;
         selected = recordings!.course;
@@ -410,6 +414,10 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
         connectionPhase != ClassroomConnectionPhase.authentication &&
         importCoordinator.valid;
     final tryDirect = AppFeatures.directCatalog && !collection.complete;
+    if (tryDirect) {
+      _directTicket = ticket;
+      connection.finishInspection();
+    }
     final ClassroomImportStep? step;
     try {
       step = await importCoordinator.startGroup(
@@ -438,6 +446,8 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
         }
       });
       return;
+    } finally {
+      if (_directTicket == ticket) _directTicket = null;
     }
     if (tryDirect) {
       assert(() {
@@ -909,6 +919,9 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       }
       if (state == 'blocked') tab.navigationStopped = true;
       return Map<String, dynamic>.from(data);
+    } on TimeoutException {
+      tab.advancing = false;
+      rethrow;
     } catch (_) {
       tab.advancing = false;
       return {'state': 'waiting'};
@@ -921,20 +934,30 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
   ) => scripts.command(tab.controller!, command);
 
   void scheduleRead(ClassroomSchoolTab tab, {bool restart = false}) {
-    connection.cancelPoll();
-    if (restart) {
-      attempts = 0;
-      readProgress.reset();
-    }
     if (!mounted ||
         !foreground ||
         campusLoginOpen ||
         _liveCourseCenter ||
         tab.loadTimedOut ||
+        !tabs.contains(tab) ||
+        tabs[active] != tab ||
         tab.purpose == ClassroomTabPurpose.playback) {
       return;
     }
-    connection.schedulePoll(readProgress.stage, () => inspect(tab));
+    if (restart) {
+      tab.readsStopped = false;
+      attempts = 0;
+      readProgress.reset();
+    } else if (tab.readsStopped || connection.pollScheduled) {
+      // A title/history notification must not push an earlier timer back.
+      return;
+    }
+    final ticket = generation;
+    connection.schedulePoll(readProgress.stage, () {
+      if (currentDocument(tab, ticket) && !tab.readsStopped) {
+        unawaited(connection.inspectOnce(() => inspect(tab)));
+      }
+    });
   }
 
   @override
@@ -955,7 +978,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
         if (loading) {
           armPageLoadTimeout(tab);
         }
-        scheduleRead(tabs[active], restart: true);
+        scheduleRead(tabs[active]);
       }
       if (!wasForeground && _canUseLive && _liveController != null) {
         setState(() {});
@@ -968,6 +991,10 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       attempts = readProgress.attempts;
       return true;
     }
+    TestDiagnostics.shared.record(
+      TestEvent.readBudgetExhausted,
+      count: readProgress.attempts,
+    );
     setState(() {
       authVisible = true;
       showWeb = true;
@@ -989,6 +1016,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       return;
     }
     final tab = tabs[active];
+    tab.readsStopped = false;
     if (tab.loadTimedOut) {
       automaticEntry = true;
       tab.loadTimedOut = false;

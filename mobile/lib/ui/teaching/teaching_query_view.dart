@@ -13,6 +13,7 @@ import '../../application/teaching_query_controller.dart';
 import '../../config/network_policy.dart';
 import '../../design/app_tokens.dart';
 import '../../platform/campus_login_navigation.dart';
+import '../../platform/campus_native_login.dart';
 import '../../platform/restricted_webview.dart';
 import '../../platform/session_epoch_guard.dart';
 import '../../platform/teaching_query_session.dart';
@@ -882,6 +883,7 @@ class TeachingQueryView<T, S extends TeachingQuerySession<T>>
     required this.demo,
     this.onExitDemo,
     required this.autoConnect,
+    required this.purpose,
     required this.dockFeature,
     required this.icon,
     required this.keys,
@@ -904,6 +906,7 @@ class TeachingQueryView<T, S extends TeachingQuerySession<T>>
   final bool demo;
   final VoidCallback? onExitDemo;
   final bool autoConnect;
+  final TeachingQueryPurpose purpose;
   final PinnedDockFeature dockFeature;
   final AppIconData icon;
   final TeachingQueryKeys keys;
@@ -955,6 +958,16 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       widget.embedded ? false : widget.autoConnect;
 
   bool get _isInactiveEmbedded => widget.embedded && !widget.active;
+
+  bool get _canRecoverTeachingLogin {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    return mounted &&
+        !widget.demo &&
+        !_isInactiveEmbedded &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        ModalRoute.of(context)?.isCurrent == true &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed);
+  }
 
   bool get _canSwitchTargetNow =>
       !_isInactiveEmbedded &&
@@ -1066,7 +1079,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
           return;
         }
         if (session.status == TeachingQueryStatus.idle && !_isBusy) {
-          unawaited(_connect(_target));
+          unawaited(_connect(_target, allowAutoRecovery: true));
         }
       });
     }
@@ -1125,11 +1138,16 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     }
   }
 
-  Future<void> _connect(CampusLoginTarget target) async {
+  Future<void> _connect(
+    CampusLoginTarget target, {
+    bool allowAutoRecovery = false,
+  }) async {
     if (!mounted || widget.demo || !_canRunSession || _isInactiveEmbedded) {
       return;
     }
     final session = _ensureSession();
+    final revision = schoolSessionEpoch.capture();
+    final action = ++_actionToken;
     final request = _query.beginConnect(target);
     setState(() {});
     _syncTabController();
@@ -1138,6 +1156,38 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     } finally {
       _finishRequest(session, request);
     }
+    if (!allowAutoRecovery ||
+        target != CampusLoginTarget.teaching ||
+        _query.status != TeachingQueryStatus.login) {
+      return;
+    }
+    await _maybeAutoRecoverLogin(
+      session: session,
+      action: action,
+      revision: revision,
+    );
+  }
+
+  Future<void> _maybeAutoRecoverLogin({
+    required S session,
+    required int action,
+    required int revision,
+  }) async {
+    bool canContinue() =>
+        _canRecoverTeachingLogin &&
+        action == _actionToken &&
+        identical(_session, session) &&
+        schoolSessionEpoch.isCurrent(revision) &&
+        _target == CampusLoginTarget.teaching &&
+        !_isBusy &&
+        _query.status == TeachingQueryStatus.login;
+
+    if (!canContinue()) return;
+    final consent = await CampusNativeLogin.teachingConsentForRecovery();
+    if (consent == null || !consent.authorized || !canContinue()) return;
+    await _openLogin(
+      teachingQuery: (purpose: widget.purpose, consent: consent),
+    );
   }
 
   void _selectTarget(CampusLoginTarget target) {
@@ -1151,7 +1201,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         (!widget.embedded && _session == null)) {
       return;
     }
-    unawaited(_connect(target));
+    unawaited(_connect(target, allowAutoRecovery: true));
   }
 
   Future<void> _openRouteMenu({BuildContext? anchorContext}) async {
@@ -1261,12 +1311,13 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
   void _cancel() {
     final session = _session;
     if (session == null) return;
+    _actionToken++;
     setState(() => _query.reset());
     session.cancel();
     _syncTabController();
   }
 
-  Future<void> _openLogin() async {
+  Future<void> _openLogin({TeachingQueryRecovery? teachingQuery}) async {
     final session = _session;
     if (!mounted ||
         widget.demo ||
@@ -1287,18 +1338,45 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     _syncTabController();
     var available = false;
     try {
-      available =
-          await (widget.loginOpener?.call(
-                context,
-                target: target,
-                reason: widget.copy.loginReason,
-              ) ??
-              openCampusLogin(
-                context,
-                target: target,
-                reason: widget.copy.loginReason,
-                recoverSavedCredentials: false,
-              ));
+      final opener = widget.loginOpener;
+      if (opener != null) {
+        available = await opener(
+          context,
+          target: target,
+          reason: widget.copy.loginReason,
+        );
+      } else {
+        var recovery = teachingQuery;
+        if (recovery == null &&
+            target == CampusLoginTarget.teaching &&
+            _canRecoverTeachingLogin) {
+          final consent = await CampusNativeLogin.teachingConsentForRecovery();
+          if (!mounted ||
+              _isInactiveEmbedded ||
+              action != _actionToken ||
+              !identical(_session, session) ||
+              !schoolSessionEpoch.isCurrent(revision)) {
+            return;
+          }
+          if (consent != null && consent.authorized) {
+            recovery = (purpose: widget.purpose, consent: consent);
+          }
+        }
+        if (recovery != null &&
+            (target != CampusLoginTarget.teaching ||
+                !_canRecoverTeachingLogin ||
+                !recovery.consent.authorized)) {
+          if (teachingQuery != null) return;
+          recovery = null;
+        }
+        available = await openCampusLogin(
+          context,
+          target: target,
+          reason: widget.copy.loginReason,
+          recoverSavedCredentials: recovery != null,
+          teachingQuery: recovery,
+        );
+      }
     } finally {
       if (mounted && action == _actionToken) {
         setState(() => _openingLogin = false);
@@ -1327,7 +1405,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       success: true,
       bottomInset: bottomInset,
     );
-    await _connect(target);
+    await _connect(target, allowAutoRecovery: false);
   }
 
   Future<void> _openOfficialPage() async {
@@ -1383,7 +1461,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       _syncTabController();
       return;
     }
-    await _connect(target);
+    await _connect(target, allowAutoRecovery: false);
   }
 
   static const double _maxContentWidth = 560;
@@ -1765,7 +1843,8 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         isBusy: _isBusy,
         canRetryQuery: canRetryQuery,
         onQuery: _querySelectedTerm,
-        onReconnect: () => unawaited(_connect(_target)),
+        onReconnect: () =>
+            unawaited(_connect(_target, allowAutoRecovery: true)),
         onLogin: _openLogin,
         onOpenOfficial: officialCallback,
       );
@@ -1829,7 +1908,10 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
                 key: keys.connectButton,
                 label: '连接教务系统',
                 icon: AppIcons.sync,
-                onPressed: _isBusy ? null : () => unawaited(_connect(_target)),
+                onPressed: _isBusy
+                    ? null
+                    : () =>
+                          unawaited(_connect(_target, allowAutoRecovery: true)),
               ),
             ],
           ),
@@ -1922,7 +2004,10 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
                 label: '重新连接',
                 icon: AppIcons.sync,
                 outlined: canRetryQuery,
-                onPressed: _isBusy ? null : () => unawaited(_connect(_target)),
+                onPressed: _isBusy
+                    ? null
+                    : () =>
+                          unawaited(_connect(_target, allowAutoRecovery: true)),
               ),
               AppActionButton(
                 key: keys.openOfficial,
@@ -1957,7 +2042,10 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
                 label: '重新连接',
                 icon: AppIcons.sync,
                 outlined: true,
-                onPressed: _isBusy ? null : () => unawaited(_connect(_target)),
+                onPressed: _isBusy
+                    ? null
+                    : () =>
+                          unawaited(_connect(_target, allowAutoRecovery: true)),
               ),
             ],
           ),

@@ -11,6 +11,7 @@ import 'package:campus_schedule/platform/classroom_access.dart';
 import 'package:campus_schedule/platform/classroom_api_reader.dart';
 import 'package:campus_schedule/platform/classroom_read_progress.dart';
 import 'package:campus_schedule/platform/session_epoch_guard.dart';
+import 'package:campus_schedule/platform/test_diagnostics.dart';
 import 'classroom_name_merge_test.dart' show source, single, local;
 
 class GuardedLibrary extends ClassroomLibrary {
@@ -175,6 +176,36 @@ void main() {
     );
     expect(decision!.mode, ClassroomAccess.direct);
     expect(probes, [classroomProbe]);
+  });
+
+  testWidgets('a replaced document cannot unlock or reschedule its successor', (
+    tester,
+  ) async {
+    final diagnostics = TestDiagnostics(enabled: true);
+    final connection = ClassroomConnectionCoordinator(diagnostics: diagnostics);
+    addTearDown(connection.dispose);
+    final old = Completer<void>();
+    final active = Completer<void>();
+    final oldRead = connection.inspectOnce(() => old.future);
+    connection.schedulePoll(null, () => fail('old poll'));
+    connection.advance();
+    final newRead = connection.inspectOnce(() => active.future);
+    old.complete();
+    await oldRead;
+    await connection.inspectOnce(() async => fail('concurrent read'));
+    var polls = 0;
+    connection.schedulePoll(null, () => polls++);
+    await tester.pump(ClassroomLimits.dataPoll);
+    expect(polls, 0);
+    active.complete();
+    await newRead;
+    await tester.pump(ClassroomLimits.dataPoll);
+    expect(polls, 1);
+    expect(diagnostics.events.single['event'], 'inspectionFinished');
+    expect(
+      diagnostics.events.single.keys,
+      unorderedEquals(['timeUtc', 'event', 'elapsedMs', 'count']),
+    );
   });
 
   testWidgets('replacing and disposing polls cancels stale callbacks', (

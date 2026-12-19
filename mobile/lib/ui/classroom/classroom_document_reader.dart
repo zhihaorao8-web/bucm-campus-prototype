@@ -34,6 +34,13 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
     if (loading) _updatePage(() => loading = false);
   }
 
+  void stopDocumentReads(ClassroomSchoolTab tab) {
+    tab.readsStopped = true;
+    tab.loadTimer?.cancel();
+    tab.loadTimer = null;
+    connection.advance();
+  }
+
   Future<void> checkPageLoadTimeout(ClassroomSchoolTab tab) async {
     if (!pageLoadPending(tab)) return;
     if (_liveCourseCenter) {
@@ -44,6 +51,11 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
       return;
     }
     final ticket = generation;
+    await connection.inspectOnce(() => probeAtDeadline(tab, ticket));
+    if (pageLoadPending(tab) && ticket == generation) recoverPageLoad(tab);
+  }
+
+  Future<void> probeAtDeadline(ClassroomSchoolTab tab, int ticket) async {
     try {
       // A slow optional resource may keep WebView's load-stop pending after
       // the official SPA is already usable. Check its bounded state once.
@@ -65,7 +77,6 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
     } catch (_) {
       // A stalled or unreadable document still uses the existing recovery UI.
     }
-    if (pageLoadPending(tab) && ticket == generation) recoverPageLoad(tab);
   }
 
   void recoverPageLoad(ClassroomSchoolTab tab) {
@@ -101,6 +112,7 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
         message = '学校首页加载未完成，正在通过专用课程入口继续导入…';
       });
     } else {
+      stopDocumentReads(tab);
       tab.loadTimedOut = true;
       tab.navigationStopped = true;
       _updatePage(() {
@@ -146,8 +158,23 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
         tab.controller == null) {
       return;
     }
-    attempts++;
     final ticket = generation;
+    if (_directTicket == ticket) {
+      // While the catalog API is running, notifications can signal login.
+      // Do not consume the normal read budget or start another collection.
+      try {
+        final data = snapshot ?? await script(tab, {'action': 'snapshot'});
+        if (currentDocument(tab, ticket) &&
+            _directTicket == ticket &&
+            data['state'] == 'authentication') {
+          requireAuthentication(tab);
+        }
+      } catch (_) {
+        // The direct request still has its own timeout and error handling.
+      }
+      return;
+    }
+    attempts++;
     try {
       final data = snapshot ?? await script(tab, {'action': 'snapshot'});
       if (!currentDocument(tab, ticket)) return;
@@ -411,6 +438,23 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
         if (result['state'] == 'opening') tab.routed = true;
       }
       scheduleRead(tab);
+    } on TimeoutException {
+      if (currentDocument(tab, ticket)) {
+        freshReadPending = false;
+        fetchedAt = null;
+        _updatePage(() {
+          busy = loading = false;
+          connectionPhase = ClassroomConnectionPhase.failed;
+          message = readProgress.timeoutMessage;
+          if (bulk) {
+            importProgress.update(
+              importIndex,
+              ImportTaskStatus.failed,
+              message,
+            );
+          }
+        });
+      }
     } catch (_) {
       if (currentDocument(tab, ticket)) {
         fetchedAt = null;
@@ -427,6 +471,14 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
             );
           }
         });
+      }
+    } finally {
+      if (currentDocument(tab, ticket) &&
+          (connectionPhase == ClassroomConnectionPhase.failed ||
+              connectionPhase == ClassroomConnectionPhase.forbidden ||
+              connectionPhase == ClassroomConnectionPhase.unavailable)) {
+        stopDocumentReads(tab);
+        if (loading) _updatePage(() => loading = false);
       }
     }
   }

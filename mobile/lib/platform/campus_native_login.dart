@@ -33,6 +33,30 @@ enum CampusNativeForm { password, sms, mobile, qr }
 
 enum CampusRecoverySubmission { unavailable, submitted, unconfirmed }
 
+enum TeachingQueryPurpose { exam, grade, fitness }
+
+/// Metadata only. Never infer permission from the generic teaching target:
+/// the timetable and standalone login use the same CAS service.
+final class TeachingRecoveryConsent {
+  const TeachingRecoveryConsent._(
+    this.hasSaved,
+    this.enabled,
+    this._generation,
+    this._epoch,
+  );
+
+  final bool hasSaved, enabled;
+  final int _generation, _epoch;
+
+  bool get _current => _epoch == CampusNativeLogin._teachingEpoch;
+  bool get authorized => _current && hasSaved && enabled;
+}
+
+typedef TeachingQueryRecovery = ({
+  TeachingQueryPurpose purpose,
+  TeachingRecoveryConsent consent,
+});
+
 enum CampusQrState { loading, ready, expired }
 
 enum CampusScanClient {
@@ -104,6 +128,7 @@ class CampusNativeLogin {
     0x0A,
   ];
   static int _revision = 0;
+  static int _teachingEpoch = 0;
   static final _changes = ValueNotifier<int>(0);
   static Future<void>? _tail;
 
@@ -127,6 +152,7 @@ class CampusNativeLogin {
 
   static Future<bool> save(CampusCredentials credentials, {int? revision}) {
     final expected = revision ?? _revision;
+    if (expected == _revision) _teachingEpoch++;
     return _enqueue(() async {
       if (expected != _revision) return false;
       await channel.invokeMethod<void>('save', {
@@ -149,6 +175,7 @@ class CampusNativeLogin {
 
   static Future<void> _queueClear(Future<void> Function() action) {
     _revision++;
+    _teachingEpoch++;
     // Listeners can enqueue hasSaved synchronously. It must read after clear,
     // including when the native operation only partially succeeds.
     final clearing = _enqueue(action);
@@ -164,6 +191,84 @@ class CampusNativeLogin {
       if (result == null) throw const FormatException();
       return expected == _revision && result;
     });
+  }
+
+  static Future<TeachingRecoveryConsent> teachingConsent() {
+    final epoch = _teachingEpoch;
+    return _enqueue(() async {
+      if (epoch != _teachingEpoch) {
+        throw const FormatException('教务授权状态已变化');
+      }
+      final data = await channel
+          .invokeMapMethod<Object?, Object?>('teachingConsent')
+          .timeout(CampusLoginPolicy.asyncReadinessTimeout);
+      final saved = data?['hasSaved'];
+      final enabled = data?['enabled'];
+      final generation = data?['generation'];
+      if (epoch != _teachingEpoch ||
+          saved is! bool ||
+          enabled is! bool ||
+          generation is! int ||
+          generation < 0 ||
+          (enabled && !saved)) {
+        throw const FormatException('教务授权状态不可用');
+      }
+      return TeachingRecoveryConsent._(saved, enabled, generation, epoch);
+    });
+  }
+
+  static Future<bool> setTeachingConsent(
+    TeachingRecoveryConsent consent, {
+    required bool enabled,
+  }) {
+    if (!consent._current || (enabled && !consent.hasSaved)) {
+      return Future.value(false);
+    }
+    // Invalidate a pending recovery before waiting for the credential queue.
+    final epoch = ++_teachingEpoch;
+    return _enqueue(() async {
+      try {
+        if (_teachingEpoch != epoch) return false;
+        final changed = await channel.invokeMethod<bool>('setTeachingConsent', {
+          'generation': consent._generation,
+          'enabled': enabled,
+        });
+        return changed == true && _teachingEpoch == epoch;
+      } finally {
+        _changes.value++;
+      }
+    });
+  }
+
+  /// A metadata check cannot hold up credential submission or clearing.
+  static Future<TeachingRecoveryConsent?> teachingConsentForRecovery() async {
+    final epoch = _teachingEpoch;
+    try {
+      final data = await channel
+          .invokeMapMethod<Object?, Object?>('teachingConsent')
+          .timeout(CampusLoginPolicy.asyncReadinessTimeout);
+      final saved = data?['hasSaved'];
+      final enabled = data?['enabled'];
+      final generation = data?['generation'];
+      if (epoch != _teachingEpoch ||
+          saved is! bool ||
+          enabled is! bool ||
+          generation is! int ||
+          generation < 0 ||
+          !saved ||
+          !enabled) {
+        return null;
+      }
+      final consent = TeachingRecoveryConsent._(
+        saved,
+        enabled,
+        generation,
+        epoch,
+      );
+      return consent.authorized ? consent : null;
+    } on Exception {
+      return null;
+    }
   }
 
   /// A metadata check cannot hold up credential submission or clearing.
@@ -183,28 +288,39 @@ class CampusNativeLogin {
     InAppWebViewController web, {
     required String address,
     required CampusLoginTarget target,
+    TeachingQueryRecovery? teachingQuery,
     required bool Function() isCurrent,
     required void Function(String service) beforeSubmit,
   }) async {
     const unavailable = CampusRecoverySubmission.unavailable;
-    if (target != CampusLoginTarget.classroom &&
-        target != CampusLoginTarget.library) {
+    if (teachingQuery != null
+        ? target != CampusLoginTarget.teaching ||
+              address != SchoolEndpoints.teachingCasLogin
+        : target != CampusLoginTarget.classroom &&
+              target != CampusLoginTarget.library) {
       return unavailable;
     }
+    bool eligible() =>
+        (teachingQuery == null || teachingQuery.consent.authorized) &&
+        isCurrent();
     final service = serviceFor(address, target);
-    if (service == null || !isCurrent()) return unavailable;
+    if (service == null || !eligible()) return unavailable;
 
     final expected = _revision;
     Map<Object?, Object?>? saved;
     try {
       saved = await _enqueue(() {
-        if (expected != _revision || !isCurrent()) {
+        if (expected != _revision || !eligible()) {
           return Future<Map<Object?, Object?>?>.value();
         }
         return channel
             .invokeMapMethod<Object?, Object?>('takeForRecovery', {
               'address': address,
-              'target': target.name,
+              'target': teachingQuery == null ? target.name : 'teachingQuery',
+              if (teachingQuery != null) ...{
+                'purpose': teachingQuery.purpose.name,
+                'generation': teachingQuery.consent._generation,
+              },
             })
             .timeout(CampusLoginPolicy.asyncReadinessTimeout);
       }).timeout(CampusLoginPolicy.asyncReadinessTimeout);
@@ -218,7 +334,7 @@ class CampusNativeLogin {
         password is! String ||
         password.isEmpty ||
         expected != _revision ||
-        !isCurrent()) {
+        !eligible()) {
       return unavailable;
     }
 
@@ -530,22 +646,35 @@ function classifyPasswordError(form) {
   }
   return dedicated ? 'generic' : 'none';
 }
-function classifySmsError(form) {
+function smsSentNotice(text) {
+  return /已发送|发送成功/.test(text) && !/未发送|未能发送|发送未成功/.test(text);
+}
+function classifySmsError(scopeText) {
   const dedicated = errorBoxText();
-  const text = dedicated || (form?.innerText ?? document.body?.innerText ?? '');
+  // #msg and .tips can carry instructions and delivery receipts too.
+  // A notice there must not hide an explicit failure in the form.
+  const text = dedicated + '\n' + scopeText;
   if (/验证码已过期|验证码过期|验证码失效|已超时|认证已过期|会话已过期|请重新登录/.test(text)) {
     return 'smsExpired';
   }
-  if (/发送次数|次数已达上限|次数过多|过于频繁|操作频繁|超出限制|稍后再试|上限/.test(text)) {
+  if (/次数(?:过多|受限|已用完|已满)|(?:已达|达到|超过|超出).{0,8}上限|过于频繁|操作频繁|超出限制/.test(text)) {
     return 'smsRateLimited';
   }
-  if (/发送失败|获取失败|短信发送异常|无法发送/.test(text)) {
+  if (/发送失败|获取失败|短信发送异常|无法发送|未能发送|未发送成功|发送未成功/.test(text)) {
     return 'smsSendFailed';
   }
   if (/验证码错误|验证码不正确|验证码有误|动态码错误|校验失败|验证失败|请输入正确的验证码/.test(text)) {
     return 'invalidSmsCode';
   }
-  return dedicated ? 'generic' : 'none';
+  if (text.split('\n').some(line => /稍后再试/.test(line) && !smsSentNotice(line))) {
+    return 'smsRateLimited';
+  }
+  const unknown = dedicated.split('\n').some(line => {
+    const value = line.replace(/\s+/g, '');
+    if (!value || smsSentNotice(value)) return false;
+    return !/^请输入(?:收到的)?(?:6位)?(?:短信)?验证码[。！!：:]*$/.test(value);
+  });
+  return unknown ? 'generic' : 'none';
 }
 function classifyMobileError(dedicated) {
   if (!dedicated) return 'none';
@@ -620,12 +749,12 @@ if (noMobileArgs && sms instanceof HTMLInputElement && sms.type === 'text' &&
     const scopeText = form.innerText || bodyText;
     const phoneMatch = /(?:^|[^\d*])(1[3-9]\d\*{4,5}\d{3,4})(?:[^\d*]|$)/.exec(scopeText);
     const maskedPhone = phoneMatch && phoneMatch[1].length === 11 ? phoneMatch[1] : null;
-    const error = classifySmsError(form);
+    const error = classifySmsError(scopeText);
     return {
       form: 'sms',
       error,
       maskedPhone,
-      smsSent: error === 'none' && /已发送|发送成功/.test(bodyText),
+      smsSent: error === 'none' && smsSentNotice(bodyText),
     };
   }
   if (!/^\d{6}$/.test(code)) return false;

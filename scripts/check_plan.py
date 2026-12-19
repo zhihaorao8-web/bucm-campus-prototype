@@ -33,7 +33,7 @@ FLUTTER_TESTS = {
            'app_icons', 'navigation_motion', 'schedule_motion', 'course_interaction',
            'classroom_ui_polish', 'quote_service', 'library_seat_queries', 'campus_login_forms',
            'campus_login_native', 'school_loading_view', 'teaching_exam_page', 'teaching_grade_page',
-           'teaching_fitness_page'),
+           'teaching_fitness_page', 'teaching_consent_settings', 'teaching_recovery'),
 }
 DIRECT_TESTS = ('test/classroom_api_reader_test.dart', 'test/classroom_direct_import_test.dart')
 DEBUG_FLOWS = {
@@ -47,10 +47,11 @@ DEBUG_FLOWS = {
             'classroom_direct_import', 'classroom_coordinator'), 'direct': True,
     },
     'auth-recovery': {
+        'node': ('campus-sms-test',),
         'host': ('classroom',), 'tests': ('classroom_access', 'classroom_read_progress',
             'classroom_connection', 'classroom_recovery_page', 'classroom_coordinator', 'classroom_api_reader',
             'classroom_name_merge', 'classroom_preparation', 'campus_login_contract', 'campus_login_native',
-            'school_loading_view'),
+            'school_loading_view', 'teaching_consent_settings', 'teaching_recovery'),
         'direct': True,
     },
     'playback-resume': {
@@ -72,7 +73,7 @@ JAVA_SOURCES = {
     'ClassroomMediaTest': ('ClassroomMediaTransport',),
 }
 NODE_TESTS = {
-    'adapter': ('extract-test', 'school-viewport-test', 'export-nav-test', 'coverage-check-test', 'teaching-exam-test',
+    'adapter': ('campus-sms-test', 'extract-test', 'school-viewport-test', 'export-nav-test', 'coverage-check-test', 'teaching-exam-test',
                 'teaching-grade-test', 'teaching-fitness-test', 'library-seat-read-test', 'library-seat-write-test'),
     'classroom': ('classroom-test', 'recording-api-test', 'recording-api-bridge-test', 'classroom-entry-test',
                   'classroom-live-test'),
@@ -397,6 +398,7 @@ def make_flow_plan(root, flow, direct=False):
     """Named synthetic debugging chains; same runner, no device/login actions."""
     spec = DEBUG_FLOWS[flow]
     plan = make_plan(root, modules=spec['host'], direct=direct or spec['direct'])
+    plan.node = sorted(set(plan.node) | {f'{name}.cjs' for name in spec.get('node', ())})
     plan.flutter = sorted({f'test/{name}_test.dart' for name in spec['tests']})
     if not set(plan.flutter) <= set(flutter_files(MODULES)):
         raise ValueError('Update debug flow: missing/unregistered test file.')

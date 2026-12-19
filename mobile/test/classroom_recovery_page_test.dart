@@ -5,11 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:campus_schedule/domain/schedule.dart';
+import 'package:campus_schedule/config/classroom_limits.dart';
 import 'package:campus_schedule/platform/classroom_access.dart';
 import 'package:campus_schedule/ui/classroom/classroom_course_page.dart';
 import 'support/sample_course.dart';
 import 'package:campus_schedule/platform/classroom_session_cache.dart';
 import 'support/memory_appearance.dart';
+import 'support/memory_classroom_library.dart';
 
 class RecoveryController extends PlatformInAppWebViewController {
   RecoveryController()
@@ -20,10 +22,14 @@ class RecoveryController extends PlatformInAppWebViewController {
   String snapshotState = 'navigate';
   Map<String, dynamic>? snapshotData;
   Completer<dynamic>? snapshotPending;
+  Completer<dynamic>? entryPending;
   bool created = false;
   PlatformInAppWebViewWidgetCreationParams? viewParams;
   int reads = 0;
   final commands = <String>[];
+  @override
+  Future<WebUri?> getUrl() async => WebUri(classroomProbe);
+
   @override
   Future<dynamic> evaluateJavascript({
     required String source,
@@ -37,6 +43,7 @@ class RecoveryController extends PlatformInAppWebViewController {
       if (snapshotPending != null) return snapshotPending!.future;
       return jsonEncode(snapshotData ?? {'state': snapshotState});
     }
+    if (entryPending != null) return entryPending!.future;
     return jsonEncode({
       'state': state,
       'stage': 'portal',
@@ -94,6 +101,7 @@ void main() {
     WidgetTester tester, {
     ProbeState? failure,
     bool direct = false,
+    bool singleCourse = false,
     ProbeEndpoint? probe,
     double textScale = 1,
   }) async {
@@ -115,7 +123,8 @@ void main() {
           ),
           home: ClassroomCoursePage(
             course: course,
-            importCourses: [course],
+            importCourses: singleCourse ? null : [course],
+            library: singleCourse ? MemoryClassroomLibrary() : null,
             onDetails: (_) {},
             probe:
                 probe ??
@@ -135,16 +144,95 @@ void main() {
     return controller;
   }
 
+  Future<void> finishAssetRead(WidgetTester tester) async {
+    // Asset-bundle script loading uses the real platform channel, while the
+    // reader timers deliberately use the test clock.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump();
+  }
+
   Future<void> tick(WidgetTester tester, [int times = 1]) async {
     for (var i = 0; i < times; i++) {
       await tester.pump(const Duration(seconds: 2));
-      // Asset-bundle script loading uses the real platform channel, while the
-      // reader timers deliberately use the test clock.
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump();
+      await finishAssetRead(tester);
     }
+  }
+
+  for (final event in ['history', 'title', 'stop', 'commit']) {
+    testWidgets('duplicate $event cannot starve or reset single-course reads', (
+      tester,
+    ) async {
+      final controller = await open(tester, direct: true, singleCourse: true);
+      final params = controller.viewParams!;
+      final web = params.controllerFromPlatform!(controller);
+      final url = WebUri('https://qhz.bucm.edu.cn/coursePlatform/');
+      controller.snapshotState = 'loading';
+      params.onLoadStart!(web, url);
+      params.onLoadStop!(web, url);
+      for (var i = 0; i < 64; i++) {
+        switch (event) {
+          case 'history':
+            params.onUpdateVisitedHistory!(web, url, false);
+          case 'title':
+            params.onTitleChanged!(web, 'synthetic');
+          case 'stop':
+            params.onLoadStop!(web, url);
+          case 'commit':
+            params.onPageCommitVisible!(web, url);
+        }
+        await tester.pump(const Duration(milliseconds: 500));
+        if (controller.reads == 0) await finishAssetRead(tester);
+      }
+      expect(controller.reads, ClassroomLimits.stageAttempts + 1);
+      expect(find.textContaining('课程数据读取超时'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('classroom-loading-open-school')),
+        findsNothing,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+  }
+
+  for (final entry in [false, true]) {
+    testWidgets(
+      'single course bounds a hung ${entry ? "entry" : "snapshot"} after load stop',
+      (tester) async {
+        final controller = await open(tester, direct: true, singleCourse: true);
+        final params = controller.viewParams!;
+        final web = params.controllerFromPlatform!(controller);
+        final url = WebUri(classroomProbe);
+        final pending = Completer<dynamic>();
+        if (entry) {
+          controller.entryPending = pending;
+        } else {
+          controller.snapshotPending = pending;
+        }
+        params.onLoadStart!(web, url);
+        params.onLoadStop!(web, url);
+        for (var i = 0; i < 8; i++) {
+          params.onTitleChanged!(web, 'synthetic');
+          await tick(tester);
+        }
+        expect(controller.reads, entry ? 2 : 1);
+        expect(find.textContaining('读取超时'), findsOneWidget);
+        pending.complete(jsonEncode({'state': 'authentication'}));
+        controller.entryPending = controller.snapshotPending = null;
+        params.onUpdateVisitedHistory!(web, url, false);
+        await tick(tester, 2);
+        expect(controller.reads, entry ? 2 : 1);
+        expect(find.textContaining('读取超时'), findsOneWidget);
+        controller.snapshotState = 'authentication';
+        params.onLoadStart!(web, url);
+        params.onLoadStop!(web, url);
+        await tick(tester, 2);
+        expect(controller.reads, greaterThan(entry ? 2 : 1));
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+      },
+    );
   }
 
   testWidgets(

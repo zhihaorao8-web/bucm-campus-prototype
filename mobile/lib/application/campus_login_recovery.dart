@@ -6,6 +6,7 @@ import '../platform/campus_native_login.dart';
 final class CampusRecoveryCheck {
   const CampusRecoveryCheck({
     required this.target,
+    this.teachingQuery,
     required this.requested,
     required this.currentDocument,
     required this.foregroundRoute,
@@ -19,14 +20,18 @@ final class CampusRecoveryCheck {
   });
 
   final CampusLoginTarget target;
+  final TeachingQueryRecovery? teachingQuery;
   final CampusLoginMethod? method;
   final bool requested, currentDocument, foregroundRoute;
   final bool manualWeb, switching, busy, hasForm, hasAttempt, hasError;
 
   bool get _allowed =>
       requested &&
-      (target == CampusLoginTarget.classroom ||
-          target == CampusLoginTarget.library);
+      (teachingQuery == null
+          ? target == CampusLoginTarget.classroom ||
+                target == CampusLoginTarget.library
+          : target == CampusLoginTarget.teaching &&
+                teachingQuery!.consent.authorized);
 
   bool get _ready =>
       _allowed &&
@@ -43,10 +48,15 @@ final class CampusRecoveryCheck {
 
 /// Identity distinguishes reads even when the target and revision match.
 final class CampusRecoveryRead {
-  CampusRecoveryRead._(this.target, this.credentialRevision);
+  CampusRecoveryRead._(
+    this.target,
+    this.credentialRevision,
+    this.teachingQuery,
+  );
 
   final CampusLoginTarget target;
   final int credentialRevision;
+  final TeachingQueryRecovery? teachingQuery;
 }
 
 /// Immutable state for one login route. Only the first eligible password
@@ -76,7 +86,11 @@ final class CampusLoginRecovery {
       return consumed;
     }
     return CampusLoginRecovery._(
-      read: CampusRecoveryRead._(check.target, credentialRevision),
+      read: CampusRecoveryRead._(
+        check.target,
+        credentialRevision,
+        check.teachingQuery,
+      ),
     );
   }
 
@@ -87,6 +101,7 @@ final class CampusLoginRecovery {
   }) =>
       identical(read, request) &&
       request.target == check.target &&
+      request.teachingQuery == check.teachingQuery &&
       request.credentialRevision == credentialRevision &&
       check._ready;
 

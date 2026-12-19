@@ -4,6 +4,7 @@ import '../../application/teaching_query_controller.dart';
 import '../../data/appearance_repository.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/teaching_fitness_result.dart';
+import '../../platform/campus_native_login.dart';
 import '../../platform/teaching_fitness_session.dart';
 import '../common/app_icons.dart';
 import '../common/app_theme.dart';
@@ -91,6 +92,7 @@ class TeachingFitnessPage extends StatelessWidget {
       demo: demo,
       onExitDemo: onExitDemo,
       autoConnect: embedded ? false : autoConnect,
+      purpose: TeachingQueryPurpose.fitness,
       embedded: embedded,
       active: active,
       scrollController: scrollController,

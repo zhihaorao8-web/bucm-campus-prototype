@@ -5,6 +5,7 @@ import '../../data/appearance_repository.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/teaching_exam.dart';
 import '../../platform/campus_login_navigation.dart';
+import '../../platform/campus_native_login.dart';
 import '../../platform/teaching_exam_session.dart';
 import '../common/app_controls.dart';
 import '../common/app_icons.dart';
@@ -125,6 +126,7 @@ class TeachingExamPage extends StatelessWidget {
       demo: demo,
       onExitDemo: onExitDemo,
       autoConnect: embedded ? false : autoConnect,
+      purpose: TeachingQueryPurpose.exam,
       embedded: embedded,
       active: active,
       scrollController: scrollController,

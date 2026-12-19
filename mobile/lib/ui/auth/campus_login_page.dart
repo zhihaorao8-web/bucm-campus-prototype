@@ -25,6 +25,7 @@ Future<bool> openCampusLogin(
   required CampusLoginTarget target,
   required String reason,
   bool recoverSavedCredentials = false,
+  TeachingQueryRecovery? teachingQuery,
 }) async =>
     await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -32,6 +33,7 @@ Future<bool> openCampusLogin(
           target: target,
           reason: reason,
           recoverSavedCredentials: recoverSavedCredentials,
+          teachingQuery: teachingQuery,
         ),
       ),
     ) ??
@@ -43,11 +45,13 @@ class CampusLoginPage extends StatefulWidget {
     required this.target,
     required this.reason,
     this.recoverSavedCredentials = false,
+    this.teachingQuery,
   });
 
   final CampusLoginTarget target;
   final String reason;
   final bool recoverSavedCredentials;
+  final TeachingQueryRecovery? teachingQuery;
 
   @override
   State<CampusLoginPage> createState() => _CampusLoginPageState();
@@ -68,6 +72,7 @@ class _PasswordAttempt {
   bool authenticatedReturn = false;
   bool passwordDispatched = false;
   bool challenged = false;
+  bool smsSubmitted = false;
   bool smsDispatched = false;
   int? submittingDocument;
 
@@ -283,7 +288,9 @@ class _CampusLoginPageState extends State<CampusLoginPage>
 
   void _credentialsChanged() {
     final read = _recovery.read;
-    if (read != null && CampusNativeLogin.revision != read.credentialRevision) {
+    if (read != null &&
+        (CampusNativeLogin.revision != read.credentialRevision ||
+            read.teachingQuery?.consent.authorized == false)) {
       _interruptSavedRecovery(disableFuture: true, revealPasswordForm: true);
     }
   }
@@ -851,13 +858,14 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       }
       if (afterSubmit) _cancelTimers();
       attempt.challenged = true;
-      final notice = switch ((probe.maskedPhone, probe.smsSent)) {
+      final baseNotice = switch ((probe.maskedPhone, probe.smsSent)) {
         (final phone?, true) => '验证码已发送至 $phone',
         (final phone?, false) => '验证手机号：$phone',
         (null, true) => '学校已发送短信验证码，请查收。',
         (null, false) => null,
       };
       var expired = false;
+      String? extraNotice;
       String? errorMessage;
       switch (probe.errorKind) {
         case CampusNativeErrorKind.smsExpired:
@@ -873,12 +881,22 @@ class _CampusLoginPageState extends State<CampusLoginPage>
         case CampusNativeErrorKind.invalidPassword:
         case CampusNativeErrorKind.invalidPhone:
         case CampusNativeErrorKind.invalidCaptcha:
-          errorMessage = '学校未通过短信验证，请核对验证码后重试。';
+          if (attempt.smsSubmitted) {
+            errorMessage = '学校未通过短信验证，请核对验证码后重试。';
+          } else {
+            extraNotice = '学校页面有额外提示，如需查看详情可打开学校官方页面。';
+          }
         case CampusNativeErrorKind.none:
           if (attempt.smsDispatched) {
             errorMessage = '学校未通过短信验证，请核对验证码后重试。';
           }
       }
+      final notice = switch ((baseNotice, extraNotice)) {
+        (final base?, final extra?) => '$base\n$extra',
+        (final base?, null) => base,
+        (null, final extra?) => extra,
+        (null, null) => null,
+      };
       setState(() {
         _probingNative = false;
         _nativeForm = (
@@ -917,6 +935,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   ) => CampusRecoveryCheck(
     target: widget.target,
     requested: widget.recoverSavedCredentials,
+    teachingQuery: widget.teachingQuery,
     currentDocument: _current(web, document),
     foregroundRoute: _isForegroundAndCurrentRoute,
     method: _method,
@@ -994,6 +1013,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     if (isPassword) {
       attempt.passwordDispatched = true;
     } else {
+      attempt.smsSubmitted = true;
       attempt.smsDispatched = true;
     }
     if (_current(web, document)) {
@@ -1019,6 +1039,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       web,
       address: address,
       target: read.target,
+      teachingQuery: read.teachingQuery,
       isCurrent: () =>
           mounted &&
           _recovery.canSubmit(

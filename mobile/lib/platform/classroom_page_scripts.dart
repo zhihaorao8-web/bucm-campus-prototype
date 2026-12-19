@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -13,16 +14,28 @@ class ClassroomPageScripts {
   final AssetBundle assets;
   String? _source, _entry;
 
+  Future<dynamic> _evaluate(
+    InAppWebViewController controller,
+    String source,
+  ) async {
+    try {
+      return await controller
+          .evaluateJavascript(source: source)
+          .timeout(ClassroomLimits.scriptTimeout);
+    } on TimeoutException {
+      TestDiagnostics.shared.record(TestEvent.scriptTimeout);
+      rethrow;
+    }
+  }
+
   Future<Map<String, dynamic>> command(
     InAppWebViewController controller,
     Map<String, dynamic> command,
   ) async {
     _source ??= await assets.loadString(AppAssets.classroom);
-    final value = await controller.evaluateJavascript(
-      source: _source!.replaceFirst(
-        '__CLASSROOM_COMMAND__',
-        jsonEncode(command),
-      ),
+    final value = await _evaluate(
+      controller,
+      _source!.replaceFirst('__CLASSROOM_COMMAND__', jsonEncode(command)),
     );
     if (value is! String ||
         value.length > ClassroomLimits.bridgeResponseLength) {
@@ -33,7 +46,7 @@ class ClassroomPageScripts {
 
   Future<Map<String, dynamic>> entry(InAppWebViewController controller) async {
     _entry ??= await assets.loadString(AppAssets.classroomEntry);
-    final value = await controller.evaluateJavascript(source: _entry!);
+    final value = await _evaluate(controller, _entry!);
     if (value is! String ||
         value.length > ClassroomLimits.entryResponseLength) {
       throw const FormatException();

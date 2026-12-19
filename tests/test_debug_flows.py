@@ -23,6 +23,7 @@ class DebugFlowTest(unittest.TestCase):
     def test_auth_chain_has_enabled_directory_recovery_without_xls(self):
         plan = make_flow_plan(ROOT, 'auth-recovery')
         self.assertFalse(plan.java)
+        self.assertIn('campus-sms-test.cjs', plan.node)
         self.assertEqual(plan.direct, list(DIRECT_TESTS))
         self.assertIn('test/classroom_recovery_page_test.dart', plan.flutter)
         self.assertNotIn('test/classroom_player_test.dart', plan.flutter)
