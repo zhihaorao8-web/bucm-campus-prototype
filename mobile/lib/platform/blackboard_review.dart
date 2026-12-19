@@ -55,8 +55,16 @@ BlackboardQuestion? _decode(int number, List row) {
       final correct = <int>{};
       for (final entry in values) {
         if (entry case [String text, bool marked]) {
-          if (!_text(text) || indices.containsKey(text.trim())) return null;
-          indices[text.trim()] = options.length;
+          if (!_text(text)) return null;
+          final key = text.trim();
+          // A repeated distractor keeps both positions. Never choose an
+          // arbitrary index for ambiguous original or marked answers.
+          if (indices.containsKey(key)) {
+            if (marked || correct.contains(indices[key])) return null;
+            indices[key] = -1;
+          } else {
+            indices[key] = options.length;
+          }
           if (marked) correct.add(options.length);
           options.add(text);
         } else {
@@ -96,7 +104,7 @@ Set<int>? _selection(Object? previous, Map<String, int> indices) {
   for (final item in previous) {
     if (item is! String) return null;
     final id = indices[item.trim()];
-    if (id == null || !result.add(id)) return null;
+    if (id == null || id < 0 || !result.add(id)) return null;
   }
   return result;
 }

@@ -24,14 +24,24 @@ const directoryReader = r'''
       return list('courses', all(doc,'a[href]').filter(a =>
         target(a,'blackboard/execute/launcher')).map(a=>link(a)));
     case '/webapps/bb-mygrades-BBLEARN/myGrades': {
+      // Some themes omit href. Accept only a single literal viewAttempts
+      // argument followed by "return false". Never invoke the handler.
+      const attempts = a => {
+        if(a.hasAttribute('href')){
+          return target(a,'gradebook/do/student/viewAttempts') ? a.href : null;
+        }
+        const raw=(a.getAttribute('onclick')||'').trim();
+        const match=/^(?:javascript:\s*)?(?:[a-zA-Z_$][\w$]*\.)*[a-zA-Z_$][\w$]*\s*\(\s*'(\/webapps\/gradebook\/do\/student\/viewAttempts\?[A-Za-z0-9_=&.%-]+)'\s*\)\s*;\s*return\s+false\s*;?$/i.exec(raw);
+        return match ? new URL(match[1],'https://bb.bucm.edu.cn').href : null;
+      };
       const rows=all(doc,'.graded_item_row').filter(visible);
       return list('graded', rows.map(row=>{
-        const anchors = all(row,'a[href]').filter(visible);
-        const links = anchors.filter(a=>target(a,'gradebook/do/student/viewAttempts'));
+        const anchors = all(row,'a[href],a[onclick]').filter(visible);
+        const links = anchors.filter(a=>attempts(a));
         const title = links.length===1 ? links[0] :
           row.querySelector('.cell.gradable, .gradable, .itemTitle') ||
           (anchors.length===1 ? anchors[0] : null);
-        return [text(title),null,links.length===1 ? links[0].href : null];
+        return [text(title),null,links.length===1 ? attempts(links[0]) : null];
       }));
     }
     case '/webapps/gradebook/do/student/viewAttempts': {

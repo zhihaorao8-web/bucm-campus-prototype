@@ -90,10 +90,11 @@ void main() {
 
   test('only bounded anonymous counts are shown', () {
     expect(
-      summary(['structured', 3, 1, 0, 1, 1, 0]),
-      '共3 单标1 多标0 仅题干1 待核1 原选1 明确题型0',
+      summary(['structured', 3, 1, 0, 1, 1, 0, 1]),
+      '共3 单标1 多标0 仅题干1 待核1 原选1 曾多选1 明确题型0',
     );
-    expect(summary(['structured', 3, 1, 0, 1, 2, 0]), unknown);
+    expect(summary(['structured', 3, 1, 0, 1, 2, 0, 0]), unknown);
+    expect(summary(['structured', 3, 1, 0, 1, 0, 0, 1]), unknown);
     expect(summary(['courses', 3]), '课程 3');
     expect(summary(['review', 4, 1, 1, 1]), '共4 单标1 多标1 仅题干1 待核1');
     for (final data in [

@@ -64,6 +64,19 @@ const _reviewFixture =
   const full=row('答案：','A')+row('','B',true)+row('','C');
   const partial='<li class="liItem"><h3>问题 1</h3>0 分，满分 1 分<table>'+row('','demo')+'</table></li>';
   const header='复查 已完成 ';
+  const test=(body)=>{ document.body.innerHTML=header+'显示的结果 所有答案 正确答案'+body;
+    return parse(document)[1][0]; };
+  const rich=test(item(1,row('答案：','A')+row('','N<sub>2</sub>',true)+
+    row('','X<sup>2−</sup>'),'2H<sub>2</sub>O<sup> </sup>'));
+  if(rich[2]!=='2H₂O'||rich[5][1][0]!=='N₂'||rich[5][2][0]!=='X²⁻')return false;
+  if(test(item(1,full,'X<sup>?</sup>'))[1]!=='official')return false;
+  if(test(item(1,full,'多选题'))[4]!=='unknown')return false;
+  const radios=full.replaceAll('<td><div','<td><input type="radio" disabled><div')
+    .replace('<td><span','<td><input type="radio" disabled><span');
+  if(test(item(1,radios))[4]!=='single')return false;
+  if(test(item(1,radios.replaceAll('radio','checkbox')))[4]!=='multiple')return false;
+  if(test(item(1,radios.replace('radio','checkbox')))[4]!=='unknown')return false;
+  if(test(item(1,radios).replace('问题 1','问题 1 多选题'))[4]!=='unknown')return false;
   document.body.innerHTML=header+partial;
   if(parse(document)[1][0][1]!=='stem')return false;
   for(const prefix of ['复查 进行中',header+'一次性查看',header+'限时查看']){
@@ -98,6 +111,18 @@ const _fixture =
   document.body.innerHTML='<div class="graded_item_row"><a href="'+school+attempts+
     '?course_id=_1_1">unit</a></div>';
   if(directory(document,'/webapps/'+graded)[1][0][0]!=='unit')return false;
+  const literal='/webapps/'+attempts+'?course_id=_1_1&method=list';
+  const handler="openGrade('"+literal+"'); return false;";
+  const anchor=document.querySelector('.graded_item_row a');
+  anchor.removeAttribute('href');
+  const checkHandler=(raw,expected)=>{
+    anchor.setAttribute('onclick',raw);
+    return directory(document,'/webapps/'+graded)[1][0][2]===expected;
+  };
+  if(!checkHandler(handler,'https://bb.bucm.edu.cn'+literal))return false;
+  if(!checkHandler(handler+' more();',null)||
+     !checkHandler(handler.replace(literal,'https://example.invalid'+literal),null)||
+     !checkHandler(handler.replace('viewAttempts','launchAssessment.jsp'),null))return false;
   const record='<tr><td>date</td><td><a href="'+school+
     'assessment/review/review.jsp?attempt_id=_1_1">0</a></td></tr>';
   document.body.innerHTML='<table>'+record+record.replace('_1_1','_2_1')+'</table>';

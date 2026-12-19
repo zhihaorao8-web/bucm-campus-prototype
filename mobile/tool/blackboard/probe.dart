@@ -68,6 +68,7 @@ Object? anonymousPage(BlackboardPage? page) {
       stems,
       choices.where((q) => q.selected != null).length,
       choices.where((q) => q.type != BlackboardQuestionType.unknown).length,
+      choices.where((q) => q.selectedMultiple).length,
     ];
   }
   if (page is BlackboardList) {
@@ -86,12 +87,22 @@ String summary(Object? value) {
     return unknown;
   }
   return switch (value) {
-    ['structured', int n, int one, int many, int stems, int selected, int typed]
+    [
+      'structured',
+      int n,
+      int one,
+      int many,
+      int stems,
+      int selected,
+      int typed,
+      int previousMulti,
+    ]
         when n > 0 &&
             one + many + stems <= n &&
             selected <= one + many &&
+            previousMulti <= selected &&
             typed <= one + many =>
-      '共$n 单标$one 多标$many 仅题干$stems 待核${n - one - many - stems} 原选$selected 明确题型$typed',
+      '共$n 单标$one 多标$many 仅题干$stems 待核${n - one - many - stems} 原选$selected 曾多选$previousMulti 明确题型$typed',
     ['directory', int kind, int total, int links]
         when kind < BlackboardListKind.values.length &&
             total > 0 &&

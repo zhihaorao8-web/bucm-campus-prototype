@@ -25,6 +25,66 @@ BlackboardQuestion read(List row) =>
         .single;
 
 void main() {
+  test(
+    'repeated distractors retain independent positions and unique selections',
+    () {
+      const options = [
+        ['相同', false],
+        ['B', false],
+        ['相同', false],
+        ['D', true],
+      ];
+      final parsed =
+          read(choice(values: options, selected: ['B', 'D']))
+              as BlackboardChoice;
+      expect(parsed.options, ['相同', 'B', '相同', 'D']);
+      expect(parsed.correct, {3});
+      expect(parsed.selected, {1, 3});
+      expect(parsed.selectedMultiple, isTrue);
+      expect(parsed.type, BlackboardQuestionType.unknown);
+      final ambiguous =
+          read(choice(values: options, selected: ['相同'])) as BlackboardChoice;
+      expect(ambiguous.selected, isNull);
+      expect(ambiguous.selectedMultiple, isFalse);
+      expect(
+        read(
+          choice(
+            values: [
+              ...options,
+              ['相同', true],
+            ],
+          ),
+        ),
+        isA<OfficialOnly>(),
+      );
+      expect(
+        read(
+          choice(
+            values: [
+              ...options,
+              ['D', false],
+            ],
+          ),
+        ),
+        isA<OfficialOnly>(),
+      );
+    },
+  );
+
+  test('a single selection and multiple correct flags cannot set the type', () {
+    final q =
+        read(
+              choice(
+                values: [
+                  ['甲', true],
+                  ['乙', true],
+                ],
+              ),
+            )
+            as BlackboardChoice;
+    expect(q.selectedMultiple, isFalse);
+    expect(q.type, BlackboardQuestionType.unknown);
+  });
   test('zero points, line breaks and original wrong answer are preserved', () {
     final q = read(choice()) as BlackboardChoice;
     expect(q.score, score);

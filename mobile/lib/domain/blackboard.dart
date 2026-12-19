@@ -74,4 +74,7 @@ final class BlackboardChoice extends BlackboardStem {
   final Set<int> correct;
   // null means the original selection could not be uniquely identified.
   final Set<int>? selected;
+
+  /// A fact about this submission only, separate from the school's type.
+  bool get selectedMultiple => (selected?.length ?? 0) > 1;
 }

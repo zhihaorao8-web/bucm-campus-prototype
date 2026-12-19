@@ -20,6 +20,49 @@ const sample = [
 
 void main() {
   test(
+    'empty launcher placeholder and list method are scoped to their own paths',
+    () {
+      const course =
+          '${base}blackboard/execute/launcher?type=Course&id=_2_1&url=';
+      const grades =
+          '$current?course_id=_2_1&outcome_id=_3_1&outcome_definition_id=_4_1&method=list';
+      Uri? address(String kind, String url) =>
+          (decodeBlackboardPage([
+                    kind,
+                    [
+                      ['demo', null, url],
+                    ],
+                  ])
+                  as BlackboardList)
+              .items
+              .single
+              .destination;
+      expect(address('courses', course), Uri.parse(course));
+      expect(address('graded', grades), Uri.parse(grades));
+      for (final url in [
+        '$course/other',
+        '$course%2Fother',
+        '$course&url=',
+        course.replaceFirst('Course', 'Other'),
+        course.replaceFirst('id=_2_1', 'id='),
+        '$course&method=list',
+      ]) {
+        expect(address('courses', url), isNull);
+      }
+      for (final url in [
+        '$grades&method=list',
+        grades.replaceFirst('list', 'save'),
+        grades.replaceFirst('list', 'start'),
+        '$grades&url=',
+        '$current?method=list',
+        '$grades&source=demo',
+      ]) {
+        expect(address('graded', url), isNull);
+      }
+      expect(address('attempts', '$target&method=list'), isNull);
+    },
+  );
+  test(
     'attempt rows preserve order, original zero and distinct destinations',
     () {
       final data = decodeBlackboardPage(sample) as BlackboardList;

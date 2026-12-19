@@ -20,7 +20,35 @@ Uri? _destination(BlackboardListKind kind, Object? value) {
   }
   final params = uri.queryParametersAll;
   if (params.isEmpty) return null;
+  if (params.containsKey('url')) {
+    // The official course launcher sends a single empty placeholder.
+    // Preserve its spelling but never allow a redirect target.
+    if (kind != BlackboardListKind.courses ||
+        params.length != 3 ||
+        params['url']?.length != 1 ||
+        params['url']?.single != '' ||
+        params['type']?.length != 1 ||
+        params['type']?.single.toLowerCase() != 'course' ||
+        !params.containsKey('id')) {
+      return null;
+    }
+  }
   for (final MapEntry(:key, :value) in params.entries) {
+    if (key == 'url') continue;
+    if (key == 'method') {
+      if (kind != BlackboardListKind.graded ||
+          params.length != 4 ||
+          value.length != 1 ||
+          value.single != 'list' ||
+          !params.keys.toSet().containsAll({
+            'course_id',
+            'outcome_id',
+            'outcome_definition_id',
+          })) {
+        return null;
+      }
+      continue;
+    }
     if (!const {
           'id',
           'course_id',
