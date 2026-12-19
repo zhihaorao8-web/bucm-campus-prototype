@@ -19,6 +19,26 @@ const sample = [
 ];
 
 void main() {
+  test('school notes require a single unambiguous review attempt', () async {
+    for (final (url, id) in [
+      (target, '_1_1'),
+      ('$target&attemptId=second', null),
+      ('$target&attempt_id=other', null),
+      (target.replaceFirst('_1_1', 'a%20b'), null),
+      (current, null),
+    ]) {
+      final session = BlackboardSession(
+        address: () async => url,
+        evaluate: () async => [
+          'review',
+          [
+            [1, 'stem', 'demo', '0 分，满分 1 分'],
+          ],
+        ],
+      );
+      expect((await session.read() as BlackboardReview).attempt, id);
+    }
+  });
   test(
     'empty launcher placeholder and list method are scoped to their own paths',
     () {

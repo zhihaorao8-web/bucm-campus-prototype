@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/appearance_controller.dart';
 import '../../application/blackboard_controller.dart';
+import '../../application/blackboard_notebook.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/blackboard.dart';
 import '../../platform/blackboard_web_view.dart';
@@ -14,6 +15,7 @@ import '../common/course_surface.dart';
 import '../common/visual_policy.dart';
 import '../settings/settings_scaffold.dart';
 import 'blackboard_list_view.dart';
+import 'blackboard_practice.dart';
 import 'blackboard_review_view.dart';
 
 typedef BlackboardWebViewBuilder =
@@ -26,10 +28,16 @@ typedef BlackboardWebViewBuilder =
 /// while connected (hidden with [Offstage] during native display) and unmounts
 /// it whenever disconnected or leaving the page.
 class BlackboardPageView extends ConsumerStatefulWidget {
-  const BlackboardPageView({super.key, this.controller, this.webViewBuilder});
+  const BlackboardPageView({
+    super.key,
+    this.controller,
+    this.webViewBuilder,
+    this.clearAllRecords,
+  });
 
   final BlackboardController? controller;
   final BlackboardWebViewBuilder? webViewBuilder;
+  final Future<void> Function()? clearAllRecords;
 
   @override
   ConsumerState<BlackboardPageView> createState() => _BlackboardPageViewState();
@@ -45,6 +53,9 @@ class _BlackboardPageViewState extends ConsumerState<BlackboardPageView> {
   bool _wasConnected = false;
   BlackboardPage? _lastPage;
   bool _confirmingAttempt = false;
+  bool _confirmingClearAll = false;
+  bool _clearingRecords = false;
+  bool _clearRecordsFailed = false;
   bool _showOfficialGuide = true;
 
   @override
@@ -139,6 +150,41 @@ class _BlackboardPageViewState extends ConsumerState<BlackboardPageView> {
       }
       unawaited(_controller.read());
     });
+  }
+
+  Future<void> _handleClearAllRecords() async {
+    if (_confirmingClearAll || _clearingRecords) {
+      return;
+    }
+    _confirmingClearAll = true;
+    bool? confirmed;
+    try {
+      confirmed = await showBlackboardClearRecordsSheet(context);
+    } finally {
+      _confirmingClearAll = false;
+    }
+    if (confirmed != true || !mounted || _clearingRecords) {
+      return;
+    }
+    setState(() {
+      _clearingRecords = true;
+      _clearRecordsFailed = false;
+    });
+    try {
+      await (widget.clearAllRecords ?? BlackboardNotebook.clearAll)();
+      if (mounted) {
+        showAppNotice(context, '已清空全部本机刷题记录', success: true);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _clearRecordsFailed = true);
+        showAppNotice(context, '清空本机刷题记录失败，请重试');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _clearingRecords = false);
+      }
+    }
   }
 
   Future<void> _handleSelectItem(
@@ -260,7 +306,14 @@ class _BlackboardPageViewState extends ConsumerState<BlackboardPageView> {
 
   List<Widget> _buildNativeChildren(BuildContext context) {
     if (!_controller.connected) {
-      return [_BlackboardPreConnectView(onConnect: _controller.connect)];
+      return [
+        _BlackboardPreConnectView(
+          onConnect: _controller.connect,
+          clearingRecords: _clearingRecords,
+          clearRecordsFailed: _clearRecordsFailed,
+          onClearAllRecords: () => unawaited(_handleClearAllRecords()),
+        ),
+      ];
     }
     final page = _controller.page;
     return switch (page) {
@@ -300,9 +353,17 @@ class _BlackboardPageViewState extends ConsumerState<BlackboardPageView> {
 }
 
 class _BlackboardPreConnectView extends ConsumerWidget {
-  const _BlackboardPreConnectView({required this.onConnect});
+  const _BlackboardPreConnectView({
+    required this.onConnect,
+    required this.clearingRecords,
+    required this.clearRecordsFailed,
+    required this.onClearAllRecords,
+  });
 
   final VoidCallback onConnect;
+  final bool clearingRecords;
+  final bool clearRecordsFailed;
+  final VoidCallback onClearAllRecords;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -376,7 +437,10 @@ class _BlackboardPreConnectView extends ConsumerWidget {
                 color: muted,
               ),
               const SizedBox(height: AppSpace.sm),
-              _GuideBullet(text: '不打开未交测验，不发起作答、提交或自动判分。', color: muted),
+              _GuideBullet(
+                text: '不打开未交测验，不向学校提交作答或成绩；已交题目仅支持本机练习与核对。',
+                color: muted,
+              ),
               const SizedBox(height: AppSpace.sm),
               _GuideBullet(
                 text: '不读取或保存校园账号密码，题目仅保存在当前内存，断开或离页即清除。',
@@ -413,6 +477,43 @@ class _BlackboardPreConnectView extends ConsumerWidget {
               _GuideBullet(
                 text: '3. 页面加载完成后手动点击「读取本页」切换原生复习；遇限时或一次性提示请立即停止。',
                 color: muted,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpace.lg),
+        QuietCard(
+          cornerRadius: AppRadius.card,
+          insideMargin: const EdgeInsets.all(AppLayout.compactCardInset),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('本机刷题记录', style: theme.textTheme.titleMedium),
+              const SizedBox(height: AppSpace.xs),
+              _GuideBullet(
+                text: '仅在启用后于本机保存题目标识摘要、收藏、答题计数与近期错题，不保存题目正文与答案。',
+                color: muted,
+              ),
+              if (clearRecordsFailed) ...[
+                const SizedBox(height: AppSpace.sm),
+                Text(
+                  '清空本机刷题记录失败，请检查存储状态后重试。',
+                  key: const ValueKey('blackboard-preconnect-clear-error'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: policy.highContrast
+                        ? colors.onSurface
+                        : colors.error,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpace.md),
+              AppActionButton(
+                key: const ValueKey('blackboard-preconnect-clear-records'),
+                label: clearingRecords ? '正在清空…' : '清空全部本机刷题记录',
+                icon: AppIcons.trash,
+                outlined: true,
+                onPressed: clearingRecords ? null : onClearAllRecords,
               ),
             ],
           ),

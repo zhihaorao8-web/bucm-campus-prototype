@@ -1,5 +1,7 @@
 # 架构与公共能力索引
 
+[BlackboardNotebook](../mobile/lib/application/blackboard_notebook.dart) 由复习材料持有，本次主动启用才读写。学校仅支持地址中存在唯一有效提交标识的复查，校园退出废弃状态并取消迟到写入。独立导入使用独立来源，同内容题目可跨题包匹配。[PracticeStore](../mobile/lib/data/blackboard_records.dart) 对来源、题干、选项、题型和答案组合计算 SHA-256 作为匹配键。摘要并非加密，文件只含摘要和收藏、累计次数、正确次数、最近是否答错。共用有界读取、串行写和原子替换，最多 5000 项、1 MiB。损坏不覆盖，主动清空使在途写入失效。
+
 [BlackboardPractice](../mobile/lib/domain/blackboard_practice.dart) 每轮持有独立的练习顺序、当前选择及错题。输入为一次复查或导入产生的内存模型，筛除不完整题目，校验整组选项，重练只保留上一轮错题。无网络、存储或校方提交接口。原始选项顺序与原选不变。
 
 Blackboard [复习页](../mobile/lib/ui/blackboard/blackboard_page.dart)按路由持有 [BlackboardController](../mobile/lib/application/blackboard_controller.dart)。本人连接后才挂载[官方 WebView](../mobile/lib/platform/blackboard_web_view.dart)，复用校园会话。[导航策略](../mobile/lib/platform/blackboard_navigation.dart)限制学校站点、认证目标及测验动作。[BlackboardSession](../mobile/lib/platform/blackboard_session.dart) 校验读取前后地址、操作代次与校园会话。[页面脚本](../mobile/lib/platform/blackboard_script.dart)只读同源可见页面，[解码器](../mobile/lib/platform/blackboard_reader.dart)返回[内存模型](../mobile/lib/domain/blackboard.dart)。原生跳转只接受当前列表原有行，再按列表种类校验目标。导航废弃原结果，离开前台取消在途读取，断开、销毁或校园退出清空本页数据。普通断开不清理其他模块的 Cookie。[独立调试工具](../mobile/tool/blackboard/main.dart)只与应用共用读取及导航逻辑。验收见[复习验证](TESTING.md#blackboard-p23-原生复习)。

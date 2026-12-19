@@ -33,8 +33,10 @@ final class BlackboardFailure extends BlackboardPage {
 }
 
 final class BlackboardReview extends BlackboardPage {
-  BlackboardReview(List<BlackboardQuestion> questions)
+  BlackboardReview(List<BlackboardQuestion> questions, {this.attempt})
     : questions = List.unmodifiable(questions);
+  // In-memory scope only. Missing or ambiguous IDs disable school records.
+  final String? attempt;
   final List<BlackboardQuestion> questions;
 }
 

@@ -201,7 +201,10 @@ class _BlackboardReviewViewState extends ConsumerState<BlackboardReviewView> {
           ),
         ),
         const SizedBox(height: AppSpace.md),
-        BlackboardPracticeLauncher(review: widget.review),
+        BlackboardPracticeLauncher(
+          review: widget.review,
+          currentQuestion: question,
+        ),
         switch (question) {
           final BlackboardChoice choice => _BlackboardChoiceCard(
             question: choice,

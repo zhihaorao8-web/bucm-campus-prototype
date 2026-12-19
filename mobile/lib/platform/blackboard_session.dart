@@ -79,7 +79,19 @@ class BlackboardSession {
           }
           continue;
         }
-        return decodeBlackboardPage(value);
+        final page = decodeBlackboardPage(value);
+        if (page is BlackboardReview &&
+            uri.path == '/webapps/assessment/review/review.jsp') {
+          final attempts = [
+            ...?uri.queryParametersAll['attempt_id'],
+            ...?uri.queryParametersAll['attemptId'],
+          ];
+          if (attempts.length == 1 &&
+              RegExp(r'^[A-Za-z0-9_.-]{1,120}$').hasMatch(attempts.single)) {
+            return BlackboardReview(page.questions, attempt: attempts.single);
+          }
+        }
+        return page;
       }
       return null;
     } on TimeoutException {

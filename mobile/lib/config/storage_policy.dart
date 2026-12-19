@@ -1,6 +1,9 @@
 /// Stable on-disk names and size limits. Names/schema/key semantics are upgrade
 /// contracts: moving a value here is not a data migration.
 abstract final class StoragePolicy {
+  static const practiceFile = 'practice-v1.json';
+  static const practiceBytes = 1024 * 1024;
+  static const practiceEntries = 5000;
   static const scheduleFile = 'schedule-v1.json';
   static const appearanceFile = 'appearance-v1.json';
   static const libraryFile = 'classroom-library-v1.json';

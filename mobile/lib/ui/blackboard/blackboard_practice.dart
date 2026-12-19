@@ -5,6 +5,7 @@ import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/appearance_controller.dart';
+import '../../application/blackboard_notebook.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/blackboard.dart';
 import '../../domain/blackboard_practice.dart';
@@ -30,17 +31,46 @@ class _PracticeHandle {
   }
 }
 
-/// Reusable local-only practice entry embedded in review views and future
-/// independent question banks. Never submits answers or touches school pages.
+bool _isEligibleChoice(BlackboardChoice q) =>
+    q.options.length >= 2 &&
+    q.correct.isNotEmpty &&
+    q.correct.every((i) => i >= 0 && i < q.options.length) &&
+    (q.type != BlackboardQuestionType.singleChoice || q.correct.length == 1);
+
+/// Shared confirmation sheet before wiping all local Blackboard practice records.
+Future<bool?> showBlackboardClearRecordsSheet(BuildContext context) =>
+    showQuietSheet<bool>(
+      context,
+      barrierLabel: '取消清空本机刷题记录',
+      builder: (_) => const _PracticeConfirmSheet(
+        sheetKey: ValueKey('blackboard-clear-records-sheet'),
+        title: '清空全部本机刷题记录？',
+        message: '将删除本机保存的全部收藏、近期错题与练习计数，不会影响学校页面或本地课表，且无法恢复。',
+        cancelKey: ValueKey('blackboard-clear-records-cancel'),
+        cancelLabel: '取消',
+        cancelIcon: AppIcons.close,
+        confirmKey: ValueKey('blackboard-clear-records-confirm'),
+        confirmLabel: '确认清空',
+        confirmIcon: AppIcons.trash,
+      ),
+    );
+
+/// Reusable local-only practice and optional opt-in record entry embedded in
+/// review views and future independent question banks. Never submits answers
+/// or touches school pages.
 class BlackboardPracticeLauncher extends ConsumerStatefulWidget {
   const BlackboardPracticeLauncher({
     super.key,
     required this.review,
     this.independent = false,
+    this.currentQuestion,
+    this.notebook,
   });
 
   final BlackboardReview review;
   final bool independent;
+  final BlackboardQuestion? currentQuestion;
+  final BlackboardNotebook? notebook;
 
   @override
   ConsumerState<BlackboardPracticeLauncher> createState() =>
@@ -53,25 +83,64 @@ class _BlackboardPracticeLauncherState
   NavigatorState? _activeNavigator;
   _PracticeHandle? _activeHandle;
   late BlackboardPractice _probe;
+  late BlackboardNotebook _notebook;
+  late bool _ownsNotebook;
+  bool _confirmingClear = false;
+
+  bool get _canUseRecords =>
+      widget.independent ||
+      (widget.review.attempt != null && widget.review.attempt!.isNotEmpty);
 
   @override
   void initState() {
     super.initState();
     _probe = BlackboardPractice(widget.review);
+    _attachNotebook();
+  }
+
+  void _attachNotebook() {
+    _ownsNotebook = widget.notebook == null;
+    _notebook =
+        widget.notebook ??
+        BlackboardNotebook(
+          review: widget.review,
+          independent: widget.independent,
+        );
+    _notebook.addListener(_onNotebookChanged);
+  }
+
+  void _detachNotebook() {
+    _notebook.removeListener(_onNotebookChanged);
+    if (_ownsNotebook) {
+      _notebook.dispose();
+    }
+  }
+
+  void _onNotebookChanged() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   @override
   void didUpdateWidget(covariant BlackboardPracticeLauncher oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.review, widget.review)) {
+    final reviewChanged = !identical(oldWidget.review, widget.review);
+    final notebookChanged =
+        !identical(oldWidget.notebook, widget.notebook) ||
+        oldWidget.independent != widget.independent;
+    if (reviewChanged || notebookChanged) {
       _forceClosePractice();
       _probe = BlackboardPractice(widget.review);
+      _detachNotebook();
+      _attachNotebook();
     }
   }
 
   @override
   void dispose() {
     _forceClosePractice();
+    _detachNotebook();
     super.dispose();
   }
 
@@ -93,11 +162,11 @@ class _BlackboardPracticeLauncherState
     }
   }
 
-  void _launch({required bool randomize}) {
-    if (_activeRoute != null || _probe.total == 0) {
+  void _launchReview(BlackboardReview target, {bool randomize = false}) {
+    if (_activeRoute != null || _notebook.busy) {
       return;
     }
-    final practice = BlackboardPractice(widget.review, randomize: randomize);
+    final practice = BlackboardPractice(target, randomize: randomize);
     if (practice.total == 0) {
       return;
     }
@@ -107,6 +176,7 @@ class _BlackboardPracticeLauncherState
     route = MaterialPageRoute<void>(
       builder: (_) => _BlackboardPracticePage(
         practice: practice,
+        notebook: _notebook,
         independent: widget.independent,
         handle: handle,
       ),
@@ -123,6 +193,24 @@ class _BlackboardPracticeLauncherState
         }
       }),
     );
+  }
+
+  Future<void> _confirmClearNotebook() async {
+    if (_confirmingClear || _notebook.busy) {
+      return;
+    }
+    _confirmingClear = true;
+    try {
+      final confirmed = await showBlackboardClearRecordsSheet(context);
+      if (confirmed == true && mounted && !_notebook.busy) {
+        await _notebook.clear();
+        if (mounted && !_notebook.failed) {
+          showAppNotice(context, '已清空全部本机刷题记录', success: true);
+        }
+      }
+    } finally {
+      _confirmingClear = false;
+    }
   }
 
   @override
@@ -142,6 +230,14 @@ class _BlackboardPracticeLauncherState
     final eligibilityText = _probe.skipped > 0
         ? '可练 ${_probe.total} 题，已跳过 ${_probe.skipped} 题（仅本机练习，不回传）'
         : '可练 ${_probe.total} 题（仅本机练习，不回传）';
+    final currentChoice = switch (widget.currentQuestion) {
+      final BlackboardChoice choice when _isEligibleChoice(choice) => choice,
+      _ => null,
+    };
+    final favoritesReview = _notebook.enabled ? _notebook.favorites : null;
+    final mistakesReview = _notebook.enabled ? _notebook.mistakes : null;
+    final favCount = favoritesReview?.questions.length ?? 0;
+    final mistakeCount = mistakesReview?.questions.length ?? 0;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpace.md),
@@ -161,32 +257,7 @@ class _BlackboardPracticeLauncherState
                   widget.independent ? '本机练习 · 独立题库' : '本机练习 · 不回传',
                   style: theme.textTheme.titleMedium,
                 ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: policy.highContrast
-                        ? colors.surfaceContainerHighest
-                        : colors.secondaryContainer.withValues(alpha: .72),
-                    borderRadius: BorderRadius.circular(AppRadius.small),
-                    border: policy.highContrast
-                        ? Border.all(color: colors.outline)
-                        : null,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpace.sm,
-                      vertical: 2,
-                    ),
-                    child: Text(
-                      '不提交学校',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: policy.highContrast
-                            ? colors.onSurface
-                            : colors.onSecondaryContainer,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
+                _PracticeTag(label: '不提交学校', highContrast: policy.highContrast),
               ],
             ),
             const SizedBox(height: AppSpace.xs),
@@ -207,17 +278,176 @@ class _BlackboardPracticeLauncherState
                   key: const ValueKey('blackboard-practice-sequential'),
                   label: '顺序本机练习',
                   icon: AppIcons.play,
-                  onPressed: () => _launch(randomize: false),
+                  onPressed: _notebook.busy
+                      ? null
+                      : () => _launchReview(widget.review, randomize: false),
                 ),
                 AppActionButton(
                   key: const ValueKey('blackboard-practice-random'),
                   label: '随机本机练习',
                   icon: AppIcons.swapHorizontal,
                   outlined: true,
-                  onPressed: () => _launch(randomize: true),
+                  onPressed: _notebook.busy
+                      ? null
+                      : () => _launchReview(widget.review, randomize: true),
                 ),
               ],
             ),
+            const SizedBox(height: AppSpace.md),
+            Divider(
+              height: 1,
+              thickness: 0.5,
+              color: policy.highContrast
+                  ? colors.outline
+                  : colors.outlineVariant,
+            ),
+            const SizedBox(height: AppSpace.md),
+            if (!_canUseRecords)
+              Text(
+                '当前页面无法区分试卷记录，仅支持本轮内存练习。',
+                key: const ValueKey('blackboard-records-unavailable'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: muted,
+                  height: 1.45,
+                ),
+              )
+            else if (!_notebook.enabled) ...[
+              Text(
+                '仅在本机保存题目标识摘要、收藏、答题计数与最近对错，需重新打开相同试卷匹配，不保存题目与答案，校方记录与导入隔离。',
+                key: const ValueKey('blackboard-records-disclosure'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: muted,
+                  height: 1.45,
+                ),
+              ),
+              if (_notebook.failed) ...[
+                const SizedBox(height: AppSpace.sm),
+                Text(
+                  '本机记录读取失败（文件异常或已损坏），仍可继续普通内存练习，可重试或清空记录。',
+                  key: const ValueKey('blackboard-records-error'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: policy.highContrast
+                        ? colors.onSurface
+                        : colors.error,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpace.sm),
+              Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.sm,
+                children: [
+                  AppActionButton(
+                    key: const ValueKey('blackboard-records-enable'),
+                    label: _notebook.busy
+                        ? '正在启用…'
+                        : (_notebook.failed ? '重试启用本机记录' : '启用本机记录'),
+                    icon: AppIcons.book,
+                    outlined: true,
+                    onPressed: _notebook.busy
+                        ? null
+                        : () => unawaited(_notebook.load()),
+                  ),
+                  if (_notebook.failed)
+                    AppActionButton(
+                      key: const ValueKey('blackboard-records-clear'),
+                      label: '清空全部本机记录',
+                      icon: AppIcons.trash,
+                      outlined: true,
+                      onPressed: _notebook.busy ? null : _confirmClearNotebook,
+                    ),
+                ],
+              ),
+            ] else ...[
+              Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('本机记录已启用', style: theme.textTheme.titleSmall),
+                  _PracticeTag(
+                    tagKey: const ValueKey('blackboard-records-summary'),
+                    label: '收藏 $favCount · 近期错题 $mistakeCount',
+                    highContrast: policy.highContrast,
+                    tabular: true,
+                  ),
+                ],
+              ),
+              if (_notebook.failed) ...[
+                const SizedBox(height: AppSpace.xs),
+                Text(
+                  '本机记录读写失败，普通内存练习不受影响，可重试操作或清空记录。',
+                  key: const ValueKey('blackboard-records-error'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: policy.highContrast
+                        ? colors.onSurface
+                        : colors.error,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+              if (currentChoice != null) ...[
+                const SizedBox(height: AppSpace.sm),
+                Text(
+                  '当前题记录：已练 ${_notebook.attempts(currentChoice)} 次 · 对 ${_notebook.successes(currentChoice)} 次',
+                  key: const ValueKey('blackboard-review-current-stats'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: muted,
+                    fontFeatures: tabularTime,
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpace.sm),
+              Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.sm,
+                children: [
+                  if (currentChoice != null)
+                    AppActionButton(
+                      key: const ValueKey('blackboard-review-favorite'),
+                      label: _notebook.favorite(currentChoice)
+                          ? '已收藏本题'
+                          : '收藏本题',
+                      icon: _notebook.favorite(currentChoice)
+                          ? AppIcons.check
+                          : AppIcons.pin,
+                      outlined: !_notebook.favorite(currentChoice),
+                      onPressed: _notebook.busy
+                          ? null
+                          : () => unawaited(
+                              _notebook.toggleFavorite(currentChoice),
+                            ),
+                    ),
+                  if (favCount > 0)
+                    AppActionButton(
+                      key: const ValueKey('blackboard-practice-favorites'),
+                      label: '收藏本机练习（$favCount 题）',
+                      icon: AppIcons.play,
+                      onPressed: _notebook.busy
+                          ? null
+                          : () => _launchReview(favoritesReview!),
+                    ),
+                  if (mistakeCount > 0)
+                    AppActionButton(
+                      key: const ValueKey('blackboard-practice-mistakes'),
+                      label: '近期错题重练（$mistakeCount 题）',
+                      icon: AppIcons.refresh,
+                      outlined: true,
+                      onPressed: _notebook.busy
+                          ? null
+                          : () => _launchReview(mistakesReview!),
+                    ),
+                  AppActionButton(
+                    key: const ValueKey('blackboard-records-clear'),
+                    label: '清空本机记录',
+                    icon: AppIcons.trash,
+                    outlined: true,
+                    onPressed: _notebook.busy ? null : _confirmClearNotebook,
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -228,11 +458,13 @@ class _BlackboardPracticeLauncherState
 class _BlackboardPracticePage extends ConsumerStatefulWidget {
   const _BlackboardPracticePage({
     required this.practice,
+    required this.notebook,
     required this.independent,
     required this.handle,
   });
 
   final BlackboardPractice practice;
+  final BlackboardNotebook notebook;
   final bool independent;
   final _PracticeHandle handle;
 
@@ -250,6 +482,10 @@ class _BlackboardPracticePageState
   VoidCallback? _unsubscribeSession;
   bool _confirmingExit = false;
   bool _closing = false;
+  int _recordTurn = 0;
+  bool _recordFailedThisTurn = false;
+
+  bool get _recordBusy => widget.notebook.enabled && widget.notebook.busy;
 
   @override
   void initState() {
@@ -257,6 +493,7 @@ class _BlackboardPracticePageState
     _practice = widget.handle.terminated ? null : widget.practice;
     widget.handle.onTerminate = _onParentTerminated;
     widget.handle.closeSheet = _closeExitSheetIfOpen;
+    widget.notebook.addListener(_onNotebookChanged);
     if (!widget.independent) {
       _unsubscribeSession = schoolSessionEpoch.listen(_onSchoolSessionChanged);
     }
@@ -268,11 +505,18 @@ class _BlackboardPracticePageState
     _practice = null;
     widget.handle.onTerminate = null;
     widget.handle.closeSheet = null;
+    widget.notebook.removeListener(_onNotebookChanged);
     _unsubscribeSession?.call();
     _unsubscribeSession = null;
     _scrollController.dispose();
     _scrollBehavior.state.dispose();
     super.dispose();
+  }
+
+  void _onNotebookChanged() {
+    if (mounted && !_closing) {
+      setState(() {});
+    }
   }
 
   void _onParentTerminated() {
@@ -313,6 +557,80 @@ class _BlackboardPracticePageState
     }
   }
 
+  Future<void> _saveCurrentRecord(
+    BlackboardChoice question,
+    bool correct,
+  ) async {
+    final turn = ++_recordTurn;
+    _recordFailedThisTurn = false;
+    await widget.notebook.record(question, correct);
+    if (mounted && !_closing && turn == _recordTurn) {
+      setState(() {
+        _recordFailedThisTurn = widget.notebook.failed;
+      });
+    }
+  }
+
+  void _handleCheck() {
+    final practice = _practice;
+    if (_closing ||
+        practice == null ||
+        practice.finished ||
+        practice.checked ||
+        practice.selection.isEmpty ||
+        _recordBusy) {
+      return;
+    }
+    final question = practice.current;
+    setState(() {
+      practice.check();
+      _recordFailedThisTurn = false;
+    });
+    if (practice.checked && widget.notebook.enabled) {
+      unawaited(_saveCurrentRecord(question, practice.isCorrect));
+    }
+  }
+
+  void _handleRetryRecord() {
+    final practice = _practice;
+    if (_closing ||
+        practice == null ||
+        practice.finished ||
+        !practice.checked ||
+        !_recordFailedThisTurn ||
+        !widget.notebook.enabled ||
+        widget.notebook.busy) {
+      return;
+    }
+    unawaited(_saveCurrentRecord(practice.current, practice.isCorrect));
+  }
+
+  void _handleNext() {
+    final practice = _practice;
+    if (_closing || practice == null || !practice.checked || _recordBusy) {
+      return;
+    }
+    setState(() {
+      ++_recordTurn;
+      _recordFailedThisTurn = false;
+      practice.next();
+    });
+    _resetScroll();
+  }
+
+  void _handleRetryWrong() {
+    final practice = _practice;
+    if (_closing || practice == null || !practice.finished || _recordBusy) {
+      return;
+    }
+    setState(() {
+      ++_recordTurn;
+      _recordFailedThisTurn = false;
+      practice.retryWrong();
+    });
+    _resetScroll();
+  }
+
   Future<void> _confirmExit() async {
     final practice = _practice;
     if (_closing || practice == null || practice.finished) {
@@ -327,7 +645,17 @@ class _BlackboardPracticePageState
       final confirmed = await showQuietSheet<bool>(
         context,
         barrierLabel: '取消退出练习',
-        builder: (_) => const _PracticeExitConfirmSheet(),
+        builder: (_) => const _PracticeConfirmSheet(
+          sheetKey: ValueKey('blackboard-practice-exit-sheet'),
+          title: '退出本机练习？',
+          message: '当前本机练习尚未完成，退出后将清除本轮作答与统计进度，不影响学校记录。',
+          cancelKey: ValueKey('blackboard-practice-exit-cancel'),
+          cancelLabel: '继续练习',
+          cancelIcon: AppIcons.play,
+          confirmKey: ValueKey('blackboard-practice-exit-confirm'),
+          confirmLabel: '退出并清除',
+          confirmIcon: AppIcons.close,
+        ),
       );
       if (confirmed == true && mounted && !_closing) {
         _exitImmediately();
@@ -425,35 +753,35 @@ class _BlackboardPracticePageState
                                 _PracticeSummaryCard(
                                   practice: practice,
                                   highContrast: policy.highContrast,
-                                  onRetryWrong: () {
-                                    setState(() {
-                                      practice.retryWrong();
-                                    });
-                                    _resetScroll();
-                                  },
+                                  onRetryWrong: _handleRetryWrong,
                                   onExit: _exitImmediately,
                                 ),
                               ]
                             : [
                                 _PracticeQuestionBody(
                                   practice: practice,
+                                  notebook: widget.notebook,
+                                  recordBusy: _recordBusy,
+                                  canRetryRecord:
+                                      _recordFailedThisTurn && !_recordBusy,
                                   highContrast: policy.highContrast,
                                   onToggle: (index) {
                                     setState(() {
                                       practice.toggle(index);
                                     });
                                   },
-                                  onCheck: () {
-                                    setState(() {
-                                      practice.check();
-                                    });
+                                  onCheck: _handleCheck,
+                                  onNext: _handleNext,
+                                  onToggleFavorite: () {
+                                    if (!widget.notebook.busy) {
+                                      unawaited(
+                                        widget.notebook.toggleFavorite(
+                                          practice.current,
+                                        ),
+                                      );
+                                    }
                                   },
-                                  onNext: () {
-                                    setState(() {
-                                      practice.next();
-                                    });
-                                    _resetScroll();
-                                  },
+                                  onRetryRecord: _handleRetryRecord,
                                   onRequestExit: () =>
                                       unawaited(_confirmExit()),
                                 ),
@@ -474,18 +802,28 @@ class _BlackboardPracticePageState
 class _PracticeQuestionBody extends StatelessWidget {
   const _PracticeQuestionBody({
     required this.practice,
+    required this.notebook,
+    required this.recordBusy,
+    required this.canRetryRecord,
     required this.highContrast,
     required this.onToggle,
     required this.onCheck,
     required this.onNext,
+    required this.onToggleFavorite,
+    required this.onRetryRecord,
     required this.onRequestExit,
   });
 
   final BlackboardPractice practice;
+  final BlackboardNotebook notebook;
+  final bool recordBusy;
+  final bool canRetryRecord;
   final bool highContrast;
   final ValueChanged<int> onToggle;
   final VoidCallback onCheck;
   final VoidCallback onNext;
+  final VoidCallback onToggleFavorite;
+  final VoidCallback onRetryRecord;
   final VoidCallback onRequestExit;
 
   @override
@@ -528,6 +866,8 @@ class _PracticeQuestionBody extends StatelessWidget {
     };
     final isLast = practice.index == practice.total - 1;
     final sortedCorrect = question.correct.toList()..sort();
+    final recordEnabled = notebook.enabled;
+    final isFavorite = recordEnabled && notebook.favorite(question);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -570,6 +910,60 @@ class _PracticeQuestionBody extends StatelessWidget {
                   fontFeatures: tabularTime,
                 ),
               ),
+              if (recordEnabled) ...[
+                const SizedBox(height: AppSpace.sm),
+                Wrap(
+                  spacing: AppSpace.sm,
+                  runSpacing: AppSpace.sm,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      '本机记录：已练 ${notebook.attempts(question)} 次 · 对 ${notebook.successes(question)} 次',
+                      key: const ValueKey(
+                        'blackboard-practice-question-record',
+                      ),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: muted,
+                        fontFeatures: tabularTime,
+                      ),
+                    ),
+                    AppActionButton(
+                      key: const ValueKey('blackboard-practice-favorite'),
+                      label: isFavorite ? '已收藏本题' : '收藏本题',
+                      icon: isFavorite ? AppIcons.check : AppIcons.pin,
+                      outlined: !isFavorite,
+                      onPressed: notebook.busy ? null : onToggleFavorite,
+                    ),
+                  ],
+                ),
+                if (notebook.failed) ...[
+                  const SizedBox(height: AppSpace.xs),
+                  Wrap(
+                    spacing: AppSpace.sm,
+                    runSpacing: AppSpace.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        '本机记录保存失败，普通练习不受影响。',
+                        key: const ValueKey('blackboard-practice-record-error'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: highContrast ? colors.onSurface : colors.error,
+                        ),
+                      ),
+                      if (canRetryRecord)
+                        AppActionButton(
+                          key: const ValueKey(
+                            'blackboard-practice-record-retry',
+                          ),
+                          label: '重试保存记录',
+                          icon: AppIcons.refresh,
+                          outlined: true,
+                          onPressed: onRetryRecord,
+                        ),
+                    ],
+                  ),
+                ],
+              ],
             ],
           ),
         ),
@@ -682,20 +1076,24 @@ class _PracticeQuestionBody extends StatelessWidget {
               if (!practice.checked)
                 AppActionButton(
                   key: const ValueKey('blackboard-practice-check'),
-                  label: '确认本题（仅本机判对）',
+                  label: recordBusy ? '正在保存记录…' : '确认本题（仅本机判对）',
                   icon: AppIcons.check,
                   prominent: true,
                   expand: true,
-                  onPressed: practice.selection.isEmpty ? null : onCheck,
+                  onPressed: practice.selection.isEmpty || recordBusy
+                      ? null
+                      : onCheck,
                 )
               else
                 AppActionButton(
                   key: const ValueKey('blackboard-practice-next'),
-                  label: isLast ? '查看本机结果' : '下一题（本机练习）',
+                  label: recordBusy
+                      ? '正在保存记录…'
+                      : (isLast ? '查看本机结果' : '下一题（本机练习）'),
                   icon: AppIcons.chevronRight,
                   prominent: true,
                   expand: true,
-                  onPressed: onNext,
+                  onPressed: recordBusy ? null : onNext,
                 ),
             ],
           ),
@@ -1003,8 +1401,28 @@ class _PracticeSummaryCard extends StatelessWidget {
   }
 }
 
-class _PracticeExitConfirmSheet extends ConsumerWidget {
-  const _PracticeExitConfirmSheet();
+class _PracticeConfirmSheet extends ConsumerWidget {
+  const _PracticeConfirmSheet({
+    required this.sheetKey,
+    required this.title,
+    required this.message,
+    required this.cancelKey,
+    required this.cancelLabel,
+    required this.cancelIcon,
+    required this.confirmKey,
+    required this.confirmLabel,
+    required this.confirmIcon,
+  });
+
+  final Key sheetKey;
+  final String title;
+  final String message;
+  final Key cancelKey;
+  final String cancelLabel;
+  final AppIconData cancelIcon;
+  final Key confirmKey;
+  final String confirmLabel;
+  final AppIconData confirmIcon;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1017,7 +1435,7 @@ class _PracticeExitConfirmSheet extends ConsumerWidget {
     final scaledBody = MediaQuery.textScalerOf(context).scale(AppType.label);
 
     return SafeArea(
-      key: const ValueKey('blackboard-practice-exit-sheet'),
+      key: sheetKey,
       top: false,
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
@@ -1045,9 +1463,7 @@ class _PracticeExitConfirmSheet extends ConsumerWidget {
             const SizedBox(height: AppSpace.sm),
             Row(
               children: [
-                Expanded(
-                  child: Text('退出本机练习？', style: theme.textTheme.titleLarge),
-                ),
+                Expanded(child: Text(title, style: theme.textTheme.titleLarge)),
                 IconButton(
                   tooltip: '关闭',
                   icon: const AppIcon(AppIcons.close),
@@ -1057,7 +1473,7 @@ class _PracticeExitConfirmSheet extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpace.sm),
             Text(
-              '当前本机练习尚未完成，退出后将清除本轮作答与统计进度，不影响学校记录。',
+              message,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: policy.highContrast
                     ? colors.onSurface
@@ -1070,17 +1486,17 @@ class _PracticeExitConfirmSheet extends ConsumerWidget {
               builder: (context, constraints) {
                 final stacked = scaledBody > 22 || constraints.maxWidth < 300;
                 final cancelButton = AppActionButton(
-                  key: const ValueKey('blackboard-practice-exit-cancel'),
-                  label: '继续练习',
-                  icon: AppIcons.play,
+                  key: cancelKey,
+                  label: cancelLabel,
+                  icon: cancelIcon,
                   outlined: true,
                   expand: stacked,
                   onPressed: () => Navigator.of(context).pop(false),
                 );
                 final confirmButton = AppActionButton(
-                  key: const ValueKey('blackboard-practice-exit-confirm'),
-                  label: '退出并清除',
-                  icon: AppIcons.close,
+                  key: confirmKey,
+                  label: confirmLabel,
+                  icon: confirmIcon,
                   prominent: true,
                   expand: stacked,
                   onPressed: () => Navigator.of(context).pop(true),
@@ -1116,11 +1532,13 @@ class _PracticeTag extends StatelessWidget {
     required this.label,
     required this.highContrast,
     this.tagKey,
+    this.tabular = false,
   });
 
   final Key? tagKey;
   final String label;
   final bool highContrast;
+  final bool tabular;
 
   @override
   Widget build(BuildContext context) {
@@ -1146,6 +1564,7 @@ class _PracticeTag extends StatelessWidget {
             color: highContrast
                 ? colors.onSurface
                 : colors.onSecondaryContainer,
+            fontFeatures: tabular ? tabularTime : null,
             fontWeight: FontWeight.w600,
           ),
         ),

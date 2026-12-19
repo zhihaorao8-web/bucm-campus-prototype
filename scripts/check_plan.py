@@ -18,7 +18,7 @@ FLUTTER_TESTS = {
                  'today_focus', 'week_grid', 'week_stack', 'weekday_tabs', 'course_colors'),
     'storage': ('atomic_file', 'schedule_recovery', 'classroom_library',
                 'classroom_playback_progress', 'appearance',
-                'pinned_dock_preference'),
+                'pinned_dock_preference', 'blackboard_notebook'),
     'classroom': ('classroom_model', 'classroom_matching', 'classroom_name_merge',
                   'classroom_import_collection', 'classroom_import_progress', 'classroom_coordinator',
                   'classroom_api_reader', 'classroom_direct_import', 'classroom_page',
@@ -34,7 +34,7 @@ FLUTTER_TESTS = {
            'app_icons', 'navigation_motion', 'schedule_motion', 'course_interaction',
            'classroom_ui_polish', 'quote_service', 'library_seat_queries', 'campus_login_forms',
            'campus_login_native', 'school_loading_view', 'teaching_exam_page', 'teaching_grade_page',
-           'teaching_fitness_page', 'blackboard_page', 'blackboard_practice_page'),
+           'teaching_fitness_page', 'blackboard_page', 'blackboard_practice_page', 'blackboard_notebook_page'),
 }
 DIRECT_TESTS = ('test/classroom_api_reader_test.dart', 'test/classroom_direct_import_test.dart')
 DEBUG_FLOWS = {
