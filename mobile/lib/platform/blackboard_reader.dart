@@ -11,6 +11,7 @@ const _paths = {
 // Only known list/review destinations. No session tokens, fragments, action
 // commands or arbitrary return URLs are carried into the native model.
 Uri? blackboardDestination(BlackboardListKind kind, Object? value) {
+  if (kind == BlackboardListKind.catalog) return null;
   if (value is! String || value.length > 4096 || !bb.permitted(value)) {
     return null;
   }
@@ -94,12 +95,17 @@ BlackboardPage decodeBlackboardPage(Object? input) {
       'courses' => BlackboardListKind.courses,
       'graded' => BlackboardListKind.graded,
       'attempts' => BlackboardListKind.attempts,
+      'catalog' => BlackboardListKind.catalog,
       _ => null,
     };
     if (kind == null || rows.isEmpty || rows.length > 1000) return invalid();
     final items = <BlackboardItem>[];
     for (final row in rows) {
       if (row case [String title, final detail, final url]) {
+        if (kind == BlackboardListKind.catalog &&
+            (detail != null || url != null)) {
+          return invalid();
+        }
         if (title.trim().isEmpty ||
             title.length > 1024 ||
             (detail != null && (detail is! String || detail.length > 2048)) ||

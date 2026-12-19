@@ -1,7 +1,7 @@
 /// Ephemeral data from one foreground read. Never serialize or log these objects.
 sealed class BlackboardPage {}
 
-enum BlackboardListKind { courses, graded, attempts }
+enum BlackboardListKind { courses, graded, attempts, catalog }
 
 final class BlackboardItem {
   const BlackboardItem(this.title, this.detail, this.destination);

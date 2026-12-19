@@ -107,7 +107,7 @@ String summary(Object? value) {
         when kind < BlackboardListKind.values.length &&
             total > 0 &&
             links <= total =>
-      '${const ['课程', '已评分', '复查入口'][kind]} $total 可定位 $links',
+      '${const ['课程', '已评分', '复查入口', '测验目录'][kind]} $total 可定位 $links',
     ['issue', int i] when i < BlackboardIssue.values.length =>
       switch (BlackboardIssue.values[i]) {
         BlackboardIssue.authentication => '请本人认证',

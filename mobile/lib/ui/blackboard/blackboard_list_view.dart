@@ -196,8 +196,10 @@ class BlackboardListView extends ConsumerWidget {
       context,
       ref.watch(currentAppearanceProvider),
     );
+    final isCatalog = list.kind == BlackboardListKind.catalog;
     final meta = _listMeta(list.kind, list.items.length);
-    final hasValidTarget = list.items.any((item) => item.destination != null);
+    final hasValidTarget =
+        !isCatalog && list.items.any((item) => item.destination != null);
 
     return Column(
       key: ValueKey('blackboard-list-${list.kind.name}'),
@@ -275,7 +277,7 @@ class BlackboardListView extends ConsumerWidget {
                   height: 1.5,
                 ),
               ),
-              if (list.items.isNotEmpty && !hasValidTarget) ...[
+              if (!isCatalog && list.items.isNotEmpty && !hasValidTarget) ...[
                 const SizedBox(height: AppSpace.md),
                 DecoratedBox(
                   key: const ValueKey('blackboard-list-no-targets'),
@@ -434,9 +436,10 @@ class _BlackboardListRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final clickable = item.destination != null;
+    final isCatalog = kind == BlackboardListKind.catalog;
+    final clickable = !isCatalog && item.destination != null;
     final active = clickable && enabled;
-    final detail = item.detail?.trim();
+    final detail = isCatalog ? null : item.detail?.trim();
 
     final content = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: AppLayout.minTap),
@@ -457,7 +460,7 @@ class _BlackboardListRow extends StatelessWidget {
                     item.title,
                     style: theme.textTheme.bodyLarge?.copyWith(
                       fontWeight: FontWeight.w500,
-                      color: !clickable && !highContrast
+                      color: !isCatalog && !clickable && !highContrast
                           ? colors.onSurfaceVariant
                           : colors.onSurface,
                     ),
@@ -474,7 +477,7 @@ class _BlackboardListRow extends StatelessWidget {
                       ),
                     ),
                   ],
-                  if (!clickable) ...[
+                  if (!isCatalog && !clickable) ...[
                     const SizedBox(height: AppSpace.xs),
                     Text(
                       '无直达地址 · 请在官方页查看',
@@ -555,5 +558,11 @@ class _BlackboardListRow extends StatelessWidget {
     countLabel: '$count 条记录',
     guide: '点击复查入口前将弹出确认提示，仅打开已提交且允许反复查看的记录；遇限时或一次性提示请立即停止。',
     icon: AppIcons.clock,
+  ),
+  BlackboardListKind.catalog => (
+    title: '测验目录（只读）',
+    countLabel: '$count 项',
+    guide: '目录不能证明是否已交。请从我的成绩复查已交记录，不要打开未做测验。',
+    icon: AppIcons.info,
   ),
 };

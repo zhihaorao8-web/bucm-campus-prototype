@@ -140,6 +140,8 @@ const _fixture =
   const quiz = '<a href="'+bb+'content/launchAssessment.jsp">demo</a>';
   document.body.innerHTML = '<section id="content_listContainer"><h3>'+quiz+'</h3></section>'+quiz;
   if (!check('blackboard/content/listContent.jsp',['catalog',1])) return false;
+  const catalog = directory(document,'/webapps/blackboard/content/listContent.jsp');
+  if(JSON.stringify(catalog)!==JSON.stringify(['catalog',[['demo',null,null]]]))return false;
   const flag = '<span class="correctAnswerFlag"><img width="8" height="8" alt="正确"></span>';
   const row = (label,marked) => '<tr><td>'+label+'</td><td>'+(marked?flag:'')+
     '<span class="vtbegenerated">demo</span></td></tr>';

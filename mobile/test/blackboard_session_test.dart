@@ -19,6 +19,33 @@ const sample = [
 ];
 
 void main() {
+  test('catalog titles cannot become a navigation or a practice source', () {
+    final page =
+        decodeBlackboardPage([
+              'catalog',
+              [
+                ['demo', null, null],
+              ],
+            ])
+            as BlackboardList;
+    expect(page.kind, BlackboardListKind.catalog);
+    expect(page.items.single.destination, isNull);
+    for (final url in [
+      target,
+      '${base}blackboard/content/launchAssessment.jsp',
+    ]) {
+      expect(blackboardDestination(page.kind, url), isNull);
+      expect(
+        decodeBlackboardPage([
+          'catalog',
+          [
+            ['demo', null, url],
+          ],
+        ]),
+        isA<BlackboardFailure>(),
+      );
+    }
+  });
   test('school notes require a single unambiguous review attempt', () async {
     for (final (url, id) in [
       (target, '_1_1'),

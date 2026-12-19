@@ -29,6 +29,8 @@ python scripts/check.py --module docs --module tooling
 
 ## Blackboard 本地练习
 
+未做测验的验证边界为「自我测验」目录。在合成 WebView 中同时放置目录内、外的启动链接，验证只提取目录标题，不返回链接，原生行不可点击。已交、未交及允许次数不能从标题推断。真实验证不得打开未做记录。
+
 记录专项为 `test/blackboard_notebook_test.dart` 和 `test/blackboard_notebook_page_test.dart`。只用临时目录和合成题目。验证默认无写入、区分提交、同题重新匹配、错题订正、主动清空、损坏保护、校园退出和并发清理。
 
 在 `mobile/` 执行 `flutter test --no-pub test/blackboard_practice_test.dart test/blackboard_practice_page_test.dart`。核对无可练题、未知题型多选、明确单选替换、少选和多选、检查后锁定、随机顺序、结果统计和只重练错题。使用合成材料，测试不得向学校发请求。

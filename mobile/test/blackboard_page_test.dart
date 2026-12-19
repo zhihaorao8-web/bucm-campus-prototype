@@ -1205,4 +1205,85 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets(
+    'catalog list renders read-only titles and count without clicks, no-target official hint, or practice',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final controller = _FakeBlackboardController(
+        connected: true,
+        ready: true,
+        page: BlackboardList(BlackboardListKind.catalog, const [
+          BlackboardItem('第一章自我测验', null, null),
+          BlackboardItem('第二章单元测验', null, null),
+        ]),
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        _wrapPage(
+          BlackboardPageView(
+            controller: controller,
+            webViewBuilder: (_, _) => const SizedBox.expand(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('blackboard-list-catalog')),
+        findsOneWidget,
+      );
+      expect(find.text('2 项'), findsOneWidget);
+      expect(find.text('第一章自我测验'), findsOneWidget);
+      expect(find.text('第二章单元测验'), findsOneWidget);
+      expect(find.text('目录不能证明是否已交。请从我的成绩复查已交记录，不要打开未做测验。'), findsOneWidget);
+      // No ordinary no-target guidance, official row click guidance, or practice entry.
+      expect(
+        find.byKey(const ValueKey('blackboard-list-no-targets')),
+        findsNothing,
+      );
+      expect(find.textContaining('请在官方页查看'), findsNothing);
+      expect(find.textContaining('直接点击进入'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('blackboard-practice-launcher')),
+        findsNothing,
+      );
+
+      final firstRow = find.byKey(const ValueKey('blackboard-item-0'));
+      await _scrollTo(tester, firstRow);
+      expect(
+        tester.widget<Semantics>(firstRow).properties.button,
+        isNot(isTrue),
+      );
+      expect(
+        find.descendant(of: firstRow, matching: find.byType(InkWell)),
+        findsNothing,
+      );
+      await tester.tapAt(tester.getCenter(firstRow));
+      await tester.pumpAndSettle();
+      expect(controller.openedItems, isEmpty);
+
+      // Official page and disconnect controls remain available.
+      await _scrollTo(
+        tester,
+        find.byKey(const ValueKey('blackboard-list-official')),
+      );
+      await tester.tap(find.byKey(const ValueKey('blackboard-list-official')));
+      await tester.pumpAndSettle();
+      expect(controller.showOfficialCalls, 1);
+
+      await tester.tap(
+        find.byKey(const ValueKey('blackboard-disconnect-button')),
+      );
+      await tester.pumpAndSettle();
+      expect(controller.disconnectCalls, 1);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }

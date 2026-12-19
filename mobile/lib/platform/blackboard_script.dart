@@ -22,7 +22,7 @@ const directoryReader = r'''
         attempts: /^(?:暂无尝试记录|没有已提交的尝试)[。.]?$/
       }[type];
       const messages = all(doc,'.noItems,.noData,[role="status"]').filter(visible);
-      return messages.some(e => empty.test(text(e))) ? ['empty',type] : null;
+      return empty && messages.some(e => empty.test(text(e))) ? ['empty',type] : null;
     }
     if (rows.length > 1000 || rows.some(r => !r[0] || r[0].length>1024))
       return ['unsupported'];
@@ -30,6 +30,12 @@ const directoryReader = r'''
   };
   const link = (a, detail) => [text(a), detail || null, a.href];
   switch (path) {
+    case '/webapps/blackboard/content/listContent.jsp': {
+      // Titles are not evidence of attempt status. Never return launch URLs.
+      const rows = all(doc,'#content_listContainer h3 a[href]').filter(a =>
+        target(a,'blackboard/content/launchAssessment.jsp'));
+      return list('catalog',rows.map(a=>[text(a),null,null]));
+    }
     case '/webapps/portal/execute/tabs/tabAction':
       return list('courses', all(doc,'a[href]').filter(a =>
         target(a,'blackboard/execute/launcher')).map(a=>link(a)));
