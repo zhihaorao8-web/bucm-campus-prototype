@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import 'attempt_fixture.dart';
+import 'attempt_read_fixture.dart';
 import 'attempt_surface.dart';
 
 // Standalone, synthetic Android diagnostic. No WebView or DOM from the live
@@ -95,6 +96,17 @@ Future<void> _run(Trial trial, ValueNotifier<Widget?> surface) async {
       try {
         switch (uri.path) {
           case '/catalog':
+            if (trial == Trial.start) {
+              final result = await web.evaluateJavascript(
+                source: attemptReadFixture,
+              );
+              if (!validAttemptFixture(result) || trace.length != 1) {
+                return fail();
+              }
+              debugPrint(
+                'BB_P62 visible=30 options=150 mixed=13 skipped=11 extra=5 passed',
+              );
+            }
             if (trial == Trial.popup) {
               // A JS click is not a user gesture for a target=_blank link.
               debugPrint('BB_P61 awaiting fixture tap');

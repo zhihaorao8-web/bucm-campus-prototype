@@ -81,6 +81,12 @@ adb -s $serial logcat --pid=$probePid -s BB_COPY:I
 | `auto` | 无手势自动跳转被阻止 | 0 / 0 / 0 / 0 |
 | `post` | 向与继续链接相同的地址发起 POST，仅返回空响应 | 0 / 1 / 0 / 0 |
 
+### P6.2 当前页单选题读取
+
+在 `mobile/` 执行 `flutter test --no-pub test/blackboard_attempt_test.dart`。仅接受一个当前页，每页最多 500 题，每题 2 至 40 个选项，题干与单个选项各不超过 16000 个 UTF-16 码元。脚本限制返回的 JSON 长度，Dart 独立限制接收的有效文本总量，上限均为 100 万。题号不必从 1 开始。重复和逆序涉及的题、缺题号、选项重复或数据不全的题保留跳过位置。整页结构错误返回空值，全部跳过时保留原因且不可练习。
+
+按 [P6.1 合成路径验证](#blackboard-p61-合成路径验证)构建并启动 `.bbfixture`，同时检查该进程的 `BB_P62` 和 `BB_P61`。第一轮目录导航前执行[合成 DOM 自检](../mobile/tool/blackboard/attempt_read_fixture.dart)。要求出现 `BB_P62 visible=30 options=150 mixed=13 skipped=11 extra=5 passed`，随后原三轮检查仍通过。逐个核对全部题干、题号和选项，检查控件取值和选中状态均未访问，没有触发表单事件、改写样例子树或增加请求。异常样本覆盖跨题混组、标签错配、题型冲突、隐藏、禁用、媒体和上下标。测试脚本只在固定的本地样例地址创建 DOM，不注入校方页面。
+
 ### 本机记录与已交练习回归
 
 记录专项为 `test/blackboard_notebook_test.dart` 和 `test/blackboard_notebook_page_test.dart`。只用临时目录和合成题目。验证默认无写入、区分提交、同题重新匹配、错题订正、主动清空、损坏保护、校园退出和并发清理。

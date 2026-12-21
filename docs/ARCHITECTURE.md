@@ -1,5 +1,7 @@
 # 架构与公共能力索引
 
+P6.2 [作答页读取函数](../mobile/lib/platform/blackboard_attempt_script.dart)仅从当前顶层文档提取单选题，和已交复查共用[可见文本及上下标处理](../mobile/lib/platform/blackboard_field_script.dart)。[校验器](../mobile/lib/platform/blackboard_attempt_reader.dart)拒绝无效整页，逐题保留原序和跳过原因。[无答案模型](../mobile/lib/domain/blackboard_attempt.dart)只含不可变题目与状态，不继承复查模型。仅[隔离样例](TESTING.md#p62-当前页单选题读取)调用此函数。它不判断进入测验的权限，后续接入须由调用端另行核对来源、页面规则、会话与文档代次，并在销毁可写网页后才交付。
+
 [独立导入](../mobile/lib/domain/blackboard_import.dart) 在本地校验版本和题目，错误不回显原始文本。仅构造可练的内存模型，复用本地练习和自选记录功能。题包与校方页之间没有网络或存储转发。格式见[测试说明](TESTING.md#独立题库)。
 
 [BlackboardNotebook](../mobile/lib/application/blackboard_notebook.dart) 由复习材料持有，本次主动启用才读写。学校仅支持地址中存在唯一有效提交标识的复查，校园退出废弃状态并取消迟到写入。独立导入使用独立来源，同内容题目可跨题包匹配。[PracticeStore](../mobile/lib/data/blackboard_records.dart) 对来源、题干、选项、题型和答案组合计算 SHA-256 作为匹配键。摘要并非加密，文件只含摘要和收藏、累计次数、正确次数、最近是否答错。共用有界读取、串行写和原子替换，最多 5000 项、1 MiB。损坏不覆盖，主动清空使在途写入失效。
