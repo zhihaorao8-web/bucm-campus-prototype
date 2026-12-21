@@ -39,7 +39,24 @@ python scripts/check.py --module docs --module tooling
 
 本地专项 `flutter test --no-pub test/blackboard_import_test.dart test/blackboard_import_page_test.dart`。覆盖示例到练习、错误提示、超限、题目重复、选项歧义和答案越界。
 
-未做测验的验证边界为「自我测验」目录。在合成 WebView 中同时放置目录内、外的启动链接，验证只提取目录标题，不返回链接，原生行不可点击。已交、未交及允许次数不能从标题推断。真实验证不得打开未做记录。
+普通复习模式的验证边界为「自我测验」目录。在合成 WebView 中同时放置目录内、外的启动链接，验证只提取目录标题，不返回链接，原生行不可点击。已交、未交及允许次数不能从标题推断。P6.1 的单独验证见[合成路径验证](#blackboard-p61-合成路径验证)。
+
+### Blackboard P6.1 合成路径验证
+
+在 `mobile/` 下用 PowerShell 7 运行，使用单独的 API 36 x64 测试实例。日常正式包和 P1/P2 调试工具均不加载此入口。
+
+```powershell
+dart analyze tool/blackboard
+flutter test --no-pub tool/blackboard test/blackboard_session_test.dart
+Set-Location android
+.\gradlew.bat --offline -I ../tool/blackboard/isolate.gradle "-Ptarget=tool/blackboard/attempt_probe.dart" "-Ptarget-platform=android-x64" :app:assembleDebug
+```
+
+根据下方独立包安装要求核对调试包后缀 `.bbfixture` 和安装摘要。启动后仅检查该进程的 `BB_P61` 事件。[独立入口](../mobile/tool/blackboard/attempt_probe.dart)使用禁用网络加载的 WebView 和保留域名 `practice.invalid`，所有文档和请求均由[内存样例](../mobile/tool/blackboard/attempt_fixture.dart)应答，拒绝未知路径。只允许在本地样例中模拟选择、保存和提交。
+
+三轮分别是开始后保存、继续后提交和新窗口链接。前两轮自动执行。第三轮出现 `awaiting fixture tap` 时，在 90 秒内点一次隔离包中的「Open fixture」。每轮预期按顺序经过目录、说明、表单、脚本跳转后的作答页、后台自动保存和主框架写入。检查三行均含 `steps=6 read=true` 与 `trace=true`，最后出现 `complete`。对照导航和资源请求两种回调，区分主框架与子请求。样例刻意将不同动作设计成同一地址和方法，不能据此推断实际学校请求。
+
+学校对照只核对本人授权的既有页面可见状态和表单结构。不得把合成动作脚本注入学校页面。无法确认动作边界时保留普通复习拦截，不重开尝试，不用真实保存或提交验证猜测。
 
 记录专项为 `test/blackboard_notebook_test.dart` 和 `test/blackboard_notebook_page_test.dart`。只用临时目录和合成题目。验证默认无写入、区分提交、同题重新匹配、错题订正、主动清空、损坏保护、校园退出和并发清理。
 

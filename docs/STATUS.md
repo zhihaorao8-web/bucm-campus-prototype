@@ -1,6 +1,6 @@
 # 当前验证概览
 
-更新：2026-12-20。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2026-12-21。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
 ## 当前总览
 
@@ -10,6 +10,15 @@
 | 0.64 的主线起点 | `main@a44b0fc` 包含 Glisse 液态玻璃底栏和轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32) |
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
+
+## Blackboard P6.1 技术验证
+
+2026-12-21，基于 `59b9808`。**隔离合成流程可行，真实学校动作区分尚未证实。** 保持正式应用和旧调试工具的测验拦截，停在 [P6.1](DEVELOPMENT_PLAN.md#blackboard-p6-未做测验练习模式)。
+
+- 桌面仅检查此前保留的作答页。30 道题、150 个单选项、选中 0 项。单题保存、保存全部和保存并提交共 32 个控件，属于同一个 POST 表单，无单独的表单目标或方法覆盖，存在点击脚本和自动保存提示。脚本可能另发请求，未据此推断实际保存与交卷走同一接口。未刷新、新建尝试、改选、保存或交卷，页面已保留。
+- Android API 36 x64、WebView 134.0.6998.135，[合成调试包](TESTING.md#blackboard-p61-合成路径验证) SHA-256 `310d384c2a3a9af66a03947fd86265006c55d735eb4b0bb1656e03feab9b5961` 与安装摘要一致。两次冷启各三轮完整通过。初版无界面脚本点击新窗口链接停在目录。最终使用模拟触屏，关闭多窗口支持时该链接在当前视图打开。仅覆盖脚本重定向，未验证校方服务端重定向。
+- 合成每轮的资源拦截均按顺序观察到 6 个事件。读取时未增加请求，模拟改选后观察到 1 次后台 POST，最后保存或交卷为主框架 POST。导航回调每轮看到 2 次 GET、0 次 POST。当前插件的资源请求对象不提供 POST 正文。样例将开始与继续、保存与交卷分别设计为仅表单内容不同，现有地址、方法和框架标志无法区分每对动作。
+- 调试工具格式与静态分析通过。工具、会话、控制器、复查专项 44 项通过。旧调试入口的合并清单仍使用 `.bbreader`。临时模拟器已关闭。未在 Android 登录学校，未验证真实继续流程、真实自动保存或物理真机。未改正式应用、未发布。
 
 ## Blackboard P6 前期验证
 
