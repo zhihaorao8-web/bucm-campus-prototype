@@ -19,7 +19,6 @@ import java.util.*;
 final class ClassroomPlayerGroup {
     private static final int SMALL_WIDTH=640,SMALL_HEIGHT=360,SMALL_BITRATE=1_200_000;
     private static final long LIVE_CLOCK_GRACE_MS=2000;
-    private static final long LIVE_SYNC_MS=2000;
     private static final AudioAttributes MEDIA_AUDIO=new AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build();
     final Activity activity;
@@ -34,7 +33,7 @@ final class ClassroomPlayerGroup {
     private final Set<String> retried=new HashSet<>(), retired=new HashSet<>();
     private boolean recovering;
     private Stream liveClock;
-    private long nextLiveSync;
+    private final LiveSync liveSync=new LiveSync();
     Runnable onLiveChange;
     float speed=1;
     // Freeze the initial common timeline once all initial streams are known.
@@ -65,6 +64,7 @@ final class ClassroomPlayerGroup {
     }
     void liveEdge() {
         if(!live||error!=null||ended())throw new IllegalStateException();
+        liveSync.reset();
         for(Stream stream:streams.values())stream.player.seekToDefaultPosition();
     }
     void setSpeed(float next) {
@@ -89,6 +89,8 @@ final class ClassroomPlayerGroup {
         configureStreams();
     }
     private void configureStreams() {
+        // Layout changes and audio handoffs both change the reference pair.
+        if(live)liveSync.reset();
         Stream clock=master();
         // Relinquish focus before another decoder requests it, regardless of
         // which stream was inserted first.
@@ -126,29 +128,61 @@ final class ClassroomPlayerGroup {
                 if(stream!=clock&&Math.abs(stream.player.getCurrentPosition()-position)>400)stream.player.seekTo(position);
             return;
         }
-        // Each HLS rendition can have a different moving window origin.
+        // Only one follower can be open. Compare offsets from each live edge,
+        // since the two HLS windows need not start at the same time.
         long now=SystemClock.elapsedRealtime();
-        if(streams.size()<2||now<nextLiveSync)return;
-        nextLiveSync=now+LIVE_SYNC_MS;
-        long offset=clock.player.getCurrentLiveOffset();
-        if(offset==C.TIME_UNSET)return;
-        for(Stream stream:streams.values()) {
-            ExoPlayer player=stream.player;
-            long other=player.getCurrentLiveOffset(),length=player.getDuration();
-            if(stream==clock||player.getPlaybackState()!=Player.STATE_READY||other==C.TIME_UNSET||length<=0||!player.isCurrentMediaItemSeekable())continue;
-            long drift=other-offset;
-            if(Math.abs(drift)>750)player.seekTo(Math.max(0,Math.min(length-1,player.getCurrentPosition()+drift)));
+        if(small==null||!liveSync.due(now))return;
+        Stream follower=streams.get(clock.kind.equals(main)?small:main);
+        ExoPlayer player=follower.player;
+        if(clock.reconnecting||follower.reconnecting||player.getPlaybackState()!=Player.STATE_READY)return;
+        long target=liveSync.target(now,clock.player.getCurrentLiveOffset(),player.getCurrentLiveOffset(),
+                player.getCurrentPosition(),player.getDuration(),player.isCurrentMediaItemSeekable());
+        if(target!=C.TIME_UNSET)player.seekTo(target);
+    }
+    static final class LiveSync {
+        private static final long INTERVAL_MS=7_000, TOLERANCE_MS=3_000;
+        private static final long EDGE_MARGIN_MS=4_000, MIN_IMPROVEMENT_MS=1_000;
+        private long nextCheck,driftBeforeSeek;
+        private boolean backedOff;
+
+        void reset() {
+            nextCheck=driftBeforeSeek=0;
+            backedOff=false;
+        }
+        boolean due(long now){return !backedOff&&now>=nextCheck;}
+        long delay(long now) {
+            if(backedOff)return C.TIME_UNSET;
+            return nextCheck>now?nextCheck-now:INTERVAL_MS;
+        }
+        long target(long now,long clockOffset,long otherOffset,long position,long length,boolean seekable) {
+            if(!due(now))return C.TIME_UNSET;
+            nextCheck=now+INTERVAL_MS;
+            if(clockOffset==C.TIME_UNSET||otherOffset==C.TIME_UNSET)return C.TIME_UNSET;
+            long drift=otherOffset-clockOffset;
+            long remaining=Math.abs(drift),previous=driftBeforeSeek;
+            driftBeforeSeek=0;
+            if(remaining<=TOLERANCE_MS)return C.TIME_UNSET;
+            if(previous>0&&previous-remaining<MIN_IMPROVEMENT_MS) {
+                // Keyframe or upstream offsets can persist despite a seek.
+                backedOff=true;
+                return C.TIME_UNSET;
+            }
+            long target=position+drift;
+            if(!seekable||length<=EDGE_MARGIN_MS||target<0||target>length-EDGE_MARGIN_MS)
+                return C.TIME_UNSET;
+            driftBeforeSeek=remaining;
+            return target;
         }
     }
     // Only drift and the clock handoff deadline can change without a Media3 event.
     long liveMaintenanceDelay() {
         if(!want||streams.size()<2||error!=null)return C.TIME_UNSET;
         long now=SystemClock.elapsedRealtime();
-        long delay=nextLiveSync>now?nextLiveSync-now:LIVE_SYNC_MS;
+        long delay=liveSync.delay(now);
         long since=preferredClock().bufferingSince;
         if(since!=C.TIME_UNSET&&master()==preferredClock()) {
             long remaining=since+LIVE_CLOCK_GRACE_MS-now;
-            if(remaining>0)delay=Math.min(delay,remaining);
+            if(remaining>0&&(delay==C.TIME_UNSET||remaining<delay))delay=remaining;
         }
         return delay;
     }
@@ -170,6 +204,7 @@ final class ClassroomPlayerGroup {
         boolean retry="NETWORK".equals(category)||"PLAYLIST".equals(category)||
                 failure.errorCode==PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW;
         if(retry&&want&&retried.add(source.kind)) {
+            liveSync.reset();
             source.reconnecting=true;
             source.firstFrame=false;
             source.player.seekToDefaultPosition();
