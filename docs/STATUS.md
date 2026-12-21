@@ -11,6 +11,12 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## Blackboard P6 前期验证
+
+2026-12-21，P2–P5 已审核通过。本人另行授权在 Ego 浏览器中启动一份自我测验。先查看说明，跳过限时、强制完成或已过截止日期的候选。所选说明允许多次尝试和稍后继续，未显示时间限制。点击一次「开始」后，页面提示答案自动保存。未点选、回填、保存或交卷，检查时选中项为 0。校方可能已创建尝试，未核实剩余次数、成绩影响或是否首次尝试。
+
+该页可见题号连续，30/30 题有题干，均为单选，每题 5 项，150/150 个选项与控件对应。未见公开的标准答案标记。本次仅验证桌面页面结构，未验证多选、分页、富媒体、Android WebView 或判分能力。未把新模式接入应用。[开发计划](DEVELOPMENT_PLAN.md#blackboard-p6-未做测验练习模式)
+
 ## Blackboard P2 验证
 
 **2026-12-20 统一复核，代码 `57ce658`，待审核。** `scripts/check.py --changed --base origin/main` 选择的宿主检查全部通过，含 62 项工具测试、Flutter 静态分析、默认套件 893 通过和 16 跳过、直取专项 24 通过。刷题专项和默认套件有重叠，不累加。
