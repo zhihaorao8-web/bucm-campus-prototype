@@ -188,6 +188,7 @@ _installChannelMocks() {
 
 Widget _hostApp(
   List<bool> outcomes, {
+  bool classroomLive = false,
   CampusLoginTarget target = CampusLoginTarget.teaching,
   bool recoverSavedCredentials = false,
 }) => MaterialApp(
@@ -204,6 +205,7 @@ Widget _hostApp(
               context,
               target: target,
               reason: '登录后继续课表操作',
+              classroomLive: classroomLive,
               recoverSavedCredentials: recoverSavedCredentials,
             ),
           ),
@@ -218,6 +220,7 @@ Future<CampusLoginTestView> _openPage(
   WidgetTester tester,
   CampusLoginTestPlatform platform,
   List<bool> outcomes, {
+  bool classroomLive = false,
   CampusLoginTarget target = CampusLoginTarget.teaching,
   bool recoverSavedCredentials = false,
 }) async {
@@ -225,6 +228,7 @@ Future<CampusLoginTestView> _openPage(
   await tester.pumpWidget(
     _hostApp(
       outcomes,
+      classroomLive: classroomLive,
       target: target,
       recoverSavedCredentials: recoverSavedCredentials,
     ),
@@ -336,6 +340,60 @@ void main() {
     expect(
       ClassroomPlaybackProgressStore.shared.revision,
       greaterThanOrEqualTo(0),
+    );
+  });
+
+  testWidgets('live CAS landing requires a ready catalog before returning', (
+    tester,
+  ) async {
+    final platform = _installWebPlatform();
+    final mocks = _installChannelMocks();
+    final outcomes = <bool>[];
+    final view = await _openPage(
+      tester,
+      platform,
+      outcomes,
+      target: CampusLoginTarget.classroom,
+      classroomLive: true,
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(
+      view.params.initialUrlRequest?.url.toString(),
+      SchoolEndpoints.classroomLiveCas,
+    );
+    expect(
+      CampusNativeLogin.serviceFor(
+        SchoolEndpoints.classroomLiveCas,
+        CampusLoginTarget.classroom,
+      ),
+      'https://qhz.bucm.edu.cn/bd/auth/authLogin',
+    );
+    view.controller.execute = (source) => _recoveryExecute(view, source);
+    // Android can emit an early stop for the old document before the
+    // landing page actually commits. It must not consume the one handoff.
+    view.controller.address = WebUri(SchoolEndpoints.classroom);
+    view.params.onLoadStop?.call(view.web, WebUri(SchoolEndpoints.classroom));
+    await tester.pump();
+    expect(view.controller.scripts, isNotEmpty);
+    expect(view.controller.loads, isEmpty);
+    view.controller.ready = true;
+    view.visit(SchoolEndpoints.classroom);
+    await tester.pump();
+    expect(outcomes, isEmpty);
+    expect(view.controller.loads, [SchoolEndpoints.classroomCourses]);
+    view.params.onLoadStop?.call(view.web, WebUri(SchoolEndpoints.classroom));
+    // Let the previous document's pending poll wake after navigation.
+    await tester.pump(CampusLoginPolicy.readinessPoll);
+    expect(view.controller.loads, hasLength(1));
+    await _visitDestinationAndSettle(
+      tester,
+      view,
+      SchoolEndpoints.classroomCourses,
+    );
+    expect(outcomes, [true]);
+    expect(
+      mocks.credentialCalls.where((call) => call.method == 'takeForRecovery'),
+      isEmpty,
     );
   });
 

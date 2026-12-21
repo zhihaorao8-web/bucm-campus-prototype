@@ -136,6 +136,14 @@ class _LiveCenter {
         return _failure;
       }
       final result = Map<String, dynamic>.from(jsonDecode(value) as Map);
+      // The official client can reject its request just before it navigates
+      // to the login shell. Let an explicit navigation win that race.
+      if (result['state'] == 'permission') {
+        return _stopped.future.timeout(
+          ClassroomLimits.dataPoll,
+          onTimeout: () => result,
+        );
+      }
       if (result['state'] != 'initializing') return result;
       await Future<void>.delayed(_pollInterval);
     }
@@ -161,7 +169,16 @@ class _LiveCenter {
             _allowed(action.request.url)) {
           return NavigationActionPolicy.ALLOW;
         }
-        if (action.isForMainFrame) _rejectNavigation(action.request.url);
+        if (action.isForMainFrame) {
+          final url = action.request.url;
+          // A signal only. Never follow or rewrite the cleartext URL.
+          if (_loaded.isCompleted &&
+              classroomLiveLoginRedirect(url?.rawValue)) {
+            close({'state': 'authentication'});
+          } else {
+            _rejectNavigation(url);
+          }
+        }
         return NavigationActionPolicy.CANCEL;
       },
       onLoadStart: (_, url) {

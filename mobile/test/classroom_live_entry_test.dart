@@ -260,6 +260,7 @@ void main() {
     final login = tester.widget<CampusLoginPage>(find.byType(CampusLoginPage));
     expect(login.target, CampusLoginTarget.classroom);
     expect(login.reason, '登录后查看本节课堂直播');
+    expect(login.classroomLive, isTrue);
     expect(login.recoverSavedCredentials, isFalse);
     Navigator.of(tester.element(find.byType(CampusLoginPage))).pop();
     await tester.pumpAndSettle();
@@ -401,6 +402,23 @@ void main() {
       findsNothing,
     );
     expect(reader.lists, 1);
+    await _tap(tester, '打开官方课程中心');
+    await tester.pump();
+    await tester.pump();
+    final reopened = tester.widget<ClassroomWebViewShell>(
+      find.byType(ClassroomWebViewShell),
+    );
+    final decision = await reopened.shouldOverrideUrlLoading(
+      reopened.tabs[reopened.active],
+      NavigationAction(
+        request: URLRequest(url: WebUri('http://qhz.bucm.edu.cn/cc/#/login')),
+        isForMainFrame: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(decision, NavigationActionPolicy.CANCEL);
+    expect(find.text('需要登录校园账号'), findsOneWidget);
+    expect(signIns, 0);
   }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
 
   testWidgets(

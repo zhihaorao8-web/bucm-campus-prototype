@@ -1,6 +1,6 @@
 # 当前开发进度与下一步
 
-更新：2026-12-14。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+更新：2026-12-21。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
 ## 当前基线
 
@@ -71,6 +71,8 @@ Glisse 底栏经用户审核及远端 `quality` 验证，已按授权合入。[P
 | LG-4 | 在 `app_tokens.dart` 与 `glass_navigation.dart` 完成四项 P2 调整，包括移除抬升态按压蒙层、增强浅色静止胶囊对比度、柔化浅色抬升透镜边框及贴合微阴影，以及按拖动目标切换页签前景高亮。通过单测及控件测试回归，默认宿主 142/6/0、Windows Impeller 47/0/0（通过／跳过／失败），`Pixel_8_API_36` 两次均为 2/2（`LG3_LABEL_INK` 浅 407/408、深 419–420/421）。12 张合成截屏独立目检 95/100，0 P0 / 0 P1。[LG-4 验证记录](STATUS.md#2026-12-08-底栏液态玻璃重构-lg-4) | 已审核通过（b6b5273） |
 
 ## 轻新课堂直播
+
+**2026-12-21 直播会话恢复修复。** 保留 HTTPS 直连和本人前台登录，识别校方登录跳转、接续课堂专用认证并复核场次。覆盖直播读取、官方中心和登录回跳，验收包括合成回归与模拟器实播。[验证记录](STATUS.md#直播课堂会话恢复)单列实际覆盖范围，物理真机、合入和发布另行确认。
 
 **直播优化。** `codex/live-window-phase1` 的[第一阶段](STATUS.md#直播移动窗口第一阶段)（`ec719a0`）、[第二阶段](STATUS.md#直播查询第二阶段)（`8c08a6e`）和[第三阶段](STATUS.md#多路直播第三阶段)（`cd2f13a`）已审核通过，分别完成直播窗口与录播时间轴分离、前台受限课程中心复用及查询失败分类、[单路重试与故障切换](PLAYER.md#多路直播容错)。
 

@@ -1,6 +1,6 @@
 # 当前验证概览
 
-更新：2026-12-14。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2026-12-21。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
 ## 当前总览
 
@@ -10,6 +10,14 @@
 | 0.64 的主线起点 | `main@a44b0fc` 包含 Glisse 液态玻璃底栏和轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32) |
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
+
+## 直播课堂会话恢复
+
+2026-12-21，基于 `caf8628` 的修复工作树。0.66 Debug 在 Android API 36 模拟器上复现课程中心加载失败和权限核实失败。临时诊断仅按固定类别确认校方页面在 HTTPS 课程中心加载后要求跳往同站点明文登录壳。保留拦截，改走[课堂专用认证](CLASSROOM.md#直播接入契约)。
+
+- 真实学校会话在课堂专用 CAS 认证后可查询同一场次。为保留会话，另用临时包模拟一次需要登录，验证真实课堂认证、首页跳回、目录就绪及自动续查。未再次制造自然过期，未复测短信或扫码。
+- 去除诊断及模拟提示后，正常包名 0.66/code26 Debug 模拟器构建 SHA-256 为 `3f5a28048f1bf389ac797f4b9d21cb1be5de12551ed6a32c754d9444b343b583`，覆盖安装后摘要一致。今日课程进入真实直播，约 90 秒后仍显示正在直播，系统检测到 H.264、AAC 解码和一路活动音频，返回后音频停止。未人工听音，未做物理真机、断网恢复或自然下播验收。
+- 课堂与认证 9 个 Flutter 测试文件共 145 项通过，课堂入口、目录、直播、播放准备 4 组 Node 合成检查通过。未修改版本或发布附件。
 
 ## 0.66 发布验证
 

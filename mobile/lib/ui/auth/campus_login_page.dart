@@ -24,6 +24,7 @@ Future<bool> openCampusLogin(
   BuildContext context, {
   required CampusLoginTarget target,
   required String reason,
+  bool classroomLive = false,
   bool recoverSavedCredentials = false,
 }) async =>
     await Navigator.of(context).push<bool>(
@@ -31,6 +32,7 @@ Future<bool> openCampusLogin(
         builder: (_) => CampusLoginPage(
           target: target,
           reason: reason,
+          classroomLive: classroomLive,
           recoverSavedCredentials: recoverSavedCredentials,
         ),
       ),
@@ -42,11 +44,13 @@ class CampusLoginPage extends StatefulWidget {
     super.key,
     required this.target,
     required this.reason,
+    this.classroomLive = false,
     this.recoverSavedCredentials = false,
   });
 
   final CampusLoginTarget target;
   final String reason;
+  final bool classroomLive;
   final bool recoverSavedCredentials;
 
   @override
@@ -99,6 +103,10 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   int _document = 0;
   int _probeSeq = 0;
   int _httpsUpgrades = 0;
+  bool _openedLiveCenter = false;
+  int? _liveLandingDocument;
+  bool get _liveLogin =>
+      widget.classroomLive && widget.target == CampusLoginTarget.classroom;
   bool _loading = true;
   bool _inspectingDestination = false;
   bool _switching = false;
@@ -306,6 +314,8 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     setState(() {
       _web = null;
       _document++;
+      _openedLiveCenter = false;
+      _liveLandingDocument = null;
       _httpsUpgrades = 0;
       _requestedHttpsUpgrades.clear();
       _loading = false;
@@ -916,7 +926,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     int document,
   ) => CampusRecoveryCheck(
     target: widget.target,
-    requested: widget.recoverSavedCredentials,
+    requested: !_liveLogin && widget.recoverSavedCredentials,
     currentDocument: _current(web, document),
     foregroundRoute: _isForegroundAndCurrentRoute,
     method: _method,
@@ -1635,11 +1645,49 @@ class _CampusLoginPageState extends State<CampusLoginPage>
           unawaited(_select(CampusLoginMethod.password));
         }
       }
+    } else if (_liveLogin &&
+        url?.host == SchoolEndpoints.classroomHost &&
+        url?.path == '/cc/') {
+      // CAS returns to the school landing page. Only the existing catalog
+      // readiness check can complete login, never the landing URL itself.
+      _waitForPage(web, '学校服务暂未就绪，请检查网络后重试。');
+      if (!_openedLiveCenter && _liveLandingDocument != _document) {
+        _liveLandingDocument = _document;
+        unawaited(_openLiveCenter(web, _document));
+      }
     } else if (isDestination) {
       _observeServiceReturn(address);
       final document = ++_document;
       _waitForPage(web, '学校服务暂未就绪，请检查网络后重试。');
       unawaited(_inspectPage(web, document));
+    }
+  }
+
+  Future<void> _openLiveCenter(InAppWebViewController web, int document) async {
+    try {
+      while (_current(web, document) && _isForegroundAndCurrentRoute) {
+        final ready = await web.evaluateJavascript(
+          source:
+              '''
+          location.origin === 'https://${SchoolEndpoints.classroomHost}' &&
+          location.pathname === '/cc/' &&
+          document.body?.innerText.includes('课程平台') === true
+        ''',
+        );
+        if (!_current(web, document) || !_isForegroundAndCurrentRoute) return;
+        if (ready == true) {
+          _openedLiveCenter = true;
+          await web.loadUrl(
+            urlRequest: URLRequest(
+              url: WebUri(SchoolEndpoints.classroomCourses),
+            ),
+          );
+          return;
+        }
+        await Future<void>.delayed(CampusLoginPolicy.readinessPoll);
+      }
+    } catch (_) {
+      if (_current(web, document)) _fail(web, '学校服务暂未就绪，请检查网络后重试。');
     }
   }
 
@@ -1707,7 +1755,13 @@ class _CampusLoginPageState extends State<CampusLoginPage>
 
   Widget _buildWeb() => RestrictedWebViewGate(
     builder: (_) => InAppWebView(
-      initialUrlRequest: URLRequest(url: WebUri(widget.target.loginEntry)),
+      initialUrlRequest: URLRequest(
+        url: WebUri(
+          _liveLogin
+              ? SchoolEndpoints.classroomLiveCas
+              : widget.target.loginEntry,
+        ),
+      ),
       initialSettings: restrictedWebViewSettings(
         supportMultipleWindows: true,
         cacheEnabled: false,

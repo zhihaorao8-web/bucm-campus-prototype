@@ -10,6 +10,7 @@ import 'package:campus_schedule/config/classroom_limits.dart';
 import 'package:campus_schedule/config/playback_policy.dart';
 import 'package:campus_schedule/domain/classroom_live.dart';
 import 'package:campus_schedule/domain/schedule.dart';
+import 'package:campus_schedule/platform/campus_login_navigation.dart';
 import 'package:campus_schedule/platform/classroom_live_reader.dart';
 import 'package:campus_schedule/platform/classroom_player.dart';
 import 'package:campus_schedule/platform/restricted_webview.dart';
@@ -137,6 +138,23 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+  test('only the exact classroom expiry signal requests manual login', () {
+    const signal = 'http://qhz.bucm.edu.cn/cc/#/login';
+    expect(classroomLiveLoginRedirect(signal), isTrue);
+    for (final address in [
+      null,
+      '$signal?next=other',
+      '$signal/extra',
+      signal.replaceFirst('qhz.', 'user@qhz.'),
+      signal.replaceFirst('edu.cn', 'edu.cn.other.invalid'),
+      signal.replaceFirst('/cc/', '/other/'),
+      signal.replaceFirst('/cc/', '/cc/?redirect=other'),
+      signal.replaceFirst('edu.cn', 'edu.cn:8080'),
+    ]) {
+      expect(classroomLiveLoginRedirect(address), isFalse);
+    }
+  });
 
   test('matches a unique current row and separates consecutive lessons', () {
     final first = ClassroomLiveSlot.fromJson(row);
@@ -520,6 +538,39 @@ void main() {
       expect(view.web.scripts, hasLength(1));
       expect(view.disposals, 1);
     });
+
+    test(
+      'a late login redirect cancels the navigation and wins over permission failure',
+      () async {
+        prepared.complete();
+        await reader.list('2026-09-07');
+        final view = platform.views.single;
+        final started = Completer<void>();
+        view.web.executeAsync = (_, _) {
+          started.complete();
+          return '{"state":"permission"}';
+        };
+        final read = reader.prepare(
+          '2026-09-07',
+          ClassroomLiveSlot.fromJson(row),
+        );
+        await started.future;
+        await Future<void>.delayed(Duration.zero);
+        final decision = await view.params.shouldOverrideUrlLoading!(
+          view.params.controllerFromPlatform!(view.web),
+          NavigationAction(
+            request: URLRequest(
+              url: WebUri('http://qhz.bucm.edu.cn/cc/#/login'),
+            ),
+            isForMainFrame: true,
+          ),
+        );
+        expect(decision, NavigationActionPolicy.CANCEL);
+        expect(await read, {'state': 'authentication'});
+        expect(view.disposals, 1);
+        expect(view.web.loads, isEmpty);
+      },
+    );
 
     test('cancel wins over a late prepare on a reused document', () async {
       prepared.complete();

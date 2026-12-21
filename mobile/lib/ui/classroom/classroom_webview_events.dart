@@ -51,6 +51,16 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
         (!_liveCourseCenter ||
             Uri.tryParse(target)?.host != SchoolEndpoints.vpnHost);
     if (!allowed && mounted && tabs.contains(tab) && tabs[active] == tab) {
+      if (_liveCourseCenter &&
+          action.isForMainFrame &&
+          foreground &&
+          classroomLiveLoginRedirect(action.request.url?.rawValue)) {
+        // Leave the blocked document and offer the same manual login as the
+        // live reader. Do not navigate the official view to an HTTP URL.
+        await closeWeb();
+        if (_canUseLive) _liveController?.requireLogin();
+        return NavigationActionPolicy.CANCEL;
+      }
       final uri = Uri.tryParse(target);
       if (automaticPath &&
           recordings == null &&

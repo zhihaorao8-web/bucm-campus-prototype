@@ -1,5 +1,10 @@
 import '../config/network_policy.dart';
 
+/// The classroom SPA requests a cleartext login shell on session expiry.
+/// Recognize only this exact signal. Never load it or copy URL parameters.
+bool classroomLiveLoginRedirect(String? raw) =>
+    raw == 'http://${SchoolEndpoints.classroomHost}/cc/#/login';
+
 enum CampusLoginTarget {
   portal(SchoolEndpoints.portal, SchoolEndpoints.portalHost, '数字北中医'),
   teaching(SchoolEndpoints.teaching, SchoolEndpoints.teachingHost, '教务系统'),
