@@ -58,6 +58,31 @@ Set-Location android
 
 学校对照只核对本人授权的既有页面可见状态和表单结构。不得把合成动作脚本注入学校页面。无法确认动作边界时保留普通复习拦截，不重开尝试，不用真实保存或提交验证猜测。
 
+#### P6.1 只读副本验证
+
+沿用上方 `.bbfixture` 包。[原生测试入口](../mobile/tool/blackboard/snapshot/java/cn/bucm/campus_schedule/SnapshotProbe.java)只加载[固定合成文档](../mobile/tool/blackboard/snapshot/java/cn/bucm/campus_schedule/SnapshotFixture.java)，禁用网络加载。用 `adb -s` 指定临时模拟器，核对包名和摘要后逐项冷启。下例中 `$serial` 为该模拟器，`$trial` 使用下表的场景名。
+
+```powershell
+$pkg = 'cn.bucm.campus_schedule.bbfixture'
+adb -s $serial shell am start -S -W -n "$pkg/cn.bucm.campus_schedule.SnapshotProbe" --es trial $trial
+$probePid = (adb -s $serial shell pidof $pkg).Trim()
+adb -s $serial logcat --pid=$probePid -s BB_COPY:I
+```
+
+除 `auto` 和 `post` 外，在 60 秒内手动点「Resume fixture」，等待「Copy fixture」可用后点一次。每轮应有 `destroyed=true` 和 `pass=true`。下表依次列出进入作答页次数、观察到的 POST、其中的模拟保存、交付副本数量。所有请求都在内存中应答。
+
+| 场景 | 操作或断言 | entry / post / save / copies |
+|---|---|---|
+| `copy` | 只传可见文本，销毁后本地改选，重复调用读取无效 | 1 / 0 / 0 / 1 |
+| `control` | 保留网页，确认 800 毫秒定时保存可被观察到 | 1 / 1 / 1 / 0 |
+| `inflight` | 延迟交付至保存请求已出现，拒绝副本 | 1 / 1 / 1 / 0 |
+| `navigation` | 脚本变更当前历史记录，丢弃迟到结果 | 1 / 0 / 0 / 0 |
+| `pause` | 看到 `pending` 后 2.5 秒内按 Home，丢弃迟到结果 | 1 / 0 / 0 / 0 |
+| `auto` | 无手势自动跳转被阻止 | 0 / 0 / 0 / 0 |
+| `post` | 向与继续链接相同的地址发起 POST，仅返回空响应 | 0 / 1 / 0 / 0 |
+
+### 本机记录与已交练习回归
+
 记录专项为 `test/blackboard_notebook_test.dart` 和 `test/blackboard_notebook_page_test.dart`。只用临时目录和合成题目。验证默认无写入、区分提交、同题重新匹配、错题订正、主动清空、损坏保护、校园退出和并发清理。
 
 在 `mobile/` 执行 `flutter test --no-pub test/blackboard_practice_test.dart test/blackboard_practice_page_test.dart`。核对无可练题、未知题型多选、明确单选替换、少选和多选、检查后锁定、随机顺序、结果统计和只重练错题。使用合成材料，测试不得向学校发请求。

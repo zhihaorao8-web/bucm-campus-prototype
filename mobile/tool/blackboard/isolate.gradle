@@ -11,6 +11,11 @@ gradle.beforeProject { p ->
                     throw new GradleException('Unexpected Blackboard probe target')
                 }
                 dsl.buildTypes.debug.applicationIdSuffix = suffix
+                if (suffix == '.bbfixture') {
+                    def probe = p.file('../../tool/blackboard/snapshot')
+                    dsl.sourceSets.debug.java.srcDir(new File(probe, 'java'))
+                    dsl.sourceSets.debug.manifest.srcFile(new File(probe, 'AndroidManifest.xml'))
+                }
             }
         }
     }
