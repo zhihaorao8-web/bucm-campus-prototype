@@ -862,12 +862,12 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
     );
   }
 
-  Widget controls({bool overlay = false}) {
+  Widget controls(BuildContext themeContext, {bool overlay = false}) {
     final state = player.state;
-    if (state.live) return liveControls(overlay: overlay);
+    if (state.live) return liveControls(themeContext, overlay: overlay);
     final totalTime = time(state.duration);
     final timeStyle = Theme.of(
-      context,
+      themeContext,
     ).textTheme.bodySmall?.copyWith(color: overlay ? Colors.white : null);
     final error =
         player.failure ??
@@ -1010,7 +1010,7 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
     ];
   }
 
-  Widget liveControls({required bool overlay}) {
+  Widget liveControls(BuildContext themeContext, {required bool overlay}) {
     final state = player.state;
     final error =
         player.failure ??
@@ -1032,7 +1032,10 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
       _ when !state.wanted => ('已暂停', null),
       _ => ('连接中', null),
     };
+    final colors = Theme.of(themeContext).colorScheme;
+    final highContrast = MediaQuery.highContrastOf(themeContext);
     final canControl = error == null && !state.ended && !state.recovering;
+    final errorColor = error == null ? null : colors.error;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
       child: Column(
@@ -1048,7 +1051,10 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
                 liveRegion: true,
                 child: Text(
                   status,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: errorColor,
+                  ),
                 ),
               ),
               playPauseButton(enabled: canControl),
@@ -1061,11 +1067,28 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
                     visualDensity: VisualDensity.standard,
                     foregroundColor: overlay ? Colors.white : null,
                     disabledForegroundColor: overlay ? Colors.white38 : null,
+                    side: canControl
+                        ? BorderSide(
+                            color: overlay
+                                ? Colors.white.withValues(
+                                    alpha: highContrast ? .78 : .36,
+                                  )
+                                : highContrast
+                                ? colors.outline
+                                : colors.outlineVariant,
+                          )
+                        : null,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.small),
+                    ),
                   ),
                   onPressed: canControl
                       ? () => player.command('liveEdge')
                       : null,
-                  child: const Text('回到实时'),
+                  child: const Text(
+                    '回到实时',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
                 ),
               ),
               fullscreenButton(),
@@ -1078,6 +1101,7 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
                 notice,
                 key: const ValueKey('classroom-live-notice'),
                 textAlign: TextAlign.center,
+                style: errorColor == null ? null : TextStyle(color: errorColor),
               ),
             ),
           if (!overlay)
@@ -1094,16 +1118,20 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
   Widget fullscreenBody() => LayoutBuilder(
     builder: (context, constraints) {
       final panelLimit = math.min(160.0, constraints.maxHeight * .45);
-      final overlayTheme = Theme.of(context).copyWith(
+      final baseTheme = Theme.of(context);
+      final overlayColors = ColorScheme.fromSeed(
+        seedColor: baseTheme.colorScheme.primary,
         brightness: Brightness.dark,
-        colorScheme: ColorScheme.dark(
-          primary: Theme.of(context).colorScheme.primary,
-        ),
+      ).copyWith(primary: baseTheme.colorScheme.primary);
+      final overlayTheme = baseTheme.copyWith(
+        brightness: Brightness.dark,
+        colorScheme: overlayColors,
         iconTheme: const IconThemeData(
           color: Colors.white,
           shadows: [Shadow(color: Colors.black87, blurRadius: 4)],
         ),
       );
+      final highContrast = MediaQuery.highContrastOf(context);
       return Stack(
         fit: StackFit.expand,
         children: [
@@ -1151,30 +1179,46 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
                 constraints: BoxConstraints(maxHeight: panelLimit),
                 child: Theme(
                   data: overlayTheme,
-                  child: Material(
-                    key: const ValueKey('fullscreen-transparent-controls'),
-                    type: player.state.live
-                        ? MaterialType.canvas
-                        : MaterialType.transparency,
-                    color: player.state.live
-                        ? overlayTheme.colorScheme.surface
-                        : null,
-                    child: DefaultTextStyle.merge(
-                      style: const TextStyle(
-                        color: Colors.white,
-                        shadows: [Shadow(color: Colors.black87, blurRadius: 4)],
-                      ),
-                      child: SliderTheme(
-                        data: SliderTheme.of(context).copyWith(
-                          overlayColor: Colors.transparent,
-                          trackHeight: 3,
-                          activeTrackColor: overlayTheme.colorScheme.primary,
-                          inactiveTrackColor: Colors.white54,
-                          thumbColor: Colors.white,
+                  child: DecoratedBox(
+                    key: const ValueKey('fullscreen-live-scrim'),
+                    decoration: player.state.live
+                        ? BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.transparent,
+                                Colors.black.withValues(
+                                  alpha: highContrast ? .86 : .72,
+                                ),
+                              ],
+                            ),
+                          )
+                        : const BoxDecoration(),
+                    child: Material(
+                      key: const ValueKey('fullscreen-transparent-controls'),
+                      type: MaterialType.transparency,
+                      child: DefaultTextStyle.merge(
+                        style: const TextStyle(
+                          color: Colors.white,
+                          shadows: [
+                            Shadow(color: Colors.black87, blurRadius: 4),
+                          ],
                         ),
-                        child: SingleChildScrollView(
-                          key: const ValueKey('fullscreen-controls-panel'),
-                          child: controls(overlay: true),
+                        child: SliderTheme(
+                          data: SliderTheme.of(context).copyWith(
+                            overlayColor: Colors.transparent,
+                            trackHeight: 3,
+                            activeTrackColor: overlayTheme.colorScheme.primary,
+                            inactiveTrackColor: Colors.white54,
+                            thumbColor: Colors.white,
+                          ),
+                          child: Builder(
+                            builder: (overlayContext) => SingleChildScrollView(
+                              key: const ValueKey('fullscreen-controls-panel'),
+                              child: controls(overlayContext, overlay: true),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -1224,21 +1268,55 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
           },
           child: fullscreen
               ? fullscreenBody()
-              : ListView(
-                  children: [
-                    AspectRatio(aspectRatio: 16 / 9, child: viewport()),
-                    controls(),
-                    Padding(
-                      padding: const EdgeInsets.all(AppSpace.lg),
-                      child: Text(
-                        player.state.live
-                            ? _hasOtherStream(player.state)
-                                  ? '单指拖动、双指缩放小窗，点按可交换主画面。退到后台将停止直播；学校观看记录尚未接入。'
-                                  : '退到后台将停止直播；学校观看记录尚未接入。'
-                            : '左右滑动主画面调整进度，松手跳转；单指拖动、双指缩放小窗，点按可交换主画面。学校观看记录尚未接入，本地播放不代表学校记录已更新。',
-                      ),
-                    ),
-                  ],
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final naturalHeight = constraints.maxWidth * 9 / 16;
+                    final landscape =
+                        constraints.maxWidth > constraints.maxHeight;
+                    final viewportHeight = landscape
+                        ? math.min(
+                            naturalHeight,
+                            math.max(160.0, constraints.maxHeight * .62),
+                          )
+                        : naturalHeight;
+                    final dark =
+                        Theme.of(context).brightness == Brightness.dark;
+                    return ListView(
+                      children: [
+                        SizedBox(
+                          key: const ValueKey('classroom-player-viewport'),
+                          height: viewportHeight,
+                          child: DecoratedBox(
+                            position: DecorationPosition.foreground,
+                            decoration: dark
+                                ? BoxDecoration(
+                                    border: Border(
+                                      bottom: BorderSide(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .outlineVariant
+                                            .withValues(alpha: .55),
+                                      ),
+                                    ),
+                                  )
+                                : const BoxDecoration(),
+                            child: viewport(),
+                          ),
+                        ),
+                        controls(context),
+                        Padding(
+                          padding: const EdgeInsets.all(AppSpace.lg),
+                          child: Text(
+                            player.state.live
+                                ? _hasOtherStream(player.state)
+                                      ? '单指拖动、双指缩放小窗，点按可交换主画面。退到后台将停止直播；学校观看记录尚未接入。'
+                                      : '退到后台将停止直播；学校观看记录尚未接入。'
+                                : '左右滑动主画面调整进度，松手跳转；单指拖动、双指缩放小窗，点按可交换主画面。学校观看记录尚未接入，本地播放不代表学校记录已更新。',
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
         ),
       ),
