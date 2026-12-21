@@ -11,6 +11,15 @@
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
+## 直播媒体节点覆盖
+
+2026-12-21，基于 `344fa89`，完成[旧分支回收第一项](DEVELOPMENT_PLAN.md#轻新课堂直播)。普通校园导航和导出已覆盖学校主域及其子域。直播查询与原生传输原先只接受 `qxkt3`，现按 `d1ef88e` 支持[四个直连节点](CLASSROOM.md#直播接入契约)。Dart 录播辅助规则补齐 `qxkt1` 的 HTTPS 8880。未扩大登录、教务、图书馆或 WebVPN 的访问范围。
+
+- 宿主 `python scripts/check.py --changed --base HEAD` 在七个代码和测试文件上通过 28 步，包括 Java、Node、Flutter 分析和默认、直连两组测试。合成用例覆盖四个节点、跨节点重定向、按目标重新选择凭据，以及拒绝伪造域名、明文降级、异常端口和路径。
+- Android API 36 模拟器使用独立测试包运行 `scripts/check_native_media.py`，14/14 项本地合成媒体测试通过，无跳过。已核对 `build/native-media-summary.json` 的源码摘要。该检查覆盖播放器行为，未向学校节点发送请求。
+- 随后重建正常包名 0.66/code26 x64 Debug，SHA-256 为 `44877142989e8fc666c13cb9c8ffa8edcfdd74e162e5176a08f4d96b7546a878`。包内直播脚本与源码一致，无合成媒体素材。未覆盖安装，模拟器原应用摘要仍与下节一致。
+- 旧分支 `a4de685` 记录的 `qxkt2` 来自当时的模拟器诊断包。下节的实播属于会话恢复修复。本项未用新包复测校方场次，仍待实际节点分配和物理真机验收。
+
 ## 直播课堂会话恢复
 
 2026-12-21，基于 `caf8628` 的修复工作树。0.66 Debug 在 Android API 36 模拟器上复现课程中心加载失败和权限核实失败。临时诊断仅按固定类别确认校方页面在 HTTPS 课程中心加载后要求跳往同站点明文登录壳。保留拦截，改走[课堂专用认证](CLASSROOM.md#直播接入契约)。
