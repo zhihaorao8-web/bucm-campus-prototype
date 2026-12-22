@@ -15,6 +15,8 @@
 - 每个新 T3 Code 对话开始时，先询问本对话要使用的 Codex 主模型和 Antigravity 设计模型。用户在首条消息中已指定的模型直接采用，只询问缺失项。选模和主线程模型核对按[多 agent 协作](docs/PROJECT_MANAGEMENT.md#t3-code-多-agent-协作)执行。
 
 - T3 Code 和 Orca 统一按职责派单。已确认任务中，凡涉及外观、UI/UX 或前端界面的部分，均由 Codex 委派 Antigravity 负责，包括设计、评审、已授权的实现与修复及界面验证。已有界面的小改和公共组件同样适用。Codex 负责业务、数据、平台接口、集成和最终技术审核。
+- Codex 优先将边界明确、可独立验证的非界面任务交给 [DeepSeek Flash](docs/PROJECT_MANAGEMENT.md#deepseek-派单与复核)，包括检索、常规实现、合成测试、脱敏日志分析、文档整理和巡检初筛。复杂分析按需显式选 Pro，不因失败自动升级。子任务只在授权范围内执行，不自行提交、推送、合并、发布或推进阶段。
+- 阶段开工与推送后由 Codex 按 [Stitch Loop 巡检规则](docs/STITCH_LOOP.md)只读核对相关建议，注明基线和未验证项。建议不授予开发权限，不能代替测试或用户审核。不得自动启动云端修复、创建 PR 或上传真实数据。
 - 混合任务由 Codex 先约定状态、动作与接口，再按 [T3 Code 派单流程](docs/PROJECT_MANAGEMENT.md#t3-code-多-agent-协作)或 [Orca 派单流程](docs/PROJECT_MANAGEMENT.md#orca-多-agent-协作)分工。用户只要求方案时交付方案，已要求实现时把界面代码、素材和受影响的测试列入 Antigravity 的任务单。
 - 所有后续开发必须遵守`docs/PROJECT_MANAGEMENT.md`的长期流程，不限于本轮工程优化。开工先读该规范及`docs/PROJECT_BRIEF.md`（生效需求）、`docs/DEVELOPMENT_PLAN.md`（当前进度）、`docs/STATUS.md`（实际证据）；修改UI同时读`DESIGN.md`，实现前检索`docs/ARCHITECTURE.md`及已有代码。
 - UI修改遵循DESIGN.md的组件/状态/验收表；固定配色及公共尺寸、动效从mobile/lib/design读取，材质降级复用AppVisualPolicy，不在页面复制主题或交互算法。新增变体先扩展公共组件并更新规范。

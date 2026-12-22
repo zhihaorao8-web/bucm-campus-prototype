@@ -1,6 +1,6 @@
 # 界面与交互开发规范
 
-更新：2026-12-14。适用当前Flutter Android课表、本科教务查询、轻新课堂录播及直连直播、图书馆座位预约，保留0.3已验收的MIUIX结构、柔光亚克力和B1标题。本文是当前组件规范；需求见[PROJECT_BRIEF](docs/PROJECT_BRIEF.md)，公共计算见[ARCHITECTURE](docs/ARCHITECTURE.md)，验证证据见[STATUS](docs/STATUS.md)，独有模拟器采样见[UI验证](docs/research/UI_VALIDATION.md)。旧UI计划已精简，不覆盖本文。
+更新：2026-12-22。适用当前Flutter Android课表、本科教务查询、轻新课堂录播及直连直播、图书馆座位预约，保留0.3已验收的MIUIX结构、柔光亚克力和B1标题。本文是当前组件规范；需求见[PROJECT_BRIEF](docs/PROJECT_BRIEF.md)，公共计算见[ARCHITECTURE](docs/ARCHITECTURE.md)，验证证据见[STATUS](docs/STATUS.md)，独有模拟器采样见[UI验证](docs/research/UI_VALIDATION.md)。旧UI计划已精简，不覆盖本文。
 
 ## 开发顺序与参数来源
 
@@ -103,7 +103,9 @@ AppActionButton的busy/权限决定仍由调用方传onPressed。等待时禁用
 
 ## Stitch 辅助设计与原型边界
 
-Google Stitch MCP 与 `stitch-skills`（`stitch-design` / `stitch-build` / `stitch-utilities`）面向 Web HTML、React 与 React Native 生态；在当前 Flutter Android 主线中仅作为**可选视觉原型参考与独立周边展示工具**，不替代既有 Flutter 组件体系与验收流程。
+以下原型规则适用于 Stitch Design 的设计 MCP 与 `stitch-skills`。在 Flutter Android 主线中，Antigravity 可用它们做合成数据视觉比稿，实际实现仍复用 Flutter 组件并完成界面验收。
+
+[Stitch Loop](docs/STITCH_LOOP.md) 负责持续巡检。涉及外观、交互或无障碍的建议交由 Antigravity 结合 Flutter 和 Android 复核，Codex 负责技术审核。Loop 的建议与原型均不能直接作为界面验收结果。下表的 `stitch-loop` 是网站生成技能。
 
 | 维度 | 规范要求 |
 |---|---|
