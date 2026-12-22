@@ -4,6 +4,16 @@
 
 ## 当前总览
 
+### 2026-12-22 协作接入阶段 4
+
+基线 `dc11c0e`。阶段 3 已审核通过。阶段 4 完成[18 项审查与单项试运行提案](research/STITCH_LOOP_REVIEW.md)，待审核。
+
+- **来源与分工。** 开工只读核对工作区、六个专项及未截断的 18 条活动建议，原标识全部保留，云端覆盖提交未知。DeepSeek Flash 在基线导出的隔离源码中分三组只读检查课表与原生队列、录播、预约与直播，共 8 项。Antigravity 经 Orca 以 Gemini 4 Neon · high 只读评审 11 项，其中课表扫描与 Flash 交叉复核。Codex 核对代码、反例与等级并执行检查。
+- **主机检查。** `python scripts/check.py --changed --base HEAD --dry-run` 仅选文档。为复核建议，另用项目 Flutter SDK 执行 `python scripts/check.py --module schedule --module classroom --module adapter --module player --direct-catalog --flutter <Flutter路径>`。Java 编译与 5 组测试、16 组 Node 检查通过，静态分析无问题，Flutter 默认 494 通过、9 跳过，直取 24 通过。在 `mobile/` 用 `flutter test --no-pub -r expanded` 补跑 navigation_motion、quiet_design、campus_login_forms、settings、course_interaction、liquid_glass 六个测试文件，118 通过、6 跳过。各次结果分列，不相加计算覆盖率。
+- **补充复核。** 仓库外 6 个临时用例覆盖课表扫描、录播轮询、进度保存、课程配色、周表索引和座位状态。另用 `javap -c` 核对 POI 5.5.1 合并区列表实现。样本和限制见[主机合成复核](research/STITCH_LOOP_REVIEW.md#主机合成复核)。未改应用、云端配置或建议状态，未构建 APK、运行模拟器、物理真机或访问校方服务。
+
+- **文档检查。** `python scripts/check.py --module docs` 与 `git diff --check` 通过。该工作分支的普通推送不触发默认分支或 `codex/**` 的推送检查。
+
 ### 2026-12-22 协作接入阶段 3
 
 基线 `3e81728`。阶段 2 已审核通过。阶段 3 仅配置[六个专项](STITCH_LOOP.md#专项目标与定期汇总)并更新文档，待审核。
