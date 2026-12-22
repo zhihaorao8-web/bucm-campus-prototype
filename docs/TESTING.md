@@ -87,6 +87,10 @@ adb -s $serial logcat --pid=$probePid -s BB_COPY:I
 
 按 [P6.1 合成路径验证](#blackboard-p61-合成路径验证)构建并启动 `.bbfixture`，同时检查该进程的 `BB_P62` 和 `BB_P61`。第一轮目录导航前执行[合成 DOM 自检](../mobile/tool/blackboard/attempt_read_fixture.dart)。要求出现 `BB_P62 visible=30 options=150 mixed=13 skipped=11 extra=5 passed`，随后原三轮检查仍通过。逐个核对全部题干、题号和选项，检查控件取值和选中状态均未访问，没有触发表单事件、改写样例子树或增加请求。异常样本覆盖跨题混组、标签错配、题型冲突、隐藏、禁用、媒体和上下标。测试脚本只在固定的本地样例地址创建 DOM，不注入校方页面。
 
+### P6.3 一次性读取会话
+
+在 `mobile/` 执行 `flutter test --no-pub test/blackboard_attempt_test.dart`。合成来源分开控制读取完成和销毁回执，检查缺少任一必要条件时不读取，重复调用只执行一次，文档或规则变化、后台、注销、超时、写入或销毁失败均不交付。注销和主动失效覆盖读取前、读取中、等待销毁三个时点。真实入口、校方规则识别和原生销毁须分别验证，不能以合成回执代替。
+
 ### 本机记录与已交练习回归
 
 记录专项为 `test/blackboard_notebook_test.dart` 和 `test/blackboard_notebook_page_test.dart`。只用临时目录和合成题目。验证默认无写入、区分提交、同题重新匹配、错题订正、主动清空、损坏保护、校园退出和并发清理。

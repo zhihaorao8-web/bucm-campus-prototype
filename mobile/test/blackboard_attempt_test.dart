@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:campus_schedule/domain/blackboard_attempt.dart';
 import 'package:campus_schedule/platform/blackboard_attempt_reader.dart';
 import 'package:campus_schedule/platform/blackboard_attempt_script.dart';
+import 'package:campus_schedule/platform/blackboard_attempt_session.dart';
 import 'package:campus_schedule/platform/blackboard_navigation.dart' as bb;
 import 'package:campus_schedule/platform/blackboard_script.dart';
+import 'package:campus_schedule/platform/session_epoch_guard.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 List<Object?> choice(
@@ -15,6 +19,7 @@ BlackboardAttempt read(List rows) =>
     decodeBlackboardAttempt(['attempt', rows])!;
 
 void main() {
+  group('one-shot attempt handoff', _sessionTests);
   test('30 stems and 150 labels retain exact positions and line breaks', () {
     final page = read([
       for (var n = 1; n <= 30; n++)
@@ -195,6 +200,193 @@ void main() {
       'sessionStorage',
     ]) {
       expect(attemptReader, isNot(contains(token)), reason: token);
+    }
+  });
+}
+
+final class _Source implements AttemptSource {
+  @override
+  Object document = Object();
+  @override
+  Set<AttemptRequirement>? confirmed = AttemptRequirement.values.toSet();
+  bool foreground = true;
+  int reads = 0;
+  int destroys = 0;
+  final response = Completer<Object?>();
+  final destroying = Completer<void>();
+  final receipt = Completer<bool>();
+
+  @override
+  Future<Object?> readVisible() {
+    reads++;
+    return response.future;
+  }
+
+  @override
+  Future<bool> destroy() {
+    destroys++;
+    destroying.complete();
+    return receipt.future;
+  }
+
+  BlackboardAttemptSession session({
+    Duration timeout = const Duration(seconds: 2),
+  }) => BlackboardAttemptSession(
+    source: this,
+    isForeground: () => foreground,
+    timeout: timeout,
+  );
+}
+
+void _sessionTests() {
+  final sample = [
+    'attempt',
+    [choice(9)],
+  ];
+
+  test('single read waits for destruction and never replays', () async {
+    final source = _Source();
+    final session = source.session();
+    var delivered = false;
+    final result = session.read().whenComplete(() => delivered = true);
+    expect(await session.read(), isNull);
+    final labels = ['A', 'B'];
+    source.response.complete([
+      'attempt',
+      [choice(9, options: labels)],
+    ]);
+    await source.destroying.future;
+    labels.clear();
+    expect(await session.read(), isNull);
+    expect(delivered, isFalse);
+    source.receipt.complete(true);
+    expect((await result)!.playable.single.options, ['A', 'B']);
+    expect(session.failure, isNull);
+    expect(await session.read(), isNull);
+    session.invalidate();
+    expect(source.reads, 1);
+    expect(source.destroys, 1);
+  });
+
+  test(
+    'missing permission or any unconfirmed rule stops before reading',
+    () async {
+      for (final missing in [null, ...AttemptRequirement.values]) {
+        final source = _Source();
+        source.confirmed = missing == null
+            ? null
+            : (AttemptRequirement.values.toSet()..remove(missing));
+        final session = source.session();
+        expect(await session.read(), isNull);
+        expect(session.failure, AttemptFailure.restricted);
+        expect(source.reads, 0);
+        expect(source.destroys, 1);
+        source.receipt.complete(true);
+      }
+    },
+  );
+
+  test(
+    'changed document, changed rules or inactive owner veto a copy',
+    () async {
+      for (final change in [
+        'before',
+        'during',
+        'rules',
+        'background',
+        'after',
+      ]) {
+        final source = _Source();
+        final session = source.session();
+        if (change == 'before') source.document = Object();
+        if (change == 'background') source.foreground = false;
+        final result = session.read();
+        if (change == 'during') source.document = Object();
+        if (change == 'rules') source.confirmed = null;
+        source.response.complete(sample);
+        await source.destroying.future;
+        if (change == 'after') source.foreground = false;
+        source.receipt.complete(true);
+        expect(await result, isNull);
+        expect(
+          source.reads,
+          change == 'before' || change == 'background' ? 0 : 1,
+        );
+        expect(source.destroys, 1);
+      }
+    },
+  );
+
+  for (final phase in ['before', 'reading', 'destroying']) {
+    for (final event in ['logout', 'invalidate']) {
+      test('$event during $phase drops delayed results immediately', () async {
+        final source = _Source();
+        final session = source.session();
+        final started = phase == 'before' ? null : session.read();
+        if (phase == 'destroying') {
+          source.response.complete(sample);
+          await source.destroying.future;
+        }
+        if (event == 'logout') {
+          invalidateSchoolSession();
+        } else {
+          session.invalidate();
+        }
+        expect(await (started ?? session.read()), isNull);
+        expect(session.failure, AttemptFailure.invalidated);
+        if (!source.response.isCompleted) source.response.complete(sample);
+        source.receipt.complete(true);
+        await Future<void>.delayed(Duration.zero);
+        expect(await session.read(), isNull);
+        expect(source.destroys, 1);
+        expect(source.reads, phase == 'before' ? 0 : 1);
+      });
+    }
+  }
+
+  test(
+    'reject writes, failed destruction, invalid payload and reader errors',
+    () async {
+      for (final error in ['write', 'destroy', 'payload', 'read']) {
+        final source = _Source();
+        final session = source.session();
+        final result = session.read();
+        if (error == 'read') {
+          source.response.completeError(StateError('fixture'));
+        } else {
+          source.response.complete(error == 'payload' ? null : sample);
+        }
+        await source.destroying.future;
+        if (error == 'destroy') {
+          source.receipt.completeError(StateError('fixture'));
+        } else {
+          source.receipt.complete(error != 'write');
+        }
+        expect(await result, isNull);
+        expect(
+          session.failure,
+          error == 'write' || error == 'destroy'
+              ? AttemptFailure.unsafeExit
+              : AttemptFailure.unavailable,
+        );
+        expect(source.destroys, 1);
+      }
+    },
+  );
+
+  test('one timeout covers both reading and destruction', () async {
+    for (final stalledRead in [true, false]) {
+      final source = _Source();
+      final session = source.session(timeout: Duration.zero);
+      final result = session.read();
+      if (!stalledRead) source.response.complete(sample);
+      expect(await result, isNull);
+      expect(session.failure, AttemptFailure.timeout);
+      if (stalledRead) source.response.complete(sample);
+      source.receipt.complete(true);
+      await Future<void>.delayed(Duration.zero);
+      expect(session.failure, AttemptFailure.timeout);
+      expect(source.destroys, 1);
     }
   });
 }

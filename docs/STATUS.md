@@ -1,6 +1,6 @@
 # 当前验证概览
 
-更新：2026-12-21。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2026-12-22。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
 ## 当前总览
 
@@ -10,6 +10,13 @@
 | 0.64 的主线起点 | `main@a44b0fc` 包含 Glisse 液态玻璃底栏和轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32) |
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
+
+## Blackboard P6.3 会话与入口核实
+
+2026-12-22，基于 `909efa1`。**会话合成检查通过，真实继续流程受阻，阶段未完成。**
+
+- Ego 中未找到此前保留的同名任务空间。本次访问学校首页先超时，延长等候后首页和 Blackboard 单点登录入口均返回 HTTP 502，稍后重试登录入口仍为 502。未进入认证或测验页面，无法判断已有尝试状态、剩余次数或继续行为。未开始、保存或提交测验。
+- [一次性读取会话](../mobile/lib/platform/blackboard_attempt_session.dart)仅在合成测试中接入。格式、变更文件静态分析及刷题和调试工具专项 96 项通过，其中 11 项新增会话测试。未接入真实 WebView、规则识别、销毁回执或界面，未做模拟器和物理真机验收。普通复习导航保持不变。
 
 ## Blackboard P6.2 题目读取与校验
 
