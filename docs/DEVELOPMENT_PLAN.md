@@ -1,6 +1,20 @@
 # 当前开发进度与下一步
 
-更新：2026-12-20。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+更新：2026-12-22。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+
+## DeepSeek 与 Stitch Loop 协作接入
+
+阶段 1 [接入核查](STATUS.md#2026-12-22-协作接入阶段-1)与[本机适配器修复](STATUS.md#2026-12-22-dsh-适配器修复)均已审核通过。
+
+阶段 2 [协作规范](STATUS.md#2026-12-22-协作接入阶段-2)已审核通过。[共同分工和 DeepSeek 派单](PROJECT_MANAGEMENT.md#共同分工)、[Stitch Loop 巡检](STITCH_LOOP.md)及验收边界已写入长期规范。
+
+阶段 3 [六个专项配置](STITCH_LOOP.md#专项目标与定期汇总)已审核通过。配置回读与分析覆盖范围见[验证记录](STATUS.md#2026-12-22-协作接入阶段-3)。
+
+阶段 4 [首批 18 项审查与优化顺序](research/STITCH_LOOP_REVIEW.md)已审核通过。[源码与主机合成复核](STATUS.md#2026-12-22-协作接入阶段-4)发现高对比座位图状态难辨，另建议验证星期栏键盘操作。
+
+阶段 5 [单项协作试运行](research/STITCH_LOOP_REVIEW.md#后续顺序与阶段-5-提案)已审核通过。系统高对比或应用内中、高对比度均启用五种座位标记与文字图例。[主机回归与模拟器合成目检](STATUS.md#2026-12-22-协作接入阶段-5)通过，真机 TalkBack 和实际帧耗时待验。
+
+阶段 6 [定期巡检与效果评估](STITCH_LOOP.md#每周巡检)已审核通过。本机 Orca 每周五北京时间 18:00 在现有工作区运行只读周报。[首次汇总及核验](STATUS.md#2026-12-22-协作接入阶段-6)以 48 条建议为基准。首次定时触发和无人值守交付待验。后续修复由用户另行选择。
 
 ## 短信二次验证提示分类（2026-12-20）
 

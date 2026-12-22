@@ -1,6 +1,6 @@
 # 界面与交互开发规范
 
-更新：2026-12-14。适用当前Flutter Android课表、本科教务查询、轻新课堂录播及直连直播、图书馆座位预约，保留0.3已验收的MIUIX结构、柔光亚克力和B1标题。本文是当前组件规范；需求见[PROJECT_BRIEF](docs/PROJECT_BRIEF.md)，公共计算见[ARCHITECTURE](docs/ARCHITECTURE.md)，验证证据见[STATUS](docs/STATUS.md)，独有模拟器采样见[UI验证](docs/research/UI_VALIDATION.md)。旧UI计划已精简，不覆盖本文。
+更新：2026-12-22。适用当前Flutter Android课表、本科教务查询、轻新课堂录播及直连直播、图书馆座位预约，保留0.3已验收的MIUIX结构、柔光亚克力和B1标题。本文是当前组件规范；需求见[PROJECT_BRIEF](docs/PROJECT_BRIEF.md)，公共计算见[ARCHITECTURE](docs/ARCHITECTURE.md)，验证证据见[STATUS](docs/STATUS.md)，独有模拟器采样见[UI验证](docs/research/UI_VALIDATION.md)。旧UI计划已精简，不覆盖本文。
 
 ## 开发顺序与参数来源
 
@@ -49,6 +49,10 @@
 AppActionButton的busy/权限决定仍由调用方传onPressed。等待时禁用重试/刷新/重新匹配，保留显式“打开学校页面”恢复入口，不用一个全局busy开关封死所有操作。其他MIUIX按钮/开关沿用库的键盘、焦点和禁用语义；不要为了统一外观重写已验证的手势系统。
 
 图书馆「选座」与「我的预约」共用校园网提示，说明座位查询的网络条件。提示随页面内容显示，换行时保留全文。
+
+**高对比座位平面图**遵循 `AppVisualPolicy`。系统开启高对比，或应用内「色彩对比度」选择中对比度、高对比度时，使用形状区分可见、未选中的座位。空闲用空框，半空闲用底部横条，使用中用实心圆点，不开放用叉号，仅查看用双框。小格隐藏座号时仍保留标记，放大后给座号留出空间。选中填充、键盘焦点描边、筛选隐藏的虚线占位各自独立。
+
+地图下方的图例复用座位标记和 `LibrarySeatPalette.statusLabel`，随宽度和字号换行，仅作说明。筛选仍使用上方的统计控件。普通模式、文字列表、点击区域和读屏状态名称保持原有规则。
 
 学校网页加载统一复用 `SchoolPageLoadingView`，用于校园登录、教务导入、录播连接及图书馆网页入口。等待期间保留原 WebView，请求继续进行。界面有显式「打开学校页面」时，点击可显示当前网页。覆盖期间隔离隐藏网页的触控、焦点与语义。系统减少动画时显示静态图案，窄屏和大字下保留状态文案和可操作按钮。合成验收使用 `school_loading_view`、`campus_login_native`、`settings` 和录播恢复测试。
 
@@ -103,7 +107,9 @@ AppActionButton的busy/权限决定仍由调用方传onPressed。等待时禁用
 
 ## Stitch 辅助设计与原型边界
 
-Google Stitch MCP 与 `stitch-skills`（`stitch-design` / `stitch-build` / `stitch-utilities`）面向 Web HTML、React 与 React Native 生态；在当前 Flutter Android 主线中仅作为**可选视觉原型参考与独立周边展示工具**，不替代既有 Flutter 组件体系与验收流程。
+以下原型规则适用于 Stitch Design 的设计 MCP 与 `stitch-skills`。在 Flutter Android 主线中，Antigravity 可用它们做合成数据视觉比稿，实际实现仍复用 Flutter 组件并完成界面验收。
+
+[Stitch Loop](docs/STITCH_LOOP.md) 负责持续巡检。涉及外观、交互或无障碍的建议交由 Antigravity 结合 Flutter 和 Android 复核，Codex 负责技术审核。Loop 的建议与原型均不能直接作为界面验收结果。下表的 `stitch-loop` 是网站生成技能。
 
 | 维度 | 规范要求 |
 |---|---|

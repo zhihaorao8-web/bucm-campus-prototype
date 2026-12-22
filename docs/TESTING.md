@@ -1,6 +1,12 @@
 # 分层测试与排查入口
 
-更新：2026-12-20。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见[版本规范](VERSIONING.md#分支与ci分工)。
+更新：2026-12-22。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见[版本规范](VERSIONING.md#分支与ci分工)。
+
+## 巡检建议与验证证据
+
+- [Stitch Loop](STITCH_LOOP.md) 的发现和模型推断只提供排查线索。记录来源、分析基线、复现条件和反例。云端评分、建议消失、Agent 报告完成均不能代替对应模块检查、精确提交的 CI 或用户审核。
+- 子任务回传工作目录、基线、实际命令、退出码、样本范围和跳过项。Codex 在集成后的工作树复核差异并运行受影响检查。分别标注主机合成、模拟器、物理真机与本人授权的校方验证，不将真实学校会话放入 CI。
+- 性能结论须有可比条件和测量结果，标明构建模式、样本、指标与测量环境。Web 无障碍建议需映射到 Flutter 语义和 Android 实际操作，按[界面规范](../DESIGN.md#完成与复核)验收。外部服务不可用时保留待复核项，既有本地检查照常执行。
 
 ## 日常命令
 
