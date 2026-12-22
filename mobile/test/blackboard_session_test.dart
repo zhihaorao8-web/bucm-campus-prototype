@@ -202,6 +202,50 @@ void main() {
       expect(decodeBlackboardPage(v), isA<BlackboardFailure>());
     }
   });
+  test(
+    'ordinary review never reads catalog launch, rules or attempt pages',
+    () async {
+      const rules = '${base}assessment/take/launchAssessment.jsp';
+      var address = current;
+      var calls = 0;
+      final session = BlackboardSession(
+        address: () async => address,
+        evaluate: () async {
+          calls++;
+          return sample;
+        },
+      );
+      for (final path in [
+        '${base}blackboard/content/launchAssessment.jsp',
+        rules,
+        '${base}assessment/take/launch.jsp',
+      ]) {
+        address = '$path?course_id=demo&content_id=sample';
+        expect(bb.blocksAssessment(Uri.parse(address)), isTrue);
+        expect(bb.permitted(address), isFalse);
+        expect(bb.permitsInspection(address), isFalse);
+        final result = await session.read() as BlackboardFailure;
+        expect(result.issue, BlackboardIssue.restricted);
+      }
+      expect(calls, 0);
+
+      // A late result from a previously allowed page must also be discarded
+      // if the WebView reaches the rules page before the navigation callback.
+      address = current;
+      final redirected = BlackboardSession(
+        address: () async => address,
+        evaluate: () async {
+          address = rules;
+          return sample;
+        },
+      );
+      expect(await redirected.read(), isNull);
+      expect(
+        (await redirected.read() as BlackboardFailure).issue,
+        BlackboardIssue.restricted,
+      );
+    },
+  );
   test('authentication and gateway failures never read DOM', () async {
     var url =
         'https://cas.bucm.edu.cn/cas/login?service=${Uri.encodeComponent(bb.entry)}';

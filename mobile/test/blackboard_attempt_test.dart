@@ -271,12 +271,6 @@ void _sessionTests() {
   test(
     'a resume prompt cannot authorize or revive a restricted session',
     () async {
-      const rules =
-          'https://bb.bucm.edu.cn/webapps/blackboard/content/launchAssessment.jsp'
-          '?course_id=demo&content_id=sample';
-      expect(bb.permitted(rules), isFalse);
-      expect(bb.permitsInspection(rules), isFalse);
-
       // A user-confirmed, resumable self-test can still have a time or attempt
       // limit. Even a later change in evidence must require a fresh session.
       final source = _Source()
