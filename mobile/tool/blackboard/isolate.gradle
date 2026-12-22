@@ -5,14 +5,16 @@ gradle.beforeProject { p ->
             p.androidComponents.finalizeDsl { dsl ->
                 def suffix = [
                     'tool/blackboard/main.dart': '.bbreader',
-                    'tool/blackboard/attempt_probe.dart': '.bbfixture'
+                    'tool/blackboard/attempt_probe.dart': '.bbfixture',
+                    'tool/blackboard/attempt_live.dart': '.bblive'
                 ][p.findProperty('target')]
                 if (!suffix || dsl.defaultConfig.applicationId != 'cn.bucm.campus_schedule') {
                     throw new GradleException('Unexpected Blackboard probe target')
                 }
                 dsl.buildTypes.debug.applicationIdSuffix = suffix
-                if (suffix == '.bbfixture') {
-                    def probe = p.file('../../tool/blackboard/snapshot')
+                if (suffix in ['.bbfixture', '.bblive']) {
+                    def folder = suffix == '.bbfixture' ? 'snapshot' : 'live'
+                    def probe = p.file("../../tool/blackboard/$folder")
                     dsl.sourceSets.debug.java.srcDir(new File(probe, 'java'))
                     dsl.sourceSets.debug.manifest.srcFile(new File(probe, 'AndroidManifest.xml'))
                 }

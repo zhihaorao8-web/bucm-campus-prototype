@@ -1,6 +1,8 @@
 # 架构与公共能力索引
 
-P6.3 [BlackboardAttemptSession](../mobile/lib/platform/blackboard_attempt_session.dart)只接收单份已打开文档的 `AttemptSource`。来源负责确认可信文档和规则，维护文档身份并报告销毁结果。持有者在换页、转后台、观察到写入或断开时须调用 `invalidate()`。会话监听校园注销，前后检查文档身份与规则，复用 P6.2 解码，确认销毁后才交付一次。只有合成来源，普通复习未接入。验证见[会话专项](TESTING.md#p63-一次性读取会话)。
+P6.3 [BlackboardAttemptSession](../mobile/lib/platform/blackboard_attempt_session.dart)只接收单份已打开文档的 `AttemptSource`。来源负责确认可信文档和规则，维护文档身份并报告销毁结果。持有者在换页、转后台、观察到写入或断开时须调用 `invalidate()`。会话监听校园注销，前后检查文档身份与规则，复用 P6.2 解码，确认销毁后才交付一次。
+
+[独立 Android 验证入口](../mobile/tool/blackboard/attempt_live.dart)用平台视图持有一个 [原生 WebView](../mobile/tool/blackboard/live/java/cn/bucm/campus_schedule/LiveView.java)。仅离线样本可调用读题脚本。学校说明页最多返回两项布尔值，未知规则维持拒绝。拒绝路径也等待销毁回执。回执区分视图已移除并调用销毁、当前文档仍匹配两项结果。它无法证明服务端撤销会话或从未收到网页请求。普通复习不引用此入口。验证见[会话专项](TESTING.md#p63-一次性读取会话)。
 
 P6.2 [作答页读取函数](../mobile/lib/platform/blackboard_attempt_script.dart)仅从当前顶层文档提取单选题，和已交复查共用[可见文本及上下标处理](../mobile/lib/platform/blackboard_field_script.dart)。每题优先检查 `.labels`。整题没有此标记时，只接受三列结构，校验从 A 起的连续字母编号、同一行内唯一的控件与标准标签绑定及文本一致性。字母编号不计入选项正文。
 
