@@ -269,6 +269,36 @@ void _sessionTests() {
   });
 
   test(
+    'a resume prompt cannot authorize or revive a restricted session',
+    () async {
+      const rules =
+          'https://bb.bucm.edu.cn/webapps/blackboard/content/launchAssessment.jsp'
+          '?course_id=demo&content_id=sample';
+      expect(bb.permitted(rules), isFalse);
+      expect(bb.permitsInspection(rules), isFalse);
+
+      // A user-confirmed, resumable self-test can still have a time or attempt
+      // limit. Even a later change in evidence must require a fresh session.
+      final source = _Source()
+        ..confirmed = {
+          AttemptRequirement.userConfirmed,
+          AttemptRequirement.selfTest,
+          AttemptRequirement.resumeAllowed,
+          AttemptRequirement.noForcedCompletion,
+          AttemptRequirement.available,
+        };
+      final session = source.session();
+      expect(await session.read(), isNull);
+      expect(session.failure, AttemptFailure.restricted);
+      source.confirmed = AttemptRequirement.values.toSet();
+      source.receipt.complete(true);
+      expect(await session.read(), isNull);
+      expect(source.reads, 0);
+      expect(source.destroys, 1);
+    },
+  );
+
+  test(
     'missing permission or any unconfirmed rule stops before reading',
     () async {
       for (final missing in [null, ...AttemptRequirement.values]) {
