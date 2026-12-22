@@ -4,12 +4,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../application/appearance_controller.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/library_seats.dart';
 import '../common/app_icons.dart';
 import '../common/app_theme.dart';
 import '../common/course_surface.dart';
+import '../common/visual_policy.dart';
 import 'library_seat_palette.dart';
 
 export 'library_seat_palette.dart';
@@ -526,10 +529,24 @@ class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Consumer(
+    builder: (context, ref, _) {
+      final highContrast = AppVisualPolicy.of(
+        context,
+        ref.watch(currentAppearanceProvider),
+      ).highContrast;
+      final card = _buildCard(context, highContrast);
+      if (!highContrast || MediaQuery.highContrastOf(context)) return card;
+      return MediaQuery(
+        data: MediaQuery.of(context).copyWith(highContrast: true),
+        child: card,
+      );
+    },
+  );
+
+  Widget _buildCard(BuildContext context, bool highContrast) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final highContrast = MediaQuery.highContrastOf(context);
     final visibleIds = {for (final (seat, _) in widget.visibleSeats) seat.id};
     final coordEntries = widget.allSeats
         .where((item) => item.$1.hasCoordinates)

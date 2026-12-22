@@ -460,12 +460,11 @@ Widget _wrapSeatMap(
   Brightness brightness = Brightness.light,
   bool highContrast = false,
   double textScale = 1.0,
+  AppearanceSettings settings = const AppearanceSettings(),
 }) => ProviderScope(
-  overrides: [
-    currentAppearanceProvider.overrideWithValue(const AppearanceSettings()),
-  ],
+  overrides: [currentAppearanceProvider.overrideWithValue(settings)],
   child: MaterialApp(
-    theme: appTheme(brightness),
+    theme: appTheme(brightness, settings: settings),
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(
         highContrast: highContrast,
@@ -5250,6 +5249,120 @@ void main() {
       expect(find.semantics.byLabel('S0，空闲').evaluate(), hasLength(1));
       expect(find.semantics.byLabel('S4，仅查看').evaluate(), hasLength(1));
       expect(find.semantics.byLabel('S5，不开放').evaluate(), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'app contrast floor map activates high-contrast shapes, legend and tones when system high contrast is off',
+    (tester) async {
+      final mapKey = GlobalKey();
+      final items = [
+        for (final (i, status) in LibrarySeatStatus.values.indexed)
+          (seat(id: 'c$i', label: 'C$i', x: 14 + i * 16.0, y: 50), status),
+      ];
+      const expectedCalls = {
+        LibrarySeatStatus.available: [#drawRRect, #drawDRRect],
+        LibrarySeatStatus.partial: [#drawRRect, #drawDRRect, #drawRect],
+        LibrarySeatStatus.occupied: [#drawRRect, #drawDRRect, #drawCircle],
+        LibrarySeatStatus.closed: [
+          #drawRRect,
+          #drawDRRect,
+          #drawLine,
+          #drawLine,
+        ],
+        LibrarySeatStatus.viewOnly: [#drawRRect, #drawDRRect, #drawDRRect],
+      };
+      final mapFinder = find.byType(LibrarySeatFloorMap);
+      LibraryFloorMapLayout? cachedLayout;
+
+      for (final brightness in [Brightness.light, Brightness.dark]) {
+        for (final contrast in const [0.0, 0.5, 1.0]) {
+          final expectHighContrast = contrast > 0;
+          await tester.pumpWidget(
+            _wrapSeatMap(
+              LibrarySeatFloorMap(
+                key: mapKey,
+                allSeats: items,
+                visibleSeats: items,
+                selectedSeatId: null,
+                busy: false,
+                onSelectSeat: (_) {},
+                onInspectPartial: (_) {},
+                onUnavailableTap: (_, _) {},
+              ),
+              brightness: brightness,
+              highContrast: false,
+              settings: AppearanceSettings(contrast: contrast),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final painter = _floorMapPainter(tester);
+          cachedLayout ??= painter.layout;
+          expect(painter.layout, same(cachedLayout));
+          expect(painter.highContrast, expectHighContrast);
+
+          final mapContext = tester.element(_floorMapPaint);
+          final colors = Theme.of(mapContext).colorScheme;
+          expect(MediaQuery.highContrastOf(tester.element(mapFinder)), isFalse);
+          expect(MediaQuery.highContrastOf(mapContext), expectHighContrast);
+
+          expect(
+            find.descendant(of: mapFinder, matching: find.text('图例')),
+            expectHighContrast ? findsOneWidget : findsNothing,
+          );
+          for (final (i, status) in LibrarySeatStatus.values.indexed) {
+            expect(
+              find.descendant(
+                of: mapFinder,
+                matching: find.text(LibrarySeatPalette.statusLabel(status)),
+              ),
+              expectHighContrast ? findsOneWidget : findsNothing,
+            );
+            final expectedTone = LibrarySeatPalette.toneOf(mapContext, status);
+            final tone = painter.tones[status]!;
+            expect(tone.foreground, expectedTone.foreground);
+            expect(tone.background, expectedTone.background);
+            expect(tone.border, expectedTone.border);
+            expect(tone.dot, expectedTone.dot);
+            if (expectHighContrast) {
+              expect(tone.foreground, colors.onSurface);
+              expect(tone.background, colors.surface);
+              expect(tone.border, colors.outline);
+            } else if (status == LibrarySeatStatus.available) {
+              expect(tone.background, isNot(colors.surface));
+              expect(tone.border, isNot(colors.outline));
+            }
+            final seatRect = Rect.fromCenter(
+              center: painter.layout.positions[i],
+              width: painter.layout.sizes[i].width,
+              height: painter.layout.sizes[i].height,
+            );
+            final calls = _seatCanvasSnapshot(tester, seatRect).calls;
+            expect(
+              calls.map((c) => c.memberName),
+              expectHighContrast
+                  ? expectedCalls[status]!
+                  : const [#drawRRect, #drawDRRect],
+            );
+          }
+
+          final expectedSelected = LibrarySeatPalette.toneOf(
+            mapContext,
+            LibrarySeatStatus.available,
+            selected: true,
+          );
+          expect(
+            painter.selectedTone.border,
+            expectHighContrast ? colors.onPrimary : colors.primary,
+          );
+          expect(painter.selectedTone.border, expectedSelected.border);
+          expect(painter.selectedTone.background, expectedSelected.background);
+          expect(painter.selectedTone.foreground, expectedSelected.foreground);
+          expect(tester.takeException(), isNull);
+        }
+      }
       await tester.pumpWidget(const SizedBox());
     },
   );
