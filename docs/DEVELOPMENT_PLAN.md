@@ -1,6 +1,12 @@
 # 当前开发进度与下一步
 
-更新：2026-12-20。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+更新：2026-12-22。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+
+## DeepSeek 与 Stitch Loop 协作接入
+
+阶段 1 已核查，待审核。官方 Flash 直连、DSH 原生调用、Orca 指定模型派单和 Stitch Loop MCP 只读查询通过。Codex 的 DSH 适配器仍在访问本机 Hub 时收到 HTTP 401，详见[验证记录](STATUS.md#2026-12-22-协作接入阶段-1)。本阶段仅核查工具与记录证据，不改变应用、云端任务或现行分工。
+
+审核后再开展阶段 2，明确协作职责、选模、权限和失败处理。后续依次为专项 Loop 配置、既有建议核查、单项协作试运行、定期巡检与效果评估，各阶段分别验收。
 
 ## 短信二次验证提示分类（2026-12-20）
 

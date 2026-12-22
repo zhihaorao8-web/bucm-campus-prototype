@@ -1,8 +1,17 @@
 # 当前验证概览
 
-更新：2026-12-20。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2026-12-22。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
 ## 当前总览
+
+### 2026-12-22 协作接入阶段 1
+
+基线 `6f3b1f8`。本机工具核查使用合成短句，只记录模型、状态和计数，不涉及校方会话或应用验收。
+
+- **官方 API。** 模型列表返回 `deepseek-flash` 和 `deepseek-v4-pro`。分别以 `deepseek-flash`、旧名 `deepseek-v4-flash` 请求短回复，均为 HTTP 200，响应模型均为 `deepseek-flash`。另一次 Flash 合成工具请求返回 `tool_calls`，未执行外部动作。未测试 Pro 推理。
+- **原生派单。** DSH Headless 只读请求成功。Orca 的模型目录仍将旧名列为默认项，明确指定 `["deepseek-official","deepseek-flash"]` 启动 `dsh` 后，经过一次本机回传权限批准，收到 `FLASH_ROUTE_OK`，`worker-show` 为 `succeeded`。两次 DSH 的请求上下文均记录 `deepseek-official / deepseek-flash`。未验证无人值守回传。
+- **Codex 适配器阻塞。** 本机 `ds-flash` 与 `ds-pro` 的外层模型为 `gpt-5.4-mini`，职责是转交 DSH。适配器启用 `flash-only`，两个档位均绑定官方 Flash。启动桌面端后，0.2.14 适配器自带鉴权的本机 Hub 健康检查仍返回 HTTP 401，`dsh_worker_probe` 报 `hub_unavailable`，未完成模型调用。12 月 19 日也出现过 Hub 不可用记录。DSH CLI 为 0.3.0-rc.4，新版适配器 0.2.34 已增加 0.3 路由鉴权适配，尚未升级或复测，无法归因全部历史错误。
+- **Stitch。** 通过已注册的 `stitch_loop` 启动命令独立完成 MCP 握手，返回 8 个工具。只读核对工作区绑定与 Git 远端一致，性能、安全、无障碍三个 Loop 均为 `CREATE_SUGGESTIONS`。原设计 MCP 只读请求成功。未修改云端配置。
 
 ### 2026-12-20 短信二次验证提示分类修复
 
