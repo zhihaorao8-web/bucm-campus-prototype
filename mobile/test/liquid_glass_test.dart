@@ -554,8 +554,8 @@ void main() {
     expect(AppLiquidGlass.dockRestingSelection(false).a, lessThan(1.0));
     expect(AppLiquidGlass.dockRestingSelection(true).a, greaterThan(0.0));
     expect(AppLiquidGlass.dockRestingSelection(true).a, lessThan(1.0));
-    expect(AppLiquidGlass.dockRestingSelection(false).a, .115);
-    expect(AppLiquidGlass.dockRestingSelection(true).a, .16);
+    expect(AppLiquidGlass.dockRestingSelection(false).a, .075);
+    expect(AppLiquidGlass.dockRestingSelection(true).a, .12);
     expect(AppLiquidGlass.liftedLensBorder(false, 1).a, .045);
     expect(AppLiquidGlass.liftedLensBorder(true, 1).a, .22);
     final lightShadows = AppLiquidGlass.liftedLensShadows(false, 1);

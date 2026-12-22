@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../design/app_palette.dart';
 import '../../domain/library_seats.dart';
+import '../common/visual_policy.dart';
 
 @immutable
 class LibrarySeatTone {
@@ -35,7 +36,7 @@ abstract final class LibrarySeatPalette {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
-    final highContrast = MediaQuery.highContrastOf(context);
+    final highContrast = AppVisualPolicy.highContrastOf(context);
 
     if (selected) {
       return LibrarySeatTone(
@@ -106,7 +107,7 @@ abstract final class LibrarySeatPalette {
         dot: colors.error,
       ),
       LibrarySeatStatus.closed || LibrarySeatStatus.viewOnly => LibrarySeatTone(
-        foreground: colors.onSurfaceVariant.withValues(alpha: .85),
+        foreground: colors.onSurfaceVariant,
         background: dark
             ? AppPalette.librarySeatInactiveSurfaceDark
             : colors.surfaceContainerLow.withValues(alpha: .70),

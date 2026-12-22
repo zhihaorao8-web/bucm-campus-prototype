@@ -6,15 +6,17 @@ export 'backdrop_styles.dart' hide BackdropDiffusionPalette;
 /// Fixed identity and fallback colors. Widgets use ColorScheme for semantic
 /// text/status colors; ambient and course palettes preserve the approved look.
 abstract final class AppPalette {
-  static const accentValue = 0xff3482ff;
+  static const accentValue = 0xff145bd4;
   static const indigoValue = 0xff3f51b5, violetValue = 0xff7e57c2;
   static const tealValue = 0xff00897b,
       roseValue = 0xffc05072,
-      amberValue = 0xffb57500;
+      amberValue = 0xff8f5a00;
   static const blue = Color(accentValue);
+  static const primaryDark = Color(0xFF85B8FF),
+      onPrimaryDark = Color(0xFF071B36);
   static const paper = Color(0xFFFAF9F6), night = Color(0xFF000000);
   static const textLight = Color(0xFF1E2022);
-  static const secondaryDark = Color(0xFFABABAB),
+  static const secondaryDark = Color(0xFFB5B5B5),
       secondaryLight = Color(0xFF5C6168);
   static const outlineLight = Color(0x151C1E21);
   static const primaryContainerDark = Color(0xFF182D4D),
@@ -47,8 +49,8 @@ abstract final class AppPalette {
     Color(0xFF2E283C),
   ];
   static const courseInk = [
-    Color(0xFF3B6EF6),
-    Color(0xFF9A6B2F),
+    Color(0xFF2255D6),
+    Color(0xFF82551B),
     Color(0xFF257A54),
     Color(0xFFC23B3B),
     Color(0xFF6E44B8),
