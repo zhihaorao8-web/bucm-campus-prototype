@@ -458,13 +458,21 @@ Widget _wrapSeatMap(
   LibrarySeatFloorMap map, {
   double width = 340,
   Brightness brightness = Brightness.light,
+  bool highContrast = false,
+  double textScale = 1.0,
 }) => ProviderScope(
   overrides: [
     currentAppearanceProvider.overrideWithValue(const AppearanceSettings()),
   ],
   child: MaterialApp(
     theme: appTheme(brightness),
-    builder: (context, child) => MiuixThemeBridge(child: child!),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        highContrast: highContrast,
+        textScaler: TextScaler.linear(textScale),
+      ),
+      child: MiuixThemeBridge(child: child!),
+    ),
     home: Scaffold(
       body: Center(
         child: SizedBox(width: width, child: map),
@@ -472,6 +480,72 @@ Widget _wrapSeatMap(
     ),
   ),
 );
+
+Rect? _seatDrawBounds(Invocation call) => switch (call.memberName) {
+  #drawRRect || #drawDRRect => (call.positionalArguments[0] as RRect).outerRect,
+  #drawRect || #drawOval || #drawArc => call.positionalArguments[0] as Rect,
+  #drawCircle => Rect.fromCircle(
+    center: call.positionalArguments[0] as Offset,
+    radius: call.positionalArguments[1] as double,
+  ),
+  #drawLine => Rect.fromPoints(
+    call.positionalArguments[0] as Offset,
+    call.positionalArguments[1] as Offset,
+  ).inflate(0.01),
+  #drawPath => (call.positionalArguments[0] as Path).getBounds(),
+  _ => null,
+};
+
+/// Color-free geometry signature and label bounds inside [seatRect] (ignores Paint).
+({String sig, List<Invocation> calls, List<Rect> labels}) _seatCanvasSnapshot(
+  WidgetTester tester,
+  Rect seatRect,
+) {
+  String fmt(Object? arg) => switch (arg) {
+    double v => v.toStringAsFixed(2),
+    Offset o => '${o.dx.toStringAsFixed(2)},${o.dy.toStringAsFixed(2)}',
+    Rect r => '${fmt(r.topLeft)}-${fmt(r.bottomRight)}',
+    RRect r => '${fmt(r.outerRect)}:${fmt(r.tlRadiusX)}',
+    Path p => fmt(p.getBounds()),
+    _ => '',
+  };
+  final target = seatRect.inflate(0.25), labelTarget = seatRect.inflate(0.5);
+  final calls = <Invocation>[], tokens = <String>[], labels = <Rect>[];
+  Offset? origin;
+  var scale = 1.0;
+  for (final call in _floorMapPaintCalls(tester)) {
+    switch (call.memberName) {
+      case #save:
+        origin = null;
+        scale = 1.0;
+      case #translate:
+        origin = Offset(
+          call.positionalArguments[0] as double,
+          call.positionalArguments[1] as double,
+        );
+      case #scale:
+        scale = call.positionalArguments[0] as double;
+      case #drawParagraph when origin != null && labelTarget.contains(origin):
+        final offset = call.positionalArguments[1] as Offset;
+        labels.add(
+          Rect.fromCenter(
+            center: origin,
+            width: offset.dx.abs() * 2 * scale,
+            height: offset.dy.abs() * 2 * scale,
+          ),
+        );
+      default:
+        final bounds = _seatDrawBounds(call);
+        if (bounds == null || !target.contains(bounds.center)) continue;
+        calls.add(call);
+        tokens.add(
+          '${call.memberName}(${[for (final a in call.positionalArguments)
+            if (a is! Paint) fmt(a)].join(',')})',
+        );
+    }
+  }
+  return (sig: tokens.join('|'), calls: calls, labels: labels);
+}
 
 void main() {
   testWidgets(
@@ -4939,4 +5013,244 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'high-contrast floor map distinguishes five unselected states by shape without color across themes, zoom, legend and interactions',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final singleSeat = seat(id: 'same', label: '2N018', x: 50, y: 50);
+      final denseBase = [
+        for (var i = 0; i < 48; i++)
+          (
+            seat(
+              id: 'd$i',
+              label: '5WA${(i + 1).toString().padLeft(3, '0')}',
+              x: 6.0 + (i % 24) * 3.8,
+              y: 52.0 + (i ~/ 24) * 7.0,
+            ),
+            LibrarySeatStatus.available,
+          ),
+      ];
+      final actions = <String>[];
+
+      Future<Rect> pumpMap(
+        List<(LibrarySeat, LibrarySeatStatus)> all, {
+        required Brightness brightness,
+        List<(LibrarySeat, LibrarySeatStatus)>? visible,
+        String? selected,
+        bool highContrast = true,
+        double textScale = 1.0,
+        Key? mapKey,
+      }) async {
+        await tester.pumpWidget(
+          _wrapSeatMap(
+            LibrarySeatFloorMap(
+              key: mapKey,
+              allSeats: all,
+              visibleSeats: visible ?? all,
+              selectedSeatId: selected,
+              busy: false,
+              onSelectSeat: (s) => actions.add('select ${s.id}'),
+              onInspectPartial: (s) => actions.add('inspect ${s.id}'),
+              onUnavailableTap: (s, st) => actions.add('${st.name} ${s.id}'),
+            ),
+            width: 320,
+            brightness: brightness,
+            highContrast: highContrast,
+            textScale: textScale,
+          ),
+        );
+        final layout = _floorMapPainter(tester).layout;
+        return Rect.fromCenter(
+          center: layout.positions.first,
+          width: layout.sizes.first.width,
+          height: layout.sizes.first.height,
+        );
+      }
+
+      void expectLabelClear(
+        Rect seatRect,
+        List<Invocation> calls,
+        List<Rect> labels,
+      ) {
+        final labelRect = labels.single;
+        expect(seatRect.inflate(0.5).contains(labelRect.topLeft), isTrue);
+        expect(seatRect.inflate(0.5).contains(labelRect.bottomRight), isTrue);
+        var drrects = 0;
+        for (final call in calls) {
+          if (call.memberName == #drawDRRect && ++drrects > 1) {
+            final hole = (call.positionalArguments[1] as RRect).outerRect;
+            expect(hole.inflate(0.1).contains(labelRect.topLeft), isTrue);
+            expect(hole.inflate(0.1).contains(labelRect.bottomRight), isTrue);
+          } else if (call.memberName != #drawRRect &&
+              call.memberName != #drawDRRect) {
+            expect(_seatDrawBounds(call)!.overlaps(labelRect), isFalse);
+          }
+        }
+      }
+
+      final mapFinder = find.byType(LibrarySeatFloorMap);
+      for (final brightness in [Brightness.light, Brightness.dark]) {
+        // 1. Identical seat & position: 5 unselected shapes differ without Paint, distinct from focus/hidden/selected.
+        final labeledSigs = <String>{};
+        late Rect rect;
+        for (final status in LibrarySeatStatus.values) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          rect = await pumpMap([(singleSeat, status)], brightness: brightness);
+          final (:sig, :calls, :labels) = _seatCanvasSnapshot(tester, rect);
+          expectLabelClear(rect, calls, labels);
+          labeledSigs.add(sig);
+
+          Focus.of(tester.element(_floorMapPaint)).requestFocus();
+          await tester.pump();
+          final focusedSig = _seatCanvasSnapshot(tester, rect).sig;
+          expect(focusedSig, isNot(sig));
+          expect(focusedSig.startsWith(sig), isTrue);
+        }
+        expect(labeledSigs, hasLength(LibrarySeatStatus.values.length));
+
+        FocusManager.instance.primaryFocus?.unfocus();
+        await pumpMap(
+          [(singleSeat, LibrarySeatStatus.available)],
+          visible: const [],
+          brightness: brightness,
+        );
+        expect(
+          labeledSigs,
+          isNot(contains(_seatCanvasSnapshot(tester, rect).sig)),
+        );
+        await pumpMap(
+          [(singleSeat, LibrarySeatStatus.available)],
+          selected: singleSeat.id,
+          brightness: brightness,
+        );
+        expect(
+          labeledSigs,
+          isNot(contains(_seatCanvasSnapshot(tester, rect).sig)),
+        );
+
+        // 2. High-contrast legend at 320dp 2.0x explains all 5 states and is non-interactive.
+        actions.clear();
+        await pumpMap(
+          [(singleSeat, LibrarySeatStatus.available)],
+          brightness: brightness,
+          textScale: 2.0,
+        );
+        for (final status in LibrarySeatStatus.values) {
+          final label = find.descendant(
+            of: mapFinder,
+            matching: find.text(LibrarySeatPalette.statusLabel(status)),
+          );
+          expect(label, findsOneWidget);
+          expect(
+            find.ancestor(of: label, matching: find.byType(InkWell)),
+            findsNothing,
+          );
+          await tester.tap(label, warnIfMissed: false);
+        }
+        expect(actions, isEmpty);
+        expect(tester.takeException(), isNull);
+
+        // 3. Dense small seats at 320dp: same seat 0 differs at 1.0x (hidden label) and 225% (labeled).
+        final denseKey = GlobalKey();
+        final unlabeledSigs = <String>{};
+        for (final status in LibrarySeatStatus.values) {
+          final rect0 = await pumpMap(
+            [(denseBase.first.$1, status), ...denseBase.skip(1)],
+            brightness: brightness,
+            mapKey: denseKey,
+          );
+          expect(rect0.width, lessThan(12.0));
+          expect(_paintedFloorMapLabels(tester), isEmpty);
+          unlabeledSigs.add(_seatCanvasSnapshot(tester, rect0).sig);
+        }
+        expect(unlabeledSigs, hasLength(LibrarySeatStatus.values.length));
+
+        for (var i = 0; i < 2; i++) {
+          await tester.tap(find.byKey(const ValueKey('library-map-zoom-in')));
+          await tester.pumpAndSettle();
+        }
+        final zoomedSigs = <String>{};
+        late Rect availableZoomedLabel;
+        for (final status in LibrarySeatStatus.values) {
+          final rect0 = await pumpMap(
+            [(denseBase.first.$1, status), ...denseBase.skip(1)],
+            brightness: brightness,
+            mapKey: denseKey,
+          );
+          final (:sig, :calls, :labels) = _seatCanvasSnapshot(tester, rect0);
+          expectLabelClear(rect0, calls, labels);
+          if (status == LibrarySeatStatus.available) {
+            availableZoomedLabel = labels.single;
+          } else {
+            expect(
+              labels.single.height,
+              greaterThan(availableZoomedLabel.height * 0.58),
+            );
+          }
+          zoomedSigs.add(sig);
+        }
+        expect(zoomedSigs, hasLength(LibrarySeatStatus.values.length));
+
+        // 4. Default mode keeps original 2-primitive geometry and omits high-contrast legend.
+        final defaultSigs = <String>{};
+        for (final status in LibrarySeatStatus.values) {
+          rect = await pumpMap(
+            [(singleSeat, status)],
+            brightness: brightness,
+            highContrast: false,
+          );
+          final (:sig, :calls, labels: _) = _seatCanvasSnapshot(tester, rect);
+          expect(calls.map((c) => c.memberName), const [
+            #drawRRect,
+            #drawDRRect,
+          ]);
+          defaultSigs.add(sig);
+        }
+        expect(defaultSigs, hasLength(1));
+        expect(
+          find.descendant(of: mapFinder, matching: find.text('仅查看')),
+          findsNothing,
+        );
+      }
+
+      // 5. High-contrast taps and semantics remain intact across all 5 states + hidden seat.
+      actions.clear();
+      final items = [
+        for (final (i, status) in LibrarySeatStatus.values.indexed)
+          (seat(id: 's$i', label: 'S$i', x: 14 + i * 14.0, y: 50), status),
+        (seat(id: 's5', label: 'S5', x: 84, y: 50), LibrarySeatStatus.closed),
+      ];
+      await pumpMap(
+        items,
+        visible: items.take(5).toList(),
+        selected: 's0',
+        brightness: Brightness.dark,
+      );
+      final layout = _floorMapPainter(tester).layout;
+      for (var i = 0; i < 6; i++) {
+        await tester.tapAt(
+          tester
+              .renderObject<RenderBox>(_floorMapPaint)
+              .localToGlobal(layout.positions[i]),
+        );
+        await tester.pump();
+      }
+      expect(actions, [
+        'select s0',
+        'inspect s1',
+        'occupied s2',
+        'closed s3',
+        'viewOnly s4',
+      ]);
+      expect(find.semantics.byLabel('S0，空闲').evaluate(), hasLength(1));
+      expect(find.semantics.byLabel('S4，仅查看').evaluate(), hasLength(1));
+      expect(find.semantics.byLabel('S5，不开放').evaluate(), isEmpty);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 }

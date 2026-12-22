@@ -4,6 +4,17 @@
 
 ## 当前总览
 
+### 2026-12-22 协作接入阶段 5
+
+基线 `915817c`。阶段 4 已审核通过。本次只处理[首批审查第 15 项](research/STITCH_LOOP_REVIEW.md#界面与无障碍)中高对比座位平面图的五态辨识。焦点自动跟随、平移替代、时间段和第 06 项缓存优化均未纳入。
+
+- **协作。** 开工时 Loop MCP 直连读取失败，单次沿用系统代理后匹配到六个专项及原有 18 条建议，第 15 项仍为 P1、活动状态，未注明覆盖基线。未修改云端。DeepSeek Flash 通过官方通道只读核对五态、过滤和选中条件。Antigravity（Gemini 4 Neon · high）实现状态图形、图例和测试，结合模拟器合成画面调整窄格座号与焦点描边。Codex 核对差异、状态映射和验证结果。
+- **新旧对照。** 将同一份格式化后的测试放入基线隔离副本，运行 `flutter test --no-pub -r expanded test/library_seat_queries_test.dart --plain-name "high-contrast floor map"`。旧版同位置、同座号的五个状态只得到一种非文字绘制形状，预期断言失败。当前工作树用 `flutter test --no-pub -r expanded test/library_seat_queries_test.dart test/library_seat_navigation_test.dart` 通过 80 项。覆盖浅深高对比、普通模式、320 dp、2 倍字号图例、缩放、座号与图形分区、选中与隐藏、点击和语义。
+
+- **分层检查。** `python scripts/check.py --changed --base HEAD --dry-run` 选出 22 个 Flutter 测试文件。按相同范围指定项目 Flutter SDK 执行，文档链接和静态分析通过，355 项通过、1 项按平台条件跳过（主机不支持的 Impeller 底栏着色器测试）。与上面的具名测试有重叠。
+- **绘制成本。** Windows Flutter 调试测试运行器中，用仓库外同一探针绘制 25 列 × 12 行合成座位，宽 320 dp，五态各 60 席，均可见、未选、无座号显示。记录 `paint` 至 `PictureRecorder.endRecording`，预热 10 次，取 51 次中位数及 P95。高对比模式绘制指令 600 → 900，中位数 0.327 → 0.548 ms，P95 0.696 → 1.021 ms。普通模式均为 600 条，中位数 0.323 → 0.311 ms，P95 0.612 → 0.624 ms。只测画布指令录制，未测整页布局、GPU 或设备帧耗时。
+- **模拟器合成目检。** Android 16 x86_64 只读模拟器，仓库外独立 Debug 测试包复用实际组件，应用内注入高对比和字号。320 dp 宽，15 席浅深色及 300 席密集图的五态、选中、虚线占位、Tab 焦点移动和双倍字号图例已检查。225% 放大后座号与标记分区，第二轮收窄内框后可读空间增大。普通模式无新增图例。测试包 SHA-256 `e910dc218e7430a212a6c7024b55918e9879a960cadc4e2188666ed91750b1fa` 与安装包一致，组件文件与工作树逐字节一致，模拟器已关闭。未验证物理真机 TalkBack、外接键盘、真实校方或整版发布包。
+
 ### 2026-12-22 协作接入阶段 4
 
 基线 `dc11c0e`。阶段 3 已审核通过。阶段 4 完成[18 项审查与单项试运行提案](research/STITCH_LOOP_REVIEW.md)，待审核。

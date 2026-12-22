@@ -544,6 +544,10 @@ class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap> {
             final geometry = _geometryFor(coordSeats, constraints.maxWidth);
             final layout = geometry.layout;
             final viewportSize = Size(layout.canvasWidth, layout.canvasHeight);
+            final tones = {
+              for (final status in LibrarySeatStatus.values)
+                status: LibrarySeatPalette.toneOf(context, status),
+            };
             final painter = LibrarySeatMapPainter._(
               geometry,
               [
@@ -558,10 +562,7 @@ class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap> {
                         visibleIds.contains(coordEntries[i].$1.id),
                   ),
               ],
-              tones: {
-                for (final status in LibrarySeatStatus.values)
-                  status: LibrarySeatPalette.toneOf(context, status),
-              },
+              tones: tones,
               selectedTone: LibrarySeatPalette.toneOf(
                 context,
                 LibrarySeatStatus.available,
@@ -731,6 +732,7 @@ class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap> {
                     ),
                   ),
                 ),
+                if (highContrast) _LibrarySeatHighContrastLegend(tones: tones),
               ],
             );
           },
@@ -893,24 +895,41 @@ class LibrarySeatMapPainter extends CustomPainter {
         continue;
       }
       final tone = node.selected ? selectedTone : tones[node.status]!;
+      final showLabel = _geometry.labelThresholds[i] <= cutoff;
       final borderWidth = node.selected
           ? (narrow ? 1.0 : 1.5)
-          : (highContrast ? 1.0 : (narrow ? 0.55 : 0.8));
+          : (highContrast ? (narrow ? 0.85 : 1.0) : (narrow ? 0.55 : 0.8));
       canvas.drawRRect(shape, fill..color = tone.background);
       canvas.drawDRRect(
         shape,
         shape.deflate(borderWidth),
         fill..color = tone.border,
       );
-      if (_geometry.labelThresholds[i] <= cutoff) {
-        _paintLabel(canvas, i, node, rect, tone.foreground);
+      if (highContrast && !node.selected) {
+        _paintHighContrastSeatMarker(
+          canvas,
+          status: node.status,
+          rect: rect,
+          shape: shape,
+          borderWidth: borderWidth,
+          radius: radius,
+          showLabel: showLabel,
+          ink: tone.foreground,
+          fill: fill,
+          stroke: outline,
+        );
+      }
+      if (showLabel) {
+        _paintLabel(canvas, i, node, rect, borderWidth, tone.foreground);
       }
       if (node.seat.id == focusedId) {
+        final focusWidth = highContrast && narrow ? 1.1 : 1.5;
         canvas.drawRRect(
-          shape.deflate(.75),
+          shape.deflate(focusWidth / 2),
           outline
             ..color = keyboardOutline
-            ..strokeWidth = 1.5,
+            ..strokeWidth = focusWidth
+            ..strokeCap = StrokeCap.butt,
         );
       }
     }
@@ -931,8 +950,36 @@ class LibrarySeatMapPainter extends CustomPainter {
       dashes,
       paint
         ..color = hiddenBorder
-        ..strokeWidth = width,
+        ..strokeWidth = width
+        ..strokeCap = StrokeCap.butt,
     );
+  }
+
+  Rect _labelBoundsFor(Rect rect, _LibraryMapSeat node, double borderWidth) {
+    if (!highContrast || node.selected) return rect;
+    final narrow = rect.width < 12;
+    switch (node.status) {
+      case LibrarySeatStatus.available:
+        return rect;
+      case LibrarySeatStatus.partial:
+      case LibrarySeatStatus.occupied:
+      case LibrarySeatStatus.closed:
+        final insetY = borderWidth + (narrow ? 0.45 : 0.8);
+        final bandH = _highContrastIndicatorBandHeight(rect);
+        final airGap = narrow ? 0.25 : 0.6;
+        final bottom = rect.bottom - insetY - bandH - airGap;
+        final top = rect.top + borderWidth;
+        if (bottom <= top + 1.0) return rect;
+        return Rect.fromLTRB(rect.left, top, rect.right, bottom);
+      case LibrarySeatStatus.viewOnly:
+        final frame = _highContrastViewOnlyFrame(
+          rect,
+          borderWidth,
+          showLabel: true,
+        );
+        final inner = rect.deflate(frame.innerDeflate);
+        return inner.width > 2.0 && inner.height > 2.0 ? inner : rect;
+    }
   }
 
   void _paintLabel(
@@ -940,6 +987,7 @@ class LibrarySeatMapPainter extends CustomPainter {
     int index,
     _LibraryMapSeat node,
     Rect rect,
+    double borderWidth,
     Color foreground,
   ) {
     final label = labelPainters.putIfAbsent(
@@ -961,15 +1009,25 @@ class LibrarySeatMapPainter extends CustomPainter {
         textWidthBasis: TextWidthBasis.longestLine,
       )..layout(),
     );
-    final availableWidth = rect.width - 2 * (rect.width * 0.08).clamp(0.5, 3.0);
-    final availableHeight =
-        rect.height - 2 * (rect.height * 0.06).clamp(0.5, 2.0);
+    final labelRect = _labelBoundsFor(rect, node, borderWidth);
+    final compactHc =
+        highContrast &&
+        !node.selected &&
+        node.status != LibrarySeatStatus.available;
+    final padX = compactHc
+        ? (labelRect.width * 0.04).clamp(0.2, 2.0)
+        : (labelRect.width * 0.08).clamp(0.5, 3.0);
+    final padY = compactHc
+        ? (labelRect.height * 0.04).clamp(0.15, 1.5)
+        : (labelRect.height * 0.06).clamp(0.5, 2.0);
+    final availableWidth = math.max(1.0, labelRect.width - 2 * padX);
+    final availableHeight = math.max(1.0, labelRect.height - 2 * padY);
     final scale = math.min(
       1.0,
       math.min(availableWidth / label.width, availableHeight / label.height),
     );
     canvas.save();
-    canvas.translate(rect.center.dx, rect.center.dy);
+    canvas.translate(labelRect.center.dx, labelRect.center.dy);
     canvas.scale(scale);
     label.paint(canvas, Offset(-label.width / 2, -label.height / 2));
     canvas.restore();
@@ -1007,6 +1065,236 @@ class LibrarySeatMapPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(LibrarySeatMapPainter oldDelegate) => true;
+}
+
+double _highContrastIndicatorBandHeight(Rect rect) => rect.width < 12
+    ? (rect.height * 0.21).clamp(1.5, 2.2)
+    : (rect.height * 0.24).clamp(2.2, 5.0);
+
+({double outerDeflate, double innerDeflate}) _highContrastViewOnlyFrame(
+  Rect rect,
+  double borderWidth, {
+  required bool showLabel,
+}) {
+  final narrow = rect.width < 12;
+  final innerShortest = math.max(
+    1.0,
+    math.min(rect.width, rect.height) - borderWidth * 2,
+  );
+  final gap = narrow
+      ? (showLabel
+            ? (innerShortest * 0.075).clamp(0.50, 0.70)
+            : (innerShortest * 0.16).clamp(0.55, 1.35))
+      : (showLabel
+            ? (innerShortest * 0.10).clamp(1.0, 1.8)
+            : (innerShortest * 0.12).clamp(1.2, 2.2));
+  final outerDeflate = borderWidth + gap;
+  final remaining = math.min(rect.width, rect.height) - outerDeflate * 2;
+  if (remaining <= 0.6) {
+    return (outerDeflate: outerDeflate, innerDeflate: outerDeflate);
+  }
+  final rawStroke = narrow
+      ? (showLabel
+            ? (innerShortest * 0.055).clamp(0.42, 0.55)
+            : (innerShortest * 0.10).clamp(0.55, 0.85))
+      : (showLabel
+            ? (innerShortest * 0.05).clamp(0.75, 0.95)
+            : (innerShortest * 0.06).clamp(0.85, 1.1));
+  final innerStroke = math.min(rawStroke, remaining * 0.35);
+  return (outerDeflate: outerDeflate, innerDeflate: outerDeflate + innerStroke);
+}
+
+void _paintHighContrastSeatMarker(
+  Canvas canvas, {
+  required LibrarySeatStatus status,
+  required Rect rect,
+  required RRect shape,
+  required double borderWidth,
+  required double radius,
+  required bool showLabel,
+  required Color ink,
+  required Paint fill,
+  required Paint stroke,
+}) {
+  final narrow = rect.width < 12;
+  final innerShortest = math.max(
+    1.0,
+    math.min(rect.width, rect.height) - borderWidth * 2,
+  );
+  final insetY = borderWidth + (narrow ? 0.45 : 0.8);
+
+  switch (status) {
+    case LibrarySeatStatus.available:
+      return;
+    case LibrarySeatStatus.partial:
+      final rawInsetX = math.max(
+        borderWidth + (narrow ? 0.55 : 0.9),
+        radius * 0.52,
+      );
+      final insetX = math.min(rawInsetX, rect.width * 0.25);
+      final left = rect.left + insetX;
+      final right = rect.right - insetX;
+      if (right <= left) return;
+      final bottom = rect.bottom - insetY;
+      final top = showLabel
+          ? bottom -
+                (_highContrastIndicatorBandHeight(rect) * 0.62).clamp(1.1, 3.0)
+          : math.min(bottom - 1.0, rect.center.dy + (narrow ? 0.15 : 0.35));
+      if (bottom <= top) return;
+      canvas.drawRect(
+        Rect.fromLTRB(left, top, right, bottom),
+        fill..color = ink,
+      );
+    case LibrarySeatStatus.occupied:
+      if (showLabel) {
+        final bandH = _highContrastIndicatorBandHeight(rect);
+        final dotR = (bandH * 0.40).clamp(0.75, 2.2);
+        final cy = rect.bottom - insetY - bandH / 2;
+        canvas.drawCircle(Offset(rect.center.dx, cy), dotR, fill..color = ink);
+      } else {
+        final dotR = (innerShortest * 0.26).clamp(1.0, 5.5);
+        canvas.drawCircle(rect.center, dotR, fill..color = ink);
+      }
+    case LibrarySeatStatus.closed:
+      final double arm, strokeW, cy;
+      if (showLabel) {
+        final bandH = _highContrastIndicatorBandHeight(rect);
+        arm = (bandH * 0.38).clamp(0.75, 2.2);
+        strokeW = (bandH * 0.24).clamp(0.7, 1.35);
+        cy = rect.bottom - insetY - bandH / 2;
+      } else {
+        arm = (innerShortest * 0.27).clamp(1.0, 6.0);
+        strokeW = (innerShortest * 0.14).clamp(0.85, 1.8);
+        cy = rect.center.dy;
+      }
+      final cx = rect.center.dx;
+      stroke
+        ..color = ink
+        ..strokeWidth = strokeW
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(
+        Offset(cx - arm, cy - arm),
+        Offset(cx + arm, cy + arm),
+        stroke,
+      );
+      canvas.drawLine(
+        Offset(cx + arm, cy - arm),
+        Offset(cx - arm, cy + arm),
+        stroke,
+      );
+    case LibrarySeatStatus.viewOnly:
+      final frame = _highContrastViewOnlyFrame(
+        rect,
+        borderWidth,
+        showLabel: showLabel,
+      );
+      if (frame.innerDeflate <= frame.outerDeflate) return;
+      canvas.drawDRRect(
+        shape.deflate(frame.outerDeflate),
+        shape.deflate(frame.innerDeflate),
+        fill..color = ink,
+      );
+  }
+}
+
+class _LibrarySeatHighContrastLegend extends StatelessWidget {
+  const _LibrarySeatHighContrastLegend({required this.tones});
+
+  final Map<LibrarySeatStatus, LibrarySeatTone> tones;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final labelStyle = theme.textTheme.bodySmall?.copyWith(
+      color: colors.onSurface,
+      fontWeight: FontWeight.w600,
+    );
+    return MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.only(top: AppSpace.sm),
+        child: Wrap(
+          spacing: AppSpace.md,
+          runSpacing: AppSpace.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              '图例',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            for (final status in LibrarySeatStatus.values)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ExcludeSemantics(
+                    child: CustomPaint(
+                      size: const Size.square(14),
+                      painter: _LibrarySeatLegendGlyphPainter(
+                        status: status,
+                        tone: tones[status]!,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    LibrarySeatPalette.statusLabel(status),
+                    style: labelStyle,
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LibrarySeatLegendGlyphPainter extends CustomPainter {
+  const _LibrarySeatLegendGlyphPainter({
+    required this.status,
+    required this.tone,
+  });
+
+  final LibrarySeatStatus status;
+  final LibrarySeatTone tone;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final radius = (rect.shortestSide * 0.24).clamp(2.0, 7.0);
+    final shape = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    final fill = Paint();
+    final stroke = Paint()..style = PaintingStyle.stroke;
+    const borderWidth = 1.0;
+    canvas.drawRRect(shape, fill..color = tone.background);
+    canvas.drawDRRect(
+      shape,
+      shape.deflate(borderWidth),
+      fill..color = tone.border,
+    );
+    _paintHighContrastSeatMarker(
+      canvas,
+      status: status,
+      rect: rect,
+      shape: shape,
+      borderWidth: borderWidth,
+      radius: radius,
+      showLabel: false,
+      ink: tone.foreground,
+      fill: fill,
+      stroke: stroke,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_LibrarySeatLegendGlyphPainter oldDelegate) =>
+      status != oldDelegate.status ||
+      tone.background != oldDelegate.tone.background ||
+      tone.border != oldDelegate.tone.border ||
+      tone.foreground != oldDelegate.tone.foreground;
 }
 
 class LibrarySeatGridRow extends StatelessWidget {
