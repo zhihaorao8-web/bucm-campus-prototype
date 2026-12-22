@@ -45,6 +45,21 @@ const attemptReader =
       owners.set(group,q);
     }
   }
+  // Some numbered tables have a native label instead of a .labels wrapper.
+  // Never infer association from proximity or use the marker as answer text.
+  const numberedLabel = (row, input, index) => {
+    if (!input || row.cells.length!==3 || index>=26) return null;
+    const [control, marker, content]=row.cells;
+    if (!control.matches('td.multiple-option-row') ||
+        !control.contains(input) || title(control) ||
+        !input.matches('input.multiple-choice-question[type=radio i]') ||
+        !marker.matches('td.multiple-choice-numbering.multiple-option-row') ||
+        title(marker)!==String.fromCharCode(65+index)+'.' ||
+        !content.matches('td')) return null;
+    const label=one(content,':scope > div.vtbegenerated.inlineVtbegenerated > label[for]');
+    return label && label.control===input && input.labels.length===1 &&
+      input.labels[0]===label && title(label)===title(content) ? label : null;
+  };
   const parse = q => {
     const heading = one(q,'h3.steptitle');
     const match = title(heading).match(/^问题\s*([1-9]\d{0,5})(?:\s*(?:单选题|单项选择题))?$/);
@@ -65,13 +80,16 @@ const attemptReader =
     if (!stem || stem.length>maxField) return [n,'incomplete'];
     const rows=Array.from(table.rows);
     if (rows.length<2 || rows.length>maxOptions) return [n,'incomplete'];
+    const marked=q.querySelectorAll('.labels').length;
     if (q.querySelectorAll(controls).length!==rows.length ||
-        q.querySelectorAll('.labels').length!==rows.length) return [n,'ambiguous'];
+        (marked || q.querySelectorAll('label').length)!==rows.length)
+      return [n,'ambiguous'];
     const options=[];
     let group;
     for (const row of rows) {
       const input=one(row,controls);
-      const label=one(row,'.labels');
+      const label=marked ? one(row,'.labels') : numberedLabel(row,input,options.length);
+      if (!marked && !label) return [n,'ambiguous'];
       if (!visible(row) || !input || !label) return [n,'incomplete'];
       if (input.tagName!=='INPUT' || input.type!=='radio' ||
           input.matches(':disabled')) return [n,'unsupported'];

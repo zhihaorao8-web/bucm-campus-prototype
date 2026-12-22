@@ -16,20 +16,30 @@ const attemptReadFixture =
   const root=document.createElement('section');
   document.body.appendChild(root);
   try {
-    const item=(n, stem='题干'+n) => {
+    const item=(n, stem='题干'+n, numbered=false) => {
       let rows='';
       for(let i=1;i<=5;i++){
         const id='c'+n+'_'+i;
-        rows+='<tr><td><input type="radio" name="g'+n+'" id="'+id+'" '+
-          'value="private" '+(i===3?'checked':'')+'></td><td>'+
-          '<label class="labels" for="'+id+'">选项'+n+'-'+i+'</label></td></tr>';
+        const input='<input type="radio" name="g'+n+'" id="'+id+'" '+
+          'value="private" '+(i===3?'checked':'')+
+          (numbered?' class="multiple-choice-question"':'')+'>';
+        const text='选项'+n+'-'+i;
+        rows+=numbered?
+          '<tr><td class="multiple-option-row">'+input+'</td>'+
+          '<td class="multiple-choice-numbering multiple-option-row">'+
+          String.fromCharCode(64+i)+'.</td><td>'+
+          '<div class="vtbegenerated inlineVtbegenerated"><label for="'+id+'">'+
+          '<p><span>'+text+'</span></p></label></div></td></tr>':
+          '<tr><td>'+input+'</td><td><label class="labels" for="'+id+'">'+
+          text+'</label></td></tr>';
       }
       return '<div class="takeQuestionDiv"><h3 class="steptitle">问题 '+n+'</h3>'+
         '<fieldset><legend class="legend-visible">'+stem+'</legend>'+
         '<input type="hidden" value="private">'+
         '<table class="multiple-choice-table">'+rows+'</table></fieldset></div>';
     };
-    const list=(count)=>Array.from({length:count},(_,i)=>item(i+1)).join('');
+    const numbered=n=>item(n,'<p>题干'+n+'</p>',true);
+    const list=(count,make)=>Array.from({length:count},(_,i)=>make(i+1)).join('');
     let touched=false;
     for(const event of ['input','change','click','submit'])
       root.addEventListener(event,()=>{ touched=true; },true);
@@ -49,8 +59,19 @@ const attemptReadFixture =
       observer.disconnect();
       return data;
     };
-    const normal=read(list(30)+'<div hidden>'+item(31)+'</div>'+
+    const normal=read(list(30,item)+'<div hidden>'+item(31)+'</div>'+
         '<button>下一页</button>');
+    const native=read(list(30,numbered));
+    const broken=read(
+      numbered(1).replace('for="c1_1"','for="c1_2"')+
+      numbered(2).replace('for="c2_1"','')+
+      numbered(3).replace('>B.<','>A.<')+
+      numbered(4).replace('<label ', '<label hidden ')+
+      numbered(5).replace('</label>', '</label>extra')+
+      numbered(6).replace('<label ', '<label class="labels" ')+
+      numbered(7).replace('multiple-choice-numbering','other')+
+      numbered(8).replace('for="c8_1"','for="c9_1"')+
+      numbered(9));
     const mixed=read(
       item(11,'H<sub>2</sub>O')+
       item(12,'题干<img alt="fixture">')+
@@ -73,7 +94,7 @@ const attemptReadFixture =
       item(33).replace('<fieldset>', '<svg></svg><fieldset>')+
       item(34).replace('type="radio"', 'disabled type="radio"'));
     const empty=read('<div>fixture</div>');
-    return [normal,mixed,wrapped,invalid,empty,touched];
+    return [normal,native,broken,mixed,wrapped,invalid,empty,touched];
   } finally { root.remove(); }
 })()
 ''';
@@ -81,6 +102,8 @@ const attemptReadFixture =
 bool validAttemptFixture(Object? result) {
   if (result case [
     final normal,
+    final native,
+    final broken,
     final mixed,
     final wrapped,
     final invalid,
@@ -97,18 +120,26 @@ bool validAttemptFixture(Object? result) {
         valid.playable.single.number != 31) {
       return false;
     }
-    final page = decodeBlackboardAttempt(normal);
-    if (page == null || page.items.length != 30) return false;
-    for (var n = 1; n <= 30; n++) {
-      final item = page.items[n - 1];
-      if (item is! AttemptSingleChoice ||
-          item.number != n ||
-          item.stem != '题干$n' ||
-          item.options.length != 5) {
-        return false;
-      }
-      for (var i = 1; i <= 5; i++) {
-        if (item.options[i - 1] != '选项$n-$i') return false;
+    final rejected = decodeBlackboardAttempt(broken);
+    if (rejected == null ||
+        rejected.items.length != 9 ||
+        rejected.canPractice) {
+      return false;
+    }
+    for (final data in [normal, native]) {
+      final page = decodeBlackboardAttempt(data);
+      if (page == null || page.items.length != 30) return false;
+      for (var n = 1; n <= 30; n++) {
+        final item = page.items[n - 1];
+        if (item is! AttemptSingleChoice ||
+            item.number != n ||
+            item.stem != '题干$n' ||
+            item.options.length != 5) {
+          return false;
+        }
+        for (var i = 1; i <= 5; i++) {
+          if (item.options[i - 1] != '选项$n-$i') return false;
+        }
       }
     }
     final other = decodeBlackboardAttempt(mixed);

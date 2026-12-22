@@ -104,7 +104,8 @@ Future<void> _run(Trial trial, ValueNotifier<Widget?> surface) async {
                 return fail();
               }
               debugPrint(
-                'BB_P62 visible=30 options=150 mixed=13 skipped=11 extra=5 passed',
+                'BB_P62 visible=30 options=150 mixed=13 skipped=11 extra=5 '
+                'numbered=30 rejected=9 passed',
               );
             }
             if (trial == Trial.popup) {

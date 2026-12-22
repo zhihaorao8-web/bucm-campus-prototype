@@ -2,7 +2,9 @@
 
 P6.3 [BlackboardAttemptSession](../mobile/lib/platform/blackboard_attempt_session.dart)只接收单份已打开文档的 `AttemptSource`。来源负责确认可信文档和规则，维护文档身份并报告销毁结果。持有者在换页、转后台、观察到写入或断开时须调用 `invalidate()`。会话监听校园注销，前后检查文档身份与规则，复用 P6.2 解码，确认销毁后才交付一次。只有合成来源，普通复习未接入。验证见[会话专项](TESTING.md#p63-一次性读取会话)。
 
-P6.2 [作答页读取函数](../mobile/lib/platform/blackboard_attempt_script.dart)仅从当前顶层文档提取单选题，和已交复查共用[可见文本及上下标处理](../mobile/lib/platform/blackboard_field_script.dart)。[校验器](../mobile/lib/platform/blackboard_attempt_reader.dart)拒绝无效整页，逐题保留原序和跳过原因。[无答案模型](../mobile/lib/domain/blackboard_attempt.dart)只含不可变题目与状态，不继承复查模型。仅[隔离样例](TESTING.md#p62-当前页单选题读取)调用此函数。它不判断进入测验的权限，后续接入须由调用端另行核对来源、页面规则、会话与文档代次，并在销毁可写网页后才交付。
+P6.2 [作答页读取函数](../mobile/lib/platform/blackboard_attempt_script.dart)仅从当前顶层文档提取单选题，和已交复查共用[可见文本及上下标处理](../mobile/lib/platform/blackboard_field_script.dart)。每题优先检查 `.labels`。整题没有此标记时，只接受三列结构，校验从 A 起的连续字母编号、同一行内唯一的控件与标准标签绑定及文本一致性。字母编号不计入选项正文。
+
+[校验器](../mobile/lib/platform/blackboard_attempt_reader.dart)拒绝无效整页，逐题保留原序和跳过原因。[无答案模型](../mobile/lib/domain/blackboard_attempt.dart)只含不可变题目与状态，不继承复查模型。仅[隔离样例](TESTING.md#p62-当前页单选题读取)调用此函数。它不判断进入测验的权限，后续接入须由调用端另行核对来源、页面规则、会话与文档代次，并在销毁可写网页后才交付。
 
 [独立导入](../mobile/lib/domain/blackboard_import.dart) 在本地校验版本和题目，错误不回显原始文本。仅构造可练的内存模型，复用本地练习和自选记录功能。题包与校方页之间没有网络或存储转发。格式见[测试说明](TESTING.md#独立题库)。
 

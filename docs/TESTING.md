@@ -1,6 +1,6 @@
 # 分层测试与排查入口
 
-更新：2026-12-20。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见[版本规范](VERSIONING.md#分支与ci分工)。
+更新：2026-12-22。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见[版本规范](VERSIONING.md#分支与ci分工)。
 
 ## 日常命令
 
@@ -85,7 +85,9 @@ adb -s $serial logcat --pid=$probePid -s BB_COPY:I
 
 在 `mobile/` 执行 `flutter test --no-pub test/blackboard_attempt_test.dart`。仅接受一个当前页，每页最多 500 题，每题 2 至 40 个选项，题干与单个选项各不超过 16000 个 UTF-16 码元。脚本限制返回的 JSON 长度，Dart 独立限制接收的有效文本总量，上限均为 100 万。题号不必从 1 开始。重复和逆序涉及的题、缺题号、选项重复或数据不全的题保留跳过位置。整页结构错误返回空值，全部跳过时保留原因且不可练习。
 
-按 [P6.1 合成路径验证](#blackboard-p61-合成路径验证)构建并启动 `.bbfixture`，同时检查该进程的 `BB_P62` 和 `BB_P61`。第一轮目录导航前执行[合成 DOM 自检](../mobile/tool/blackboard/attempt_read_fixture.dart)。要求出现 `BB_P62 visible=30 options=150 mixed=13 skipped=11 extra=5 passed`，随后原三轮检查仍通过。逐个核对全部题干、题号和选项，检查控件取值和选中状态均未访问，没有触发表单事件、改写样例子树或增加请求。异常样本覆盖跨题混组、标签错配、题型冲突、隐藏、禁用、媒体和上下标。测试脚本只在固定的本地样例地址创建 DOM，不注入校方页面。
+按 [P6.1 合成路径验证](#blackboard-p61-合成路径验证)构建并启动 `.bbfixture`，同时检查该进程的 `BB_P62` 和 `BB_P61`。第一轮目录导航前执行[合成 DOM 自检](../mobile/tool/blackboard/attempt_read_fixture.dart)。要求出现 `BB_P62 visible=30 options=150 mixed=13 skipped=11 extra=5 numbered=30 rejected=9 passed`，随后原三轮检查仍通过。
+
+分别用 `.labels` 和带字母编号的三列表格核对各 30 题、150 个选项的题号、题干、内容及顺序。三列样本另含 9 个应拒绝的题位，覆盖缺失或错误绑定、重复编号、隐藏、额外文字、混合标记、编号列不明及跨题错绑的双方。其余样本覆盖跨题混组、题型冲突、禁用、媒体和上下标。检查控件取值和选中状态均未访问，没有触发表单事件、改写样例子树或增加请求。测试脚本只在固定的本地样例地址创建 DOM，不注入校方页面。
 
 ### P6.3 一次性读取会话
 
