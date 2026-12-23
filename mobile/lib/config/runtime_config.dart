@@ -20,6 +20,7 @@ abstract final class AppAssets {
 }
 
 abstract final class AppChannels {
+  static const blackboardAttempt = 'cn.bucm.campus/blackboard_attempt';
   static const app = 'cn.bucm.campus/app';
   static const school = 'cn.bucm.campus/school';
   static const playback = 'cn.bucm.campus/playback';

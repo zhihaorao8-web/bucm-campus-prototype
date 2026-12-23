@@ -9,11 +9,13 @@ import '../../application/blackboard_notebook.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/blackboard.dart';
 import '../../platform/blackboard_web_view.dart';
+import '../../platform/session_epoch_guard.dart';
 import '../common/app_controls.dart';
 import '../common/app_icons.dart';
 import '../common/course_surface.dart';
 import '../common/visual_policy.dart';
 import '../settings/settings_scaffold.dart';
+import 'blackboard_attempt_page.dart';
 import 'blackboard_import_page.dart';
 import 'blackboard_list_view.dart';
 import 'blackboard_practice.dart';
@@ -34,27 +36,34 @@ class BlackboardPageView extends ConsumerStatefulWidget {
     this.controller,
     this.webViewBuilder,
     this.clearAllRecords,
+    this.attemptControllerBuilder,
+    this.attemptWebViewBuilder,
   });
 
   final BlackboardController? controller;
   final BlackboardWebViewBuilder? webViewBuilder;
   final Future<void> Function()? clearAllRecords;
+  final BlackboardAttemptControllerBuilder? attemptControllerBuilder;
+  final BlackboardAttemptWebViewBuilder? attemptWebViewBuilder;
 
   @override
   ConsumerState<BlackboardPageView> createState() => _BlackboardPageViewState();
 }
 
-class _BlackboardPageViewState extends ConsumerState<BlackboardPageView> {
+class _BlackboardPageViewState extends ConsumerState<BlackboardPageView>
+    with WidgetsBindingObserver {
   late final BlackboardController _controller;
   late final bool _ownsController;
   final ScrollController _scrollController = ScrollController();
 
   int _connectionEpoch = 0;
   int _retryReadToken = 0;
+  int _attemptLaunchEpoch = 0;
   bool _wasConnected = false;
   BlackboardPage? _lastPage;
   bool _confirmingAttempt = false;
   bool _confirmingClearAll = false;
+  bool _openingAttempt = false;
   bool _openingImport = false;
   bool _clearingRecords = false;
   bool _clearRecordsFailed = false;
@@ -68,11 +77,23 @@ class _BlackboardPageViewState extends ConsumerState<BlackboardPageView> {
     _wasConnected = _controller.connected;
     _lastPage = _controller.page;
     _controller.addListener(_onControllerChanged);
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _attemptLaunchEpoch++;
+    }
   }
 
   @override
   void dispose() {
     _retryReadToken++;
+    _attemptLaunchEpoch++;
+    WidgetsBinding.instance.removeObserver(this);
     _controller.removeListener(_onControllerChanged);
     _controller.disconnect();
     if (_ownsController) {
@@ -90,6 +111,7 @@ class _BlackboardPageViewState extends ConsumerState<BlackboardPageView> {
     if (!_wasConnected && nowConnected) {
       _connectionEpoch++;
       _retryReadToken++;
+      _attemptLaunchEpoch++;
     } else if (_wasConnected && !nowConnected) {
       _retryReadToken++;
     }
@@ -152,6 +174,62 @@ class _BlackboardPageViewState extends ConsumerState<BlackboardPageView> {
       }
       unawaited(_controller.read());
     });
+  }
+
+  Future<void> _openAttemptPage() async {
+    if (_openingAttempt || _controller.connected) {
+      return;
+    }
+    final initialLifecycle = WidgetsBinding.instance.lifecycleState;
+    if (initialLifecycle != null &&
+        initialLifecycle != AppLifecycleState.resumed) {
+      return;
+    }
+    _openingAttempt = true;
+    final launchEpoch = _attemptLaunchEpoch;
+    final sessionEpoch = schoolSessionEpoch.capture();
+    try {
+      final confirmed = await showBlackboardConfirmSheet(
+        context,
+        barrierLabel: '取消进入未做测验',
+        sheetKey: const ValueKey('blackboard-attempt-entry-sheet'),
+        title: '进入未做测验说明核对？',
+        message:
+            '目前仅在官方页核对测验说明，不读取真题。在官方页点击开始或继续可能消耗次数，请勿点击。离开或切到后台后会关闭当前网页，不代表已退出学校账号。',
+        cancelKey: const ValueKey('blackboard-attempt-entry-cancel'),
+        cancelLabel: '取消',
+        cancelIcon: AppIcons.close,
+        confirmKey: const ValueKey('blackboard-attempt-entry-confirm'),
+        confirmLabel: '确认进入官方页',
+        confirmIcon: AppIcons.globe,
+      );
+      if (confirmed != true || !mounted) {
+        return;
+      }
+      final currentLifecycle = WidgetsBinding.instance.lifecycleState;
+      final route = ModalRoute.of(context);
+      final stale =
+          launchEpoch != _attemptLaunchEpoch ||
+          !schoolSessionEpoch.isCurrent(sessionEpoch) ||
+          _controller.connected ||
+          (currentLifecycle != null &&
+              currentLifecycle != AppLifecycleState.resumed) ||
+          (route != null && (!route.isCurrent || !route.isActive));
+      if (stale) {
+        showAppNotice(context, '确认已过期，请重新确认后再进入');
+        return;
+      }
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => BlackboardAttemptPage(
+            controllerBuilder: widget.attemptControllerBuilder,
+            webViewBuilder: widget.attemptWebViewBuilder,
+          ),
+        ),
+      );
+    } finally {
+      _openingAttempt = false;
+    }
   }
 
   Future<void> _openImportPage() async {
@@ -325,6 +403,7 @@ class _BlackboardPageViewState extends ConsumerState<BlackboardPageView> {
       return [
         _BlackboardPreConnectView(
           onConnect: _controller.connect,
+          onOpenAttempt: () => unawaited(_openAttemptPage()),
           onOpenImport: () => unawaited(_openImportPage()),
           clearingRecords: _clearingRecords,
           clearRecordsFailed: _clearRecordsFailed,
@@ -372,6 +451,7 @@ class _BlackboardPageViewState extends ConsumerState<BlackboardPageView> {
 class _BlackboardPreConnectView extends ConsumerWidget {
   const _BlackboardPreConnectView({
     required this.onConnect,
+    required this.onOpenAttempt,
     required this.onOpenImport,
     required this.clearingRecords,
     required this.clearRecordsFailed,
@@ -379,6 +459,7 @@ class _BlackboardPreConnectView extends ConsumerWidget {
   });
 
   final VoidCallback onConnect;
+  final VoidCallback onOpenAttempt;
   final VoidCallback onOpenImport;
   final bool clearingRecords;
   final bool clearRecordsFailed;
@@ -473,6 +554,64 @@ class _BlackboardPreConnectView extends ConsumerWidget {
                 prominent: true,
                 expand: true,
                 onPressed: onConnect,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpace.lg),
+        QuietCard(
+          key: const ValueKey('blackboard-attempt-entry-card'),
+          cornerRadius: AppRadius.card,
+          insideMargin: const EdgeInsets.all(AppLayout.compactCardInset),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('未做测验', style: theme.textTheme.titleMedium),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: policy.highContrast
+                          ? colors.surfaceContainerHighest
+                          : colors.secondaryContainer.withValues(alpha: .72),
+                      borderRadius: BorderRadius.circular(AppRadius.small),
+                      border: policy.highContrast
+                          ? Border.all(color: colors.outline)
+                          : null,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.sm,
+                        vertical: AppSpace.xs,
+                      ),
+                      child: Text(
+                        '仅核对说明',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: policy.highContrast
+                              ? colors.onSurface
+                              : colors.onSecondaryContainer,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpace.sm),
+              _GuideBullet(text: '目前仅核对测验说明，不读取真题。', color: muted),
+              const SizedBox(height: AppSpace.xs),
+              _GuideBullet(text: '在官方页点击开始或继续可能消耗测验次数，请先核对说明。', color: muted),
+              const SizedBox(height: AppSpace.md),
+              AppActionButton(
+                key: const ValueKey('blackboard-open-attempt'),
+                label: '进入未做测验',
+                icon: AppIcons.info,
+                outlined: true,
+                expand: true,
+                onPressed: onOpenAttempt,
               ),
             ],
           ),

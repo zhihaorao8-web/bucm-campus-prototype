@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:campus_schedule/platform/blackboard_attempt_script.dart';
 import 'package:campus_schedule/platform/blackboard_attempt_session.dart';
+import 'package:campus_schedule/platform/blackboard_rules_source.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -161,69 +162,30 @@ final class _Probe with WidgetsBindingObserver {
   }
 }
 
-final class LiveSource implements AttemptSource {
-  LiveSource(this.channel, int generation, this.kind)
-    : _args = {'generation': generation};
-  final MethodChannel channel;
-  final Map<String, Object> _args;
+final class LiveSource extends BlackboardRulesSource {
+  LiveSource(super.channel, super.generation, this.kind);
   final String kind;
-  @override
-  final Object document = Object();
-  bool destroyed = false;
-  bool resume = false;
-  bool multiple = false;
-  bool rulesObserved = false;
-  Future<bool>? _receipt;
 
+  @override
   Future<void> verify() async {
-    if (kind != 'RULES' || _receipt != null) return;
-    final raw = await channel
-        .invokeMethod<String>('rules', _args)
-        .timeout(_deadline);
-    final flags = jsonDecode(raw ?? 'null');
-    if (flags is! List || flags.length != 2 || !flags.every((v) => v is bool)) {
-      return;
-    }
-    rulesObserved = true;
-    resume = flags.first == true;
-    multiple = flags.last == true;
+    if (kind == 'RULES') await super.verify();
   }
 
   @override
-  Set<AttemptRequirement>? get confirmed {
-    if (_receipt != null) return null;
-    if (kind == 'FIXTURE') return AttemptRequirement.values.toSet();
-    return {
-      if (resume) AttemptRequirement.resumeAllowed,
-      if (resume) AttemptRequirement.noForcedCompletion,
-    };
-  }
+  Set<AttemptRequirement>? get confirmed => kind == 'FIXTURE' && !retired
+      ? AttemptRequirement.values.toSet()
+      : super.confirmed;
 
   @override
   Future<Object?> readVisible() async {
-    if (kind != 'FIXTURE' || _receipt != null) return null;
+    if (kind != 'FIXTURE' || retired) return null;
     final raw = await channel
         .invokeMethod<String>('read', {
-          ..._args,
+          'generation': generation,
           'script':
               'location.href === "https://practice.invalid/catalog" ? ($attemptReader)(document) : null',
         })
         .timeout(_deadline);
     return jsonDecode(raw ?? 'null');
-  }
-
-  @override
-  Future<bool> destroy() => _receipt ??= _retire();
-
-  Future<bool> _retire() async {
-    try {
-      final receipt = await channel
-          .invokeMapMethod<String, bool>('destroy', _args)
-          .timeout(_deadline);
-      destroyed = receipt?['destroyed'] == true;
-      return destroyed && receipt?['valid'] == true;
-    } catch (_) {
-      return false;
-    }
   }
 }

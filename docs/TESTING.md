@@ -99,7 +99,7 @@ adb -s $serial logcat --pid=$probePid -s BB_COPY:I
 
 ```powershell
 $src = 'mobile/tool/blackboard/live'
-javac -encoding UTF-8 -d build/bb63-classes "$src/java/cn/bucm/campus_schedule/LiveNavigation.java" "$src/test/LiveNavigationTest.java"
+javac -encoding UTF-8 -d build/bb63-classes mobile/android/app/src/main/java/cn/bucm/campus_schedule/BlackboardNavigation.java "$src/test/LiveNavigationTest.java"
 java -ea -cp build/bb63-classes cn.bucm.campus_schedule.LiveNavigationTest
 Set-Location mobile/android
 .\gradlew.bat -I ../tool/blackboard/isolate.gradle "-Ptarget=tool/blackboard/attempt_live.dart" "-Ptarget-platform=android-x64" :app:assembleDebug
@@ -108,6 +108,12 @@ Set-Location mobile/android
 仅安装核对过包名 `cn.bucm.campus_schedule.bblive`、启动 Activity 和摘要的独立包。启动 `cn.bucm.campus_schedule.AttemptLiveActivity` 附带 `--ez fixture true` 使用断网合成页。点「核验并销毁」，检查当前进程固定 `BB_P63` 事件。预期一次原生销毁后报告 `valid=true delivered=1 pass=true`。另起一轮按 Home，再返回不得恢复旧页。不要用强停代替销毁。
 
 不带参数会访问真实学校，仅在本人授权下手动执行。本人完成统一认证，仅进入已知进行中自我测验的说明页，不点开始、继续或任何作答操作。点「核验并销毁」，检查 `kind=RULES` 和规则标记，预期 `valid=true delivered=0 pass=true`。确认原生销毁仅一次、核验按钮禁用、WebView 已移除，切后台再调回同一任务后旧页仍未恢复。仅在学校首页销毁只能证明普通页面的拒绝路径。规则标记不能证明不限次、无计时或可回退。禁止采集凭据、原文、链接、截图、设备标识或完整日志。销毁后清理请求只作用于隔离包，未验证服务端登出。
+
+#### P6.3 正式入口
+
+在 `mobile/` 运行 `flutter test --no-pub test/blackboard_attempt_controller_test.dart test/blackboard_attempt_page_test.dart test/blackboard_page_test.dart`。核对取消确认、双击、说明页之前禁读、规则缺失、迟到的读取或销毁结果、后台与注销。普通复习的目录仍不可点。
+
+用上方隔离构建命令将 `-Ptarget` 改为 `lib/main.dart`，仅向指定模拟器安装核对过摘要的 `.bbentry` 包，验证正式主入口。经「更多 → 刷题」进入未做测验。取消应留在原页。确认后本人在学校页面认证，选择自我测验，只点标题。说明页仅用应用内「读取本页」核验，随后应移除网页并说明缺少哪些证据。切后台或退出后不自动重连。正式路径不清空全局 WebView 存储，不应导致已有校园登录失效。单独记录抵达认证页、本人登录、规则识别及销毁结果，不用独立工具结果代替。
 
 ### 本机记录与已交练习回归
 

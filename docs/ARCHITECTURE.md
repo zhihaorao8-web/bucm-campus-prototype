@@ -2,7 +2,9 @@
 
 P6.3 [BlackboardAttemptSession](../mobile/lib/platform/blackboard_attempt_session.dart)只接收单份已打开文档的 `AttemptSource`。来源负责确认可信文档和规则，维护文档身份并报告销毁结果。持有者在换页、转后台、观察到写入或断开时须调用 `invalidate()`。会话监听校园注销，前后检查文档身份与规则，复用 P6.2 解码，确认销毁后才交付一次。
 
-[独立 Android 验证入口](../mobile/tool/blackboard/attempt_live.dart)用平台视图持有一个 [原生 WebView](../mobile/tool/blackboard/live/java/cn/bucm/campus_schedule/LiveView.java)。仅离线样本可调用读题脚本。学校说明页最多返回两项布尔值，未知规则维持拒绝。拒绝路径也等待销毁回执。回执区分视图已移除并调用销毁、当前文档仍匹配两项结果。它无法证明服务端撤销会话或从未收到网页请求。普通复习不引用此入口。验证见[会话专项](TESTING.md#p63-一次性读取会话)。
+[未做测验入口](../mobile/lib/ui/blackboard/blackboard_attempt_page.dart)仅在确认后建立独立路由。[BlackboardAttemptController](../mobile/lib/application/blackboard_attempt_controller.dart)负责单次连接、加载超时、规则读取与校园注销失效。[BlackboardRulesSource](../mobile/lib/platform/blackboard_rules_source.dart)绑定平台视图和文档代次，只接收两项规则标记。确认销毁且文档匹配后才展示结果。多次尝试不代表不限次，当前证据下始终拒绝作答页。普通复习不引用未做测验的导航策略。
+
+[原生 WebView](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/BlackboardRulesView.java)由 MainActivity 注册，暂停时销毁。[导航策略](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/BlackboardNavigation.java)限制为学校 HTTPS 站点，仅从目录手动打开一次说明页。锁定说明页交互，不提供进入作答的指令。正式入口不清除全局 Cookie 或存储。[独立 Android 验证入口](../mobile/tool/blackboard/attempt_live.dart)通过调试源集扩展相同的原生视图，仅断网样本可调用读题脚本。销毁回执无法证明服务端撤销会话。验证见[会话专项](TESTING.md#p63-一次性读取会话)。
 
 P6.2 [作答页读取函数](../mobile/lib/platform/blackboard_attempt_script.dart)仅从当前顶层文档提取单选题，和已交复查共用[可见文本及上下标处理](../mobile/lib/platform/blackboard_field_script.dart)。每题优先检查 `.labels`。整题没有此标记时，只接受三列结构，校验从 A 起的连续字母编号、同一行内唯一的控件与标准标签绑定及文本一致性。字母编号不计入选项正文。
 

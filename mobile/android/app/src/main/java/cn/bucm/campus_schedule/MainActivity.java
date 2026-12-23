@@ -5,6 +5,9 @@ import io.flutter.embedding.android.FlutterActivity;
 import io.flutter.embedding.engine.FlutterEngine;
 import io.flutter.plugin.common.BinaryMessenger;
 import io.flutter.plugin.common.MethodChannel;
+import io.flutter.plugin.common.StandardMessageCodec;
+import io.flutter.plugin.platform.PlatformView;
+import io.flutter.plugin.platform.PlatformViewFactory;
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -16,6 +19,8 @@ public class MainActivity extends FlutterActivity {
     private final LoginActionsChannel loginActions = new LoginActionsChannel(this, worker);
     private CredentialChannel credentials;
     private ClassroomPlayback playback;
+    private BlackboardRulesView rules;
+    private boolean foreground;
 
     @Override
     public void configureFlutterEngine(@NonNull FlutterEngine engine) {
@@ -27,6 +32,21 @@ public class MainActivity extends FlutterActivity {
             throw new IllegalStateException("Missing public player adapter asset");
         }
         BinaryMessenger messenger = engine.getDartExecutor().getBinaryMessenger();
+        String type = "cn.bucm.campus/blackboard_attempt";
+        engine.getPlatformViewsController().getRegistry().registerViewFactory(type,
+                new PlatformViewFactory(StandardMessageCodec.INSTANCE) {
+                    @Override public PlatformView create(android.content.Context context, int id, Object args) {
+                        if (rules != null) rules.cancel();
+                        rules = new BlackboardRulesView(context, messenger, type + "/" + id) {
+                            @Override public void dispose() {
+                                if (rules == this) rules = null;
+                                super.dispose();
+                            }
+                        };
+                        if (!foreground) rules.cancel();
+                        return rules;
+                    }
+                });
         new MethodChannel(messenger, "cn.bucm.campus/app")
                 .setMethodCallHandler(appChannel);
         new MethodChannel(messenger, "cn.bucm.campus/credentials")
@@ -56,6 +76,7 @@ public class MainActivity extends FlutterActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        foreground = true;
         appChannel.installer.foreground(true);
         if (credentials != null) credentials.setForeground(true);
         if (playback != null) playback.setForeground(true);
@@ -63,6 +84,8 @@ public class MainActivity extends FlutterActivity {
 
     @Override
     protected void onPause() {
+        foreground = false;
+        if (rules != null) rules.background();
         appChannel.installer.foreground(false);
         appChannel.cancelVerification();
         if (credentials != null) credentials.setForeground(false);
@@ -72,6 +95,7 @@ public class MainActivity extends FlutterActivity {
 
     @Override
     protected void onDestroy() {
+        if (rules != null) rules.dispose();
         loginActions.discardPendingQr();
         if (playback != null) playback.destroy();
         worker.shutdown();

@@ -4,6 +4,7 @@ gradle.beforeProject { p ->
         p.pluginManager.withPlugin('com.android.application') {
             p.androidComponents.finalizeDsl { dsl ->
                 def suffix = [
+                    'lib/main.dart': '.bbentry',
                     'tool/blackboard/main.dart': '.bbreader',
                     'tool/blackboard/attempt_probe.dart': '.bbfixture',
                     'tool/blackboard/attempt_live.dart': '.bblive'

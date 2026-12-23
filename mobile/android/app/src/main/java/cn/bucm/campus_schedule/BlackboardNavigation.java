@@ -4,11 +4,10 @@ import java.net.URI;
 import java.net.URLDecoder;
 import java.util.Locale;
 
-/** Debug-only. A user gesture can open instructions once. No take/launch.jsp. */
-final class LiveNavigation {
+/** A user gesture can open instructions once. No take/launch.jsp. */
+final class BlackboardNavigation {
     static final String BB = "https://bb.bucm.edu.cn";
     static final String ENTRY = BB + "/webapps/bb-sso-BBLEARN/index.jsp";
-    static final String FIXTURE = "https://practice.invalid/catalog";
     enum Kind { BLOCK, AUTH, SCHOOL, CATALOG, LINK, RULES }
 
     static Kind classify(String url) {
@@ -16,7 +15,7 @@ final class LiveNavigation {
             URI u = URI.create(url);
             String authority = u.getRawAuthority();
             if (!"https".equals(u.getScheme()) || authority == null || u.getHost() == null
-                    || !(authority.equals(u.getHost()) || authority.equals(u.getHost()+":443"))
+                    || !(authority.equals(u.getHost()) || authority.equals(u.getHost() + ":443"))
                     || !u.getPath().equals(u.getRawPath()) || u.getPath().contains("//")
                     || !u.normalize().equals(u)) return Kind.BLOCK;
             String path = u.getPath();
@@ -38,6 +37,7 @@ final class LiveNavigation {
                 }
             }
             if (cas) return path.matches("/cas/login/?") && !service ? Kind.BLOCK : Kind.AUTH;
+            if (path.contains(";")) return Kind.BLOCK;
             if (path.equals("/webapps/blackboard/content/listContent.jsp")) return Kind.CATALOG;
             if (path.equals("/webapps/blackboard/content/launchAssessment.jsp")) return Kind.LINK;
             if (path.equals("/webapps/assessment/take/launchAssessment.jsp")) return Kind.RULES;

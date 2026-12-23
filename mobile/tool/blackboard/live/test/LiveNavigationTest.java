@@ -1,7 +1,7 @@
 package cn.bucm.campus_schedule;
 
-import static cn.bucm.campus_schedule.LiveNavigation.*;
-import static cn.bucm.campus_schedule.LiveNavigation.Kind.*;
+import static cn.bucm.campus_schedule.BlackboardNavigation.*;
+import static cn.bucm.campus_schedule.BlackboardNavigation.Kind.*;
 
 /** Pure JVM, synthetic URLs only. Run with -ea. */
 public final class LiveNavigationTest {
@@ -17,11 +17,11 @@ public final class LiveNavigationTest {
         for (String s : new String[] {"http://bb.bucm.edu.cn/", BB + ":444/",
                 BB + ".invalid/", BB + "@invalid.example/", BB + "/%2e%2e/",
                 BB + "/webapps/assessment/take/launch.jsp", BB + "/a?cmd=submit",
-                BB + "/a?%61ction=%73tart", BB + "/a?method=saveAnswers",
+                BB + "/webapps/assessment;other/take/launch.jsp", BB + "/a?%61ction=%73tart", BB + "/a?method=saveAnswers",
                 BB + "/webapps/assessment/take/launchAssessment.jsp?action=continue"}) {
             assert classify(s) == BLOCK;
         }
-        LiveNavigation p = new LiveNavigation();
+        BlackboardNavigation p = new BlackboardNavigation();
         assert !p.arrived(RULES);
         assert !p.allow(CATALOG, LINK, false, "GET", true, true, false);
         assert !p.allow(CATALOG, LINK, true, "POST", true, true, false);
