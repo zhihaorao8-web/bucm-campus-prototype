@@ -4,6 +4,14 @@
 
 ## 当前总览
 
+### 开发会话交接阶段三
+
+2026-12-27，起点 `827e24b`（阶段一 `08f6237` 与阶段二 `827e24b` 均已审核通过）。本次落实用户确认的[Orca 自动新开会话交接](PROJECT_MANAGEMENT.md#orca-自动新开会话交接)规范（覆盖阶段收尾推送后自动打开只读待审新窗口，以及中途上下文过长或切模块时先停写落盘交接再自动换新窗），同步更新 [AGENTS](../AGENTS.md)、[DEVELOPMENT_PLAN](DEVELOPMENT_PLAN.md#开发会话与上下文用量) 与 [HANDOFF](HANDOFF.md)，不改应用代码或认证策略。开工时会话未提供 Stitch Loop 查询工具，云端建议与分析基线待复核。
+
+- **Orca 真实接续实测。** 本机 Orca `1.4.323`（工作区 `9e7d8f10-bb83-41e8-b8de-5948fb776990::C:/Users/muzhi/orca/workspaces/studentsAPP/jawfish`，已安装默认代理 `codex`）实测执行 `orca agent launch --agent codex --worktree current --surface chat --prompt '<只读接续实测>' --json`：回执 `ok=true`、`outcome.kind=structured`、`sessionId=088efa32-57f2-4d1f-8aaf-3836a997ac6d`、`prompt.outcome=journaled`。通过 `orca agent read` 回读确认新会话单轮结束（`state=done`），在不带原会话历史的前提下准确识别分支、`HEAD=827e24b`、工作区 5 份未提交改动、阶段一/二已审与阶段三待审状态，明确拒绝仅凭“继续”合入 `main` 或在只读待审模式下再次调用 `orca agent launch`，未修改任何文件。
+- **上下文与用量对照口径。** 经三阶段整理后，四份核心活跃文档合计 UTF-8 体积由 529,539 B 降至约 104 KB（约 -80%），其中 `STATUS.md` 约 38 KB、`DEVELOPMENT_PLAN.md` 15.8 KB；只读接手最小样本（`HANDOFF.md` + `DEVELOPMENT_PLAN.md` 前 15 行 + `STATUS.md` 前 30 行）约 9.2 KB，新开 Orca 会话从 0 历史对话启动，避免长会话逐轮重传旧历史。已核对 `orca --help`，本机与 Orca CLI 不提供账户级剩余额度、计费或跨会话总消耗接口，实际账户额度节省比例需由用户结合后续多阶段开发与账户账单自行观察。
+- **本地验证与收尾动作。** `python scripts/check.py --module docs`（958 个本地路径、384 个标题链接）、`python scripts/check.py --changed --base origin/main --dry-run`（仅命中 `docs` 模块）与 `git diff --check` 均通过。提交推送后将按新规范在当前工作区自动启动一次带 `--focus` 的只读待审新会话并停止旧会话。未进行应用构建、模拟器或真机/学校验收。
+
 ### 开发会话交接阶段二
 
 2026-12-27，起点 `08f6237`（阶段一已审核通过）。本次仅精简核心活跃文档、原文归档历史记录并建立归档索引，未改应用代码、认证策略或开展用量统计。开工时会话未提供 Stitch Loop 查询工具，云端建议与分析基线待复核。

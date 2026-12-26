@@ -19,7 +19,7 @@
 - 阶段开工与推送后由 Codex 按 [Stitch Loop 巡检规则](docs/STITCH_LOOP.md)只读核对相关建议，注明基线和未验证项。建议不授予开发权限，不能代替测试或用户审核。不得自动启动云端修复、创建 PR 或上传真实数据。
 - 混合任务由 Codex 先约定状态、动作与接口，再按 [T3 Code 派单流程](docs/PROJECT_MANAGEMENT.md#t3-code-多-agent-协作)或 [Orca 派单流程](docs/PROJECT_MANAGEMENT.md#orca-多-agent-协作)分工。用户只要求方案时交付方案，已要求实现时把界面代码、素材和受影响的测试列入 Antigravity 的任务单。
 - 所有开发遵守[长期流程](docs/PROJECT_MANAGEMENT.md#开工前必须核对)。新会话先核对当前任务、Git 和[分支交接](docs/HANDOFF.md)，按[短会话与按需读取](docs/PROJECT_MANAGEMENT.md#短会话与按需读取)读通用约束及相关需求、进度和证据，避免整份加载历史。实现前检索架构与已有代码，修改 UI 同时读 `DESIGN.md` 相关规范。
-- 同一阶段的修复与复验沿用当前会话。阶段收尾按[最小交接](docs/PROJECT_MANAGEMENT.md#完成时的最小交接)覆盖摘要并停下审核。新阶段或独立任务优先另开会话，交接本身不授予权限。
+- 同一阶段的修复与复验沿用当前会话；阶段收尾提交推送后按[最小交接](docs/PROJECT_MANAGEMENT.md#完成时的最小交接)覆盖 [分支交接](docs/HANDOFF.md)，并在 Orca 按[自动新开会话交接](docs/PROJECT_MANAGEMENT.md#orca-自动新开会话交接)自动打开只读待审新窗口后停止（中途上下文过长或切换独立模块时，先停写并落盘交接再自动换新窗，不为切换提交半成品）。新会话须核对 Git 与授权边界，不得因交接或仅凭“继续”越权推进下一阶段或循环新开。
 - UI修改遵循DESIGN.md的组件/状态/验收表；固定配色及公共尺寸、动效从mobile/lib/design读取，材质降级复用AppVisualPolicy，不在页面复制主题或交互算法。新增变体先扩展公共组件并更新规范。
 - 使用 Stitch MCP / `stitch-skills` 辅助视觉原型或独立 Web 展示页时，遵守 `DESIGN.md` 中的「Stitch 辅助设计与原型边界」：严禁覆盖根目录 `DESIGN.md`（Stitch 语义文档与临时产物隔离在本地 `.stitch/`），严禁上传真实课表、学校会话、凭据或设备截图，主线 Flutter 工程不直接合入 React/RN 生成代码。
 - 原始Markdown提示词完整保存在`docs/requirements/ORIGINAL_PROMPT.md`，作为历史需求来源。与后续用户确认冲突的内容按`docs/PROJECT_BRIEF.md`中的决策表执行。保存密码须由本人勾选并通过全部验证。已保存账密仅在本人前台查看录播课程或图书馆座位、有效会话不可用且官方直连密码表单就绪时，允许读取并自动提交一次。课表刷新由本人点击，登录回跳后须再次点击。仍不得启用保存密码默认勾选、后台静默重登、后台保活、明文HTTP或未开放模块。

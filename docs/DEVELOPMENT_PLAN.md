@@ -5,8 +5,8 @@
 ## 开发会话与上下文用量
 
 1. **阶段一，已审核通过（`08f6237`）。** 已落实[会话切换和按需读取](PROJECT_MANAGEMENT.md#短会话与按需读取)、[交接模板](PROJECT_MANAGEMENT.md#完成时的最小交接)和[当前摘要](HANDOFF.md)，验收见[阶段一证据](STATUS.md#开发会话交接阶段一)。
-2. **阶段二，已完成，待审核。** 已将 `STATUS.md`（0.66 发布前记录）与 `DEVELOPMENT_PLAN.md`（已合入历史阶段）原文归档至 `docs/archive/`，建立[归档总索引](archive/INDEX.md)并在[文档分工](PROJECT_MANAGEMENT.md#文档与证据分工)中明确归档边界。验收包括链接、证据完整性、文档体积对比及独立只读复核，见[阶段二证据](STATUS.md#开发会话交接阶段二)。推送后停止。
-3. **阶段三，未授权。** 计划验证 Orca 会话接续和实际用量变化。
+2. **阶段二，已审核通过（`827e24b`）。** 已将 `STATUS.md`（0.66 发布前记录）与 `DEVELOPMENT_PLAN.md`（已合入历史阶段）原文归档至 `docs/archive/`，建立[归档总索引](archive/INDEX.md)并在[文档分工](PROJECT_MANAGEMENT.md#文档与证据分工)中明确归档边界，验收见[阶段二证据](STATUS.md#开发会话交接阶段二)。
+3. **阶段三，已完成，待审核。** 已在[自动新开会话交接](PROJECT_MANAGEMENT.md#orca-自动新开会话交接)与[维护说明](../AGENTS.md)写入 Orca 自动新开会话规则（阶段收尾推送后自动打开只读待审新窗口 + 中途上下文过长或切模块时可自动换新窗），实测 `orca agent launch` 接续并整理前后文档与会话上下文对比口径，见[阶段三证据](STATUS.md#开发会话交接阶段三)。推送并自动打开只读待审新窗口后停止。
 
 ## DeepSeek 与 Stitch Loop 协作接入
 
