@@ -697,7 +697,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   }) {
     final colors = theme.colorScheme;
     final activeColor = theme.brightness == Brightness.dark
-        ? Color.lerp(colors.primary, Colors.white, .28)!
+        ? Color.lerp(colors.primary, Colors.white, .44)!
         : colors.primary;
     final visualSelected = (previewSelected ?? safeSelected).clamp(
       0,

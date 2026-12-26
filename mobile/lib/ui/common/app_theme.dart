@@ -6,6 +6,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter_miuix/miuix.dart';
 import '../../application/appearance_controller.dart';
 import 'app_icons.dart';
+import 'visual_policy.dart';
 
 /// HyperOS / MIUIX surfaces and typography, shared with Flutter route overlays.
 abstract final class AppColors {
@@ -29,14 +30,19 @@ abstract final class AppColors {
   }
 
   static Color courseInk(BuildContext context, int index) {
-    if (MediaQuery.highContrastOf(context)) {
+    if (AppVisualPolicy.highContrastOf(context)) {
       return Theme.of(context).colorScheme.onSurface;
     }
     const inks = AppPalette.courseInk;
-    final ink = index < inks.length ? inks[index] : courseAt(context, index);
-    return Theme.of(context).brightness == Brightness.dark
-        ? HSLColor.fromColor(ink).withLightness(.76).toColor()
-        : ink;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    if (index < inks.length) {
+      final ink = inks[index];
+      return dark ? HSLColor.fromColor(ink).withLightness(.76).toColor() : ink;
+    }
+    final overflow = courseAt(context, index);
+    return HSLColor.fromColor(
+      overflow,
+    ).withLightness(dark ? .76 : .28).toColor();
   }
 }
 
@@ -63,14 +69,15 @@ ThemeData appTheme(
       settings.accent != AppPalette.accentValue ||
       settings.variant != DynamicSchemeVariant.tonalSpot ||
       settings.contrast != 0;
+  final defaultPrimary = dark ? AppPalette.primaryDark : AppPalette.blue;
   final colors = customized
       ? generated
       : ColorScheme.fromSeed(
-          seedColor: miuix.primary,
+          seedColor: AppPalette.blue,
           brightness: brightness,
         ).copyWith(
-          primary: miuix.primary,
-          onPrimary: miuix.onPrimary,
+          primary: defaultPrimary,
+          onPrimary: dark ? AppPalette.onPrimaryDark : miuix.onPrimary,
           surface: dark ? miuix.surface : AppColors.paper,
           onSurface: dark ? miuix.onSurface : AppPalette.textLight,
           surfaceContainer: dark ? miuix.surfaceContainer : Colors.white,
@@ -82,7 +89,7 @@ ThemeData appTheme(
           primaryContainer: dark
               ? AppPalette.primaryContainerDark
               : AppPalette.primaryContainerLight,
-          onPrimaryContainer: miuix.primary,
+          onPrimaryContainer: defaultPrimary,
         );
   final text = Typography.material2021().black
       .apply(bodyColor: colors.onSurface, displayColor: colors.onSurface)
@@ -120,6 +127,7 @@ ThemeData appTheme(
       );
   return ThemeData(
     useMaterial3: true,
+    extensions: [AppContrastThemeExtension(highContrast: settings.contrast > 0)],
     actionIconTheme: ActionIconThemeData(
       backButtonIconBuilder: (_) => const AppIcon(AppIcons.arrowBack),
       closeButtonIconBuilder: (_) => const AppIcon(AppIcons.close),

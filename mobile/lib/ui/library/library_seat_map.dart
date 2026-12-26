@@ -1491,7 +1491,7 @@ class LibrarySeatGridRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
                         fontSize: AppType.micro,
-                        color: tone.foreground.withValues(alpha: .88),
+                        color: tone.foreground,
                         fontFeatures: tabularTime,
                       ),
                     ),

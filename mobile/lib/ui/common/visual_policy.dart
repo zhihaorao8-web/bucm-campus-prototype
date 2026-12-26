@@ -174,6 +174,31 @@ class _HeaderTintBuilderState extends State<HeaderTintBuilder> {
   );
 }
 
+/// Carries in-app high-contrast state on [ThemeData] so context-only helpers
+/// stay aligned with [AppVisualPolicy.highContrast].
+@immutable
+class AppContrastThemeExtension
+    extends ThemeExtension<AppContrastThemeExtension> {
+  const AppContrastThemeExtension({this.highContrast = false});
+
+  final bool highContrast;
+
+  @override
+  AppContrastThemeExtension copyWith({bool? highContrast}) =>
+      AppContrastThemeExtension(
+        highContrast: highContrast ?? this.highContrast,
+      );
+
+  @override
+  AppContrastThemeExtension lerp(
+    covariant ThemeExtension<AppContrastThemeExtension>? other,
+    double t,
+  ) {
+    if (other is! AppContrastThemeExtension) return this;
+    return t < .5 ? this : other;
+  }
+}
+
 /// Shared system/user accessibility decisions. Background animation still owns
 /// foreground/TickerMode checks; reduced motion does not remove static material.
 class AppVisualPolicy {
@@ -181,6 +206,18 @@ class AppVisualPolicy {
     : highContrast =
           MediaQuery.highContrastOf(context) || settings.contrast > 0,
       reducedMotion = MediaQuery.disableAnimationsOf(context);
+
+  static bool highContrastOf(
+    BuildContext context, [
+    AppearanceSettings? settings,
+  ]) =>
+      MediaQuery.highContrastOf(context) ||
+      (settings != null
+          ? settings.contrast > 0
+          : (Theme.of(context)
+                  .extension<AppContrastThemeExtension>()
+                  ?.highContrast ??
+              false));
 
   final AppearanceSettings settings;
   final bool highContrast, reducedMotion;

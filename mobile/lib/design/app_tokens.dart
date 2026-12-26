@@ -94,8 +94,8 @@ abstract final class AppSurface {
       ? (dark ? .74 : .68)
       : .95;
   static List<Color> focusFill(bool dark) => [
-    (dark ? focusDark : Colors.white).withValues(alpha: dark ? .30 : .46),
-    (dark ? focusDark : Colors.white).withValues(alpha: dark ? .16 : .26),
+    (dark ? focusDark : Colors.white).withValues(alpha: dark ? .92 : .88),
+    (dark ? focusDark : Colors.white).withValues(alpha: dark ? .88 : .82),
   ];
 }
 
@@ -205,8 +205,8 @@ abstract final class AppLiquidGlass {
   ];
 
   static Color dockRestingSelection(bool dark) => dark
-      ? Colors.white.withValues(alpha: .16)
-      : Colors.black.withValues(alpha: .115);
+      ? Colors.white.withValues(alpha: .12)
+      : Colors.black.withValues(alpha: .075);
 
   static double dockHeight(TextScaler textScaler) =>
       70.0 + ((textScaler.scale(13) - 13) * 1.25).clamp(0.0, 28.0);
