@@ -1,6 +1,6 @@
 # 架构优化协作任务单
 
-[开发看板](DEVELOPMENT_PLAN.md#架构优化协作看板) 是授权、认领和审核状态的唯一入口。[审查记录](STATUS.md#2026-12-12-架构审查) 保存修复前证据。这里定义分工、交付和验收。执行前按 [AGENTS](../AGENTS.md)、[项目管理](PROJECT_MANAGEMENT.md)、[生效需求](PROJECT_BRIEF.md)、[架构索引](ARCHITECTURE.md) 与 [测试规范](TESTING.md) 核对当前实现。
+[开发看板](archive/DEVELOPMENT_PLAN_HISTORY.md#架构优化协作看板) 是授权、认领和审核状态的唯一入口。[审查记录](archive/STATUS_0.65_0.66.md#2026-12-12-架构审查) 保存修复前证据。这里定义分工、交付和验收。执行前按 [AGENTS](../AGENTS.md)、[项目管理](PROJECT_MANAGEMENT.md)、[生效需求](PROJECT_BRIEF.md)、[架构索引](ARCHITECTURE.md) 与 [测试规范](TESTING.md) 核对当前实现。
 
 ## 开工与交接
 

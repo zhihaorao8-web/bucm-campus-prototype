@@ -37,7 +37,8 @@
 | [PROJECT_MANAGEMENT](PROJECT_MANAGEMENT.md) | 长期工作顺序、阶段审核、复用/测试/证据/文档与交付门槛 |
 | [README](../README.md) | 产品、安装、开发导航 |
 | [PROJECT_BRIEF](PROJECT_BRIEF.md) | 生效需求与冲突决策 |
-| [DEVELOPMENT_PLAN](DEVELOPMENT_PLAN.md) / [STATUS](STATUS.md) | 当前待办 / 实际验证证据 |
+| [DEVELOPMENT_PLAN](DEVELOPMENT_PLAN.md) / [STATUS](STATUS.md) | 当前待办与基线 / 当前与最近公开版本验证证据 |
+| [归档索引](archive/INDEX.md) | 已合入历史阶段（`DEVELOPMENT_PLAN_HISTORY.md`）与早期验证证据（`STATUS_*.md`）的按版本/主题检索入口 |
 | [DESIGN](../DESIGN.md) | 交互、组件与视觉唯一规范（C阶段已落地） |
 | [ARCHITECTURE](ARCHITECTURE.md) | 模块职责、公共能力、数据所有权 |
 | [CLASSROOM](CLASSROOM.md) / [PLAYER](PLAYER.md) | 连接/目录协议与错误边界 / 播放所有权、媒体边界、交互与来源 |

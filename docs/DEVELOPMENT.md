@@ -1,6 +1,6 @@
 # 本地开发与检查入口
 
-更新于 2026-12-12。当前主工程是 `mobile/`，根 `src/` 保留共享 Java 核心。日常开发使用 Flutter 和 Gradle。先读[需求](PROJECT_BRIEF.md)、[进度](DEVELOPMENT_PLAN.md)、[证据](STATUS.md)。按[项目架构设计规范](ARCHITECTURE_STANDARDS.md)划分职责，用[架构索引](ARCHITECTURE.md)定位已有能力，修改 UI 时同时读[界面规范](../DESIGN.md)。文档分工见[项目管理规范](PROJECT_MANAGEMENT.md#文档与证据分工)。
+更新于 2026-12-27。当前主工程是 `mobile/`，根 `src/` 保留共享 Java 核心。日常开发使用 Flutter 和 Gradle。新会话先对照 Git 和[分支交接](HANDOFF.md)，按[开工流程](PROJECT_MANAGEMENT.md#短会话与按需读取)核对需求、进度和证据。按[项目架构设计规范](ARCHITECTURE_STANDARDS.md)划分职责，用[架构索引](ARCHITECTURE.md)定位已有能力，修改 UI 时同时读[界面规范](../DESIGN.md)。文档分工见[项目管理规范](PROJECT_MANAGEMENT.md#文档与证据分工)。
 
 ## 工具与准备
 

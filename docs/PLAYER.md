@@ -27,7 +27,7 @@ Android `ClassroomPlayerGroup` 为小窗优先选择不超过 640×360、1.2 Mbp
 
 [直播业务控制器](../mobile/lib/application/classroom_live_controller.dart)复核场次和权限后，将临时媒体描述交给 `prepareLive`。Android 仅在前台接受直播准备，按直播专用规则逐资源、逐跳校验。播放器状态只返回纹理、画面角色及控制字段。播放退到后台即释放直播组。
 
-[ClassroomPlayerState](../mobile/lib/platform/classroom_player.dart) 仅为录播解析并校验非负的 `position`、`duration`。直播位置相对于移动窗口，实测可短暂为负。直播不建立录播时间轴，两个兼容读数均为 0，原生同步仍使用 Media3 的实时偏移。准备、轮询和操作回包共用这一规则。同一会话不能切换播放模式，播放、重连、结束及错误状态独立于位置判断。[实播对照](STATUS.md#直播移动窗口第一阶段)
+[ClassroomPlayerState](../mobile/lib/platform/classroom_player.dart) 仅为录播解析并校验非负的 `position`、`duration`。直播位置相对于移动窗口，实测可短暂为负。直播不建立录播时间轴，两个兼容读数均为 0，原生同步仍使用 Media3 的实时偏移。准备、轮询和操作回包共用这一规则。同一会话不能切换播放模式，播放、重连、结束及错误状态独立于位置判断。[实播对照](archive/STATUS_0.65_0.66.md#直播移动窗口第一阶段)
 
 `ClassroomPlayerPage` 的直播模式隐藏录播的进度条、快退快进、滑动跳转和倍速控件，不读取或保存录播续播进度。界面显示「连接中」「正在直播」「重连中」「已结束」「已暂停」「暂不可播」及相应的直播错误提示。「回到实时」通过 `liveEdge` 回到媒体的默认实时位置。退到后台时，`stopLiveForBackground()` 停止接收更新并释放会话。直播复用 PPT、教师和学生画面切换、小窗、水印、全屏控件和单路音频规则，按可用流显示画面。
 
