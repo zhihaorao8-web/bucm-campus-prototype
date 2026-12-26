@@ -287,7 +287,7 @@ flowchart LR
 | **Glisse 液态玻璃底栏** | LG-1–LG-4 均获审核通过；`25102RKBEC`（Android 17 / 120 Hz Impeller Vulkan）配对合成实测视觉评分 94/100，`Pixel_8_API_36` 上 LG-4 合成视觉评分 95/100 | 更多机型与刷新率组合独立验证 |
 | **界面与无障碍** | 柔光亚克力、B1 艺术标题、`28B-1` 图标、`0.41.1` 转场黑块修复及窄屏/2.0× 大字/高对比合成预览持续覆盖 | 更多真机 Vulkan 样本、完整 TalkBack 朗读、系统预测返回预览与取消 |
 
-精确源码 SHA、CI 运行记录、双包摘要与各阶段详细对照数据见 [STATUS](docs/STATUS.md)、[0.66 发布验证](docs/STATUS.md#066-发布验证)、[第二轮真机对照](docs/STATUS.md#性能优化第二轮真机合并验收)、[0.66 发布说明](docs/releases/0.66.md) 与 [当前开发进度](docs/DEVELOPMENT_PLAN.md)。
+精确源码 SHA、CI 运行记录、双包摘要与各阶段详细对照数据见 [STATUS](docs/STATUS.md)、[0.66 发布验证](docs/STATUS.md#066-发布验证)、[第二轮真机对照](docs/archive/STATUS_0.61_0.64.md#性能优化第二轮真机合并验收)、[0.66 发布说明](docs/releases/0.66.md) 与 [当前开发进度](docs/DEVELOPMENT_PLAN.md)。
 
 ---
 
@@ -351,7 +351,7 @@ AndroidManifest.xml          应用唯一版本来源
 | **开发与协作** | [开发入口](docs/DEVELOPMENT.md) · [Flutter 工程](mobile/README.md) · [维护说明](AGENTS.md) · [项目管理与文档分工](docs/PROJECT_MANAGEMENT.md#文档与证据分工) · [DeepSeek 派单](docs/PROJECT_MANAGEMENT.md#deepseek-派单与复核) · [Stitch Loop 巡检](docs/STITCH_LOOP.md) · [首批 18 项审查](docs/research/STITCH_LOOP_REVIEW.md) · [PR 模板](.github/PULL_REQUEST_TEMPLATE.md) |
 | **构建与验证** | [Android 构建与专项验证](docs/FLUTTER.md) · [分层测试](docs/TESTING.md) · [测试版诊断](docs/TEST_DIAGNOSTICS.md) · [双包规范](docs/BUILD_VARIANTS.md) · [版本规范](docs/VERSIONING.md) · [应用更新协议](docs/APP_UPDATE.md) · [GitHub 与 CNB 发布流程](docs/APP_UPDATE.md#u5-正式镜像操作顺序) · [第三方许可](docs/THIRD_PARTY.md) |
 | **调研与验收方法** | [教务查询调研](docs/research/TEACHING_QUERIES.md) · [会话跨天验证](docs/research/SESSION_LONGEVITY_TEST.md) · [播放器验收](docs/research/PLAYER_ACCEPTANCE.md) |
-| **版本与历史资料** | [更新日志](CHANGELOG.md) · [历版说明与复盘](docs/releases/) · [原始需求](docs/requirements/) · [A–F 优化台账](docs/MAINTENANCE_PLAN.md) · [早期 UI 验证](docs/research/UI_VALIDATION.md) |
+| **版本与历史资料** | [历史进度与证据归档](docs/archive/INDEX.md) · [更新日志](CHANGELOG.md) · [历版说明与复盘](docs/releases/) · [原始需求](docs/requirements/) · [A–F 优化台账](docs/MAINTENANCE_PLAN.md) · [早期 UI 验证](docs/research/UI_VALIDATION.md) |
 
 ---
 
