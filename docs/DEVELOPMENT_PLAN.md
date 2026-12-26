@@ -1,6 +1,12 @@
 # 当前开发进度与下一步
 
-更新：2026-12-22。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+更新：2026-12-27。本页维护当前基线、进行中阶段与独立待验事项。历史分项证据见[STATUS](STATUS.md)、[发布记录](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)及 Git 历史，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+
+## 开发会话与上下文用量
+
+1. **阶段一，待审核。** 落实[会话切换和按需读取](PROJECT_MANAGEMENT.md#短会话与按需读取)、[交接模板](PROJECT_MANAGEMENT.md#完成时的最小交接)和[当前摘要](HANDOFF.md)。验收包括文档链接、独立只读接手及授权边界检查，见[阶段一证据](STATUS.md#开发会话交接阶段一)。推送后停止。
+2. **阶段二，未授权。** 计划精简文档并归档历史，核对证据完整性和索引。
+3. **阶段三，未授权。** 计划验证 Orca 会话接续和实际用量变化。
 
 ## DeepSeek 与 Stitch Loop 协作接入
 
