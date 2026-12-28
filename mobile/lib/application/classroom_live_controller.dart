@@ -226,6 +226,14 @@ class ClassroomLiveController extends ChangeNotifier
     _ => ClassroomLivePhase.unavailable,
   };
 
+  void requireLogin() {
+    if (_disposed || !_foreground) return;
+    _generation++;
+    _reader.cancel();
+    _slot = null;
+    _setPhase(ClassroomLivePhase.authentication);
+  }
+
   void cancel() {
     _generation++;
     _reader.cancel();

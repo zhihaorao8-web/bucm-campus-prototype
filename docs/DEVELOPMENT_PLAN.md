@@ -1,6 +1,6 @@
 # 当前开发进度与下一步
 
-更新：2026-12-27。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+更新：2026-12-28。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
 ## 开发会话与上下文用量
 
@@ -52,7 +52,7 @@
 ## 轻新课堂直播
 
 - **已交付基线。** HTTPS 直连直播首版已随 [0.64 预发布](releases/0.64.md)合入 `main@a44b0fc`（[PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)），四阶段直播优化已随 [0.66 预发布](releases/0.66.md)合入 `main@827c945`（[PR #38](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/38)）。[已确认范围](PROJECT_BRIEF.md#轻新课堂规则) · [会话与媒体契约](CLASSROOM.md#直播接入契约) · [直播播放底层](PLAYER.md#直播播放底层) · [历史实施明细](archive/DEVELOPMENT_PLAN_HISTORY.md#轻新课堂直播历史实施记录)
-- **剩余真机待验。** 活跃校方直播的物理 Android 真机整版实播（含第四阶段事件驱动状态同步）仍待验证，覆盖「今日／课表」点入、首帧与人工听音、三路画面切换、断线恢复、自然下播及返回/退后台停止。
+- **[0.67 发布候选](releases/0.67.md)。** 已完成直播会话恢复、四节点校验、双路校时与播放器界面适配。[模拟器校方实播复测](STATUS.md#模拟器校方实播复测)及用户反馈的真机测试通过。未逐项核实断网恢复、自然下播与人工听音。
 
 ## 原生校园登录阶段 5：真机联调与自然跨天验收（进行中）
 
