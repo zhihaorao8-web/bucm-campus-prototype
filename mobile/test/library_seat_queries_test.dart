@@ -4547,6 +4547,7 @@ void main() {
       final reader = FakeLibrarySeatReader()
         ..onBookings = ((begin, end, page) async {
           reads.add((begin, end, page));
+          if (reads.length == 2) throw LibraryReadFailure.unavailable;
           return LibraryBookingPage([cancellationFixture], false, page: page);
         })
         ..onCancelBooking = ((_) async =>
@@ -4570,9 +4571,13 @@ void main() {
       await recovery.authenticate(tester, platform.views.single, library: true);
       await tester.pumpAndSettle();
       expect(reads, [reads.first, reads.first]);
+      await reveal(tester, find.text('重试核对'));
+      await tester.tap(find.text('重试核对'));
+      await tester.pumpAndSettle();
+      expect(reads, [reads.first, reads.first, reads.first]);
       expect(reader.cancelCalls, 1);
       expect(reader.reserveCalls, 0);
-      expect(find.text('校园账号登录成功，正在核对预约记录'), findsOneWidget);
+      expect(find.text('重试核对'), findsNothing);
       expect(find.text('学校会话已失效'), findsNothing);
       await reveal(tester, find.text('取消预约'));
       await tester.tap(find.text('取消预约'));

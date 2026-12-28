@@ -503,8 +503,8 @@ class _AppShellState extends ConsumerState<AppShell>
       target: CampusLoginTarget.teaching,
       reason: '登录后返回更多',
     );
-    if (mounted && opened) {
-      message('校园账号登录成功', success: true);
+    if (mounted) {
+      message(opened ? '校园账号登录成功' : '未完成登录，可重新尝试。', success: opened);
     }
   });
 

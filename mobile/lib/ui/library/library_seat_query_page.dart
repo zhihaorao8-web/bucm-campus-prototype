@@ -514,7 +514,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
   }) async {
     if (_busy || _queries.loading) return;
     final revision = schoolSessionEpoch.capture();
-    final verification = _queries.verificationAfterLogin;
+    final verification = automatic ? null : _queries.pendingVerification;
     bool current() =>
         mounted &&
         schoolSessionEpoch.isCurrent(revision) &&
@@ -536,9 +536,12 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
           signedIn = true;
         case LibraryReuseResult.authentication:
           setState(() => _selected = null);
+          final canRecover =
+              automatic || await CampusNativeLogin.hasSavedForRecovery();
+          if (!current()) return;
           signedIn = await _openLibraryLogin(
             reason: reason,
-            recoverSavedCredentials: true,
+            recoverSavedCredentials: canRecover,
           );
         case LibraryReuseResult.network:
         case LibraryReuseResult.timeout:
@@ -574,7 +577,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
   Future<void> _authenticateManual({String reason = _defaultAuthReason}) async {
     if (_busy || _queries.loading) return;
     final revision = schoolSessionEpoch.capture();
-    final verification = _queries.verificationAfterLogin;
+    final verification = _queries.pendingVerification;
     bool current() => mounted && schoolSessionEpoch.isCurrent(revision);
 
     setState(() {
@@ -1406,7 +1409,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
                 LibrarySessionReuseFailureCard(
                   result: _reuseFailure!,
                   hasPendingWriteVerification:
-                      _queries.verificationAfterLogin != null,
+                      _queries.pendingVerification != null,
                   busy: _busy,
                   loading: _queries.loading,
                   onRetry: () =>
@@ -1471,6 +1474,14 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
                   detail: '未能读取学校座位或预约数据，请检查网络后重试，或打开学校预约网页查看。',
                   isError: true,
                   actions: [
+                    if (_queries.pendingVerification case final query?)
+                      AppActionButton(
+                        label: '重试核对',
+                        icon: AppIcons.refresh,
+                        onPressed: _queries.loading || _busy
+                            ? null
+                            : () => _openBookingQuery(query),
+                      ),
                     AppActionButton(
                       label: '重试查询',
                       icon: AppIcons.refresh,

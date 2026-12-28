@@ -73,8 +73,6 @@ class LibrarySeatQueries extends ChangeNotifier {
   /// A pending write can only resume as a read of its original booking list.
   LibraryBookingQuery? get pendingVerification => _verification;
 
-  LibraryBookingQuery? get verificationAfterLogin => pendingVerification;
-
   bool hasBookingsFor(LibraryBookingQuery query) =>
       bookings != null && _loadedQuery == query;
 

@@ -8,6 +8,7 @@ import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/classroom_access.dart';
 import 'package:campus_schedule/ui/classroom/classroom_course_page.dart';
 import 'support/sample_course.dart';
+import 'support/memory_classroom_library.dart';
 import 'package:campus_schedule/platform/classroom_session_cache.dart';
 import 'support/memory_appearance.dart';
 
@@ -95,6 +96,7 @@ void main() {
     ProbeState? failure,
     bool direct = false,
     ProbeEndpoint? probe,
+    bool bulk = true,
     double textScale = 1,
   }) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -115,7 +117,8 @@ void main() {
           ),
           home: ClassroomCoursePage(
             course: course,
-            importCourses: [course],
+            importCourses: bulk ? [course] : null,
+            library: MemoryClassroomLibrary(),
             onDetails: (_) {},
             probe:
                 probe ??
@@ -174,6 +177,22 @@ void main() {
       await tester.pump();
     },
   );
+
+  testWidgets('background during initial probe leaves a retryable page', (
+    tester,
+  ) async {
+    final probe = Completer<AccessProbe>();
+    final web = await open(tester, bulk: false, probe: (_) => probe.future);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    probe.complete(const AccessProbe(ProbeState.available));
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(web.created, isFalse);
+    expect(find.text('连接已中断，请重试连接。'), findsOneWidget);
+    expect(find.text('重试连接'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets(
     'finishing a probe after leaving current classroom does not update disposed route',

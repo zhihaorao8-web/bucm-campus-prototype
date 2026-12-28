@@ -1457,6 +1457,7 @@ void main() {
       expect(find.byType(CampusLoginPage), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
+      expect(find.text('未完成登录，可重新尝试。'), findsOneWidget);
       expect(find.byType(CampusLoginPage), findsNothing);
       expect(find.text('校园账号登录成功'), findsNothing);
       expect(rowEnabled('more-campus-login'), isTrue);

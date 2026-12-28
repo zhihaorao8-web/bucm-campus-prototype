@@ -631,6 +631,18 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     bool revealWeb = false,
   ]) => _connect(mode, revealWeb);
 
+  int? _probeTicket;
+
+  void _pauseProbe(int ticket) {
+    if (_probeTicket != ticket ||
+        tabs.isNotEmpty ||
+        connectionPhase != ClassroomConnectionPhase.connecting) {
+      return;
+    }
+    _probeTicket = null;
+    stopPlaybackRecovery(ClassroomConnectionPhase.paused, '连接已中断，请重试连接。');
+  }
+
   Future<void> _connect(
     ClassroomAccess mode,
     bool revealWeb, {
@@ -659,8 +671,14 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       connectionPhase = ClassroomConnectionPhase.connecting;
       message = '正在检查学校服务访问路径…';
     });
+    _probeTicket = ticket;
     final decision = await connection.select(mode, ticket: ticket);
-    if (!mounted || decision == null || ticket != generation) return;
+    if (!mounted || _probeTicket != ticket) return;
+    if (decision == null || ticket != generation || !foreground) {
+      _pauseProbe(ticket);
+      return;
+    }
+    _probeTicket = null;
     setState(() {
       tabs.clearTabs(cache);
       catalog = null;
@@ -707,6 +725,8 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     ClassroomSchoolTab tab, {
     bool stayOnService = false,
   }) {
+    // Never combine pages from opposite sides of an authentication break.
+    collection.clearPages();
     final hasPendingPlayback = pending != null;
     if (hasPendingPlayback && !stayOnService) {
       unawaited(recoverQueuedPlayback());
@@ -725,9 +745,9 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       // Authentication is evidence that the selected route is reachable.
       // Keep that route while the user signs in; it is not a VPN fallback.
       automaticPath = false;
-      recordings = null;
+      recordings = archive?.pages.first;
       catalog = null;
-      selected = null;
+      selected = recordings?.course;
       rememberedAttempted = false;
       tab.purpose = ClassroomTabPurpose.browse;
       tab.routed = false;
@@ -785,7 +805,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
           campusLoginOpen) {
         return;
       }
-    } on Exception {
+    } catch (_) {
       return;
     }
 
@@ -801,7 +821,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
           recoverSavedCredentials: hasSaved,
         ),
       );
-    } on Exception {
+    } catch (_) {
       available = false;
     }
     if (!current(returned: true)) return;
@@ -860,7 +880,9 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
 
   Future<void> recoverQueuedPlayback() async {
     final request = pending;
-    if (request == null || campusLoginOpen || section != 0 || !foreground) {
+    if (request == null) return;
+    if (campusLoginOpen || section != 0 || !foreground) {
+      stopPlaybackRecovery(ClassroomConnectionPhase.paused, '请返回录播后重新选择回放。');
       return;
     }
     if (!courseController.claimPlaybackLogin(request)) {
@@ -887,6 +909,17 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     });
     bool available;
     try {
+      final canRecover =
+          !bulk &&
+          route == ClassroomAccess.direct &&
+          await CampusNativeLogin.hasSavedForRecovery();
+      if (!mounted || pending != request) return;
+      if (!foreground ||
+          section != 0 ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        stopPlaybackRecovery(ClassroomConnectionPhase.paused, '请返回录播后重新选择回放。');
+        return;
+      }
       available = await courseController.login(
         () => openCampusLogin(
           context,
@@ -894,14 +927,14 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
               ? CampusLoginTarget.vpn
               : CampusLoginTarget.classroom,
           reason: '重新认证后继续观看当前回放',
-          recoverSavedCredentials: !bulk && route == ClassroomAccess.direct,
+          recoverSavedCredentials: canRecover,
         ),
       );
-    } on Exception {
+    } catch (_) {
       available = false;
     }
     if (!mounted || pending != request) return;
-    if (!available) {
+    if (!available || !foreground || section != 0) {
       stopPlaybackRecovery(
         ClassroomConnectionPhase.paused,
         '已取消登录，可以继续查看本地回放目录。',
@@ -963,6 +996,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     foreground = state == AppLifecycleState.resumed;
     if (!foreground) {
       _liveEntryRevision++;
+      if (_probeTicket case final ticket?) _pauseProbe(ticket);
       connection.advance();
       connection.cancelPoll();
       for (final tab in tabs) {

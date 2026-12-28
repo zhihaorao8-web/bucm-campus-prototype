@@ -44,6 +44,7 @@ class NameImportController extends fake.RecoveryController {
   String phase = 'catalog', selectedId = 'a';
   String? pendingState;
   String? firstPlayState;
+  VoidCallback? onFirstPlay;
   bool vpnLoginShell = false;
   WebUri? currentUrl;
   int prematureRoutes = 0;
@@ -114,6 +115,7 @@ class NameImportController extends fake.RecoveryController {
       case 'play':
         if (firstPlayState case final state?) {
           firstPlayState = null;
+          onFirstPlay?.call();
           return jsonEncode({'state': state});
         }
         played.add(selectedId);
@@ -267,6 +269,7 @@ void main() {
     ('authentication', classroomProbe, 'forbidden'),
     ('authentication', classroomProbe, 'expired-again'),
     ('play-command', classroomProbe, 'resume'),
+    ('play-command', classroomProbe, 'background'),
     ('vpn-root', vpnEntry, 'resume'),
   ]) {
     testWidgets('录播任务恢复 $pending $route $outcome', (tester) async {
@@ -293,6 +296,10 @@ void main() {
           _ => null,
         }
         ..vpnLoginShell = pending == 'vpn-root';
+      if (outcome == 'background') {
+        controller.onFirstPlay = () => tester.binding
+            .handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      }
       final platform = PlaybackLoginPlatform(controller);
       InAppWebViewPlatform.instance = platform;
       const channel = MethodChannel('cn.bucm.campus/playback');
@@ -343,6 +350,19 @@ void main() {
       expect(controller.prematureRoutes, 0);
       expect(controller.played, isEmpty);
       expect(find.text('学校数据已变化，请刷新列表后重试。'), findsNothing);
+      if (outcome == 'background') {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(platform.login.views, isEmpty);
+        expect(recovery.calls, isEmpty);
+        expect(find.text('请返回录播后重新选择回放。'), findsOneWidget);
+        expect(find.text('来源a的回放'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+        cache.clear();
+        return;
+      }
       if (pending == 'serviceAuthentication') {
         expect(platform.login.views, isEmpty);
         expect(find.textContaining('登录后继续观看原回放'), findsOneWidget);
