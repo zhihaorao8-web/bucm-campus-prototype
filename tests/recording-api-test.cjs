@@ -45,14 +45,41 @@ async function main() {
  const moved=create(()=>new Promise(r=>movedResolve=r),movedLocation);
  const movedRequest=moved.catalog(row.xq_code);movedLocation.hostname='evil.test';movedResolve([row]);
  assert.equal((await movedRequest).state,'cancelled');
- const slow=create(()=>new Promise(()=>{}),loc,5);
- assert.equal((await slow.catalog(row.xq_code)).state,'timeout');
- // A timeout must also invalidate a late successful response before it changes sources.
- let late;
- const timed=create(()=>new Promise(r=>late=r),loc,5);
- assert.equal((await timed.catalog(row.xq_code)).state,'timeout');late([row]);
- await new Promise(r=>setImmediate(r));
- assert.equal((await timed.records(row.id)).state,'invalid-data');
- console.log('Recording API synthetic checks passed (boundaries, validation, cancellation and late responses).');
+  const slow=create(()=>new Promise(()=>{}),loc,5);
+  assert.equal((await slow.catalog(row.xq_code)).state,'timeout');
+  // A timeout must also invalidate a late successful response before it changes sources.
+  let late;
+  const timed=create(()=>new Promise(r=>late=r),loc,5);
+  assert.equal((await timed.catalog(row.xq_code)).state,'timeout');late([row]);
+  await new Promise(r=>setImmediate(r));
+  assert.equal((await timed.records(row.id)).state,'invalid-data');
+  // A 200 HTML response is not itself a login challenge. Only the official
+  // CAS form is recognized; generic SPA or maintenance HTML stays unknown.
+  const genericHtml='<!doctype html><html><body><div id="app">课程平台加载中，请登录后重试</div></body></html>';
+  const genericCatalog=create(async()=>genericHtml,loc);
+  assert.equal((await genericCatalog.catalog(row.xq_code)).state,'unknown');
+  const genericRecords=create(async c=>c.url.endsWith('getCourseList')?[row]:genericHtml,loc);
+  assert.equal((await genericRecords.catalog(row.xq_code)).state,'catalog');
+  assert.equal((await genericRecords.records(row.id)).state,'unknown');
+  const officialLoginHtml='<!doctype html><html><head><title>统一身份认证</title></head>'
+    +'<body><form action="https://cas.bucm.edu.cn/cas/login?service=https%3A%2F%2Fqhz.bucm.edu.cn%2FcoursePlatform%2F" method="post">'
+    +'<input id="un" name="username"><input id="pd" name="password" type="password">'
+    +'<button id="index_login_btn">登录</button></form></body></html>';
+  const loginCatalog=create(async()=>officialLoginHtml,loc);
+  assert.equal((await loginCatalog.catalog(row.xq_code)).state,'authentication');
+  const loginRecords=create(async c=>c.url.endsWith('getCourseList')?[row]:officialLoginHtml,loc);
+  assert.equal((await loginRecords.catalog(row.xq_code)).state,'catalog');
+  assert.equal((await loginRecords.records(row.id)).state,'authentication');
+  // A 200 response surfaced as an HTTP error still uses the same bounded HTML
+  // classification and never treats comments or scripts as a login form.
+  for (const [data, state] of [[officialLoginHtml,'authentication'],[genericHtml,'unknown']]) {
+    const thrown=create(async()=>{throw {response:{status:200,data}};},loc);
+    assert.equal((await thrown.catalog(row.xq_code)).state,state);
+  }
+  const commented='<!doctype html><html><body><!-- <form action="https://cas.bucm.edu.cn/cas/login">'
+    +'<input type="password"><input id="un"></form> -->登录后重试</body></html>';
+  const fake=create(async()=>commented,loc);
+  assert.equal((await fake.catalog(row.xq_code)).state,'unknown');
+  console.log('Recording API synthetic checks passed (boundaries, validation, cancellation and late responses).');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

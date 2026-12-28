@@ -4,7 +4,7 @@
   // The extraction returns bounded state, never URLs or credentials.
   var prefix = '/https/77726476706e69737468656265737421e1ff5bd225256b5d300d8db9d6562d/';
   function result(state, stage, reason) { return JSON.stringify({state: state, stage: stage || '', reason: reason || ''}); }
-  if (location.protocol !== 'https:' || location.port) return result('untrusted', '', 'scheme');
+  if (location.protocol !== 'https:' || location.port || location.username || location.password) return result('untrusted', '', 'scheme');
   // A WebVPN upstream error is a successfully loaded document, not a
   // WebView transport error. Return only a category, never its URL/details.
   var vpnFailureText = location.protocol === 'https:' && !location.port &&
@@ -17,7 +17,9 @@
   }
   var vpn = location.hostname === 'webvpn.bucm.edu.cn';
   var direct = location.hostname === 'qhz.bucm.edu.cn';
-  if (location.hostname === 'cas.bucm.edu.cn') return result('authentication');
+  if (location.hostname === 'cas.bucm.edu.cn') {
+    return /^\/+cas\/+login\/?$/.test(location.pathname) ? result('authentication') : result('untrusted', '', 'route');
+  }
   if (!vpn && !direct) return result('untrusted', '', 'host');
   // The teaching app can require a separate CAS step inside WebVPN. The
   // portal session is already present, so keep the school's form in this view.

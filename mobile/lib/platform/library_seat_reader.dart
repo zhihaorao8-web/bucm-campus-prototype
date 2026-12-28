@@ -13,7 +13,30 @@ import 'library_seat_navigation.dart';
 import 'restricted_webview.dart';
 import 'session_epoch_guard.dart';
 
-enum LibraryReadFailure { login, unavailable }
+enum LibraryReadFailure { login, forbidden, unavailable }
+
+enum LibraryReuseResult {
+  ready,
+  authentication,
+  network,
+  timeout,
+  unavailable,
+  forbidden,
+  unknown,
+  cancelled;
+
+  /// A false probe is still waiting for the school page to initialize.
+  static LibraryReuseResult? fromSeatMenu(Object? value) => switch (value) {
+    true => ready,
+    false => null,
+    'authentication' => authentication,
+    'forbidden' => forbidden,
+    'network' => network,
+    'timeout' => timeout,
+    'unavailable' => unavailable,
+    _ => unknown,
+  };
+}
 
 enum LibraryWriteStatus {
   ok,
@@ -43,7 +66,7 @@ class LibrarySeatReader with WidgetsBindingObserver {
   HeadlessInAppWebView? _view;
   Future<InAppWebViewController?>? _opening;
   HeadlessInAppWebView? _reuseView;
-  Completer<bool>? _reuseDone;
+  Completer<LibraryReuseResult>? _reuseDone;
   Timer? _idleTimer;
   VoidCallback? _stopSessionListener;
   int _generation = 0;
@@ -155,24 +178,30 @@ class LibrarySeatReader with WidgetsBindingObserver {
     return identical(_view, view) ? web : null;
   }
 
-  Future<bool> tryReuseCampusSession() async {
+  Future<LibraryReuseResult> tryReuseCampusSession() async {
+    final revision = schoolSessionEpoch.capture();
     final resetDone = reset();
     final generation = _generation;
-    await resetDone;
-    if (generation != _generation) return false;
-    final revision = schoolSessionEpoch.capture();
-    final done = Completer<bool>();
+    try {
+      await resetDone;
+    } catch (_) {
+      return LibraryReuseResult.unavailable;
+    }
+    if (generation != _generation || !schoolSessionEpoch.isCurrent(revision)) {
+      return LibraryReuseResult.cancelled;
+    }
+    final done = Completer<LibraryReuseResult>();
     Timer? poll;
     var document = 0;
     HeadlessInAppWebView? view;
 
-    void finish(bool value) {
+    void finish(LibraryReuseResult value) {
       poll?.cancel();
       if (!done.isCompleted) done.complete(value);
     }
 
     void sessionChanged() {
-      if (identical(_reuseDone, done)) finish(false);
+      if (identical(_reuseDone, done)) finish(LibraryReuseResult.cancelled);
     }
 
     Future<void> inspectSeatMenu(
@@ -186,16 +215,20 @@ class LibrarySeatReader with WidgetsBindingObserver {
           !schoolSessionEpoch.isCurrent(revision)) {
         return;
       }
-      var ready = false;
+      LibraryReuseResult? result;
       try {
         final response = await web
             .callAsyncJavaScript(
-              functionBody: CampusLoginTarget.library.readinessScript,
+              functionBody: librarySeatReadinessScript(detailed: true),
             )
             .timeout(CampusLoginPolicy.asyncReadinessTimeout);
-        ready = response?.error == null && response?.value == true;
+        result = response?.error == null
+            ? LibraryReuseResult.fromSeatMenu(response?.value)
+            : LibraryReuseResult.unknown;
+      } on TimeoutException {
+        result = LibraryReuseResult.timeout;
       } catch (_) {
-        ready = false;
+        result = LibraryReuseResult.unavailable;
       }
       if (!identical(_reuseView, owner) ||
           done.isCompleted ||
@@ -203,8 +236,8 @@ class LibrarySeatReader with WidgetsBindingObserver {
           !schoolSessionEpoch.isCurrent(revision)) {
         return;
       }
-      if (ready) {
-        finish(true);
+      if (result != null && result != LibraryReuseResult.timeout) {
+        finish(result);
         return;
       }
       poll?.cancel();
@@ -223,12 +256,20 @@ class LibrarySeatReader with WidgetsBindingObserver {
       final address = url?.toString();
       // Only treat committed CAS form documents as unauthenticated, never 302 redirects.
       if (campusCasForm(address)) {
-        finish(false);
+        final targets = Uri.parse(address!).queryParametersAll['service'];
+        finish(
+          targets == null ||
+                  targets.length == 1 && librarySeatPage(targets.single)
+              ? LibraryReuseResult.authentication
+              : LibraryReuseResult.unknown,
+        );
         return;
       }
       if (librarySeatPage(address)) {
         final doc = ++document;
         unawaited(inspectSeatMenu(web, owner, doc));
+      } else {
+        finish(LibraryReuseResult.unknown);
       }
     }
 
@@ -239,7 +280,7 @@ class LibrarySeatReader with WidgetsBindingObserver {
       if (!identical(_reuseDone, done) ||
           done.isCompleted ||
           !schoolSessionEpoch.isCurrent(revision)) {
-        return false;
+        return LibraryReuseResult.cancelled;
       }
       view = HeadlessInAppWebView(
         initialUrlRequest: URLRequest(
@@ -253,18 +294,18 @@ class LibrarySeatReader with WidgetsBindingObserver {
           if (librarySeatNavigation(action.request.url?.toString())) {
             return NavigationActionPolicy.ALLOW;
           }
-          if (action.isForMainFrame) finish(false);
+          if (action.isForMainFrame) finish(LibraryReuseResult.unknown);
           return NavigationActionPolicy.CANCEL;
         },
         onCreateWindow: (_, _) async => false,
         onReceivedServerTrustAuthRequest: (web, challenge) async {
-          finish(false);
+          finish(LibraryReuseResult.network);
           return cancelWebViewServerTrust(web, challenge);
         },
         onPermissionRequest: denyWebViewPermission,
         onLoadStart: (_, url) {
           if (!librarySeatNavigation(url?.toString())) {
-            finish(false);
+            finish(LibraryReuseResult.unknown);
             return;
           }
           document++;
@@ -272,30 +313,47 @@ class LibrarySeatReader with WidgetsBindingObserver {
         },
         onPageCommitVisible: (web, url) => handleLoaded(web, url, view!),
         onLoadStop: (web, url) => handleLoaded(web, url, view!),
-        onReceivedError: (_, request, _) {
-          if (request.isForMainFrame == true) finish(false);
+        onReceivedError: (_, request, error) {
+          if (request.isForMainFrame != true) return;
+          finish(
+            error.type == WebResourceErrorType.TIMEOUT
+                ? LibraryReuseResult.timeout
+                : LibraryReuseResult.network,
+          );
         },
-        onReceivedHttpError: (_, request, _) {
-          if (request.isForMainFrame == true) finish(false);
+        onReceivedHttpError: (_, request, response) {
+          if (request.isForMainFrame != true) return;
+          finish(switch (response.statusCode ?? 0) {
+            401 when librarySeatNavigation(request.url.toString()) =>
+              LibraryReuseResult.authentication,
+            403 => LibraryReuseResult.forbidden,
+            408 || 504 => LibraryReuseResult.timeout,
+            429 || >= 500 => LibraryReuseResult.unavailable,
+            _ => LibraryReuseResult.unknown,
+          });
         },
       );
       _reuseView = view;
-      if (!schoolSessionEpoch.isCurrent(revision)) return false;
+      if (!schoolSessionEpoch.isCurrent(revision)) {
+        return LibraryReuseResult.cancelled;
+      }
       await view.run();
       if (!identical(_reuseView, view) ||
           !schoolSessionEpoch.isCurrent(revision)) {
-        return false;
+        return LibraryReuseResult.cancelled;
       }
       return await done.future.timeout(
         LibrarySeatPolicy.sessionReuseTimeout,
-        onTimeout: () => false,
+        onTimeout: () => LibraryReuseResult.timeout,
       );
+    } on TimeoutException {
+      return LibraryReuseResult.timeout;
     } catch (_) {
-      return false;
+      return LibraryReuseResult.unavailable;
     } finally {
       stopListening();
       poll?.cancel();
-      if (!done.isCompleted) done.complete(false);
+      if (!done.isCompleted) done.complete(LibraryReuseResult.cancelled);
       if (identical(_reuseDone, done)) _reuseDone = null;
       if (identical(_reuseView, view)) _reuseView = null;
       try {
@@ -324,7 +382,7 @@ class LibrarySeatReader with WidgetsBindingObserver {
     _reuseView = null;
     _reuseDone = null;
     if (reuseDone != null && !reuseDone.isCompleted) {
-      reuseDone.complete(false);
+      reuseDone.complete(LibraryReuseResult.cancelled);
     }
     await Future.wait<void>([
       if (view != null) view.dispose(),
@@ -361,6 +419,8 @@ class LibrarySeatReader with WidgetsBindingObserver {
           return payload;
         case 'login':
           throw LibraryReadFailure.login;
+        case 'forbidden':
+          throw LibraryReadFailure.forbidden;
         default:
           throw LibraryReadFailure.unavailable;
       }

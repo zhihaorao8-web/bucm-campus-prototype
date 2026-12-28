@@ -78,6 +78,8 @@ void main() {
       );
       for (final location in [
         'http://cas.bucm.edu.cn/',
+        'https://cas.bucm.edu.cn/status',
+        'https://cas.bucm.edu.cn/maintenance?next=/cas/login',
         'https://cas.bucm.edu.cn.evil.test/',
         'https://user@cas.bucm.edu.cn/',
         'https://cas.bucm.edu.cn:8880/',

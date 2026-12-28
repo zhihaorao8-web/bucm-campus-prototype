@@ -429,10 +429,19 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       setState(() {
         busy = false;
         fetchedAt = null;
-        connectionPhase = error.state == 'forbidden'
-            ? ClassroomConnectionPhase.forbidden
-            : ClassroomConnectionPhase.failed;
-        message = '学校录播目录未能完整读取，原目录保留。请重新连接后重试。';
+        connectionPhase = switch (error.state) {
+          'forbidden' => ClassroomConnectionPhase.forbidden,
+          'serviceUnavailable' ||
+          'unavailable' => ClassroomConnectionPhase.unavailable,
+          _ => ClassroomConnectionPhase.failed,
+        };
+        message = switch (error.state) {
+          'forbidden' => '学校提示当前账号没有查看权限，原目录保留。请确认权限或打开学校页面查看。',
+          'timeout' => '读取学校录播目录超时，原目录保留。请稍后重试。',
+          'serviceUnavailable' || 'unavailable' => '学校服务暂时无法连接，原目录保留。请稍后重试。',
+          'unknown' => '学校返回了未识别的页面内容，原目录保留。请重试连接或打开学校页面查看。',
+          _ => '学校录播目录未能完整读取，原目录保留。请重新连接后重试。',
+        };
         if (bulk) {
           importProgress.update(importIndex, ImportTaskStatus.failed, message);
         }
@@ -805,7 +814,19 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
         if (current(returned: true)) scheduleRead(tab);
       }
     } else {
-      scheduleRead(tab);
+      connection.advance();
+      connection.cancelPoll();
+      setState(() {
+        busy = false;
+        loading = false;
+        showWeb = false;
+        manualWeb = false;
+        authVisible = false;
+        connectionPhase = ClassroomConnectionPhase.paused;
+        message = archive != null
+            ? '已取消登录，可以继续查看本地回放目录。'
+            : '已取消登录，可点击重试连接或打开学校页面继续。';
+      });
     }
   }
 

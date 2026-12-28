@@ -65,7 +65,8 @@ AccessProbe classifyProbe(
         target.scheme == 'https' &&
         target.userInfo.isEmpty &&
         target.port == 443 &&
-        target.host == 'cas.bucm.edu.cn') {
+        target.host == SchoolEndpoints.casHost &&
+        RegExp(r'^/(?:cas/+)?login/?$').hasMatch(target.path)) {
       return const AccessProbe(ProbeState.authentication);
     }
     return const AccessProbe(ProbeState.unexpected);

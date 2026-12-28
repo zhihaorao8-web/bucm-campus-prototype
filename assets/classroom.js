@@ -13,15 +13,21 @@
       /错误代码/.test(vpnFailureText)) {
     return JSON.stringify({state: 'serviceUnavailable', reason: 'upstream-connection'});
   }
-  var trusted = location.protocol === 'https:' && !location.port &&
+  var trusted = location.protocol === 'https:' && !location.port && !location.username && !location.password &&
     (location.hostname === 'qhz.bucm.edu.cn' && location.pathname.indexOf('/coursePlatform/') === 0 ||
      location.hostname === 'webvpn.bucm.edu.cn' && location.pathname.indexOf(vpnPrefix + 'coursePlatform/') === 0);
   if (!trusted) return JSON.stringify({state: 'navigate'});
   if (command.action === 'playbackStatus') return JSON.stringify({state:'playback',videos:Array.from(document.querySelectorAll('video')).map(function(v){return {paused:v.paused,time:v.currentTime,frames:v.getVideoPlaybackQuality?v.getVideoPlaybackQuality().totalVideoFrames:0,width:v.videoWidth,height:v.videoHeight};})});
-  var notice = Array.from(document.querySelectorAll('.el-message--error,.el-notification.error')).map(function (n) { return n.innerText || ''; }).join(' ');
-  if (/登录|身份失效|会话|过期|unauthorized/i.test(notice)) return JSON.stringify({state: 'authentication'});
-  if (/权限|无权|禁止|拒绝/.test(notice)) return JSON.stringify({state: 'forbidden'});
-  if (/网络|超时|请求失败|服务器错误/.test(notice)) return JSON.stringify({state: 'error'});
+  var notices = Array.from(document.querySelectorAll('.el-message--error,.el-notification.error'))
+    .map(function (n) { return (n.innerText || '').trim(); });
+  var notice = notices.join(' ');
+  if (/权限|无权|禁止|拒绝|forbidden|\b403\b/i.test(notice)) return JSON.stringify({state: 'forbidden'});
+  if (/网络|请求失败|服务器|服务异常|服务不可用|维护|连接失败|超时|稍后再试|\b5\d\d\b/.test(notice)) return JSON.stringify({state: 'error'});
+  // Explicit school challenges only. Expired course links, session history
+  // and login-related service errors do not invalidate a working directory.
+  if (notices.some(function (message) {
+    return /^(?:(?:您|用户)?(?:尚未登录|未登录)|(?:登录(?:状态|信息|凭证)?|身份|会话)(?:已)?(?:失效|过期))(?:[，,。\s]*请(?:先|重新)?登录)?[！!。.]?$|^请(?:先|重新)?登录[！!。.]?$/.test(message);
+  })) return JSON.stringify({state: 'authentication'});
   var root = document.querySelector('#app');
   var components = [], visited = 0;
   function walk(v, depth) {
@@ -32,6 +38,19 @@
   walk(root && root.__vue__, 0);
   var catalog = components.find(function (v) { return Array.isArray(v.courseList) && typeof v.seeCourseDetail === 'function'; });
   var videos = components.find(function (v) { return v.paramsData && Array.isArray(v.tableData) && typeof v.seeDetail === 'function' && typeof v.handleCurrentChange === 'function'; });
+  if (!catalog && !videos) {
+    var route = root && root.__vue__ && root.__vue__.$route;
+    var password = document.querySelector('input[type="password"]');
+    var loginForm = password && (!password.getClientRects || password.getClientRects().length) &&
+      (/统一身份认证/.test(document.title || '') ||
+       document.querySelector('form#loginForm #index_login_btn')?.id === 'index_login_btn');
+    if (/^#\/?login(?:[/?]|$)/i.test(location.hash || '') ||
+        /^\/login\/?$/i.test(route && route.path || '') ||
+        loginForm) {
+      return JSON.stringify({state: 'authentication'});
+    }
+    if (notice) return JSON.stringify({state: 'error'});
+  }
   function text(v) { return v == null ? '' : String(v).slice(0, 500); }
   function term(v) {
     var m = text(v).match(/^(20\d{2})-?(20\d{2})-?0?([12])$/);

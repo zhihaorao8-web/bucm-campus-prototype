@@ -114,6 +114,13 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
 
   void reportServiceUnavailable(ClassroomSchoolTab tab) {
     TestDiagnostics.shared.record(TestEvent.upstreamConnectionFailed);
+    if (pending != null) {
+      stopPlaybackRecovery(
+        ClassroomConnectionPhase.unavailable,
+        '学校服务暂时无法连接，请稍后重试；已导入目录保留。',
+      );
+      return;
+    }
     connection.cancelPoll();
     tab.loadTimer?.cancel();
     tab.loadTimer = null;

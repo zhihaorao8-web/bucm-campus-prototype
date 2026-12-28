@@ -146,15 +146,15 @@ class FakeLibrarySeatReader extends LibrarySeatReader {
   int reserveCalls = 0;
   Future<LibraryWriteResult> Function(LibraryBooking)? onCancelBooking;
   int cancelCalls = 0;
-  Future<bool> Function()? onReuseSession;
+  Future<LibraryReuseResult> Function()? onReuseSession;
   int reuseCalls = 0;
   int resetCount = 0;
 
   @override
-  Future<bool> tryReuseCampusSession() {
+  Future<LibraryReuseResult> tryReuseCampusSession() {
     reuseCalls++;
     if (onReuseSession != null) return onReuseSession!();
-    return Future.value(false);
+    return Future.value(LibraryReuseResult.authentication);
   }
 
   @override
@@ -4161,7 +4161,7 @@ void main() {
         })
         ..onReuseSession = (() async {
           loggedIn = true;
-          return true;
+          return LibraryReuseResult.ready;
         })
         ..onSeats = ((_, _) async => [seat(id: '10', label: '2N010')]);
 
@@ -4350,7 +4350,7 @@ void main() {
         })
         ..onReuseSession = (() async {
           loggedIn = true;
-          return true;
+          return LibraryReuseResult.ready;
         })
         ..onReserve = ((_, _, _, _) async {
           reserveCount++;
@@ -4461,7 +4461,7 @@ void main() {
         await folder!.delete(recursive: true);
       });
 
-      final reuseCompleter = Completer<bool>();
+      final reuseCompleter = Completer<LibraryReuseResult>();
       var areaCalls = 0;
       var openerCalls = 0;
       final reader = FakeLibrarySeatReader()
@@ -4490,7 +4490,7 @@ void main() {
       await tester.runAsync(
         tester.container().read(schoolSessionControllerProvider).clearSession,
       );
-      reuseCompleter.complete(true);
+      reuseCompleter.complete(LibraryReuseResult.ready);
       await tester.pumpAndSettle();
 
       expect(openerCalls, 0);
@@ -4934,6 +4934,496 @@ void main() {
         final bookingNoticeRect = tester.getRect(noticeFinder);
         expect(bookingNoticeRect.left, greaterThanOrEqualTo(0));
         expect(bookingNoticeRect.right, lessThanOrEqualTo(320));
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  for (final (result, expectedTitle) in const [
+    (LibraryReuseResult.network, '网络连接异常'),
+    (LibraryReuseResult.timeout, '会话检查超时'),
+    (LibraryReuseResult.unavailable, '图书馆服务暂不可用'),
+    (LibraryReuseResult.forbidden, '当前账号暂无访问权限'),
+    (LibraryReuseResult.unknown, '页面状态暂无法确认'),
+  ]) {
+    testWidgets(
+      'non-auth reuse failure ${result.name} retains context, avoids login/credential read, and recovers on safe retry',
+      variant: androidOnly,
+      (tester) async {
+        final platform = CampusLoginTestPlatform();
+        final previous = InAppWebViewPlatform.instance;
+        InAppWebViewPlatform.instance = platform;
+        if (previous != null) {
+          addTearDown(() => InAppWebViewPlatform.instance = previous);
+        }
+        var hasSavedCalls = 0;
+        var takeForRecoveryCalls = 0;
+        var saveCalls = 0;
+        messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (
+          call,
+        ) async {
+          switch (call.method) {
+            case 'hasSaved':
+              hasSavedCalls++;
+              return true;
+            case 'takeForRecovery':
+              takeForRecoveryCalls++;
+              return null;
+            case 'save':
+              saveCalls++;
+              return null;
+            default:
+              return null;
+          }
+        });
+
+        var reuseResult = result;
+        var failTomorrowSeats = true;
+        String? lastArea;
+        DateTime? lastDate;
+        final reader = FakeLibrarySeatReader()
+          ..onReuseSession = (() async => reuseResult)
+          ..onSeats = ((area, date) async {
+            lastArea = area;
+            lastDate = date;
+            if (date == DateTime(2026, 10, 11) && failTomorrowSeats) {
+              throw LibraryReadFailure.login;
+            }
+            return [
+              seat(
+                id: date == DateTime(2026, 10, 11) ? '99' : '10',
+                label: date == DateTime(2026, 10, 11) ? '2N099' : '2N010',
+              ),
+            ];
+          });
+
+        await tester.pumpWidget(
+          wrapLibraryPage(reader, now: () => DateTime(2026, 10, 10, 9)),
+        );
+        await tester.pumpAndSettle();
+        await enterLibraryArea(tester);
+        expect(find.text('2N010'), findsOneWidget);
+
+        await tester.tap(find.text('明天'));
+        await tester.pumpAndSettle();
+
+        expect(reader.reuseCalls, 1);
+        expect(hasSavedCalls, 1);
+        expect(takeForRecoveryCalls, 0);
+        expect(saveCalls, 0);
+        expect(platform.views, isEmpty);
+        expect(find.byType(CampusLoginPage), findsNothing);
+        expect(
+          find.byKey(const ValueKey('library-reuse-failure-card')),
+          findsOneWidget,
+        );
+        expect(find.text(expectedTitle), findsOneWidget);
+        expect(find.text('需要登录学校账号'), findsNothing);
+        expect(find.text('二层'), findsOneWidget);
+        expect(find.text('二层北区'), findsOneWidget);
+        expect(find.text('2026-10-11'), findsOneWidget);
+        expect(reader.reserveCalls, 0);
+        expect(reader.cancelCalls, 0);
+
+        failTomorrowSeats = false;
+        reuseResult = LibraryReuseResult.ready;
+        await reveal(
+          tester,
+          find.byKey(const ValueKey('library-reuse-retry-button')),
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('library-reuse-retry-button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(reader.reuseCalls, 2);
+        expect(takeForRecoveryCalls, 0);
+        expect(saveCalls, 0);
+        expect(platform.views, isEmpty);
+        expect(find.byType(CampusLoginPage), findsNothing);
+        expect(
+          find.byKey(const ValueKey('library-reuse-failure-card')),
+          findsNothing,
+        );
+        expect(lastArea, '32');
+        expect(lastDate, DateTime(2026, 10, 11));
+        expect(find.text('2N099'), findsOneWidget);
+        expect(reader.reserveCalls, 0);
+        expect(reader.cancelCalls, 0);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  testWidgets(
+    'explicit manual login works after non-auth reuse failure without credential read or re-popup on cancel',
+    variant: androidOnly,
+    (tester) async {
+      final platform = CampusLoginTestPlatform();
+      final previous = InAppWebViewPlatform.instance;
+      InAppWebViewPlatform.instance = platform;
+      if (previous != null) {
+        addTearDown(() => InAppWebViewPlatform.instance = previous);
+      }
+      var hasSavedCalls = 0;
+      var takeForRecoveryCalls = 0;
+      messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (
+        call,
+      ) async {
+        if (call.method == 'hasSaved') {
+          hasSavedCalls++;
+          return true;
+        }
+        if (call.method == 'takeForRecovery') {
+          takeForRecoveryCalls++;
+          return null;
+        }
+        return null;
+      });
+
+      var loggedIn = false;
+      final reader = FakeLibrarySeatReader()
+        ..onAreas = (() async {
+          if (!loggedIn) throw LibraryReadFailure.login;
+          return const [LibraryArea('32', '二层北区', '二层')];
+        })
+        ..onReuseSession = (() async => LibraryReuseResult.timeout);
+
+      await tester.pumpWidget(
+        wrapLibraryPage(reader, now: () => DateTime(2026, 10, 10, 9)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(hasSavedCalls, 1);
+      expect(takeForRecoveryCalls, 0);
+      expect(reader.reuseCalls, 1);
+      expect(find.byType(CampusLoginPage), findsNothing);
+      expect(find.text('会话检查超时'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey('library-manual-login-button')),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(reader.reuseCalls, 1);
+      expect(find.byType(CampusLoginPage), findsOneWidget);
+      expect(
+        tester
+            .widget<CampusLoginPage>(find.byType(CampusLoginPage))
+            .recoverSavedCredentials,
+        isFalse,
+      );
+      expect(takeForRecoveryCalls, 0);
+
+      // Cancel manual login -> no re-popup, stays on failure card.
+      await tester.tap(find.byType(BackButton));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.byType(CampusLoginPage), findsNothing);
+      expect(reader.reuseCalls, 1);
+      expect(takeForRecoveryCalls, 0);
+      expect(find.text('会话检查超时'), findsOneWidget);
+      expect(reader.reserveCalls, 0);
+      expect(reader.cancelCalls, 0);
+
+      // Explicit manual login a second time succeeds and resumes read-only load.
+      await tester.tap(
+        find.byKey(const ValueKey('library-manual-login-button')),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(CampusLoginPage), findsOneWidget);
+      final view = platform.views.last;
+      loggedIn = true;
+      view.controller.ready = true;
+      view.visit(SchoolEndpoints.librarySeatHome);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CampusLoginPage), findsNothing);
+      expect(
+        find.byKey(const ValueKey('library-reuse-failure-card')),
+        findsNothing,
+      );
+      expect(find.text('二层'), findsOneWidget);
+      expect(reader.reuseCalls, 1);
+      expect(takeForRecoveryCalls, 0);
+      expect(reader.reserveCalls, 0);
+      expect(reader.cancelCalls, 0);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'cancelled reuse result keeps state clean without popup, credential read or re-trigger',
+    variant: androidOnly,
+    (tester) async {
+      var hasSavedCalls = 0;
+      var takeForRecoveryCalls = 0;
+      var openerCalls = 0;
+      messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (
+        call,
+      ) async {
+        if (call.method == 'hasSaved') {
+          hasSavedCalls++;
+          return true;
+        }
+        if (call.method == 'takeForRecovery') {
+          takeForRecoveryCalls++;
+          return null;
+        }
+        return null;
+      });
+
+      final reader = FakeLibrarySeatReader()
+        ..onAreas = (() async => throw LibraryReadFailure.login)
+        ..onReuseSession = (() async => LibraryReuseResult.cancelled);
+
+      await tester.pumpWidget(
+        wrapLibraryPage(
+          reader,
+          now: () => DateTime(2026, 10, 10, 9),
+          loginOpener: (_, _) async {
+            openerCalls++;
+            return true;
+          },
+        ),
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+
+      expect(hasSavedCalls, 1);
+      expect(takeForRecoveryCalls, 0);
+      expect(reader.reuseCalls, 1);
+      expect(openerCalls, 0);
+      expect(
+        find.byKey(const ValueKey('library-reuse-failure-card')),
+        findsNothing,
+      );
+      expect(find.text('需要登录学校账号'), findsOneWidget);
+
+      await tester.tap(find.text('登录校园账号'));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+
+      expect(reader.reuseCalls, 2);
+      expect(openerCalls, 0);
+      expect(takeForRecoveryCalls, 0);
+      expect(
+        find.byKey(const ValueKey('library-reuse-failure-card')),
+        findsNothing,
+      );
+      expect(find.text('需要登录学校账号'), findsOneWidget);
+      expect(reader.reserveCalls, 0);
+      expect(reader.cancelCalls, 0);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'write-interrupted non-auth reuse failure preserves context and safe retry verifies bookings with zero write replay',
+    variant: androidOnly,
+    (tester) async {
+      var takeForRecoveryCalls = 0;
+      messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (
+        call,
+      ) async {
+        if (call.method == 'takeForRecovery') {
+          takeForRecoveryCalls++;
+          return null;
+        }
+        return call.method == 'hasSaved' ? true : null;
+      });
+
+      // 1. Interrupted reservation -> forbidden reuse -> safe retry checks bookings only.
+      var openerCalls = 0;
+      var reuseResult = LibraryReuseResult.forbidden;
+      final bookingReads = <String>[];
+      final reserveReader = FakeLibrarySeatReader()
+        ..onSeats = ((_, _) async => [seat(id: '100', label: 'N001')])
+        ..onReserve = ((_, _, _, _) async =>
+            const LibraryWriteResult(LibraryWriteStatus.login))
+        ..onReuseSession = (() async => reuseResult)
+        ..onBookings = ((begin, end, page) async {
+          bookingReads.add('${isoDate(begin)}:${isoDate(end)}:$page');
+          return LibraryBookingPage(const [], false, page: page);
+        });
+
+      await tester.pumpWidget(
+        wrapLibraryPage(
+          reserveReader,
+          pageKey: UniqueKey(),
+          now: () => DateTime(2026, 10, 10, 8, 0),
+          loginOpener: (_, _) async {
+            openerCalls++;
+            return true;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      await enterLibraryArea(tester);
+      await reveal(tester, find.text('N001'));
+      await tester.tap(find.text('N001'));
+      await tester.pumpAndSettle();
+      await reveal(tester, find.text('确认预约'));
+      await tester.tap(find.text('确认预约'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('确认提交预约'));
+      await tester.pumpAndSettle();
+
+      expect(reserveReader.reserveCalls, 1);
+      expect(find.text('登录状态已中断，已停止本次提交'), findsOneWidget);
+      await tester.tap(find.text('登录校园账号').last);
+      await tester.pumpAndSettle();
+
+      expect(reserveReader.reuseCalls, 1);
+      expect(openerCalls, 0);
+      expect(takeForRecoveryCalls, 0);
+      expect(reserveReader.reserveCalls, 1);
+      expect(reserveReader.cancelCalls, 0);
+      expect(find.text('登录状态已中断，已停止本次提交'), findsOneWidget);
+      expect(find.text('当前账号暂无访问权限'), findsOneWidget);
+      expect(find.text('重试核对'), findsOneWidget);
+      expect(find.text('手动登录'), findsOneWidget);
+
+      reuseResult = LibraryReuseResult.ready;
+      await tester.tap(
+        find.byKey(const ValueKey('library-reuse-retry-button')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(reserveReader.reuseCalls, 2);
+      expect(openerCalls, 0);
+      expect(takeForRecoveryCalls, 0);
+      expect(reserveReader.reserveCalls, 1);
+      expect(reserveReader.cancelCalls, 0);
+      expect(bookingReads, ['2026-10-05:2026-10-11:1']);
+      expect(find.text('登录状态已中断，已停止本次提交'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('library-reuse-failure-card')),
+        findsNothing,
+      );
+
+      // 2. Interrupted cancellation -> network reuse -> safe retry checks bookings only.
+      var cancelReuseResult = LibraryReuseResult.network;
+      final cancelReads = <(DateTime, DateTime, int)>[];
+      final cancelReader = FakeLibrarySeatReader()
+        ..onBookings = ((begin, end, page) async {
+          cancelReads.add((begin, end, page));
+          return LibraryBookingPage([cancellationFixture], false, page: page);
+        })
+        ..onCancelBooking = ((_) async =>
+            const LibraryWriteResult(LibraryWriteStatus.login))
+        ..onReuseSession = (() async => cancelReuseResult);
+
+      await tester.pumpWidget(
+        wrapLibraryPage(
+          cancelReader,
+          pageKey: UniqueKey(),
+          now: () => DateTime(2026, 10, 10, 8, 0),
+          loginOpener: (_, _) async {
+            openerCalls++;
+            return true;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('我的预约'));
+      await tester.pumpAndSettle();
+      await reveal(tester, find.text('取消预约'));
+      await tester.tap(find.text('取消预约'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('确认取消'));
+      await tester.pumpAndSettle();
+
+      expect(cancelReader.cancelCalls, 1);
+      expect(cancelReads, hasLength(1));
+      await reveal(tester, find.text('登录校园账号'));
+      await tester.tap(find.text('登录校园账号'));
+      await tester.pumpAndSettle();
+
+      expect(cancelReader.reuseCalls, 1);
+      expect(openerCalls, 0);
+      expect(takeForRecoveryCalls, 0);
+      expect(cancelReader.cancelCalls, 1);
+      expect(cancelReader.reserveCalls, 0);
+      expect(find.text('学校会话已失效'), findsOneWidget);
+      expect(find.text('网络连接异常'), findsOneWidget);
+      expect(find.text('重试核对'), findsOneWidget);
+
+      cancelReuseResult = LibraryReuseResult.ready;
+      await reveal(
+        tester,
+        find.byKey(const ValueKey('library-reuse-retry-button')),
+        delta: -180,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('library-reuse-retry-button')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(cancelReader.reuseCalls, 2);
+      expect(openerCalls, 0);
+      expect(takeForRecoveryCalls, 0);
+      expect(cancelReader.cancelCalls, 1);
+      expect(cancelReader.reserveCalls, 0);
+      expect(cancelReads, [cancelReads.first, cancelReads.first]);
+      expect(find.text('学校会话已失效'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('library-reuse-failure-card')),
+        findsNothing,
+      );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  for (final dark in [false, true]) {
+    testWidgets(
+      'reuse failure card wraps cleanly at 320dp 2.0x dark=$dark',
+      variant: androidOnly,
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 720);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final reader = FakeLibrarySeatReader()
+          ..onAreas = (() async => throw LibraryReadFailure.login)
+          ..onReuseSession = (() async => LibraryReuseResult.timeout);
+
+        await tester.pumpWidget(
+          wrapLibraryPage(
+            reader,
+            now: () => DateTime(2026, 10, 10, 9),
+            dark: dark,
+            scale: 2.0,
+            highContrast: dark,
+            disableAnimations: dark,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('登录校园账号'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('会话检查超时'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('library-reuse-retry-button')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('library-manual-login-button')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('library-reuse-official-button')),
+          findsOneWidget,
+        );
+        final cardRect = tester.getRect(
+          find.byKey(const ValueKey('library-reuse-failure-card')),
+        );
+        expect(cardRect.left, greaterThanOrEqualTo(0));
+        expect(cardRect.right, lessThanOrEqualTo(320));
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       },

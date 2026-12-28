@@ -85,6 +85,28 @@ for (const service of ['', encodeURIComponent('http://qhz.bucm.edu.cn/bd/auth/au
 }
 assert.equal(run('https://webvpn.bucm.edu.cn/',resource,{label:'无关资源'}).result.reason,'no-entry');
 assert.equal(run('https://webvpn.bucm.edu.cn/portal',resource,{label:'数字北中医',body:'最近访问 办公系统',title:'Other platform'}).result.state,'untrusted');
+// An official CAS document is a confirmed challenge, while a generic HTML page
+// that merely mentions login or unified authentication is not.
+assert.equal(run('https://cas.bucm.edu.cn/cas/login?service=' + encodeURIComponent('https://qhz.bucm.edu.cn/cc/'), resource).result.state, 'authentication');
+assert.equal(run('https://cas.bucm.edu.cn/synthetic/not-login', resource).result.state, 'untrusted');
+const genericHtml = run('https://webvpn.bucm.edu.cn/', resource, {
+  title: 'WebVPN - 资源站点',
+  label: '无关资源',
+  body: '欢迎访问学校门户，请登录后使用统一身份认证服务',
+});
+assert.equal(genericHtml.result.state, 'waiting');
+assert.equal(genericHtml.result.reason, 'no-entry');
+assert.equal(genericHtml.clicks, 0);
+assert.deepEqual(genericHtml.assigned, []);
+// A single-page login route on a verified WebVPN portal is still auth.
+const spaPortalLogin = run('https://webvpn.bucm.edu.cn/synthetic/portal#/login', resource, {
+  title: 'WebVPN - 资源站点',
+  label: '智慧教学平台',
+  body: '最近访问 办公系统 业务系统 其他资源',
+});
+assert.equal(spaPortalLogin.result.state, 'authentication');
+assert.equal(spaPortalLogin.clicks, 0);
+assert.deepEqual(spaPortalLogin.assigned, []);
 console.log('Classroom automatic entry checks passed; no credentials or school network used.');
 
 // Synthetic proxy HTML may contain a frame/login link: errors take precedence.
