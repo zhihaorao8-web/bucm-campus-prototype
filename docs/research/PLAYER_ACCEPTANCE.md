@@ -51,7 +51,7 @@ adb shell am instrument -w -e class cn.bucm.campus_schedule.AudioListeningProbe 
 adb shell am instrument -w -e class cn.bucm.campus_schedule.MediaListeningProbe#continuousAacThroughProductionGroup -e campusListen true cn.bucm.campus_schedule.mediatest.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-此项复用合成资产摘要校验、纹理及资源清理。首帧和单路音频格式就绪后推进 30 秒，检查实际播放状态与至少 28 秒进度。素材为连续低音量音调，PCM 素材则每秒有停顿。音量太小导致无法试听时，可仅调整测试设备媒体音量后重放，确认听感后再记录人工结果。默认 14 项检查只选择 `MediaPlaybackTest`，手动听音子类由验收者启动。
+此项复用合成资产摘要校验、纹理及资源清理。首帧和单路音频格式就绪后推进 30 秒，检查实际播放状态与至少 28 秒进度。素材为连续低音量音调，PCM 素材则每秒有停顿。音量太小导致无法试听时，可仅调整测试设备媒体音量后重放，确认听感后再记录人工结果。[默认原生检查](../FLUTTER.md#原生合成媒体检查)只选择 `MediaPlaybackTest`，手动听音子类由验收者启动。
 
 若合成音也异常，继续核对模拟器/宿主输出；若合成音清楚，再对照合成AAC与真实媒体。不能仅凭其中一项把原因定为学校素材或播放器。检查结束仍需重建正常debug，保持本人应用数据，不把隔离包当交付包。
 

@@ -1453,6 +1453,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
             context,
             target: CampusLoginTarget.classroom,
             reason: '登录后查看本节课堂直播',
+            classroomLive: true,
             recoverSavedCredentials: false,
           ),
     );

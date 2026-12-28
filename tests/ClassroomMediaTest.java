@@ -51,13 +51,30 @@ public final class ClassroomMediaTest {
         check(!ClassroomMediaTransport.allowed("https://webvpn.bucm.edu.cn"+ClassroomMediaTransport.VPN_MEDIA+"%2e%2e/other"));
         for(String bad:new String[]{"http://qxkt4.bucm.edu.cn:8880/x","https://qxkt4.bucm.edu.cn/x","https://qhz.bucm.edu.cn:8880/x","https://qhz.bucm.edu.cn.evil.test/x","https://u:p@qhz.bucm.edu.cn/x","https://webvpn.bucm.edu.cn/https/arbitrary/x","file:///x","https://qhz.bucm.edu.cn/a/../x","https://qhz.bucm.edu.cn/%2e%2e/x",MEDIA+"#secret"}) check(!ClassroomMediaTransport.allowed(bad));
         String live="https://qxkt3.bucm.edu.cn/live/synthetic/index.m3u8";
-        String segment="https://qxkt3.bucm.edu.cn:443/live/synthetic/segment.ts";
-        check(ClassroomMediaTransport.allowedLive(live));
-        check(ClassroomMediaTransport.allowedLive(segment));
-        check(!ClassroomMediaTransport.allowed(live));
-        for(String bad:new String[]{MEDIA,QHZ,live.replace("qxkt3","qxkt4"),
-                live.replace(".edu.cn/",".edu.cn:8880/"),live.replace("/live/","/vod/"),
-                live.replace("/synthetic/","/%2e%2e/"),live.replace(".m3u8",".key")})
+        for(int node=1;node<=4;node++) {
+            String origin="https://qxkt"+node+".bucm.edu.cn";
+            for(String port:new String[]{"",":443"}) {
+                String base=origin+port+"/live/synthetic/";
+                check(ClassroomMediaTransport.allowedLive(base+"index.m3u8?fixture=1"));
+                check(ClassroomMediaTransport.allowedLive(base+"segment.ts"));
+                check(!ClassroomMediaTransport.allowed(base+"index.m3u8"));
+            }
+        }
+        for(String bad:new String[]{MEDIA,QHZ,
+                "https://webvpn.bucm.edu.cn"+ClassroomMediaTransport.VPN_MEDIA+"live/index.m3u8",
+                live.replace("qxkt3","qxkt0"),live.replace("qxkt3","qxkt5"),
+                live.replace("qxkt3.bucm.edu.cn","qxkt2.bucm.edu.cn:8880"),
+                live.replace("qxkt3.bucm.edu.cn","qxkt3.bucm.edu.cn:8443"),
+                live.replace("https:","http:"),live.replace("https://qxkt3","http://qxkt2"),
+                live.replace("bucm.edu.cn","bucm.edu.cn.example.test"),
+                live.replace("qxkt3.bucm.edu.cn","evilqxkt3.bucm.edu.cn"),
+                live.replace("qxkt3.bucm.edu.cn","media.example.test"),
+                live.replace("https://","https://u:p@"),live.replace("https://","https://@"),
+                live.replace("/live/","/vod/"),live.replace(".m3u8",".key"),live.replace(".m3u8",".flv"),
+                live.replace("/synthetic/","/./"),live.replace("/synthetic/","/../"),
+                live.replace("/synthetic/","/%2E%2e/"),live.replace("/synthetic/","/%2f/"),
+                live.replace("/synthetic/","/%5C/"),live.replace("/synthetic/","/nested\\path/"),
+                live+"#invalid",live+"#"})
             check(!ClassroomMediaTransport.allowedLive(bad));
         Fake liveRedirect=new Fake(live,new byte[0]);liveRedirect.status=302;liveRedirect.location=MEDIA;
         ClassroomMediaTransport liveTransport=new ClassroomMediaTransport(url->null,url->{
@@ -66,6 +83,42 @@ public final class ClassroomMediaTest {
         },true);
         failure("UNTRUSTED",()->liveTransport.open(live,"https://qhz.bucm.edu.cn/coursePlatform/","Synthetic",0,-1));
         check(liveRedirect.disconnected);
+        // Live redirects between valid qxkt1-4 HTTPS/443 /live/ nodes re-fetch target cookies and drop cross-origin Referer.
+        String liveNode2="https://qxkt2.bucm.edu.cn/live/synthetic/index.m3u8";
+        String liveNode4="https://qxkt4.bucm.edu.cn:443/live/synthetic/segment.ts";
+        Fake liveHop1=new Fake(liveNode2,new byte[0]);liveHop1.status=302;liveHop1.location=liveNode4;
+        Fake liveHop2=new Fake(liveNode4,new byte[]{4,2});
+        Queue<Fake> liveQueue=new ArrayDeque<>(Arrays.asList(liveHop1,liveHop2));
+        List<String> liveCookieTargets=new ArrayList<>();
+        ClassroomMediaTransport liveCrossNode=new ClassroomMediaTransport(url->{
+            liveCookieTargets.add(url);
+            return url.contains("qxkt4")?"synthetic=node4":"synthetic=node2";
+        },url->{Fake next=liveQueue.remove();check(next.getURL().equals(url));return next;},true);
+        check(liveCrossNode.open(liveNode2,"https://qhz.bucm.edu.cn/coursePlatform/","Synthetic",0,-1)==2);
+        check(liveCookieTargets.equals(Arrays.asList(liveNode2,liveNode4)));
+        check("synthetic=node2".equals(liveHop1.getRequestProperty("Cookie")));
+        check("synthetic=node4".equals(liveHop2.getRequestProperty("Cookie")));
+        check(liveHop1.getRequestProperty("Referer")==null&&liveHop2.getRequestProperty("Referer")==null);
+        check(liveNode4.equals(liveCrossNode.resolved()));
+        liveCrossNode.close();
+        // Live redirects to HTTP downgrade, unknown node, spoofed host, or bad path/extension fail before connection or cookie lookup.
+        for(String badTarget:new String[]{
+                "http://qxkt2.bucm.edu.cn/live/synthetic/index.m3u8",
+                "https://qxkt5.bucm.edu.cn/live/synthetic/index.m3u8",
+                "https://qxkt2.bucm.edu.cn.evil.test/live/synthetic/index.m3u8",
+                "https://qxkt2.bucm.edu.cn/vod/synthetic/index.m3u8",
+                "https://qxkt2.bucm.edu.cn/live/synthetic/key.key"}) {
+            Fake badHop=new Fake(liveNode2,new byte[0]);badHop.status=302;badHop.location=badTarget;
+            List<String> lookedUp=new ArrayList<>();
+            ClassroomMediaTransport blockedLive=new ClassroomMediaTransport(url->{
+                lookedUp.add(url);return "synthetic=node2";
+            },url->{
+                if(!badHop.getURL().equals(url))throw new AssertionError("Blocked live redirect opened: "+url);
+                return badHop;
+            },true);
+            failure("UNTRUSTED",()->blockedLive.open(liveNode2,"https://qhz.bucm.edu.cn/coursePlatform/","Synthetic",0,-1));
+            check(badHop.disconnected&&lookedUp.equals(Collections.singletonList(liveNode2)));
+        }
         // Range ignored by server: skip the prefix and cap reads to requested size.
         Fake f=new Fake(MEDIA,new byte[]{0,1,2,3,4});
         ClassroomMediaTransport t=transport(f);
