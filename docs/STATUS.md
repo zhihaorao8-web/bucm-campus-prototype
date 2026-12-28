@@ -1,6 +1,6 @@
 # 当前验证概览
 
-更新：2026-12-28。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。本页保留当前进行中工作与最近一个公开版本（0.66）验证记录，更早历史见[历史验证归档索引](#历史验证归档索引)与[归档总索引](archive/INDEX.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2026-12-28。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。本页保留当前进行中工作与0.67 与 0.66 公开版本验证记录，更早历史见[历史验证归档索引](#历史验证归档索引)与[归档总索引](archive/INDEX.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
 ## 当前总览
 
@@ -168,14 +168,19 @@
 
 | 维度 | 当前状态 |
 |---|---|
-| 最新公开发布 | Android 预发布 **小杏er `0.66 / code26`**（`v0.66@225bb13`）。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.66) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.66) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/49274933332) |
+| 最新公开发布 | Android 预发布 **小杏er `0.67 / code27`**（`v0.67@f202c87`）。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.67) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.67) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52253995630) |
 | 0.64 的主线起点 | `main@a44b0fc` 包含 Glisse 液态玻璃底栏和轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32) |
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
 
-## 0.67 发布候选
+## 0.67 发布验证
 
-2026-12-28，用户反馈本轮 0.66 真机测试包通过，授权合入主线并发布新版。未单列听音、断网恢复、自然下播等项目的实测结论。集成基线为 `f409973` 与 `d2c5119`，直播认证不读取已保存账密，教务恢复继续传递查询授权。正式双包另行验签。
+2026-12-28，用户反馈本轮 0.66 真机测试包通过，授权合入主线并发布新版。未单列听音、断网恢复、自然下播等项目的实测结论。集成基线为 `f409973` 与 `d2c5119`，直播认证不读取已保存账密，教务恢复继续传递查询授权。正式双包均已核验，详见[附件清单](releases/0.67.md)。
+
+- [PR #45](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/45) 合入后，主线 `f202c87` 与候选 `27aff84` 文件树一致。[主线 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52253995630) 的 quality 和 dual-preview 均通过。本地全量分析通过，Flutter 默认 863 通过、16 跳过，直取 24 通过。隔离 Android 原生媒体 16 项和压缩版 XLS 解析 1 项通过，随后重建正常包名双包。
+- GitHub 草稿及公开后四份附件的字节数和摘要均匹配本地。CNB 双包在本机网络匿名分段下载（各 206 + 206），摘要匹配后才切换清单。Release 与 Debug 的序号均从 3 升至 4，匿名回读与签发文件逐字节一致，验签通过。
+- 两个隔离模拟器分别从 0.66 同类型原包覆盖至 0.67，首次安装时间、深色主题保留，安装摘要匹配。切换前新版拒绝旧目标，切换后两包手动检查均显示「当前已是最新版本」。
+- 另一隔离模拟器从 0.66 正常版应用内发现新版，退后台后保留 67% 进度，继续下载并通过校验。系统授权后再次确认，完成系统覆盖安装，版本、摘要和首次安装时间核对通过，测试安装授权已恢复。未覆盖物理真机应用内升级、调试版应用内完整下载、其他网络或 0.67 发布包完整课时实播。
 
 ## 模拟器校方实播复测
 
