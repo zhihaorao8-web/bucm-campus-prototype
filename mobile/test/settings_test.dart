@@ -287,6 +287,8 @@ void main() {
     testWidgets(
       'course import waits for another click after login (page read: $pageRead)',
       (tester) async {
+        final recovery = SyntheticRecovery(tester);
+        addTearDown(() => expect(recovery.calls, isEmpty));
         final platform = CampusLoginTestPlatform();
         final previous = InAppWebViewPlatform.instance;
         InAppWebViewPlatform.instance = platform;

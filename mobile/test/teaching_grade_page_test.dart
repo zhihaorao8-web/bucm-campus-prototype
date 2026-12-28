@@ -1203,6 +1203,8 @@ void main() {
     testWidgets(
       'campus login reuses openCampusLogin with saved credential recovery false and zero auto query: ${target.name}',
       (tester) async {
+        final recovery = SyntheticRecovery(tester);
+        addTearDown(() => expect(recovery.calls, isEmpty));
         final platform = CampusLoginTestPlatform();
         final previous = InAppWebViewPlatform.instance;
         InAppWebViewPlatform.instance = platform;

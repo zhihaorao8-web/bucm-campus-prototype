@@ -51,6 +51,19 @@ class NameImportController extends fake.RecoveryController {
   final visited = <String>[];
   final played = <String>[];
   @override
+  Future<void> loadUrl({
+    required URLRequest urlRequest,
+    Uri? iosAllowingReadAccessTo,
+    WebUri? allowingReadAccessTo,
+  }) async {
+    currentUrl = urlRequest.url;
+    final params = viewParams!;
+    final web = params.controllerFromPlatform!(this);
+    params.onLoadStart!(web, currentUrl);
+    params.onLoadStop!(web, currentUrl);
+  }
+
+  @override
   dynamic getViewId() => 'synthetic-view';
   @override
   Future<WebUri?> getUrl() async =>
@@ -127,6 +140,11 @@ class NameImportController extends fake.RecoveryController {
   Map<String, Object?> sourceCourse(String id) => source(id).toJson();
 }
 
+class EmptyNameLibrary extends CapturingNameLibrary {
+  @override
+  Future<ClassroomArchive?> lookup(Course course) async => null;
+}
+
 class CapturingNameLibrary extends ClassroomLibrary {
   ClassroomArchive value = single('a');
   int saves = 0;
@@ -182,6 +200,61 @@ void main() {
     await rootBundle.loadString('assets/classroom.js');
     await rootBundle.loadString('assets/classroom-entry.js');
   });
+  for (final expired in [false, true]) {
+    testWidgets('online directory restores only catalog expired=$expired', (
+      tester,
+    ) async {
+      ClassroomSessionCache.shared.clear();
+      final recovery = SyntheticRecovery(tester);
+      final controller = NameImportController()..failSecond = false;
+      if (expired) {
+        controller.pendingState = 'authentication';
+        controller.currentUrl = WebUri(
+          'https://cas.bucm.edu.cn/cas/login?service=https%3A%2F%2Fqhz.bucm.edu.cn%2Fcc%2F',
+        );
+      }
+      final platform = PlaybackLoginPlatform(controller);
+      InAppWebViewPlatform.instance = platform;
+      final library = EmptyNameLibrary();
+      await tester.pumpWidget(
+        appearanceScope(
+          MaterialApp(
+            home: ClassroomCoursePage(
+              course: local,
+              library: library,
+              onDetails: (_) {},
+              probe: (_) async => const AccessProbe(ProbeState.available),
+            ),
+          ),
+        ),
+      );
+      Future<void> ticks(int count) async {
+        for (var i = 0; i < count; i++) {
+          await tester.pump(const Duration(seconds: 2));
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump();
+        }
+      }
+
+      await ticks(4);
+      if (expired) {
+        controller.pendingState = null;
+        controller.currentUrl = WebUri(classroomProbe);
+        await recovery.authenticate(tester, platform.login.views.single);
+      } else {
+        expect(platform.login.views, isEmpty);
+        expect(recovery.calls, isEmpty);
+      }
+      await ticks(14);
+      expect(controller.visited, ['a', 'b']);
+      expect(library.saves, 1);
+      expect(controller.played, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      ClassroomSessionCache.shared.clear();
+    });
+  }
   for (final (pending, route, outcome) in [
     ('loading', vpnEntry, 'resume'),
     ('navigate', vpnEntry, 'resume'),
@@ -208,6 +281,7 @@ void main() {
         ),
         revision: cache.revision,
       );
+      final recovery = SyntheticRecovery(tester);
       final duringPreparation =
           pending == 'play-command' || pending == 'vpn-root';
       final controller = NameImportController()
@@ -320,7 +394,9 @@ void main() {
         if (outcome == 'cancel' || outcome == 'switch-account') {
           await tester.pageBack();
         } else {
-          if (target == CampusLoginTarget.classroom) {
+          if (target == CampusLoginTarget.classroom && outcome == 'resume') {
+            await recovery.authenticate(tester, login);
+          } else if (target == CampusLoginTarget.classroom) {
             login.controller.execute = (_) => jsonEncode({'state': 'loading'});
             login.visit(target.entry);
             await ticks(1);
@@ -332,7 +408,9 @@ void main() {
           login.controller.execute = (script) => target == CampusLoginTarget.vpn
               ? true
               : jsonEncode({'state': 'catalog'});
-          login.visit(target.entry);
+          if (target != CampusLoginTarget.classroom || outcome != 'resume') {
+            login.visit(target.entry);
+          }
         }
       }
       controller.pendingState = switch (outcome) {
