@@ -71,8 +71,9 @@ class LibrarySeatQueries extends ChangeNotifier {
   LibraryBookingQuery? _verification;
 
   /// A pending write can only resume as a read of its original booking list.
-  LibraryBookingQuery? get verificationAfterLogin =>
-      needsLogin ? _verification : null;
+  LibraryBookingQuery? get pendingVerification => _verification;
+
+  LibraryBookingQuery? get verificationAfterLogin => pendingVerification;
 
   bool hasBookingsFor(LibraryBookingQuery query) =>
       bookings != null && _loadedQuery == query;
@@ -92,9 +93,7 @@ class LibrarySeatQueries extends ChangeNotifier {
   /// Only the same failed area/seat read can finish a saved-login probe.
   Object? _failedSeatRead;
   Object? get recoverableRead =>
-      needsLogin && _verification == null && _failedSeatRead == _revision
-      ? _revision
-      : null;
+      needsLogin && _failedSeatRead == _revision ? _revision : null;
 
   bool _disposed = false;
   bool loading = false,

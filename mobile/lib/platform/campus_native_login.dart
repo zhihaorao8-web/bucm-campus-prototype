@@ -197,7 +197,7 @@ class CampusNativeLogin {
     final expected = _revision;
     try {
       final saved = await channel
-          .invokeMethod<bool>('hasSaved')
+          .invokeMethod<bool>('hasReadySaved')
           .timeout(CampusLoginPolicy.asyncReadinessTimeout);
       return saved == true && expected == _revision;
     } on Exception {

@@ -609,7 +609,7 @@ void main() {
     var takeForRecoveryCalls = 0;
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (call) async {
-      if (call.method == 'hasSaved') {
+      if (call.method == 'hasReadySaved') {
         hasSavedCalls++;
         return true;
       }
@@ -702,7 +702,7 @@ void main() {
         takeForRecoveryCalls++;
         return null;
       }
-      return call.method == 'hasSaved' ? true : null;
+      return call.method == 'hasReadySaved' ? true : null;
     });
     addTearDown(
       () => messenger.setMockMethodCallHandler(CampusNativeLogin.channel, null),

@@ -219,13 +219,14 @@ final class CampusCredentialStore {
         return saved;
     }
 
-    synchronized boolean hasSaved() {
+    synchronized boolean hasSaved(boolean requireReady) {
         try {
             byte[] data = readRecord();
             if (data == null || data.length <= 2 + GCM_TAG_BYTES || data.length > CredentialRecovery.MAX_BYTES) {
                 return false;
             }
-            return keyStore().containsAlias(KEY_ALIAS);
+            return (!requireReady || CredentialRecovery.isValidReadyRecord(data, 0, data.length))
+                    && keyStore().containsAlias(KEY_ALIAS);
         } catch (Exception ignored) {
             return false;
         }

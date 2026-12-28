@@ -88,8 +88,8 @@ final class CredentialChannel implements MethodChannel.MethodCallHandler {
                 if (cleared) reply.success(null);
                 else reply.error("CREDENTIAL_CLEAR", "无法清除保存的校园账号密码", null);
             });
-            case "hasSaved" -> worker.execute(() -> {
-                boolean saved = credentials.hasSaved();
+            case "hasSaved", "hasReadySaved" -> worker.execute(() -> {
+                boolean saved = credentials.hasSaved("hasReadySaved".equals(call.method));
                 activity.runOnUiThread(() -> reply.success(saved));
             });
             case "takeForRecovery" -> {

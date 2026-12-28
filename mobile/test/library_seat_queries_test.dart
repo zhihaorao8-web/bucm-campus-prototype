@@ -975,7 +975,7 @@ void main() {
       TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
   setUp(() {
     messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (call) async {
-      return call.method == 'hasSaved' ? false : null;
+      return call.method == 'hasReadySaved' ? false : null;
     });
   });
   tearDown(() {
@@ -1828,7 +1828,7 @@ void main() {
     expect(queries.recoverableRead, isNot(same(first)));
     await queries.loadBookings(day, day, 1);
     expect(queries.recoverableRead, isNull);
-    expect(queries.verificationAfterLogin, isNull);
+    expect(queries.pendingVerification, isNull);
   });
 
   test(
@@ -1848,11 +1848,20 @@ void main() {
         page: 1,
       );
       await queries.submitReservation(confirmation, stillSelected: () => true);
-      expect(queries.verificationAfterLogin, query);
+      expect(queries.pendingVerification, query);
       expect(queries.recoverableRead, isNull);
       await queries.resetReaderForAuthentication();
       await queries.loadBookings(query.begin, query.end, 1);
-      expect(queries.verificationAfterLogin, query);
+      expect(queries.pendingVerification, query);
+      reader.onBookings = (_, _, _) async =>
+          throw LibraryReadFailure.unavailable;
+      await queries.loadBookings(query.begin, query.end, 1);
+      expect(queries.needsLogin, isFalse);
+      expect(queries.pendingVerification, query);
+      reader.onAreas = () async => throw LibraryReadFailure.login;
+      await queries.loadAreas();
+      expect(queries.recoverableRead, isNotNull);
+      expect(queries.pendingVerification, query);
       reader.onBookings = (_, _, page) async =>
           LibraryBookingPage(const [], false, page: page);
       await queries.loadBookings(query.begin, query.end, 2);
@@ -1879,7 +1888,7 @@ void main() {
       await queries.loadBookings(query.begin, query.end, 2);
       final confirmation = queries.confirmationFor(cancellationFixture);
       await queries.cancelBooking(confirmation, query);
-      expect(queries.verificationAfterLogin, query);
+      expect(queries.pendingVerification, query);
       await queries.loadBookings(query.begin, query.end, 1);
       expect(queries.canCancelBooking(cancellationFixture), isFalse);
       await queries.loadBookings(query.begin, query.end, 2);
@@ -4256,7 +4265,7 @@ void main() {
         call,
       ) async {
         credentialCalls.add(call.method);
-        return call.method == 'hasSaved' ? true : null;
+        return call.method == 'hasReadySaved' ? true : null;
       });
       addTearDown(
         () =>
@@ -4288,7 +4297,7 @@ void main() {
       view.visit(SchoolEndpoints.librarySeatHome);
       await tester.pumpAndSettle();
       expect(reads, 2);
-      expect(credentialCalls, ['hasSaved']);
+      expect(credentialCalls, ['hasReadySaved']);
       expect(find.byType(CampusLoginPage), findsNothing);
       expect(find.text('需要登录学校账号'), findsOneWidget);
       expect(reader.reserveCalls, 0);
@@ -4964,7 +4973,7 @@ void main() {
           call,
         ) async {
           switch (call.method) {
-            case 'hasSaved':
+            case 'hasReadySaved':
               hasSavedCalls++;
               return true;
             case 'takeForRecovery':
@@ -5071,7 +5080,7 @@ void main() {
       messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (
         call,
       ) async {
-        if (call.method == 'hasSaved') {
+        if (call.method == 'hasReadySaved') {
           hasSavedCalls++;
           return true;
         }
@@ -5164,7 +5173,7 @@ void main() {
       messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (
         call,
       ) async {
-        if (call.method == 'hasSaved') {
+        if (call.method == 'hasReadySaved') {
           hasSavedCalls++;
           return true;
         }
@@ -5232,7 +5241,7 @@ void main() {
           takeForRecoveryCalls++;
           return null;
         }
-        return call.method == 'hasSaved' ? true : null;
+        return call.method == 'hasReadySaved' ? true : null;
       });
 
       // 1. Interrupted reservation -> forbidden reuse -> safe retry checks bookings only.

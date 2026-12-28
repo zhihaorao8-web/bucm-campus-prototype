@@ -161,6 +161,23 @@ class _RecoveryWeb implements InAppWebViewController {
 }
 
 void main() {
+  testWidgets('paused credentials stay visible but cannot trigger recovery', (
+    tester,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (call) async {
+      calls.add(call.method);
+      return call.method == 'hasSaved';
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(CampusNativeLogin.channel, null),
+    );
+    expect(await CampusNativeLogin.hasSaved(), isTrue);
+    expect(await CampusNativeLogin.hasSavedForRecovery(), isFalse);
+    expect(calls, ['hasSaved', 'hasReadySaved']);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   test('session snapshots invalidate on change and listeners can detach', () {
     final changes = ValueNotifier(12);

@@ -1954,3 +1954,7 @@ Android构建及设备验证在后续阶段开展，真实预约和取消在本�
 - **Flutter**。`flutter analyze --no-pub` 无问题。使用 `flutter test --no-pub --concurrency=2`，图书馆查询、录播同名来源和受限 WebView 三组 133 项通过。另 17 个受影响文件涵盖登录、导航、课堂连接、播放准备、直播及设置，182 项通过、7 项直取跳过。加 `--dart-define=CAMPUS_DIRECT_CATALOG=true` 复验 API 和直取两组，25 项通过，含上述 7 项。直取组与默认组有重叠。
 - **脚本与媒体**。`node --test` 运行图书馆读写、课堂页面、入口、录播 API 与桥接六个文件，25 项通过。直播与播放器脚本另行通过。内存合成响应检查座位菜单两种返回模式，24 项通过。`javac` 编译共享传输层后运行 `ClassroomMediaTest`，模拟连接通过。
 - **范围与缺口**。`python scripts/check.py --changed --base d01cf5b --dry-run` 因未跟踪配置、文档附件及宿主测试路径扩大选测，实际按以上受影响范围执行。14 个 Dart 文件格式及 `git diff --check` 通过。`python scripts/check.py --module docs` 仍报告既有未跟踪研究稿中的 17 项。13 条 `#L数字` 行号引用被按标题检查，目标行存在。其余 4 条归档或标题引用仅在来源版本 `f409973` 有效，本分支缺失。本次修改的两个文档未报错。未做全量、构建、设备或真实学校验收，未验证自然跨天会话。
+
+## 校园登录 P3 原任务恢复
+
+- P3A 基于 6aa9fb5。隐私查询保留 hasSaved，前台恢复改用 hasReadySaved，仅检查 READY 记录结构与密钥存在性。图书馆待核对原查询独立于认证错误和新读取。登录契约、录播同名合并、图书馆查询三套合成测试 132 项通过。Android 36 与 Flutter embedding 类路径下 javac --release 17 编译凭据存储、通道、封装及测试通过，CredentialRecoveryTest 通过。未运行设备或学校登录。
