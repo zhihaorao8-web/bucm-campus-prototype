@@ -7,6 +7,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import '../config/network_policy.dart';
 import '../config/runtime_config.dart';
 import 'campus_login_navigation.dart';
+import 'session_epoch_guard.dart';
 
 /// Opt-in campus login credential pair whose string form never exposes values.
 class CampusCredentials {
@@ -32,6 +33,20 @@ class CampusCredentials {
 enum CampusNativeForm { password, sms, mobile, qr }
 
 enum CampusRecoverySubmission { unavailable, submitted, unconfirmed }
+
+/// Identifies one already paused record. Contains no school credentials.
+final class CampusRecoveryPermit {
+  CampusRecoveryPermit._(this._reservation, this._revision, this._session);
+
+  final String _reservation;
+  final int _revision;
+  final int _session;
+  bool _used = false;
+
+  bool get _current =>
+      _revision == CampusNativeLogin.revision &&
+      schoolSessionEpoch.isCurrent(_session);
+}
 
 enum CampusQrState { loading, ready, expired }
 
@@ -104,6 +119,8 @@ class CampusNativeLogin {
     0x0A,
   ];
   static int _revision = 0;
+  static bool _mutationUnconfirmed = false;
+  static bool _taking = false;
   static final _changes = ValueNotifier<int>(0);
   static Future<void>? _tail;
 
@@ -126,14 +143,19 @@ class CampusNativeLogin {
   }
 
   static Future<bool> save(CampusCredentials credentials, {int? revision}) {
-    final expected = revision ?? _revision;
+    if (revision != null && revision != _revision) return Future.value(false);
+    // Invalidate an earlier read immediately, even if this replacement is
+    // still waiting behind that read in the native queue.
+    final expected = ++_revision;
     return _enqueue(() async {
       if (expected != _revision) return false;
+      _mutationUnconfirmed = true;
       await channel.invokeMethod<void>('save', {
         'account': credentials.account,
         'password': credentials.password,
       });
       if (expected != _revision) return false;
+      _mutationUnconfirmed = false;
       _changes.value++;
       return true;
     });
@@ -151,7 +173,11 @@ class CampusNativeLogin {
     _revision++;
     // Listeners can enqueue hasSaved synchronously. It must read after clear,
     // including when the native operation only partially succeeds.
-    final clearing = _enqueue(action);
+    final clearing = _enqueue(() async {
+      _mutationUnconfirmed = true;
+      await action();
+      _mutationUnconfirmed = false;
+    });
     _changes.value++;
     return clearing;
   }
@@ -179,12 +205,38 @@ class CampusNativeLogin {
     }
   }
 
+  /// Only the page owning this attempt can attest to its matching service
+  /// return and completed challenges. Failure leaves the reservation paused.
+  static Future<bool> confirmRecovery(CampusRecoveryPermit permit) =>
+      _finishReservation(permit, 'confirmRecovery');
+
+  static Future<bool> _finishReservation(
+    CampusRecoveryPermit permit,
+    String method,
+  ) async {
+    if (permit._used || !permit._current) return false;
+    permit._used = true;
+    try {
+      return await _enqueue(() async {
+        if (!permit._current || _mutationUnconfirmed) return false;
+        final ok = await channel
+            .invokeMethod<bool>(method, {'reservation': permit._reservation})
+            .timeout(CampusLoginPolicy.asyncReadinessTimeout);
+        return ok == true && permit._current;
+      });
+    } on Exception {
+      return false;
+    }
+  }
+
   static Future<CampusRecoverySubmission> submitSavedRecovery(
     InAppWebViewController web, {
     required String address,
     required CampusLoginTarget target,
     required bool Function() isCurrent,
-    required void Function(String service) beforeSubmit,
+    bool Function()? canReleaseUnsubmitted,
+    required void Function(String service, CampusRecoveryPermit permit)
+    beforeSubmit,
   }) async {
     const unavailable = CampusRecoverySubmission.unavailable;
     if (target != CampusLoginTarget.classroom &&
@@ -192,13 +244,21 @@ class CampusNativeLogin {
       return unavailable;
     }
     final service = serviceFor(address, target);
-    if (service == null || !isCurrent()) return unavailable;
+    if (service == null || !isCurrent() || _taking) return unavailable;
 
     final expected = _revision;
+    final session = schoolSessionEpoch.capture();
+    var expired = false;
+    bool current() =>
+        !expired &&
+        expected == _revision &&
+        schoolSessionEpoch.isCurrent(session) &&
+        isCurrent();
     Map<Object?, Object?>? saved;
+    _taking = true;
     try {
       saved = await _enqueue(() {
-        if (expected != _revision || !isCurrent()) {
+        if (!current() || _mutationUnconfirmed) {
           return Future<Map<Object?, Object?>?>.value();
         }
         return channel
@@ -209,20 +269,30 @@ class CampusNativeLogin {
             .timeout(CampusLoginPolicy.asyncReadinessTimeout);
       }).timeout(CampusLoginPolicy.asyncReadinessTimeout);
     } on Exception {
+      expired = true;
       return unavailable;
+    } finally {
+      _taking = false;
     }
     final account = saved?['account'];
     final password = saved?['password'];
+    final reservation = saved?['reservation'];
+    if (reservation is! String || reservation.isEmpty) return unavailable;
+    final permit = CampusRecoveryPermit._(reservation, expected, session);
     if (account is! String ||
         account.trim().isEmpty ||
         password is! String ||
         password.isEmpty ||
-        expected != _revision ||
-        !isCurrent()) {
+        !current()) {
+      // A failed document load while the store was busy is known not to
+      // have invoked JS. Cancellation and backgrounding are not such proof.
+      if (permit._current && canReleaseUnsubmitted?.call() == true) {
+        await _finishReservation(permit, 'releaseUnsubmitted');
+      }
       return unavailable;
     }
 
-    beforeSubmit(service);
+    beforeSubmit(service, permit);
     try {
       final sent = await perform(
         web,

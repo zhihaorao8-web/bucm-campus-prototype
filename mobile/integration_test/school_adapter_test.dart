@@ -64,6 +64,8 @@ void main() {
           'takeForRecovery',
           {'address': address, 'target': target},
         );
+    Future<bool?> confirm(Object? reservation) => CampusNativeLogin.channel
+        .invokeMethod<bool>('confirmRecovery', {'reservation': reservation});
 
     // Run on an isolated install. Preserve any pre-existing credential pair.
     expect(await CampusNativeLogin.hasSaved(), isFalse);
@@ -91,7 +93,21 @@ void main() {
         final pair = await take(target, casFor(service));
         expect(pair?['account'] == credentials.account, isTrue);
         expect(pair?['password'] == credentials.password, isTrue);
+        expect(await CampusNativeLogin.hasSaved(), isTrue);
+        expect(await take('classroom', casFor(classroom)), isNull);
+        expect(await take('library', casFor(library)), isNull);
+        expect(await confirm('synthetic-wrong-id'), isFalse);
+        expect(await confirm(pair?['reservation']), isTrue);
+        expect(await confirm(pair?['reservation']), isFalse);
       }
+      final old = await take('library', casFor(library));
+      expect(await CampusNativeLogin.save(credentials), isTrue);
+      final next = await take('classroom', casFor(classroom));
+      expect(await confirm(old?['reservation']), isFalse);
+      expect(await take('library', casFor(library)), isNull);
+      await CampusNativeLogin.clear();
+      expect(await confirm(next?['reservation']), isFalse);
+      expect(await CampusNativeLogin.save(credentials), isTrue);
       // Only the dedicated, empty emulator may clear the whole WebView store.
       if (const bool.fromEnvironment('ISOLATED_LOGOUT_TEST')) {
         for (var attempt = 0; attempt < 2; attempt++) {
@@ -110,7 +126,8 @@ void main() {
     tester,
   ) async {
     const service = 'https://qhz.bucm.edu.cn/coursePlatform/';
-    final address = 'https://cas.bucm.edu.cn/cas/login'
+    final address =
+        'https://cas.bucm.edu.cn/cas/login'
         '?service=${Uri.encodeQueryComponent(service)}';
     final loaded = Completer<InAppWebViewController>();
     PlatformInAppWebViewController.debugLoggingSettings.enabled = false;
@@ -133,7 +150,8 @@ void main() {
               initialData: InAppWebViewInitialData(
                 baseUrl: WebUri(address),
                 historyUrl: WebUri(address),
-                data: '''
+                data:
+                    '''
 <!doctype html>
 <form id="loginForm" method="post" action="$address">
   <input id="un" type="text">
@@ -167,11 +185,14 @@ void main() {
         address: address,
         target: CampusLoginTarget.classroom,
         isCurrent: () => true,
-        beforeSubmit: (value) => acceptedService = value == service,
+        beforeSubmit: (value, _) => acceptedService = value == service,
       );
       expect(result, CampusRecoverySubmission.submitted);
       expect(acceptedService, isTrue);
-      expect(await web.evaluateJavascript(source: 'window.correctSubmissions'), 1);
+      expect(
+        await web.evaluateJavascript(source: 'window.correctSubmissions'),
+        1,
+      );
     } finally {
       await tester.pumpWidget(const SizedBox());
       await CampusNativeLogin.clear();
@@ -179,37 +200,44 @@ void main() {
   });
 
   testWidgets(
-      'Android parses and validates a synthetic batch without a school session',
-      (tester) async {
-    final adapter = SchoolAdapter();
-    const raw = '合成课程\n示例教师\n1-16(周)[01-02-03节]\n示例楼101室';
-    final batch = await adapter.parseDom({
-      'candidates': [
-        {'text': raw, 'day': 1, 'rowLabel': ''},
-        {'text': raw, 'day': 1, 'rowLabel': ''},
-      ]
-    }, '2026-2027-1');
-    final courses =
-        await adapter.validate(batch, '2026-2027-1', DateTime(2026, 9, 7));
-    expect(batch.count, 2);
-    expect(courses.length, 1);
-    expect(courses.single.sourceCount, 2);
-    expect(courses.single.teacher, '示例教师');
-    expect(courses.single.segments.length, 2);
-    expect(courses.single.segments.last.start, '10:30');
-    await expectLater(
+    'Android parses and validates a synthetic batch without a school session',
+    (tester) async {
+      final adapter = SchoolAdapter();
+      const raw = '合成课程\n示例教师\n1-16(周)[01-02-03节]\n示例楼101室';
+      final batch = await adapter.parseDom({
+        'candidates': [
+          {'text': raw, 'day': 1, 'rowLabel': ''},
+          {'text': raw, 'day': 1, 'rowLabel': ''},
+        ],
+      }, '2026-2027-1');
+      final courses = await adapter.validate(
+        batch,
+        '2026-2027-1',
+        DateTime(2026, 9, 7),
+      );
+      expect(batch.count, 2);
+      expect(courses.length, 1);
+      expect(courses.single.sourceCount, 2);
+      expect(courses.single.teacher, '示例教师');
+      expect(courses.single.segments.length, 2);
+      expect(courses.single.segments.last.start, '10:30');
+      await expectLater(
         adapter.validate(batch, '2026-2027-2', DateTime(2026, 9, 7)),
-        throwsA(isA<PlatformException>()));
-    await expectLater(
+        throwsA(isA<PlatformException>()),
+      );
+      await expectLater(
         adapter.validate(batch, '2026-2027-1', DateTime(2026, 9, 8)),
-        throwsA(isA<PlatformException>()));
-    // Check the native allowlist too; this fails before making any request.
-    await expectLater(
+        throwsA(isA<PlatformException>()),
+      );
+      // Check the native allowlist too; this fails before making any request.
+      await expectLater(
         SchoolAdapter.channel.invokeMethod('download', {
           'url': 'https://bucm.edu.cn.evil.example/export',
           'userAgent': '',
           'semester': '',
         }),
-        throwsA(isA<PlatformException>()));
-  });
+        throwsA(isA<PlatformException>()),
+      );
+    },
+  );
 }

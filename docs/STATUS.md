@@ -1,6 +1,6 @@
 # 当前验证概览
 
-更新：2026-12-12。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2026-12-29。当前任务见[开发进度](DEVELOPMENT_PLAN.md)及[校园登录 P2 验证](#校园登录-p2-会话协调)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
 ## 当前总览
 
@@ -1926,3 +1926,31 @@ Android构建及设备验证在后续阶段开展，真实预约和取消在本�
 | R12 | 0.26 / 4e2ba42 | 8560dbefc6f16dc4e5024e96a5d5cfeb17d45dea6a23f51ef21859e5526b4213 |
 | R13 | 0.27 / b538f9b9071aeb5ea37c8801e2da2d8382a4a939 | 3458a28503fddf94c67cc2789f727eca7c22b791ddc55ed3a57297327f439d74 |
 | R14 | 0.26 / caf4b6afd5659f67f33c6af34c75b8dfe082ad61 | d20c1dc5bd4540d3cf8c05e9b8841f96473b4783c936313c4b57e72c851092db |
+
+## 校园登录 P2 会话协调
+
+2026-12-29，基线 `codex/architecture-optimization@d01cf5b`，包含已审核而未提交的 P1。登录请求同时只打开一个页面，异业务不继承就绪结果。直连录播与图书馆在密码表单就绪后共享同一份[补登状态](ARCHITECTURE.md)。提交前原子写入暂停封装，既有密文只保留一份。提交前文档失效可在同代前台退回占用。已调用 JS 后回执丢失、密码拒绝或验证未完成均保持暂停。仅匹配本次服务回跳并确认全部验证，或本人重新授权保存有效账密后恢复一次机会。
+
+- **P2C-2 独立审计与加固修复**。基于只读审计报告修复 1 项崩溃恢复阻断缺陷及 2 项加固项：
+  - `CampusCredentialStore` 新增私有有界读取 `readRecord()`，统一经 `AtomicFile.openRead()` 触发崩溃备份恢复后再读取（上限 `CredentialRecovery.MAX_BYTES + 1`），`confirm`、`takeForRecovery`、`hasSaved` 不再在 `openRead()` 前直接探测 `getBaseFile()` 或删除文件；保留 `write` 中的 `CredentialRecovery.verifyWrite(record, file.readFully())`（B1）。
+  - `CredentialRecovery` 新增共享内层 v1 校验 `isValidReadyRecord(data, offset, length)`（版本 `READY`、长度上下界、IV `1..32`、最小密文含 16 字节 GCM tag），由 `pause` 与 `confirm` 共同复用（Minor #5）；`CredentialRecoveryTest` 补齐非法 IV 长度（`0` / `33` / `255`）、过短密文、最小与最大合法边界、越界长度、非法内层版本及非零外层标记单测。
+  - `CampusLoginCoordinator.run` 将异目标并发等待改为 `onError` 返回 `false`，确保活动流程抛错时同目标共享与槽位释放语义不变、异目标不透传异常（Minor #8）；`campus_login_contract_test.dart` 补齐活动 `open` 异步/同步抛错及 `perform` 抛 `PlatformException` 返回 `unconfirmed`（0 次退回、0 次确认）两项契约用例。
+- **UI 退回接线与用例（P2B-2）**。`campus_login_page.dart` 已接入 `canReleaseUnsubmitted`（仅限当前前台未取消未完成路由且处于 `_error != null && _web == null` 错误态），`campus_login_native_test.dart` 补齐主帧加载/HTTP 错误退回一次、取消/切后台/遮挡及 `clearSession` 不退回不提交不确认等 3 组合成用例；本轮复跑前 UI 侧已修复该测试文件内一处仅限测试的 `rootBundle` 异步时序（生产 `campus_login_page.dart` 未变）。
+- **宿主定向验证**。
+  - Java：通过 Android 36 与本机 Flutter embedding 类路径，用 `javac --release 17` 编译 `CredentialRecovery.java`、`CampusCredentialStore.java`、`CredentialChannel.java` 与 `CredentialRecoveryTest.java` 并运行 `CredentialRecoveryTest` 通过；按[独立检查](TESTING.md)执行无 Android/Flutter 依赖的 `javac --release 17` 编译并运行 `CredentialRecoveryTest` 同样通过（覆盖既有三轮占用/确认、替换与新增结构边界断言）。
+  - 格式与静态分析：20 个改动 Dart 文件 `dart format --output=none --set-exit-if-changed` 通过（`0 changed`）；`mobile/` 下 `flutter analyze --no-pub` 与 `flutter analyze --no-pub integration_test/` 均 `0` 问题。
+  - 选测与 Flutter 合成测试：`python scripts/check.py --changed --base d01cf5b --dry-run` 因未跟踪配置、研究稿及原生/测试变更扩大至全部 8 个模块，实际按 P2 定向范围使用 `flutter test --no-pub --concurrency=2` 顺序执行：
+    - 登录核心 3 套（`campus_login_contract_test.dart`、`campus_login_native_test.dart`、`campus_login_forms_test.dart`）：**72 通过 / 0 跳过 / 0 失败**（含 P2C-2 新增 2 项契约用例与 P2B-2 新增 3 组退回用例）。
+    - 受影响跨业务及 `auth-recovery` 其余 15 套（`library_seat_queries`、`library_seat_navigation`、`classroom_access`、`classroom_api_reader`、`classroom_name_merge`、`classroom_direct_import`、`classroom_page`、`classroom_read_progress`、`classroom_connection`、`classroom_recovery_page`、`classroom_coordinator`、`classroom_preparation`、`school_loading_view`、`restricted_webview`、`settings`）：**251 通过 / 7 跳过 / 0 失败**（跳过项为默认配置下的 `CAMPUS_DIRECT_CATALOG=true` 用例）。
+    - 目录直取专项 3 套（`--dart-define=CAMPUS_DIRECT_CATALOG=true`，含 `classroom_api_reader_test.dart`、`classroom_direct_import_test.dart`、`campus_login_contract_test.dart`）：**50 通过 / 0 跳过 / 0 失败**（与默认组存在重叠）。
+  - 文档与空白检查：`python scripts/check.py --module docs` 确认本次修改文档 `0` 报错，仍报告既有未跟踪研究稿中的 `17` 项（`CAMPUS_LOGIN_RESEARCH_R0_R7.md` 中 `13` 条 `#L数字` 行号引用及 `SESSION_LONGEVITY_f409973.md` 中 `4` 条来源版本 `f409973` 归档/标题引用）；`git diff --check` 通过。
+- **验证边界**。宿主检查仅覆盖纯格式封装、契约逻辑与合成替身。未在 Android 模拟器或真机上运行 Keystore、`AtomicFile` 崩溃备份恢复、设备生命周期、进程终止重启或禁网 WebView 集成测试；未访问真实学校、账号或会话；未做自然跨天验收、全量 `--all`、APK 构建、Git 提交或推送；未推进 P3。
+
+## 校园登录 P1 状态分类
+
+2026-12-29，基线 `codex/architecture-optimization@d01cf5b`。图书馆[隐藏复用](../mobile/lib/platform/library_seat_reader.dart)保留 6 秒等待，分别返回就绪、明确认证、网络异常、超时、服务不可用、拒权、未知或取消。读写保留 HTTP 401 与业务码 300 的登录分支，403 不触发登录。提交后收到不透明跳转或普通 HTML 时只查单。录播区分明确认证提示、登录路由、登录表单与普通错误。目录和媒体层只检查有限长度的 HTML，不传递响应正文。
+
+- **合成场景**。五种非认证复用异常均未打开登录页或调用 `takeForRecovery`。初次响应要求认证时可检查一次 `hasSaved`，该检查只返回有无记录。手动登录不启用保存账密恢复。预约及取消中断各只提交一次，重试按原日期和页码查单。录播直连取消后停止轮询，点播遇上游故障保留原目录，不弹登录页。
+- **Flutter**。`flutter analyze --no-pub` 无问题。使用 `flutter test --no-pub --concurrency=2`，图书馆查询、录播同名来源和受限 WebView 三组 133 项通过。另 17 个受影响文件涵盖登录、导航、课堂连接、播放准备、直播及设置，182 项通过、7 项直取跳过。加 `--dart-define=CAMPUS_DIRECT_CATALOG=true` 复验 API 和直取两组，25 项通过，含上述 7 项。直取组与默认组有重叠。
+- **脚本与媒体**。`node --test` 运行图书馆读写、课堂页面、入口、录播 API 与桥接六个文件，25 项通过。直播与播放器脚本另行通过。内存合成响应检查座位菜单两种返回模式，24 项通过。`javac` 编译共享传输层后运行 `ClassroomMediaTest`，模拟连接通过。
+- **范围与缺口**。`python scripts/check.py --changed --base d01cf5b --dry-run` 因未跟踪配置、文档附件及宿主测试路径扩大选测，实际按以上受影响范围执行。14 个 Dart 文件格式及 `git diff --check` 通过。`python scripts/check.py --module docs` 仍报告既有未跟踪研究稿中的 17 项。13 条 `#L数字` 行号引用被按标题检查，目标行存在。其余 4 条归档或标题引用仅在来源版本 `f409973` 有效，本分支缺失。本次修改的两个文档未报错。未做全量、构建、设备或真实学校验收，未验证自然跨天会话。

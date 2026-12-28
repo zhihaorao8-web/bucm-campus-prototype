@@ -81,7 +81,14 @@ python scripts/check.py --module docs --module tooling
 | L4 发布/广泛集成 | --all全量宿主回归；另外核验正常包名的双包、R8、签名、版本、精确源码与摘要，详见版本规范 |
 | 手动学校/真机 | 官方认证、完整学期/课时、水印、跨天会话与真实性能，单独授权并记录证据，不进入CI |
 
-应用测试只使用合成数据；测试通过不代表学校链路或设备验收。保存凭据桥接另在无校园账密的隔离 Android 模拟器执行 `flutter test --no-pub integration_test/school_adapter_test.dart -d <设备>`，校验 Keystore 读写、拒绝无权请求以及禁网合成 WebView 表单提交。--all也不包含APK构建、安装、仪器测试、学校访问或预览截图。旧无参数命令也不自动增加这些动作。
+应用测试只使用合成数据。补登文件格式另有独立宿主检查，在仓库根目录运行以下命令。临时文件只含合成字节，覆盖旧记录、写后不一致、重新读盘、重复确认与更换凭据，不调用 Android Keystore。
+
+```powershell
+javac --release 17 -d build/p2-classes mobile/android/app/src/main/java/cn/bucm/campus_schedule/CredentialRecovery.java mobile/android/app/src/test/java/cn/bucm/campus_schedule/CredentialRecoveryTest.java
+java -cp build/p2-classes cn.bucm.campus_schedule.CredentialRecoveryTest
+```
+
+测试通过不代表学校链路或设备验收。保存凭据桥接另在无校园账密的隔离 Android 模拟器执行 `flutter test --no-pub integration_test/school_adapter_test.dart -d <设备>`，校验 Keystore 读写、跨业务暂停与确认、拒绝无权请求以及禁网合成 WebView 表单提交。--all也不包含APK构建、安装、仪器测试、学校访问或预览截图。旧无参数命令也不自动增加这些动作。
 
 在全新、仅供合成测试的模拟器上，可从 `mobile/` 执行 `flutter test --no-pub integration_test/school_adapter_test.dart -d <模拟器> --dart-define=ISOLATED_LOGOUT_TEST=true`。附加用例会连续两次调用退出通道，清除该安装的凭据、Cookie 和 WebStorage，不在有个人数据的安装上开启。默认检查还覆盖应用信息、WebView 准备、拒绝未知链接或客户端、拒绝无效图片和四个通道的未知方法回包。
 

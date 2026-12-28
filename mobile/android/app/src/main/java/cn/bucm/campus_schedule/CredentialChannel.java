@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /** One credential generation covers both explicit deletion and school logout. */
@@ -15,23 +16,35 @@ final class CredentialChannel implements MethodChannel.MethodCallHandler {
     private final Activity activity;
     private final Executor worker;
     private final CampusCredentialStore credentials;
-    private final AtomicLong credentialGeneration = new AtomicLong();
+    private static final AtomicLong credentialGeneration = new AtomicLong();
     private volatile long recoveryForegroundGeneration;
-    private boolean recoveryResumed;
+    private volatile boolean recoveryResumed;
+    private String pendingReservation;
 
     CredentialChannel(Activity activity, Executor worker) {
         this.activity = activity;
         this.worker = worker;
-        credentials = new CampusCredentialStore(activity);
+        credentials = CampusCredentialStore.get(activity);
     }
 
     void setForeground(boolean foreground) {
         recoveryResumed = foreground;
-        if (!foreground) recoveryForegroundGeneration++;
+        if (!foreground) {
+            recoveryForegroundGeneration++;
+            pendingReservation = null;
+        }
+    }
+
+    private BooleanSupplier foregroundGuard() {
+        long generation = credentialGeneration.get();
+        long foreground = recoveryForegroundGeneration;
+        return () -> recoveryResumed && generation == credentialGeneration.get()
+                && foreground == recoveryForegroundGeneration;
     }
 
     void clear(Runnable onInvalidated, Consumer<Boolean> onCleared) {
         credentialGeneration.incrementAndGet();
+        pendingReservation = null;
         onInvalidated.run();
         worker.execute(() -> {
             boolean cleared;
@@ -50,25 +63,22 @@ final class CredentialChannel implements MethodChannel.MethodCallHandler {
     public void onMethodCall(MethodCall call, MethodChannel.Result reply) {
         switch (call.method) {
             case "save" -> {
-                final long generation = credentialGeneration.get();
+                if (!recoveryResumed) {
+                    reply.error("CREDENTIAL_STALE", "登录状态已变更，未保存校园账号密码", null);
+                    return;
+                }
+                credentialGeneration.incrementAndGet();
+                pendingReservation = null;
+                BooleanSupplier current = foregroundGuard();
                 final String account = call.argument("account");
                 final String password = call.argument("password");
                 worker.execute(() -> {
-                    if (generation != credentialGeneration.get()) {
-                        activity.runOnUiThread(() -> reply.error("CREDENTIAL_STALE", "登录状态已变更，未保存校园账号密码", null));
-                        return;
-                    }
                     try {
-                        credentials.save(account, password);
-                        if (generation != credentialGeneration.get()) {
-                            try {
-                                credentials.clear();
-                            } catch (Exception ignored) {
-                            }
-                            activity.runOnUiThread(() -> reply.error("CREDENTIAL_STALE", "登录状态已变更，未保存校园账号密码", null));
-                            return;
-                        }
-                        activity.runOnUiThread(() -> reply.success(null));
+                        credentials.save(account, password, current);
+                        activity.runOnUiThread(() -> {
+                            if (current.getAsBoolean()) reply.success(null);
+                            else reply.error("CREDENTIAL_STALE", "登录状态已变更", null);
+                        });
                     } catch (Exception ignored) {
                         activity.runOnUiThread(() -> reply.error("CREDENTIAL_SAVE", "无法保存校园账号密码", null));
                     }
@@ -89,28 +99,45 @@ final class CredentialChannel implements MethodChannel.MethodCallHandler {
                     reply.success(null);
                     return;
                 }
-                final long generation = credentialGeneration.get();
-                final long foregroundGeneration = recoveryForegroundGeneration;
+                BooleanSupplier current = foregroundGuard();
                 worker.execute(() -> {
                     CampusCredentialStore.Credentials saved = null;
-                    if (generation == credentialGeneration.get()
-                            && foregroundGeneration == recoveryForegroundGeneration) {
+                    if (current.getAsBoolean()) {
                         try {
-                            saved = credentials.read();
+                            saved = credentials.takeForRecovery(current);
                         } catch (Exception ignored) {
                             // Leave the official login form available on storage failure.
                         }
                     }
                     CampusCredentialStore.Credentials result = saved;
                     activity.runOnUiThread(() -> {
-                        if (result == null || !recoveryResumed
-                                || foregroundGeneration != recoveryForegroundGeneration
-                                || generation != credentialGeneration.get()) {
+                        if (result == null || !current.getAsBoolean()) {
                             reply.success(null);
                             return;
                         }
-                        reply.success(Map.of("account", result.account, "password", result.password));
+                        pendingReservation = result.reservation;
+                        reply.success(Map.of("account", result.account, "password", result.password,
+                                "reservation", result.reservation));
                     });
+                });
+            }
+            case "confirmRecovery", "releaseUnsubmitted" -> {
+                Object reservation = call.argument("reservation");
+                if (!recoveryResumed || pendingReservation == null
+                        || !pendingReservation.equals(reservation)) {
+                    reply.success(false);
+                    return;
+                }
+                String pending = pendingReservation;
+                pendingReservation = null;
+                BooleanSupplier current = foregroundGuard();
+                worker.execute(() -> {
+                    try {
+                        boolean confirmed = credentials.confirm(pending, current);
+                        activity.runOnUiThread(() -> reply.success(confirmed && current.getAsBoolean()));
+                    } catch (Exception ignored) {
+                        activity.runOnUiThread(() -> reply.success(false));
+                    }
                 });
             }
             default -> reply.notImplemented();
