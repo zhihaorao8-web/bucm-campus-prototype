@@ -40,7 +40,7 @@
 
 - **课堂直播四阶段优化**已通过 [PR #38](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/38) 合入 `main@827c945`，随 [0.66 预发布](releases/0.66.md)交付。
 
-- **最新公开发布**为 Android 预发布 **小杏er `0.66 / code26`**（`v0.66@225bb13`，Flutter `0.66.0+26`）。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.66) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.66) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/49274933332)
+- **最新公开发布**为 Android 预发布 **小杏er `0.67 / code27`**（`v0.67@f202c87`，Flutter `0.67.0+27`）。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.67) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.67) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52253995630)
 - **0.64 的主线起点**为 `main@a44b0fc`，已合入 Glisse 液态玻璃底栏及轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)
 - **0.63 的主线起点**为 `main@6f0451b`，已合入首轮及第二轮性能优化。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29)
 - **主线包含的既有改动**
@@ -52,7 +52,7 @@
 ## 轻新课堂直播
 
 - **已交付基线。** HTTPS 直连直播首版已随 [0.64 预发布](releases/0.64.md)合入 `main@a44b0fc`（[PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)），四阶段直播优化已随 [0.66 预发布](releases/0.66.md)合入 `main@827c945`（[PR #38](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/38)）。[已确认范围](PROJECT_BRIEF.md#轻新课堂规则) · [会话与媒体契约](CLASSROOM.md#直播接入契约) · [直播播放底层](PLAYER.md#直播播放底层) · [历史实施明细](archive/DEVELOPMENT_PLAN_HISTORY.md#轻新课堂直播历史实施记录)
-- **[0.67 发布候选](releases/0.67.md)。** 已完成直播会话恢复、四节点校验、双路校时与播放器界面适配。[模拟器校方实播复测](STATUS.md#模拟器校方实播复测)及用户反馈的真机测试通过。未逐项核实断网恢复、自然下播与人工听音。
+- **[0.67 预发布](releases/0.67.md)。** 已完成直播会话恢复、四节点校验、双路校时与播放器界面适配。[模拟器校方实播复测](STATUS.md#模拟器校方实播复测)及用户反馈的真机测试通过。未逐项核实断网恢复、自然下播与人工听音。
 
 ## 原生校园登录阶段 5：真机联调与自然跨天验收（进行中）
 
