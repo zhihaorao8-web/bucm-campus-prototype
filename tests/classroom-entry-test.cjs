@@ -33,12 +33,44 @@ assert.equal(platform.result.state, 'opening');
 assert.equal(platform.assigned[0], 'https://webvpn.bucm.edu.cn' + prefix + 'coursePlatform?synthetic-session=NEVER_EXPORT#/courseCenter/index');
 assert(!JSON.stringify(platform.result).includes('NEVER_EXPORT'));
 assert.equal(run('https://qhz.bucm.edu.cn/cc/', 'https://qhz.bucm.edu.cn/coursePlatform/').assigned[0], 'https://qhz.bucm.edu.cn/coursePlatform/');
-for (const bad of ['http://qhz.bucm.edu.cn/coursePlatform/', 'https://evil.test/coursePlatform/', 'https://qhz.bucm.edu.cn:8880/coursePlatform/', 'https://user@qhz.bucm.edu.cn/coursePlatform/', 'https://webvpn.bucm.edu.cn/https/other/coursePlatform/', 'https://qhz.bucm.edu.cn/other/']) {
+const directSupported = run('https://qhz.bucm.edu.cn/cc/', 'https://qhz.bucm.edu.cn/coursePlatform/?synthetic-session=NEVER_EXPORT#/courseCenter/index');
+assert.equal(directSupported.result.state, 'opening');
+assert.equal(directSupported.result.stage, 'platform');
+assert.equal(directSupported.result.reason, '');
+assert.equal(directSupported.clicks, 1);
+assert.deepEqual(directSupported.assigned, ['https://qhz.bucm.edu.cn/coursePlatform/?synthetic-session=NEVER_EXPORT#/courseCenter/index']);
+assert(!JSON.stringify(directSupported.result).includes('NEVER_EXPORT'));
+const directWaiting = run('https://qhz.bucm.edu.cn/cc/', resource, {label: '无关资源'});
+assert.equal(directWaiting.result.state, 'waiting');
+assert.equal(directWaiting.result.stage, 'platform');
+assert.equal(directWaiting.result.reason, 'no-entry');
+assert.equal(directWaiting.clicks, 0);
+assert.deepEqual(directWaiting.assigned, []);
+for (const bad of ['http://qhz.bucm.edu.cn/coursePlatform/', 'https://evil.test/coursePlatform/', 'https://qhz.bucm.edu.cn:8880/coursePlatform/', 'https://user@qhz.bucm.edu.cn/coursePlatform/', 'https://webvpn.bucm.edu.cn/https/other/coursePlatform/', 'https://qhz.bucm.edu.cn/other/', 'https://i.bucm.edu.cn/cc/', 'https://i.bucm.edu.cn/coursePlatform/']) {
   const result = run('https://webvpn.bucm.edu.cn' + prefix + 'cc/', bad);
   assert.equal(result.result.state, 'blocked');assert.deepEqual(result.assigned, []);
 }
 for (const page of ['https://webvpn.bucm.edu.cn.evil.test/', 'http://webvpn.bucm.edu.cn/', 'https://webvpn.bucm.edu.cn/https/other/cc/', 'https://qhz.bucm.edu.cn/coursePlatform/']) {
   const result = run(page, resource);assert.equal(result.result.state, 'untrusted');assert.equal(result.clicks, 0);
+}
+// The numeric portal is still rejected as an entry host, including unknown paths.
+for (const [page, reason] of [
+  ['https://i.bucm.edu.cn/', 'host'],
+  ['https://i.bucm.edu.cn/tp_nup/', 'host'],
+  ['https://i.bucm.edu.cn/tp_up/', 'host'],
+  ['https://i.bucm.edu.cn/cc/', 'host'],
+  ['https://i.bucm.edu.cn/tp_nup/?synthetic-session=NEVER_EXPORT', 'host'],
+  ['https://qhz.bucm.edu.cn/unknown/', 'route'],
+  ['https://qhz.bucm.edu.cn/cc/extra', 'route'],
+  ['https://qhz.bucm.edu.cn/tp_nup/', 'route'],
+]) {
+  const result = run(page, 'https://qhz.bucm.edu.cn/cc/?synthetic-session=NEVER_EXPORT', {label: '智慧教学平台', title: '数字北中医', body: '最近访问 办公系统 业务系统 其他资源'});
+  assert.equal(result.result.state, 'untrusted');
+  assert.equal(result.result.stage, '');
+  assert.equal(result.result.reason, reason);
+  assert.equal(result.clicks, 0);
+  assert.deepEqual(result.assigned, []);
+  assert(!JSON.stringify(result.result).includes('NEVER_EXPORT'));
 }
 assert.equal(run('https://webvpn.bucm.edu.cn/#/login', resource).result.state, 'authentication');
 assert.equal(run('https://webvpn.bucm.edu.cn/', resource, {password: true}).clicks, 0);

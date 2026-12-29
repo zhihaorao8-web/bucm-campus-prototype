@@ -174,8 +174,38 @@ void main() {
       ticket: connection.advance(),
     );
     expect(decision!.mode, ClassroomAccess.direct);
-    expect(probes, [classroomProbe]);
+    expect(decision.url, 'https://qhz.bucm.edu.cn/cc/');
+    expect(probes, ['https://qhz.bucm.edu.cn/cc/']);
   });
+
+  test(
+    'explicit direct uses the verified /cc/ entry without probing',
+    () async {
+      final probes = <String>[];
+      final connection = ClassroomConnectionCoordinator(
+        probe: (url) async {
+          probes.add(url);
+          return const AccessProbe(ProbeState.unavailable);
+        },
+      );
+      addTearDown(connection.dispose);
+      final direct = await connection.select(
+        ClassroomAccess.direct,
+        ticket: connection.advance(),
+      );
+      final vpn = await connection.select(
+        ClassroomAccess.vpn,
+        ticket: connection.advance(),
+      );
+      expect(direct, isNotNull);
+      expect(direct!.mode, ClassroomAccess.direct);
+      expect(direct.url, 'https://qhz.bucm.edu.cn/cc/');
+      expect(direct.url, isNot('https://i.bucm.edu.cn/tp_nup/'));
+      expect(vpn!.mode, ClassroomAccess.vpn);
+      expect(vpn.url, 'https://webvpn.bucm.edu.cn/');
+      expect(probes, isEmpty);
+    },
+  );
 
   testWidgets('replacing and disposing polls cancels stale callbacks', (
     tester,

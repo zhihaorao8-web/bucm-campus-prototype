@@ -20,7 +20,6 @@ class AccessProbe {
       state == ProbeState.available || state == ProbeState.authentication;
 }
 
-const directEntry = SchoolEndpoints.portal;
 const vpnEntry = SchoolEndpoints.vpn;
 const classroomProbe = SchoolEndpoints.classroom;
 
@@ -96,7 +95,7 @@ class AccessDecision {
   final ClassroomAccess? mode;
   final String message;
   String? get url => switch (mode) {
-    ClassroomAccess.direct => directEntry,
+    ClassroomAccess.direct => classroomProbe,
     ClassroomAccess.vpn => vpnEntry,
     _ => null,
   };
