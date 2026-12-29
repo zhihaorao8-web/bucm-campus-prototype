@@ -10,6 +10,7 @@ from scripts.flutter_sources import ANDROID_SCRIPTS, FLUTTER_SCRIPTS, JAVA_DIR, 
 MODULES = ('docs', 'schedule', 'storage', 'classroom', 'player', 'ui', 'adapter', 'tooling')
 FLUTTER_TESTS = {
     'adapter': ('schedule', 'classroom_policy', 'library_seat_navigation', 'library_seat_queries',
+                'library_seat_reuse',
                 'campus_login_contract', 'campus_login_native', 'campus_login_save_queue',
                 'teaching_exam_session', 'teaching_grade_session',
                 'teaching_fitness_session', 'restricted_webview'),

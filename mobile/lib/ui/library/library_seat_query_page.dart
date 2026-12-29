@@ -88,7 +88,10 @@ class LibrarySeatQueryPage extends StatefulWidget {
   State<LibrarySeatQueryPage> createState() => _LibrarySeatQueryPageState();
 }
 
-class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
+enum _LibraryAuthPhase { none, reusing, loginRoute }
+
+class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
+    with WidgetsBindingObserver {
   static const int _gridSegmentSize = 80;
   static const String _defaultAuthReason = '登录后自动获取座位状态';
 
@@ -107,13 +110,17 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
   LibrarySeatStatus? _statusFilter;
   LibraryReuseResult? _reuseFailure;
   String _reuseFailureReason = _defaultAuthReason;
+  int _authOpSeq = 0, _foregroundSeq = 0;
+  int? _activeAuthOp;
+  _LibraryAuthPhase _authPhase = _LibraryAuthPhase.none;
   bool _showBookings = false,
       _openingOfficial = false,
       _mapView = true,
       _started = false;
 
   DateTime _currentSchoolNow() => (widget.now ?? schoolNow)();
-  bool get _busy => _openingOfficial || _queries.submitting;
+  bool get _authOrOfficialBusy => _openingOfficial || _activeAuthOp != null;
+  bool get _busy => _authOrOfficialBusy || _queries.submitting;
   bool get _canRunNativeQueries =>
       widget.reader != null || defaultTargetPlatform == TargetPlatform.android;
   bool get _canStepBack =>
@@ -174,6 +181,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _queries = LibrarySeatQueries(
       widget.reader ?? LibrarySeatReader(),
       now: _currentSchoolNow,
@@ -198,6 +206,16 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isCurrent = ModalRoute.of(context)?.isCurrent == true;
+    if (!isCurrent) {
+      _foregroundSeq++;
+      _cancelActiveReuse(notifyUi: false);
+    }
+  }
+
+  @override
   void didUpdateWidget(covariant LibrarySeatQueryPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.tabController != widget.tabController) {
@@ -207,11 +225,28 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
         onOpenOfficial: _tabOfficialCallback,
       );
     }
+    if (!widget.active || widget.demo) {
+      if (oldWidget.active || !oldWidget.demo) {
+        _foregroundSeq++;
+      }
+      _cancelActiveReuse(notifyUi: false);
+    }
     _maybeLazyStart();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      _foregroundSeq++;
+      _cancelActiveReuse(notifyUi: true);
+    }
+  }
+
+  @override
   void dispose() {
+    _foregroundSeq++;
+    _abandonAuth();
+    WidgetsBinding.instance.removeObserver(this);
     widget.tabController?._detach(_tabRefreshCallback);
     _stopSessionListener();
     _searchController.dispose();
@@ -219,7 +254,33 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     super.dispose();
   }
 
+  void _resetReaderForReuseCancellation() {
+    unawaited(
+      _queries.resetReaderForAuthentication().catchError((Object _) {}),
+    );
+  }
+
+  void _cancelActiveReuse({required bool notifyUi}) {
+    if (_authPhase != _LibraryAuthPhase.reusing) return;
+    _authOpSeq++;
+    _activeAuthOp = null;
+    _authPhase = _LibraryAuthPhase.none;
+    if (notifyUi && mounted) {
+      setState(() {});
+    }
+    _resetReaderForReuseCancellation();
+  }
+
+  void _abandonAuth() {
+    if (_activeAuthOp == null && _authPhase == _LibraryAuthPhase.none) return;
+    _authOpSeq++;
+    _activeAuthOp = null;
+    _authPhase = _LibraryAuthPhase.none;
+  }
+
   void _sessionCleared() {
+    _foregroundSeq++;
+    _abandonAuth();
     _searchController.clear();
     if (mounted) {
       setState(() {
@@ -267,7 +328,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     }
     final revision = schoolSessionEpoch.capture();
     await _queries.loadAreas();
-    if (!mounted || _showBookings || _openingOfficial) return;
+    if (!mounted || _showBookings || _authOrOfficialBusy) return;
     if (_queries.needsLogin) {
       if (recover) await _recoverRead(revision);
       return;
@@ -310,7 +371,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     );
     if (!mounted ||
         _showBookings ||
-        _openingOfficial ||
+        _authOrOfficialBusy ||
         _level != LibrarySelectionLevel.areaSeats ||
         _area?.id != targetArea.id ||
         _date != date) {
@@ -448,18 +509,25 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     }
   }
 
-  bool get _canRecoverRead {
+  bool get _isForegroundLifecycle {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
-    return mounted &&
-        widget.active &&
-        !widget.demo &&
-        defaultTargetPlatform == TargetPlatform.android &&
-        ModalRoute.of(context)?.isCurrent == true &&
-        (lifecycle == null || lifecycle == AppLifecycleState.resumed);
+    return lifecycle == null || lifecycle == AppLifecycleState.resumed;
   }
+
+  bool get _isForegroundActiveRoute =>
+      mounted &&
+      widget.active &&
+      !widget.demo &&
+      ModalRoute.of(context)?.isCurrent == true &&
+      _isForegroundLifecycle;
+
+  bool get _canRecoverRead =>
+      _isForegroundActiveRoute &&
+      defaultTargetPlatform == TargetPlatform.android;
 
   Future<void> _recoverRead(int revision) async {
     final read = _queries.recoverableRead;
+    final foregroundSeq = _foregroundSeq;
     if (!_canRecoverRead ||
         !schoolSessionEpoch.isCurrent(revision) ||
         read == null) {
@@ -467,6 +535,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     }
     if (!await CampusNativeLogin.hasSavedForRecovery() ||
         !_canRecoverRead ||
+        foregroundSeq != _foregroundSeq ||
         read != _queries.recoverableRead ||
         !schoolSessionEpoch.isCurrent(revision)) {
       return;
@@ -513,24 +582,28 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     bool automatic = false,
   }) async {
     if (_busy || _queries.loading) return;
+    if (automatic ? !_canRecoverRead : !_isForegroundActiveRoute) return;
+    final op = ++_authOpSeq;
     final revision = schoolSessionEpoch.capture();
     final verification = automatic ? null : _queries.pendingVerification;
     bool current() =>
-        mounted &&
+        _activeAuthOp == op &&
         schoolSessionEpoch.isCurrent(revision) &&
-        (!automatic || _canRecoverRead);
+        (automatic ? _canRecoverRead : _isForegroundActiveRoute);
 
     setState(() {
-      _openingOfficial = true;
+      _activeAuthOp = op;
+      _authPhase = _LibraryAuthPhase.reusing;
       _reuseFailure = null;
     });
     var signedIn = false;
+    var shouldResume = false;
     LibraryReuseResult? reuseFailure;
     try {
       await _queries.resetReaderForAuthentication();
       if (!current()) return;
       final reuse = await _queries.tryReuseCampusSession();
-      if (!mounted || !current()) return;
+      if (!current()) return;
       switch (reuse) {
         case LibraryReuseResult.ready:
           signedIn = true;
@@ -539,6 +612,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
           final canRecover =
               automatic || await CampusNativeLogin.hasSavedForRecovery();
           if (!current()) return;
+          _authPhase = _LibraryAuthPhase.loginRoute;
           signedIn = await _openLibraryLogin(
             reason: reason,
             recoverSavedCredentials: canRecover,
@@ -555,39 +629,57 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     } on Exception {
       return;
     } finally {
-      if (mounted) {
+      if (_activeAuthOp == op) {
         final stillCurrent = current();
-        setState(() {
-          _openingOfficial = false;
-          if (stillCurrent && reuseFailure != null) {
-            _reuseFailure = reuseFailure;
-            _reuseFailureReason = reason;
-          }
-          if (signedIn && stillCurrent) {
-            _started = true;
-            _selected = null;
-          }
-        });
+        _activeAuthOp = null;
+        _authPhase = _LibraryAuthPhase.none;
+        shouldResume = signedIn && stillCurrent;
+        if (mounted) {
+          setState(() {
+            if (stillCurrent && reuseFailure != null) {
+              _reuseFailure = reuseFailure;
+              _reuseFailureReason = reason;
+            }
+            if (shouldResume) {
+              _started = true;
+              _selected = null;
+            }
+          });
+        }
       }
     }
-    if (!mounted || !signedIn || !current()) return;
+    if (!shouldResume ||
+        !mounted ||
+        _authOpSeq != op ||
+        !schoolSessionEpoch.isCurrent(revision) ||
+        !(automatic ? _canRecoverRead : _isForegroundActiveRoute)) {
+      return;
+    }
     await _resumeAfterLogin(verification);
   }
 
   Future<void> _authenticateManual({String reason = _defaultAuthReason}) async {
     if (_busy || _queries.loading) return;
+    if (!_isForegroundActiveRoute) return;
+    final op = ++_authOpSeq;
     final revision = schoolSessionEpoch.capture();
     final verification = _queries.pendingVerification;
-    bool current() => mounted && schoolSessionEpoch.isCurrent(revision);
+    bool current() =>
+        _activeAuthOp == op &&
+        schoolSessionEpoch.isCurrent(revision) &&
+        _isForegroundActiveRoute;
 
     setState(() {
-      _openingOfficial = true;
+      _activeAuthOp = op;
+      _authPhase = _LibraryAuthPhase.reusing;
       _selected = null;
     });
     var signedIn = false;
+    var shouldResume = false;
     try {
       await _queries.resetReaderForAuthentication();
       if (!current()) return;
+      _authPhase = _LibraryAuthPhase.loginRoute;
       signedIn = await _openLibraryLogin(
         reason: reason,
         recoverSavedCredentials: false,
@@ -595,18 +687,28 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
     } on Exception {
       return;
     } finally {
-      if (mounted) {
+      if (_activeAuthOp == op) {
         final stillCurrent = current();
-        setState(() {
-          _openingOfficial = false;
-          if (signedIn && stillCurrent) {
-            _reuseFailure = null;
-            _started = true;
-          }
-        });
+        _activeAuthOp = null;
+        _authPhase = _LibraryAuthPhase.none;
+        shouldResume = signedIn && stillCurrent;
+        if (mounted) {
+          setState(() {
+            if (shouldResume) {
+              _reuseFailure = null;
+              _started = true;
+            }
+          });
+        }
       }
     }
-    if (!mounted || !signedIn || !current()) return;
+    if (!shouldResume ||
+        !mounted ||
+        _authOpSeq != op ||
+        !schoolSessionEpoch.isCurrent(revision) ||
+        !_isForegroundActiveRoute) {
+      return;
+    }
     await _resumeAfterLogin(verification);
   }
 
@@ -1374,9 +1476,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage> {
               ),
               const SizedBox(height: AppSpace.sm),
               const LibraryCampusNetworkNotice(),
-              if (_queries.loading ||
-                  _queries.submitting ||
-                  _openingOfficial) ...[
+              if (_queries.loading || _busy) ...[
                 const SizedBox(height: AppSpace.sm),
                 const ClipRRect(
                   borderRadius: BorderRadius.all(Radius.circular(4)),
