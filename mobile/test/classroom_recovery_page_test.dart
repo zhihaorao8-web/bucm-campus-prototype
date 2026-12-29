@@ -4,8 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:campus_schedule/config/classroom_limits.dart';
+import 'package:campus_schedule/config/network_policy.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/classroom_access.dart';
+import 'package:campus_schedule/platform/restricted_webview.dart';
 import 'package:campus_schedule/ui/classroom/classroom_course_page.dart';
 import 'support/sample_course.dart';
 import 'support/memory_classroom_library.dart';
@@ -21,10 +24,23 @@ class RecoveryController extends PlatformInAppWebViewController {
   String snapshotState = 'navigate';
   Map<String, dynamic>? snapshotData;
   Completer<dynamic>? snapshotPending;
+  Completer<dynamic>? entryPending;
+  bool autoCreate = true;
+  bool autoFireLoad = true;
   bool created = false;
+  int reloads = 0;
+  bool failReload = false;
+  Completer<void>? reloadPending;
   PlatformInAppWebViewWidgetCreationParams? viewParams;
   int reads = 0;
   final commands = <String>[];
+  @override
+  Future<void> reload() async {
+    reloads++;
+    if (failReload) throw StateError('synthetic reload failure');
+    if (reloadPending != null) return reloadPending!.future;
+  }
+
   @override
   Future<dynamic> evaluateJavascript({
     required String source,
@@ -38,6 +54,7 @@ class RecoveryController extends PlatformInAppWebViewController {
       if (snapshotPending != null) return snapshotPending!.future;
       return jsonEncode(snapshotData ?? {'state': snapshotState});
     }
+    if (entryPending != null) return entryPending!.future;
     return jsonEncode({
       'state': state,
       'stage': 'portal',
@@ -67,12 +84,14 @@ class RecoveryView extends PlatformInAppWebViewWidget {
   @override
   Widget build(BuildContext context) {
     controller.viewParams = params;
-    if (!controller.created) {
+    if (!controller.created && controller.autoCreate) {
       controller.created = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final web = params.controllerFromPlatform!(controller);
         params.onWebViewCreated?.call(web);
-        params.onLoadStop?.call(web, WebUri(vpnEntry));
+        if (controller.autoFireLoad) {
+          params.onLoadStop?.call(web, WebUri(vpnEntry));
+        }
       });
     }
     return const Text('合成学校页面');
@@ -98,10 +117,16 @@ void main() {
     ProbeEndpoint? probe,
     bool bulk = true,
     double textScale = 1,
+    bool autoCreate = true,
+    bool autoFireLoad = true,
+    void Function(RecoveryController)? configure,
   }) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     ClassroomSessionCache.shared.clear();
-    final controller = RecoveryController();
+    final controller = RecoveryController()
+      ..autoCreate = autoCreate
+      ..autoFireLoad = autoFireLoad;
+    configure?.call(controller);
     InAppWebViewPlatform.instance = RecoveryPlatform(controller);
     final course = Course.fromJson(
       sample().toJson()..['dataSource'] = 'school',
@@ -451,4 +476,300 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
   });
+
+  for (final bulk in [true, false]) {
+    testWidgets(
+      'missing initial load callback falls back once and unlocks retry bulk=$bulk',
+      (tester) async {
+        final controller = await open(
+          tester,
+          direct: true,
+          bulk: bulk,
+          autoCreate: false,
+          autoFireLoad: false,
+        );
+        expect(find.text('正在连接学校'), findsOneWidget);
+        expect(
+          controller.viewParams!.initialUrlRequest!.url.toString(),
+          classroomProbe,
+        );
+
+        await tester.pump(
+          ClassroomLimits.documentTimeout + const Duration(seconds: 1),
+        );
+        await tester.pump();
+        expect(
+          controller.viewParams!.initialUrlRequest!.url.toString(),
+          SchoolEndpoints.classroomCourses,
+        );
+        expect(find.textContaining('专用课程入口'), findsOneWidget);
+
+        await tester.pump(
+          ClassroomLimits.documentTimeout + const Duration(seconds: 1),
+        );
+        await tester.pump();
+        expect(
+          controller.viewParams!.initialUrlRequest!.url.toString(),
+          SchoolEndpoints.classroomCourses,
+        );
+        expect(find.textContaining('学校页面加载超时'), findsOneWidget);
+
+        final openButton = find.text('打开学校页面');
+        await tester.ensureVisible(openButton);
+        await tester.tap(openButton);
+        await tester.pump();
+        expect(find.text('学校官方页面'), findsOneWidget);
+        final refreshButton = tester.widget<IconButton>(
+          find.byWidgetPredicate(
+            (widget) => widget is IconButton && widget.tooltip == '继续导入',
+          ),
+        );
+        expect(refreshButton.onPressed, isNotNull);
+
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final hangEntry in [false, true]) {
+    testWidgets(
+      'hung script after load-stop times out and ignores late reply hangEntry=$hangEntry',
+      (tester) async {
+        final stuck = Completer<dynamic>();
+        final controller = await open(
+          tester,
+          direct: false,
+          configure: (c) {
+            c.snapshotState = 'navigate';
+            if (hangEntry) {
+              c.entryPending = stuck;
+            } else {
+              c.snapshotPending = stuck;
+            }
+          },
+        );
+        await tick(tester, 10);
+        expect(find.textContaining('读取学校页面响应超时'), findsOneWidget);
+
+        final openButton = find.text('打开学校页面');
+        await tester.ensureVisible(openButton);
+        await tester.tap(openButton);
+        await tester.pump();
+        final refreshButton = tester.widget<IconButton>(
+          find.byWidgetPredicate(
+            (widget) => widget is IconButton && widget.tooltip == '继续导入',
+          ),
+        );
+        expect(refreshButton.onPressed, isNotNull);
+
+        controller.snapshotPending = null;
+        controller.entryPending = null;
+        stuck.complete(
+          jsonEncode(
+            hangEntry
+                ? {'state': 'opening', 'stage': 'portal'}
+                : {'state': 'catalog', 'courses': <Object>[]},
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(find.textContaining('读取学校页面响应超时'), findsOneWidget);
+        expect(find.textContaining('当前页面没有该学期的课程'), findsNothing);
+
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'title and history event storm does not starve polling or reset stage budget',
+    (tester) async {
+      final controller = await open(
+        tester,
+        direct: false,
+        configure: (c) => c.state = 'waiting',
+      );
+      final params = controller.viewParams!;
+      final web = params.controllerFromPlatform!(controller);
+      for (var i = 0; i < 70; i++) {
+        params.onTitleChanged?.call(web, '智慧教学平台 $i');
+        params.onUpdateVisitedHistory?.call(web, WebUri(vpnEntry), false);
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump();
+      }
+      expect(controller.reads, greaterThan(0));
+      expect(find.textContaining('尚未从 WebVPN 进入教学平台'), findsOneWidget);
+      expect(find.text('继续导入'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'repeated redirect cycles recover dedicated route once then time out',
+    (tester) async {
+      final controller = await open(tester, direct: true, autoFireLoad: false);
+      var params = controller.viewParams!;
+      var web = params.controllerFromPlatform!(controller);
+      for (var i = 0; i < 6; i++) {
+        params.onLoadStart!(web, WebUri(classroomProbe));
+        await tester.pump(const Duration(milliseconds: 200));
+        if (i < 5) {
+          params.onLoadStop!(web, WebUri(classroomProbe));
+          await tester.pump(const Duration(milliseconds: 200));
+          params.onLoadStart!(
+            web,
+            WebUri('https://cas.bucm.edu.cn/cas/login?service=synthetic'),
+          );
+          await tester.pump(const Duration(milliseconds: 200));
+        }
+      }
+      await tester.pump();
+      expect(
+        controller.viewParams!.initialUrlRequest!.url.toString(),
+        SchoolEndpoints.classroomCourses,
+      );
+
+      params = controller.viewParams!;
+      web = params.controllerFromPlatform!(controller);
+      for (var i = 0; i < 10; i++) {
+        params.onLoadStart!(web, WebUri(SchoolEndpoints.classroomCourses));
+        await tester.pump(const Duration(milliseconds: 200));
+        if (i < 9) {
+          params.onLoadStop!(web, WebUri(SchoolEndpoints.classroomCourses));
+          await tester.pump(const Duration(milliseconds: 200));
+        }
+      }
+      await tester.pump();
+      expect(find.textContaining('学校页面加载超时'), findsOneWidget);
+      expect(find.text('继续导入'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'silent reload after timeout and resume after background both converge',
+    (tester) async {
+      final controller = await open(
+        tester,
+        direct: false,
+        autoFireLoad: false,
+        configure: (c) => c.snapshotState = 'loading',
+      );
+      await tick(tester, 17);
+      expect(find.textContaining('学校页面加载超时'), findsOneWidget);
+
+      final retryButton = find.text('继续导入');
+      await tester.ensureVisible(retryButton);
+      await tester.tap(retryButton);
+      await tester.pump();
+      expect(controller.reloads, 1);
+      expect(find.textContaining('正在重新加载学校页面'), findsOneWidget);
+
+      await tick(tester, 17);
+      expect(find.textContaining('学校页面加载超时'), findsOneWidget);
+      expect(find.text('继续导入'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('继续导入'));
+      await tester.tap(find.text('继续导入'));
+      await tester.pump();
+      expect(controller.reloads, 2);
+      expect(find.textContaining('正在重新加载学校页面'), findsOneWidget);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tick(tester, 17);
+      expect(find.textContaining('学校页面加载超时'), findsNothing);
+      expect(find.textContaining('课程数据读取超时'), findsNothing);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tick(tester, 17);
+      expect(find.textContaining('课程数据读取超时'), findsOneWidget);
+      expect(find.text('继续导入'), findsOneWidget);
+      await tick(tester, 18);
+      expect(find.textContaining('学校页面加载超时'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('WebView gate failure clears busy state and allows retry', (
+    tester,
+  ) async {
+    debugResetWebViewDebuggingGuard();
+    debugWebViewPrepareHandler = () async =>
+        throw PlatformException(code: 'WEBVIEW_PREPARE');
+    addTearDown(() async {
+      debugResetWebViewDebuggingGuard();
+      debugWebViewPrepareHandler = () async {};
+      await ensureWebViewDebuggingDisabled();
+    });
+
+    final controller = await open(tester, direct: true, autoFireLoad: false);
+    await tester.pump();
+    expect(controller.created, isFalse);
+    expect(find.textContaining('学校网页组件未能初始化'), findsOneWidget);
+    expect(find.text('继续导入'), findsOneWidget);
+
+    debugWebViewPrepareHandler = () async {};
+    await tester.ensureVisible(find.text('继续导入'));
+    await tester.tap(find.text('继续导入'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump();
+    }
+    expect(controller.created, isTrue);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'manual direct access menu opens classroomProbe and keeps school page visible',
+    (tester) async {
+      final controller = await open(
+        tester,
+        failure: ProbeState.unavailable,
+        autoFireLoad: false,
+      );
+      final openButton = find.text('打开学校页面');
+      await tester.ensureVisible(openButton);
+      await tester.tap(openButton);
+      await tester.pump();
+      await tester.pump();
+      expect(
+        controller.viewParams!.initialUrlRequest!.url.toString(),
+        vpnEntry,
+      );
+
+      await tester.tap(find.byTooltip('学校访问方式'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('数字北中医（直接访问）'));
+      await tester.pump();
+      await tester.pump();
+      expect(
+        controller.viewParams!.initialUrlRequest!.url.toString(),
+        classroomProbe,
+      );
+      expect(find.text('学校官方页面'), findsOneWidget);
+      expect(find.textContaining('当前页面不属于已支持的学校入口路径'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

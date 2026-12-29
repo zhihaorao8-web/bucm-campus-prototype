@@ -65,6 +65,8 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
         unawaited(fallbackToVpn());
         return NavigationActionPolicy.CANCEL;
       }
+      tab.cancelTimers();
+      _cancelPoll();
       _updatePage(() {
         loading = false;
         busy = false;
@@ -72,6 +74,9 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
         message = _liveCourseCenter
             ? '已阻止离开 HTTPS 直连课程中心的跳转。'
             : '已阻止非学校或非 HTTPS 跳转，请切换学校 WebVPN。';
+        if (bulk) {
+          importProgress.update(importIndex, ImportTaskStatus.failed, message);
+        }
       });
     }
     return allowed
@@ -84,7 +89,8 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
     tab.loadTimedOut = false;
     if (mounted && tabs.isNotEmpty && tabs[active] == tab) {
       connection.advance();
-      connection.cancelPoll();
+      _cancelPoll();
+      _probingTicket = null;
       _updatePage(() => loading = true);
       if (_liveCourseCenter) {
         armPageLoadTimeout(tab);
@@ -103,7 +109,7 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
         tab.purpose != ClassroomTabPurpose.playback) {
       // Read the committed document without waiting for
       // every stylesheet/image/analytics request to end.
-      scheduleRead(tab, restart: true);
+      scheduleRead(tab, coalesce: true);
     }
   }
 
@@ -111,10 +117,9 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
     if (mounted && tabs.isNotEmpty && tabs[active] == tab) {
       tab.loadTimer?.cancel();
       tab.loadTimer = null;
-      tab.ccLoads = 0;
       if (tab.loadTimedOut) return;
       _updatePage(() => loading = false);
-      scheduleRead(tab, restart: true);
+      scheduleRead(tab, coalesce: true);
     }
   }
 
@@ -123,7 +128,7 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
         tabs.isNotEmpty &&
         tabs[active] == tab &&
         tab.purpose != ClassroomTabPurpose.playback) {
-      scheduleRead(tab, restart: true);
+      scheduleRead(tab, coalesce: true);
     }
   }
 
@@ -132,7 +137,7 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
         tabs.isNotEmpty &&
         tabs[active] == tab &&
         tab.purpose == ClassroomTabPurpose.browse) {
-      scheduleRead(tab, restart: true);
+      scheduleRead(tab, coalesce: true);
     }
   }
 
@@ -167,11 +172,38 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
 
   void onTrustFailure(ClassroomSchoolTab tab) {
     if (mounted && tabs.contains(tab) && tabs[active] == tab) {
+      tab.cancelTimers();
+      _cancelPoll();
+      connection.advance();
+      tab.loadTimedOut = true;
       _updatePage(() {
         loading = false;
         busy = false;
         connectionPhase = ClassroomConnectionPhase.failed;
         message = '学校连接证书校验失败，已停止加载。';
+        if (bulk) {
+          importProgress.update(importIndex, ImportTaskStatus.failed, message);
+        }
+      });
+    }
+  }
+
+  void onGateError(ClassroomSchoolTab tab, Object error) {
+    if (mounted && tabs.contains(tab) && tabs[active] == tab) {
+      tab.cancelTimers();
+      _cancelPoll();
+      connection.advance();
+      tab.loadTimedOut = true;
+      _updatePage(() {
+        loading = false;
+        busy = false;
+        connectionPhase = ClassroomConnectionPhase.failed;
+        message = _liveCourseCenter
+            ? '官方课程中心初始化失败，可返回课程后重试。'
+            : '学校网页组件未能初始化，请点击继续导入或重新连接。';
+        if (bulk) {
+          importProgress.update(importIndex, ImportTaskStatus.failed, message);
+        }
       });
     }
   }
@@ -199,6 +231,10 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
         unawaited(fallbackToVpn());
         return;
       }
+      tab.cancelTimers();
+      _cancelPoll();
+      connection.advance();
+      tab.loadTimedOut = true;
       _updatePage(() {
         loading = false;
         busy = false;
@@ -206,6 +242,9 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
         message = _liveCourseCenter
             ? '官方课程中心未能加载，可返回课程后重试。'
             : '学校页面未能加载，请检查网络或切换 WebVPN。';
+        if (bulk) {
+          importProgress.update(importIndex, ImportTaskStatus.failed, message);
+        }
       });
     }
   }

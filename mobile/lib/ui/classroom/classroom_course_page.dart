@@ -117,6 +117,14 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       loading = false,
       rememberedAttempted = false,
       manualWeb = false;
+  bool _pollArmed = false;
+  int? _probingTicket;
+
+  void _cancelPoll() {
+    _pollArmed = false;
+    connection.cancelPoll();
+  }
+
   String? entry, message;
   ClassroomConnectionPhase connectionPhase = ClassroomConnectionPhase.idle;
   ClassroomConnectionStatus get connectionStatus =>
@@ -273,47 +281,53 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       await connect();
       return;
     }
+    final tab = ClassroomSchoolTab(
+      purpose: ClassroomTabPurpose.browse,
+      retained: workspace.view,
+    )..dedicatedTarget = dedicatedClassroomEntry(workspace.entry);
     setState(() {
       entry = workspace.entry;
       active = recordTab = catalogTab = 0;
       selected = null;
       needsCatalog = true;
       busy = true;
-      loading = false;
+      loading = true;
       connectionPhase = ClassroomConnectionPhase.reading;
       showWeb = true;
-      tabs.add(
-        ClassroomSchoolTab(
-          purpose: ClassroomTabPurpose.browse,
-          retained: workspace.view,
-        ),
-      );
+      tabs.add(tab);
       message = '正在读取学校课程目录…';
     });
+    if (mounted && foreground && tabs.isNotEmpty && tabs[active] == tab) {
+      armPageLoadTimeout(tab);
+    }
   }
 
   Future<void> nextImport(ClassroomSchoolTab tab) async {
     if (!mounted || !tabs.contains(tab)) return;
     collection.reset();
     if (!bulk) {
+      tab.cancelTimers();
+      _cancelPoll();
       setState(() {
         recordings = archive!.pages.first;
         selected = recordings!.course;
-        busy = showWeb = manualWeb = false;
+        busy = loading = showWeb = manualWeb = false;
         connectionPhase = ClassroomConnectionPhase.updated;
         message = null;
       });
       return;
     }
     if (!queue.advance()) {
+      tab.cancelTimers();
       setState(() {
         busy = false;
+        loading = false;
         showWeb = false;
         manualWeb = false;
         message = null;
         connectionPhase = ClassroomConnectionPhase.updated;
       });
-      connection.cancelPoll();
+      _cancelPoll();
       return;
     }
     setState(() {
@@ -562,7 +576,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       ?..removeListener(_liveChanged)
       ..dispose();
     for (final tab in tabs) {
-      tab.loadTimer?.cancel();
+      tab.cancelTimers();
     }
     courseController.dispose();
     final index = recordTab;
@@ -622,7 +636,11 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       // still open the fixed official HTTPS entry with normal TLS validation.
       await connect(ClassroomAccess.vpn, true);
     } else {
+      final tab = tabs[active];
       setState(() => manualWeb = authVisible = showWeb = true);
+      if (loading && !tab.loadTimedOut && tab.loadTimer == null) {
+        armPageLoadTimeout(tab);
+      }
     }
   }
 
@@ -662,6 +680,8 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     automaticEntry = !liveCourseCenter;
     automaticPath = mode == ClassroomAccess.automatic;
     final ticket = courseController.reconnect();
+    _pollArmed = false;
+    _probingTicket = null;
     setState(() {
       // A new selection must not display or keep callbacks from the old login.
       showWeb = loading = manualWeb = false;
@@ -679,6 +699,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       return;
     }
     _probeTicket = null;
+    ClassroomSchoolTab? createdTab;
     setState(() {
       tabs.clearTabs(cache);
       catalog = null;
@@ -692,7 +713,6 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
           decision.mode == ClassroomAccess.direct;
       entry = switch ((mode, decision.mode)) {
         _ when liveCourseCenter => SchoolEndpoints.classroomCourses,
-        (ClassroomAccess.automatic, ClassroomAccess.direct) => classroomProbe,
         (ClassroomAccess.direct, _) when pending?.loginAttempted == true =>
           SchoolEndpoints.classroomCourses,
         _ => decision.url,
@@ -704,9 +724,20 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       busy = showWeb && !liveCourseCenter;
       loading = showWeb;
       if (showWeb) {
-        tabs.add(ClassroomSchoolTab(purpose: ClassroomTabPurpose.browse));
+        createdTab = ClassroomSchoolTab(purpose: ClassroomTabPurpose.browse)
+          ..dedicatedTarget = liveCourseCenter
+              ? null
+              : dedicatedClassroomEntry(entry!);
+        tabs.add(createdTab!);
       }
     });
+    if (createdTab != null &&
+        mounted &&
+        foreground &&
+        tabs.isNotEmpty &&
+        tabs[active] == createdTab) {
+      armPageLoadTimeout(createdTab!);
+    }
   }
 
   Future<bool> fallbackToVpn() async {
@@ -737,6 +768,11 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       connection.advance();
       TestDiagnostics.shared.record(TestEvent.authenticationNeeded);
     }
+    tab.cancelTimers();
+    tab.ccLoads = 0;
+    tab.loadCycles = 0;
+    tab.dedicatedTarget = null;
+    tab.advancing = false;
     authVisible = true;
     fetchedAt = null;
     freshReadPending = false;
@@ -810,7 +846,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     }
 
     if (!mounted) return;
-    connection.cancelPoll();
+    _cancelPoll();
     bool available;
     try {
       available = await courseController.login(
@@ -835,7 +871,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       }
     } else {
       connection.advance();
-      connection.cancelPoll();
+      _cancelPoll();
       setState(() {
         busy = false;
         loading = false;
@@ -854,7 +890,8 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     courseController.cancelPlayback();
     courseController.forgetDocument();
     connection.advance();
-    connection.cancelPoll();
+    _cancelPoll();
+    _probingTicket = null;
     setState(() {
       playbackButton = null;
       tabs.clearTabs(cache);
@@ -896,7 +933,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
         ? ClassroomAccess.vpn
         : ClassroomAccess.direct;
     connection.advance();
-    connection.cancelPoll();
+    _cancelPoll();
     TestDiagnostics.shared.record(TestEvent.authenticationNeeded);
     setState(() {
       tabs.clearTabs(cache);
@@ -945,8 +982,16 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
   }
 
   Future<Map<String, dynamic>> advanceEntry(ClassroomSchoolTab tab) async {
-    if (!automaticEntry || tab.navigationStopped || tab.advancing) {
-      return {'state': 'waiting'};
+    final web = tab.controller;
+    if (web == null ||
+        !automaticEntry ||
+        tab.navigationStopped ||
+        tab.advancing) {
+      return {
+        'state': 'waiting',
+        if (readProgress.stage == ClassroomReadStage.platform)
+          'stage': 'platform',
+      };
     }
     if (tab.entryHops >= ClassroomLimits.entryHops) {
       tab.navigationStopped = true;
@@ -954,7 +999,9 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     }
     tab.advancing = true;
     try {
-      final data = await scripts.entry(tab.controller!);
+      final data = await scripts
+          .entry(web)
+          .timeout(ClassroomLimits.requestTimeout);
       final state = data['state'] as String;
       if (state == 'opening') {
         tab.entryHops++;
@@ -963,19 +1010,38 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       }
       if (state == 'blocked') tab.navigationStopped = true;
       return Map<String, dynamic>.from(data);
+    } on TimeoutException {
+      tab.advancing = false;
+      rethrow;
     } catch (_) {
       tab.advancing = false;
-      return {'state': 'waiting'};
+      return {
+        'state': 'waiting',
+        if (readProgress.stage == ClassroomReadStage.platform)
+          'stage': 'platform',
+      };
     }
   }
 
   Future<Map<String, dynamic>> script(
     ClassroomSchoolTab tab,
-    Map<String, dynamic> command,
-  ) => scripts.command(tab.controller!, command);
+    Map<String, dynamic> command, {
+    Duration timeout = ClassroomLimits.requestTimeout,
+  }) {
+    final web = tab.controller;
+    if (web == null) {
+      return Future<Map<String, dynamic>>.error(
+        const FormatException('学校页面尚未就绪'),
+      );
+    }
+    return scripts.command(web, command).timeout(timeout);
+  }
 
-  void scheduleRead(ClassroomSchoolTab tab, {bool restart = false}) {
-    connection.cancelPoll();
+  void scheduleRead(
+    ClassroomSchoolTab tab, {
+    bool restart = false,
+    bool coalesce = false,
+  }) {
     if (restart) {
       attempts = 0;
       readProgress.reset();
@@ -986,9 +1052,16 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
         _liveCourseCenter ||
         tab.loadTimedOut ||
         tab.purpose == ClassroomTabPurpose.playback) {
+      _cancelPoll();
       return;
     }
-    connection.schedulePoll(readProgress.stage, () => inspect(tab));
+    if (coalesce && _pollArmed) return;
+    _cancelPoll();
+    _pollArmed = true;
+    connection.schedulePoll(readProgress.stage, () {
+      _pollArmed = false;
+      unawaited(inspect(tab));
+    });
   }
 
   @override
@@ -998,17 +1071,31 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       _liveEntryRevision++;
       if (_probeTicket case final ticket?) _pauseProbe(ticket);
       connection.advance();
-      connection.cancelPoll();
+      _cancelPoll();
+      _probingTicket = null;
       for (final tab in tabs) {
-        tab.loadTimer?.cancel();
-        tab.loadTimer = null;
+        tab.cancelTimers();
+        tab.advancing = false;
       }
-    } else if (tabs.isNotEmpty && automaticEntry) {
+    } else if (tabs.isNotEmpty) {
       final tab = tabs[active];
-      if (loading) {
-        armPageLoadTimeout(tab);
+      if (automaticEntry) {
+        if (loading && !tab.loadTimedOut) {
+          armPageLoadTimeout(tab);
+        }
+        if ((busy || loading) &&
+            !tab.loadTimedOut &&
+            connectionPhase != ClassroomConnectionPhase.authentication) {
+          armRedirectTimeout(tab);
+        }
+        scheduleRead(tab, restart: true);
+      } else if (tab.purpose != ClassroomTabPurpose.playback) {
+        if (loading && !tab.loadTimedOut) {
+          armPageLoadTimeout(tab);
+        } else if (busy) {
+          setState(() => busy = false);
+        }
       }
-      scheduleRead(tabs[active], restart: true);
     }
   }
 
@@ -1017,10 +1104,17 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       attempts = readProgress.attempts;
       return true;
     }
+    _cancelPoll();
+    if (tabs.isNotEmpty) {
+      final tab = tabs[active];
+      tab.cancelTimers();
+      tab.advancing = false;
+    }
     setState(() {
       authVisible = true;
       showWeb = true;
       busy = false;
+      loading = false;
       connectionPhase = ClassroomConnectionPhase.failed;
       message = readProgress.timeoutMessage;
       if (bulk) {
@@ -1038,24 +1132,56 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       return;
     }
     final tab = tabs[active];
+    final web = tab.controller;
+    if (web == null) {
+      await _connect(
+        automaticPath
+            ? ClassroomAccess.automatic
+            : Uri.tryParse(entry ?? '')?.host == SchoolEndpoints.vpnHost
+            ? ClassroomAccess.vpn
+            : ClassroomAccess.direct,
+        manualWeb,
+      );
+      return;
+    }
     if (tab.loadTimedOut) {
       automaticEntry = true;
       tab.loadTimedOut = false;
-      tab.navigationStopped = false;
+      tab.navigationStopped = tab.advancing = false;
+      tab.entryHops = 0;
+      tab.ccLoads = 0;
+      tab.loadCycles = 0;
+      tab.cancelTimers();
+      final ticket = connection.advance();
+      _cancelPoll();
+      _probingTicket = null;
       readProgress.reset();
       setState(() {
         busy = true;
+        loading = true;
         connectionPhase = ClassroomConnectionPhase.connecting;
         message = '正在重新加载学校页面…';
       });
+      armPageLoadTimeout(tab);
+      armRedirectTimeout(tab);
       try {
-        await tab.controller?.reload();
+        await web.reload().timeout(ClassroomLimits.readyTimeout);
       } catch (_) {
-        if (mounted) {
+        if (currentDocument(tab, ticket)) {
+          tab.cancelTimers();
+          tab.loadTimedOut = true;
           setState(() {
             busy = false;
+            loading = false;
             connectionPhase = ClassroomConnectionPhase.failed;
             message = '页面重新加载未完成，请重新连接学校入口。';
+            if (bulk) {
+              importProgress.update(
+                importIndex,
+                ImportTaskStatus.failed,
+                message,
+              );
+            }
           });
         }
       }
@@ -1064,12 +1190,17 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     automaticEntry = true;
     tab.navigationStopped = tab.advancing = false;
     tab.entryHops = 0;
+    tab.ccLoads = 0;
+    tab.loadCycles = 0;
+    tab.cancelTimers();
     final ticket = connection.advance();
-    connection.cancelPoll();
+    _cancelPoll();
+    _probingTicket = null;
     readProgress.reset();
     setState(() {
       authVisible = showWeb = true;
       busy = true;
+      loading = false;
       connectionPhase = ClassroomConnectionPhase.reading;
       message = '正在识别当前学校页面并继续导入…';
     });
@@ -1087,14 +1218,25 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       } else {
         tab.purpose = ClassroomTabPurpose.browse;
         tab.routed = false;
+        armRedirectTimeout(tab);
         scheduleRead(tab, restart: true);
       }
     } catch (_) {
       if (currentDocument(tab, ticket)) {
+        tab.cancelTimers();
+        _cancelPoll();
         setState(() {
           busy = false;
+          loading = false;
           connectionPhase = ClassroomConnectionPhase.failed;
           message = '当前学校页面未能读取，请重新加载页面后点击继续导入。';
+          if (bulk) {
+            importProgress.update(
+              importIndex,
+              ImportTaskStatus.failed,
+              message,
+            );
+          }
         });
       }
     }
@@ -1209,6 +1351,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       request,
       (command) => script(tab, command),
     );
+    _pollArmed = false;
     bool current() =>
         mounted && courseController.current(request) && tabs.contains(tab);
     var handedToPlayer = false;
@@ -1348,12 +1491,15 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     connection.advance();
     automaticEntry = false;
     automaticPath = false;
-    connection.cancelPoll();
+    _cancelPoll();
+    _probingTicket = null;
     if (tabs.isNotEmpty &&
         tabs[active].purpose == ClassroomTabPurpose.playback) {
       final tab = tabs[active];
       try {
-        final result = await script(tab, {'action': 'returnRecords'});
+        final result = await script(tab, {
+          'action': 'returnRecords',
+        }, timeout: ClassroomLimits.readyTimeout);
         if (result['state'] != 'opening') throw const FormatException();
         tab.purpose = ClassroomTabPurpose.records;
         scheduleRead(tab, restart: true);
@@ -1383,6 +1529,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       showWeb = false;
       manualWeb = false;
       busy = false;
+      loading = false;
       if (!connectionStatus.needsRecovery) {
         connectionPhase = ClassroomConnectionPhase.paused;
         message = '已返回课程，可继续查看本地目录。';
@@ -1396,6 +1543,9 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     rememberedAttempted = true;
     if (tabs[active].purpose != ClassroomTabPurpose.playback &&
         await tabs[active].controller?.canGoBack() == true) {
+      if (mounted && busy) {
+        setState(() => busy = false);
+      }
       await tabs[active].controller?.goBack();
     } else {
       await closeWeb();
@@ -1413,7 +1563,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     webBack: webBack,
     retryCurrent: retryCurrent,
     closeWeb: closeWeb,
-    connect: connect,
+    connect: (mode) => connect(mode, true),
     onWebViewCreated: onWebViewCreated,
     shouldOverrideUrlLoading: shouldOverrideUrlLoading,
     onLoadStart: onLoadStart,
@@ -1426,6 +1576,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     onTrustFailure: onTrustFailure,
     onDownloadBlocked: onDownloadBlocked,
     onReceivedError: onReceivedError,
+    onGateError: onGateError,
   );
 
   void _liveChanged() {
@@ -1601,7 +1752,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
   Future<void> skipFailedImport() async {
     if (tabs.isEmpty) return;
     connection.advance();
-    connection.cancelPoll();
+    _cancelPoll();
     await nextImport(tabs[active]);
   }
 
