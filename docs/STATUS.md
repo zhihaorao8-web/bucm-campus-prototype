@@ -4,6 +4,27 @@
 
 ## 校园登录 P4.1 落盘与清理验证
 
+### 补充排查：退场与写盘时序
+
+基于 `9920041` 的静态审计发现两条可能早于加载完成的返回路径。
+
+- [校园登录页](../mobile/lib/ui/auth/campus_login_page.dart)在页面提交可见和加载完成时都可启动目标页检查。仅当前台路由和业务就绪条件满足时才可成功返回。按需保存账密或确认恢复不保证 Cookie 已写盘。路由返回与原生 WebView 销毁是两个时点，退场期间仍可能收到加载完成回调。[更多入口](../mobile/lib/ui/shell/app_shell.dart)返回后只更新提示，没有安排另一次网页加载。
+- [图书馆会话复用](../mobile/lib/platform/library_seat_reader.dart)也可在提交可见后启动座位菜单检查。检查先返回有效结果时，流程可进入 `finally` 释放无界面 WebView，无须等待加载完成。仅凭提交可见不能证明业务会话有效。
+
+锁定的 `flutter_inappwebview_android` 1.1.3 在两种 WebViewClient 的 `onPageFinished` 中调用 `CookieManager.flush()` 后通知 Dart。提交可见和销毁路径未见同样调用。[退出通道](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/SchoolChannel.java)在删除 Cookie 的回调中调用 flush，不覆盖登录成功退场。按 [Android API](https://developer.android.com/reference/android/webkit/CookieManager)，删除回调表示是否移除了 Cookie，空集合不能据此判为清理失败。
+
+**六轮延迟强停对照。** 沿用同一离线模拟器和原测试安装。每轮由本地辅助脚本复用[运行器](../scripts/check_p4_1_persistence.py)的预检、强停三步和清理分离三步。宿主收到 `cycle_write` 成功结果后，仅在首次强停前依次额外等待 0、5、45、45、5、0 秒。每次强停后都确认进程更换。六轮共 42 个阶段均完成且清理成功，标记能否读回另行统计。
+
+| 宿主额外等待 | 完整加载 Cookie | 提前退出 Cookie | 完整加载 localStorage | 提前退出 localStorage |
+|---|---|---|---|---|
+| 0 秒 | 2/2 | 0/2 | 2/2 | 2/2 |
+| 5 秒 | 2/2 | 0/2 | 2/2 | 2/2 |
+| 约 45 秒 | 2/2 | 2/2 | 2/2 | 2/2 |
+
+结果支持提前退场后存在一段持久 Cookie 尚未稳定保存的时间。0 秒仅指不额外等待，未测得写盘的准确时点。每组仅两轮，固定先完整加载再提前退出，使用同源 JavaScript 写入的持久 Cookie，未直接观测原生 flush 次数。不能把 45 秒当作安全阈值，也不能推断跨域重定向、会话 Cookie、校方服务端期限或真机行为。建议另行对比相同提前退场时序下显式 flush 与不调用的结果，并检查取消、退出与并发清理边界。未改生产逻辑。
+
+### 原阶段基线与生命周期矩阵
+
 2026-12-29，基线 `c9bfe45`。全新隔离 Android 16（API 36，x86_64）模拟器运行[学校方法通道集成测试](../mobile/integration_test/school_adapter_test.dart)，开启 `ISOLATED_LOGOUT_TEST=true`，使用合成凭据和禁止网络加载的 WebView。退出码 0，4 项通过，0 失败，0 跳过。重复调用 `clearSession` 成功，清理后无已保存凭据，恢复读取返回空。
 
 独立窗口使用[合成测试入口](../mobile/integration_test/credential_webview_persistence_test.dart)构建一次调试包，在同一安装上完成 19 个阶段，0 失败、0 跳过。首轮临时修正远端命令引号后跑通。首次仓库版复验在第 8 步未能划掉任务，保留失败记录，收尾时强停复位并经测试退出流程清理合成残留，未计入验收。修订[运行器](../scripts/check_p4_1_persistence.py)的概览识别和退出判定后，最终全套复跑退出码 0，耗时 129.3 秒。19 步安装时间戳均未变化，两次真实上划均首次移除任务且进程退出，未借助强停。下表为最终复跑结果，与首轮观察一致，详见[复跑步骤](TESTING.md#p41-同一安装跨进程验证)。
