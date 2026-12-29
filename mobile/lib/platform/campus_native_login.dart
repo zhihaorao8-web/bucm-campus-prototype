@@ -142,13 +142,20 @@ class CampusNativeLogin {
     return operation;
   }
 
-  static Future<bool> save(CampusCredentials credentials, {int? revision}) {
+  static Future<bool> save(
+    CampusCredentials credentials, {
+    int? revision,
+    bool Function()? canStart,
+  }) {
     if (revision != null && revision != _revision) return Future.value(false);
     // Invalidate an earlier read immediately, even if this replacement is
     // still waiting behind that read in the native queue.
     final expected = ++_revision;
     return _enqueue(() async {
       if (expected != _revision) return false;
+      // Checked once its turn arrives, before marking an unconfirmed mutation
+      // or dispatching native work. A dispatched save cannot be withdrawn.
+      if (canStart != null && !canStart()) return false;
       _mutationUnconfirmed = true;
       await channel.invokeMethod<void>('save', {
         'account': credentials.account,
@@ -179,7 +186,9 @@ class CampusNativeLogin {
       _mutationUnconfirmed = false;
     });
     _changes.value++;
-    return clearing;
+    // Bound the caller's wait, never the queue marker. A late native save
+    // must still finish before the requested clear runs.
+    return clearing.timeout(CampusLoginPolicy.pageTimeout);
   }
 
   static Future<bool> hasSaved() {
@@ -189,7 +198,7 @@ class CampusNativeLogin {
       final result = await channel.invokeMethod<bool>('hasSaved');
       if (result == null) throw const FormatException();
       return expected == _revision && result;
-    });
+    }).timeout(CampusLoginPolicy.pageTimeout);
   }
 
   /// A metadata check cannot hold up credential submission or clearing.
