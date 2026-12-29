@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:campus_schedule/config/classroom_limits.dart';
 import 'package:campus_schedule/config/network_policy.dart';
+import 'package:campus_schedule/data/classroom_library.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/classroom_access.dart';
 import 'package:campus_schedule/platform/restricted_webview.dart';
@@ -23,12 +24,23 @@ class RecoveryController extends PlatformInAppWebViewController {
   String state = 'authentication';
   String snapshotState = 'navigate';
   Map<String, dynamic>? snapshotData;
+  Map<String, dynamic>? entryData;
+  Map<String, dynamic>? Function(String action)? commandHandler;
+  Map<String, dynamic>? Function(int call)? entryHandler;
   Completer<dynamic>? snapshotPending;
   Completer<dynamic>? entryPending;
+  Completer<WebUri?>? getUrlPending;
+  WebUri? url;
   bool autoCreate = true;
   bool autoFireLoad = true;
+  bool resetCreatedOnNewKeepAlive = false;
+  bool canGoBackValue = false;
   bool created = false;
+  InAppWebViewKeepAlive? _lastKeepAlive;
+  int keepAliveChanges = 0;
   int reloads = 0;
+  int getUrlCalls = 0;
+  int entryCalls = 0;
   bool failReload = false;
   Completer<void>? reloadPending;
   PlatformInAppWebViewWidgetCreationParams? viewParams;
@@ -42,6 +54,31 @@ class RecoveryController extends PlatformInAppWebViewController {
   }
 
   @override
+  Future<bool> canGoBack() async => canGoBackValue;
+
+  @override
+  Future<void> goBack() async {}
+
+  @override
+  Future<WebUri?> getUrl() async {
+    getUrlCalls++;
+    if (getUrlPending != null) return getUrlPending!.future;
+    return url ?? viewParams?.initialUrlRequest?.url;
+  }
+
+  @override
+  Future<CallAsyncJavaScriptResult?> callAsyncJavaScript({
+    required String functionBody,
+    Map<String, dynamic> arguments = const {},
+    ContentWorld? contentWorld,
+  }) async {
+    final isCancel = functionBody.contains('"action":"cancel"');
+    return CallAsyncJavaScriptResult(
+      value: jsonEncode({'state': isCancel ? 'cancelled' : 'unsupported'}),
+    );
+  }
+
+  @override
   Future<dynamic> evaluateJavascript({
     required String source,
     ContentWorld? contentWorld,
@@ -52,9 +89,15 @@ class RecoveryController extends PlatformInAppWebViewController {
       final action = (jsonDecode(text) as Map)['action'] as String;
       commands.add(action);
       if (snapshotPending != null) return snapshotPending!.future;
+      final handled = commandHandler?.call(action);
+      if (handled != null) return jsonEncode(handled);
       return jsonEncode(snapshotData ?? {'state': snapshotState});
     }
+    entryCalls++;
     if (entryPending != null) return entryPending!.future;
+    final handled = entryHandler?.call(entryCalls);
+    if (handled != null) return jsonEncode(handled);
+    if (entryData != null) return jsonEncode(entryData);
     return jsonEncode({
       'state': state,
       'stage': 'portal',
@@ -84,6 +127,13 @@ class RecoveryView extends PlatformInAppWebViewWidget {
   @override
   Widget build(BuildContext context) {
     controller.viewParams = params;
+    if (controller.resetCreatedOnNewKeepAlive &&
+        params.keepAlive != null &&
+        params.keepAlive != controller._lastKeepAlive) {
+      controller._lastKeepAlive = params.keepAlive;
+      controller.keepAliveChanges++;
+      controller.created = false;
+    }
     if (!controller.created && controller.autoCreate) {
       controller.created = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -119,6 +169,7 @@ void main() {
     double textScale = 1,
     bool autoCreate = true,
     bool autoFireLoad = true,
+    ClassroomLibrary? library,
     void Function(RecoveryController)? configure,
   }) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -143,7 +194,7 @@ void main() {
           home: ClassroomCoursePage(
             course: course,
             importCourses: bulk ? [course] : null,
-            library: MemoryClassroomLibrary(),
+            library: library ?? MemoryClassroomLibrary(),
             onDetails: (_) {},
             probe:
                 probe ??
@@ -772,4 +823,367 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'direct platform no-entry recovers once to fixed classroomCourses and imports catalog',
+    (tester) async {
+      final course = Course.fromJson(
+        sample().toJson()..['dataSource'] = 'school',
+      );
+      final library = _SavingRecoveryLibrary();
+      var phase = 'cc';
+      final controller = await open(
+        tester,
+        direct: true,
+        library: library,
+        configure: (c) {
+          c.resetCreatedOnNewKeepAlive = true;
+          c.url = WebUri(
+            'https://qhz.bucm.edu.cn/cc/?ticket=NEVER_EXPORT#frag',
+          );
+          c.entryData = const {
+            'state': 'waiting',
+            'stage': 'platform',
+            'reason': 'no-entry',
+            'directNoEntry': true,
+          };
+          c.commandHandler = (action) {
+            final current = c.viewParams?.initialUrlRequest?.url.toString();
+            if (current != SchoolEndpoints.classroomCourses) return null;
+            if (action == 'choose') {
+              phase = 'records';
+              return {'state': 'opening'};
+            }
+            if (action == 'catalogRoute') {
+              phase = 'catalog';
+              return {'state': 'opening'};
+            }
+            if (phase == 'records') {
+              return {
+                'state': 'records',
+                'course': {
+                  'id': 'syn-course-1',
+                  'name': course.name,
+                  'semester': course.semester,
+                  'teacher': '合成教师',
+                  'code': 'S001',
+                  'group': '合成班',
+                },
+                'page': 1,
+                'pageSize': 10,
+                'total': 1,
+                'records': [
+                  {
+                    'id': 'syn-rec-1',
+                    'label': '合成回放1',
+                    'date': '2026-10-01',
+                    'place': '合成教室',
+                    'published': true,
+                  },
+                ],
+              };
+            }
+            phase = 'catalog';
+            return {
+              'state': 'catalog',
+              'courses': [
+                {
+                  'id': 'syn-course-1',
+                  'name': course.name,
+                  'semester': course.semester,
+                  'teacher': '合成教师',
+                  'code': 'S001',
+                  'group': '合成班',
+                },
+              ],
+            };
+          };
+        },
+      );
+
+      await tick(tester, 11);
+      final recoveredUrl = controller.viewParams!.initialUrlRequest!.url
+          .toString();
+      expect(recoveredUrl, SchoolEndpoints.classroomCourses);
+      expect(recoveredUrl, isNot(contains('NEVER_EXPORT')));
+      expect(controller.keepAliveChanges, 2);
+
+      await tick(tester, 6);
+      expect(find.text('导入完成'), findsOneWidget);
+      expect(find.textContaining('尚未进入课程平台'), findsNothing);
+      expect(library.saves, 1);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      ClassroomSessionCache.shared.clear();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'direct platform no-entry recovers at most once and allows manual retry on second exhaustion',
+    (tester) async {
+      final controller = await open(
+        tester,
+        direct: true,
+        configure: (c) {
+          c.resetCreatedOnNewKeepAlive = true;
+          c.url = WebUri('https://qhz.bucm.edu.cn/cc');
+          c.entryData = const {
+            'state': 'waiting',
+            'stage': 'platform',
+            'reason': 'no-entry',
+            'directNoEntry': true,
+          };
+        },
+      );
+
+      await tick(tester, 11);
+      expect(
+        controller.viewParams!.initialUrlRequest!.url.toString(),
+        SchoolEndpoints.classroomCourses,
+      );
+      expect(controller.keepAliveChanges, 2);
+
+      // Even if the recovered tab again reports direct no-entry on /cc, do not
+      // trigger a second automatic recovery.
+      await tick(tester, 11);
+      expect(controller.keepAliveChanges, 2);
+      expect(find.textContaining('尚未进入课程平台'), findsOneWidget);
+      expect(find.text('继续导入'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('打开学校页面'));
+      await tester.tap(find.text('打开学校页面'));
+      await tester.pump();
+      final refreshButton = tester.widget<IconButton>(
+        find.byWidgetPredicate(
+          (widget) => widget is IconButton && widget.tooltip == '继续导入',
+        ),
+      );
+      expect(refreshButton.onPressed, isNotNull);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      ClassroomSessionCache.shared.clear();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final scenario in [
+    'modal',
+    'missing-flag',
+    'false-flag',
+    'vpn-url',
+    'untrusted-url',
+    'portal-url',
+    'opening-advancing',
+    'script-error',
+  ]) {
+    testWidgets(
+      'direct platform no-entry recovery rejects counterexample: $scenario',
+      (tester) async {
+        final controller = await open(
+          tester,
+          direct: true,
+          configure: (c) {
+            c.resetCreatedOnNewKeepAlive = true;
+            c.url = switch (scenario) {
+              'vpn-url' => WebUri(
+                'https://webvpn.bucm.edu.cn${SchoolEndpoints.classroomVpnPrefix}cc/',
+              ),
+              'untrusted-url' => WebUri(
+                'https://qhz.bucm.edu.cn.evil.test/cc/',
+              ),
+              'portal-url' => WebUri(SchoolEndpoints.portal),
+              _ => WebUri(classroomProbe),
+            };
+            if (scenario == 'opening-advancing') {
+              c.entryHandler = (call) => call == 1
+                  ? {
+                      'state': 'opening',
+                      'stage': 'platform',
+                      'directNoEntry': true,
+                    }
+                  : {
+                      'state': 'waiting',
+                      'stage': 'platform',
+                      'reason': 'no-entry',
+                      'directNoEntry': true,
+                    };
+            } else if (scenario == 'script-error') {
+              c.entryHandler = (call) {
+                if (call == 1) {
+                  return {
+                    'state': 'waiting',
+                    'stage': 'platform',
+                    'reason': 'no-entry',
+                    'directNoEntry': false,
+                  };
+                }
+                throw StateError('synthetic entry error');
+              };
+            } else {
+              c.entryData = switch (scenario) {
+                'modal' => const {
+                  'state': 'waiting',
+                  'stage': 'platform',
+                  'reason': 'modal',
+                  'directNoEntry': true,
+                },
+                'missing-flag' => const {
+                  'state': 'waiting',
+                  'stage': 'platform',
+                  'reason': 'no-entry',
+                },
+                'false-flag' => const {
+                  'state': 'waiting',
+                  'stage': 'platform',
+                  'reason': 'no-entry',
+                  'directNoEntry': false,
+                },
+                _ => const {
+                  'state': 'waiting',
+                  'stage': 'platform',
+                  'reason': 'no-entry',
+                  'directNoEntry': true,
+                },
+              };
+            }
+          },
+        );
+
+        await tick(tester, 11);
+        expect(controller.keepAliveChanges, 1);
+        expect(
+          controller.viewParams!.initialUrlRequest!.url.toString(),
+          classroomProbe,
+        );
+        if (scenario == 'opening-advancing') {
+          expect(controller.entryCalls, 1);
+        }
+        expect(find.textContaining('尚未进入课程平台'), findsOneWidget);
+        expect(find.text('继续导入'), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+        ClassroomSessionCache.shared.clear();
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final interrupt in ['navigation', 'background']) {
+    testWidgets(
+      'stale getUrl during platform no-entry recovery is ignored on $interrupt',
+      (tester) async {
+        final pendingUrl = Completer<WebUri?>();
+        final controller = await open(
+          tester,
+          direct: true,
+          configure: (c) {
+            c.resetCreatedOnNewKeepAlive = true;
+            c.getUrlPending = pendingUrl;
+            c.entryData = const {
+              'state': 'waiting',
+              'stage': 'platform',
+              'reason': 'no-entry',
+              'directNoEntry': true,
+            };
+          },
+        );
+
+        for (var i = 0; i < 15 && controller.getUrlCalls == 0; i++) {
+          await tick(tester, 1);
+        }
+        expect(controller.getUrlCalls, 1);
+        expect(controller.keepAliveChanges, 1);
+
+        if (interrupt == 'navigation') {
+          final params = controller.viewParams!;
+          final web = params.controllerFromPlatform!(controller);
+          controller.snapshotState = 'authentication';
+          params.onLoadStart!(web, WebUri('https://cas.bucm.edu.cn/cas/login'));
+          params.onLoadStop!(web, WebUri('https://cas.bucm.edu.cn/cas/login'));
+          pendingUrl.complete(WebUri(classroomProbe));
+          await tick(tester, 2);
+          expect(controller.keepAliveChanges, 1);
+          expect(find.textContaining('请在学校官方页面完成认证'), findsOneWidget);
+          expect(find.textContaining('尚未进入课程平台'), findsNothing);
+        } else {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.paused,
+          );
+          pendingUrl.complete(WebUri(classroomProbe));
+          await tester.pump();
+          await tester.pump();
+          expect(controller.keepAliveChanges, 1);
+          expect(
+            controller.viewParams!.initialUrlRequest!.url.toString(),
+            classroomProbe,
+          );
+          expect(find.textContaining('尚未进入课程平台'), findsNothing);
+        }
+
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+        ClassroomSessionCache.shared.clear();
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('manual webBack disables automatic direct no-entry recovery', (
+    tester,
+  ) async {
+    final controller = await open(
+      tester,
+      direct: true,
+      configure: (c) {
+        c.resetCreatedOnNewKeepAlive = true;
+        c.canGoBackValue = true;
+        c.url = WebUri(classroomProbe);
+        c.entryData = const {
+          'state': 'waiting',
+          'stage': 'platform',
+          'reason': 'no-entry',
+          'directNoEntry': true,
+        };
+      },
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('classroom-import-loading-open-school')),
+    );
+    await tester.pump();
+    await tester.tap(find.byType(IconButton).first);
+    await tester.pump();
+
+    final params = controller.viewParams!;
+    final web = params.controllerFromPlatform!(controller);
+    params.onTitleChanged?.call(web, '手动返回后页面');
+    await tick(tester, 12);
+    expect(controller.keepAliveChanges, 1);
+    expect(
+      controller.viewParams!.initialUrlRequest!.url.toString(),
+      classroomProbe,
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    ClassroomSessionCache.shared.clear();
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _SavingRecoveryLibrary extends MemoryClassroomLibrary {
+  int saves = 0;
+
+  @override
+  Future<void> save(
+    Course course,
+    ClassroomArchive archive, {
+    required int revision,
+  }) async {
+    saves++;
+  }
 }

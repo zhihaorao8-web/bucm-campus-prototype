@@ -127,41 +127,98 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
     }
   }
 
+  void _recoverDedicatedEntry(ClassroomSchoolTab tab, String target) {
+    tab.cancelTimers();
+    _cancelPoll();
+    tab.advancing = false;
+    connection.advance();
+    automaticEntry = true;
+    automaticPath = automaticPath && !target.startsWith(vpnEntry);
+    readProgress.reset();
+    collection.clearPages();
+    final nextTab = ClassroomSchoolTab(purpose: ClassroomTabPurpose.browse)
+      ..dedicatedRecovered = true;
+    _updatePage(() {
+      // Replace the looping document rather than competing with its script
+      // redirects. WebView keeps its normal shared school session.
+      tabs.clearTabs(cache);
+      active = recordTab = catalogTab = 0;
+      entry = target;
+      catalog = null;
+      selected = null;
+      rememberedAttempted = false;
+      tabs.add(nextTab);
+      authVisible = showWeb = true;
+      busy = loading = true;
+      connectionPhase = ClassroomConnectionPhase.platform;
+      message = '学校首页加载未完成，正在通过专用课程入口继续导入…';
+    });
+    if (mounted && foreground && tabs.isNotEmpty && tabs[active] == nextTab) {
+      armPageLoadTimeout(nextTab);
+    }
+  }
+
+  bool _canRecoverDirectPlatformNoEntry(
+    ClassroomSchoolTab tab,
+    int ticket,
+    Map<String, dynamic> entryResult,
+  ) =>
+      currentDocument(tab, ticket) &&
+      foreground &&
+      !campusLoginOpen &&
+      !_liveCourseCenter &&
+      automaticEntry &&
+      tab.purpose == ClassroomTabPurpose.browse &&
+      !tab.loadTimedOut &&
+      !tab.dedicatedRecovered &&
+      entryResult['state'] == 'waiting' &&
+      entryResult['stage'] == 'platform' &&
+      entryResult['reason'] == 'no-entry' &&
+      entryResult['directNoEntry'] == true;
+
+  Future<bool> _tryRecoverDirectPlatformNoEntry(
+    ClassroomSchoolTab tab,
+    int ticket,
+    Map<String, dynamic> entryResult,
+  ) async {
+    if (!_canRecoverDirectPlatformNoEntry(tab, ticket, entryResult)) {
+      return false;
+    }
+    final web = tab.controller;
+    if (web == null) return false;
+    String? address;
+    _probingTicket = ticket;
+    try {
+      address = (await web.getUrl().timeout(
+        ClassroomLimits.readyTimeout,
+      ))?.toString();
+    } catch (_) {
+      address = null;
+    } finally {
+      if (_probingTicket == ticket) _probingTicket = null;
+    }
+    if (address == null ||
+        !_canRecoverDirectPlatformNoEntry(tab, ticket, entryResult)) {
+      return false;
+    }
+    if (dedicatedClassroomEntry(address) != SchoolEndpoints.classroomCourses) {
+      return false;
+    }
+    _recoverDedicatedEntry(tab, SchoolEndpoints.classroomCourses);
+    return true;
+  }
+
   void recoverPageLoad(ClassroomSchoolTab tab) {
     if (!mounted || !foreground || !tabs.contains(tab) || tabs[active] != tab) {
       return;
     }
-    tab.cancelTimers();
-    _cancelPoll();
-    tab.advancing = false;
     final target = tab.dedicatedTarget;
     if (target != null && !tab.dedicatedRecovered) {
-      connection.advance();
-      automaticEntry = true;
-      automaticPath = automaticPath && !target.startsWith(vpnEntry);
-      readProgress.reset();
-      collection.clearPages();
-      final nextTab = ClassroomSchoolTab(purpose: ClassroomTabPurpose.browse)
-        ..dedicatedRecovered = true;
-      _updatePage(() {
-        // Replace the looping document rather than competing with its script
-        // redirects. WebView keeps its normal shared school session.
-        tabs.clearTabs(cache);
-        active = recordTab = catalogTab = 0;
-        entry = target;
-        catalog = null;
-        selected = null;
-        rememberedAttempted = false;
-        tabs.add(nextTab);
-        authVisible = showWeb = true;
-        busy = loading = true;
-        connectionPhase = ClassroomConnectionPhase.platform;
-        message = '学校首页加载未完成，正在通过专用课程入口继续导入…';
-      });
-      if (mounted && foreground && tabs.isNotEmpty && tabs[active] == nextTab) {
-        armPageLoadTimeout(nextTab);
-      }
+      _recoverDedicatedEntry(tab, target);
     } else {
+      tab.cancelTimers();
+      _cancelPoll();
+      tab.advancing = false;
       connection.advance();
       tab.loadTimedOut = true;
       tab.navigationStopped = true;
@@ -480,7 +537,21 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
         final stage = entryResult['stage'] == 'platform'
             ? ClassroomReadStage.platform
             : ClassroomReadStage.portal;
-        if (!allowRead(stage)) return;
+        if (readProgress.advance(stage)) {
+          attempts = readProgress.attempts;
+        } else {
+          if (stage == ClassroomReadStage.platform &&
+              await _tryRecoverDirectPlatformNoEntry(
+                tab,
+                ticket,
+                entryResult,
+              )) {
+            return;
+          }
+          if (!currentDocument(tab, ticket)) return;
+          _failReadStageTimeout();
+          return;
+        }
         connectionPhase = stage == ClassroomReadStage.portal
             ? ClassroomConnectionPhase.portal
             : ClassroomConnectionPhase.platform;

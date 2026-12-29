@@ -1104,6 +1104,11 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       attempts = readProgress.attempts;
       return true;
     }
+    _failReadStageTimeout();
+    return false;
+  }
+
+  void _failReadStageTimeout() {
     _cancelPoll();
     if (tabs.isNotEmpty) {
       final tab = tabs[active];
@@ -1121,7 +1126,6 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
         importProgress.update(importIndex, ImportTaskStatus.failed, message);
       }
     });
-    return false;
   }
 
   Future<void> retryCurrent() async {
