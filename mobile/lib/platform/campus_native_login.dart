@@ -151,17 +151,34 @@ class CampusNativeLogin {
     // Invalidate an earlier read immediately, even if this replacement is
     // still waiting behind that read in the native queue.
     final expected = ++_revision;
+    final session = schoolSessionEpoch.capture();
+    bool current() =>
+        expected == _revision && schoolSessionEpoch.isCurrent(session);
+
     return _enqueue(() async {
-      if (expected != _revision) return false;
+      if (!current()) return false;
       // Checked once its turn arrives, before marking an unconfirmed mutation
       // or dispatching native work. A dispatched save cannot be withdrawn.
       if (canStart != null && !canStart()) return false;
+      final wasUnconfirmed = _mutationUnconfirmed;
       _mutationUnconfirmed = true;
-      await channel.invokeMethod<void>('save', {
-        'account': credentials.account,
-        'password': credentials.password,
-      });
-      if (expected != _revision) return false;
+      try {
+        await channel.invokeMethod<void>('save', {
+          'account': credentials.account,
+          'password': credentials.password,
+        });
+      } on PlatformException catch (error) {
+        if (error.code != 'CREDENTIAL_STALE') rethrow;
+        if (!current()) return false;
+        if (error.details == 'notStarted') {
+          _mutationUnconfirmed = wasUnconfirmed;
+          return false;
+        }
+        // A stale foreground alone says nothing about storage. Only an
+        // exact read-back of this save is equivalent to ordinary success.
+        if (error.details != 'verified') rethrow;
+      }
+      if (!current()) return false;
       _mutationUnconfirmed = false;
       _changes.value++;
       return true;

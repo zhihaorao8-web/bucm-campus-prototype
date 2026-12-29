@@ -36,10 +36,20 @@ final class CredentialChannel implements MethodChannel.MethodCallHandler {
     }
 
     private BooleanSupplier foregroundGuard() {
-        long generation = credentialGeneration.get();
+        return foregroundGuard(credentialGeneration.get());
+    }
+
+    private BooleanSupplier foregroundGuard(long generation) {
         long foreground = recoveryForegroundGeneration;
         return () -> recoveryResumed && generation == credentialGeneration.get()
                 && foreground == recoveryForegroundGeneration;
+    }
+
+    // Only attest to the store outcome for this generation. In particular,
+    // a stale reply alone cannot tell Dart whether the write took place.
+    private void staleSave(MethodChannel.Result reply, long generation, String outcome) {
+        reply.error("CREDENTIAL_STALE", "登录状态已变更",
+                generation == credentialGeneration.get() ? outcome : null);
     }
 
     void clear(Runnable onInvalidated, Consumer<Boolean> onCleared) {
@@ -64,20 +74,25 @@ final class CredentialChannel implements MethodChannel.MethodCallHandler {
         switch (call.method) {
             case "save" -> {
                 if (!recoveryResumed) {
-                    reply.error("CREDENTIAL_STALE", "登录状态已变更，未保存校园账号密码", null);
+                    reply.error("CREDENTIAL_STALE", "登录状态已变更，未保存校园账号密码", "notStarted");
                     return;
                 }
-                credentialGeneration.incrementAndGet();
+                long generation = credentialGeneration.incrementAndGet();
                 pendingReservation = null;
-                BooleanSupplier current = foregroundGuard();
+                BooleanSupplier current = foregroundGuard(generation);
                 final String account = call.argument("account");
                 final String password = call.argument("password");
                 worker.execute(() -> {
+                    if (!current.getAsBoolean()) {
+                        activity.runOnUiThread(() -> staleSave(reply, generation, "notStarted"));
+                        return;
+                    }
                     try {
                         credentials.save(account, password, current);
+                        // save returns only after sync and exact record read-back.
                         activity.runOnUiThread(() -> {
                             if (current.getAsBoolean()) reply.success(null);
-                            else reply.error("CREDENTIAL_STALE", "登录状态已变更", null);
+                            else staleSave(reply, generation, "verified");
                         });
                     } catch (Exception ignored) {
                         activity.runOnUiThread(() -> reply.error("CREDENTIAL_SAVE", "无法保存校园账号密码", null));
