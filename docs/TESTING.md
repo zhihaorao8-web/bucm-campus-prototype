@@ -92,6 +92,25 @@ java -cp build/p2-classes cn.bucm.campus_schedule.CredentialRecoveryTest
 
 在全新、仅供合成测试的模拟器上，可从 `mobile/` 执行 `flutter test --no-pub integration_test/school_adapter_test.dart -d <模拟器> --dart-define=ISOLATED_LOGOUT_TEST=true`。附加用例会连续两次调用退出通道，清除该安装的凭据、Cookie 和 WebStorage，不在有个人数据的安装上开启。默认检查还覆盖应用信息、WebView 准备、拒绝未知链接或客户端、拒绝无效图片和四个通道的未知方法回包。
 
+### P4.1 同一安装跨进程验证
+
+仅用全新、无个人数据的专用 Android 模拟器。先核对独立数据目录和控制端口所属进程，确认目标名称、飞行模式开启、Wi-Fi 和移动数据关闭、目标包未安装。测试会写入合成凭据和课表，清除会话，移除任务、终止进程并重启模拟器两次。严禁用于真机、留观环境或日常安装。
+
+从仓库根目录执行，替换下列占位符。前两条只做离线自检和计划预览。核实目标后才执行构建、单次安装和实跑。
+
+```sh
+python scripts/check_p4_1_persistence.py --self-test
+python scripts/check_p4_1_persistence.py
+cd mobile
+flutter build apk --debug --no-pub --target=integration_test/credential_webview_persistence_test.dart --dart-define=P4_1_ISOLATED_EMULATOR=true
+adb -s emulator-XXXX emu avd name
+adb -s emulator-XXXX install build/app/outputs/flutter-apk/app-debug.apk
+cd ..
+python scripts/check_p4_1_persistence.py --run --allow-isolated-emulator --device emulator-XXXX --expected-avd EXACT_AVD_NAME
+```
+
+目标名称必须与预先核实的专用 AVD 完全一致。任一步失败就停下保留现场，禁止重装或清数据续跑。按报告中的进程变化、任务移除、系统重启和安装连续性分别判读。完整加载与提前退出的标记对照是观测项，阶段通过不保证提前退出的 Cookie 可恢复。见[分项证据](STATUS.md#校园登录-p41-落盘与清理验证)。
+
 ## 可选合成预览与设备专项
 
 预览：在mobile目录运行`flutter test --no-pub test/preview_capture_test.dart --dart-define=CAPTURE_PREVIEW=true`，需要该测试约定的本机字体，只生成合成图。不会用截图存在代替目检或真机体验。
