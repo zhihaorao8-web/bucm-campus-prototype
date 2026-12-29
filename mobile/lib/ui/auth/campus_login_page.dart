@@ -150,6 +150,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   Timer? _poll;
   Timer? _qrPoll;
   Timer? _mobilePoll;
+  VoidCallback? _abortRecoveryWait;
   final _requestedHttpsUpgrades = <Uri>{};
   final _classroomScripts = ClassroomPageScripts();
   int _document = 0;
@@ -160,6 +161,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   bool _switching = false;
   bool _retryDefaultSelect = false;
   bool _succeeded = false;
+  bool _poppedWithTrue = false;
   bool _cancelled = false;
   bool _finishing = false;
   int _finishSeq = 0;
@@ -172,7 +174,6 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   String? _pendingFinishNotice;
   late final int _sessionEpoch;
   Future<void>? _pendingSubmit;
-  Future<void>? _pendingRecoveryConfirm;
   CampusLoginMethod? _method;
   String? _error;
   ({
@@ -341,6 +342,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     CampusNativeLogin.changes.removeListener(_credentialsChanged);
     _finishSeq++;
     _cancelTimers();
+    _cancelRecoveryWait();
     _markCancelled();
     super.dispose();
   }
@@ -428,13 +430,27 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     return true;
   }
 
-  void _completeWithSuccess({String? notice}) {
+  ({bool popped, bool popAttempted}) _completeWithSuccess({String? notice}) {
     if (!mounted ||
         _cancelled ||
         _succeeded ||
         !_isForegroundAndCurrentRoute ||
         !schoolSessionEpoch.isCurrent(_sessionEpoch)) {
-      return;
+      return (popped: false, popAttempted: false);
+    }
+    final route = ModalRoute.of(context);
+    final navigator = Navigator.maybeOf(context);
+    if (route == null ||
+        !route.isCurrent ||
+        !route.isActive ||
+        navigator == null ||
+        !navigator.canPop()) {
+      return (popped: false, popAttempted: false);
+    }
+    _poppedWithTrue = false;
+    navigator.pop(true);
+    if (!_poppedWithTrue || _cancelled) {
+      return (popped: false, popAttempted: true);
     }
     _succeeded = true;
     _finishing = false;
@@ -443,11 +459,18 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     _pendingPopFinishSeq = null;
     _pendingFinishNotice = null;
     _needsResumeRecheck = false;
+    _passwordAttempt = null;
     _cancelTimers();
-    if (notice != null) {
+    if (notice != null && mounted) {
       showAppNotice(context, notice);
     }
-    Navigator.of(context).pop(true);
+    return (popped: true, popAttempted: true);
+  }
+
+  void _cancelRecoveryWait() {
+    final abort = _abortRecoveryWait;
+    _abortRecoveryWait = null;
+    abort?.call();
   }
 
   void _markCancelled() {
@@ -468,6 +491,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       notify: false,
     );
     _cancelTimers();
+    _cancelRecoveryWait();
     _passwordAttempt = null;
     _clearQrState();
     _clearMobileState();
@@ -559,6 +583,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     _passwordAttempt = null;
     _staleSaveRevoked = false;
     _cancelTimers();
+    _cancelRecoveryWait();
     _probeSeq++;
     _document++;
     _web = null;
@@ -767,8 +792,9 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       }
 
       final attempt = _passwordAttempt;
-      _maybeConfirmRecovery(attempt);
-      final pendingConfirm = _pendingRecoveryConfirm;
+      final permit = attempt?.takeConfirmablePermit(
+        currentCredentialRevision: CampusNativeLogin.revision,
+      );
       final candidate = attempt?.verifiedCandidate;
       final saveRevision = attempt?.credentialRevision;
       final staleSaveRevoked = _staleSaveRevoked;
@@ -779,25 +805,34 @@ class _CampusLoginPageState extends State<CampusLoginPage>
         notify: false,
       );
       _cancelTimers();
-      _passwordAttempt = null;
+      if (permit == null) {
+        _passwordAttempt = null;
+      }
       _clearQrState();
       _clearMobileState();
 
-      if (pendingConfirm != null) {
-        try {
-          await pendingConfirm.timeout(CampusLoginPolicy.asyncReadinessTimeout);
-        } catch (_) {
-          // Bounded wait; failed or timed-out confirmation leaves recovery paused.
+      if (permit != null && attempt != null) {
+        final confirmation = await _confirmRecoveryBeforeExit(
+          permit,
+          attempt: attempt,
+          finishOp: finishOp,
+          sessionRevision: sessionRevision,
+        );
+        if (identical(_passwordAttempt, attempt)) {
+          _passwordAttempt = null;
         }
-      }
-      if (!_isActiveFinish(finishOp, sessionRevision)) {
-        if (mounted &&
-            !_cancelled &&
-            !_succeeded &&
-            !schoolSessionEpoch.isCurrent(sessionRevision)) {
-          _enterSessionClearedState();
+        if (confirmation.committed || confirmation.popAttempted) {
+          return;
         }
-        return;
+        if (!_isActiveFinish(finishOp, sessionRevision)) {
+          if (mounted &&
+              !_cancelled &&
+              !_succeeded &&
+              !schoolSessionEpoch.isCurrent(sessionRevision)) {
+            _enterSessionClearedState();
+          }
+          return;
+        }
       }
 
       String? saveNotice;
@@ -890,28 +925,85 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     }
   }
 
-  void _maybeConfirmRecovery(_PasswordAttempt? attempt) {
-    if (attempt == null ||
-        !identical(attempt, _passwordAttempt) ||
-        _cancelled ||
-        _succeeded ||
-        !_isForegroundAndCurrentRoute ||
-        !schoolSessionEpoch.isCurrent(_sessionEpoch)) {
-      return;
+  Future<({bool committed, bool popAttempted})> _confirmRecoveryBeforeExit(
+    CampusRecoveryPermit permit, {
+    required _PasswordAttempt attempt,
+    required int finishOp,
+    required int sessionRevision,
+  }) async {
+    var confirmAllowed = true;
+    var exitCommitted = false;
+    var popAttempted = false;
+    final waitDone = Completer<void>();
+    Timer? waitTimer;
+
+    late final VoidCallback abortWait;
+    void finishWait() {
+      waitTimer?.cancel();
+      waitTimer = null;
+      if (identical(_abortRecoveryWait, abortWait)) {
+        _abortRecoveryWait = null;
+      }
+      if (!waitDone.isCompleted) {
+        waitDone.complete();
+      }
     }
-    final permit = attempt.takeConfirmablePermit(
-      currentCredentialRevision: CampusNativeLogin.revision,
+
+    abortWait = () {
+      confirmAllowed = false;
+      if (identical(_passwordAttempt, attempt)) {
+        _passwordAttempt = null;
+      }
+      finishWait();
+    };
+
+    _cancelRecoveryWait();
+    _abortRecoveryWait = abortWait;
+    waitTimer = Timer(CampusLoginPolicy.asyncReadinessTimeout, abortWait);
+
+    final confirmFuture = CampusNativeLogin.confirmRecovery(
+      permit,
+      commitExit: () {
+        if (!confirmAllowed ||
+            exitCommitted ||
+            !identical(_passwordAttempt, attempt) ||
+            attempt.credentialRevision != CampusNativeLogin.revision ||
+            !_isActiveFinish(finishOp, sessionRevision) ||
+            !_isForegroundAndCurrentRoute) {
+          return false;
+        }
+        confirmAllowed = false;
+        final result = _completeWithSuccess();
+        if (result.popAttempted) {
+          popAttempted = true;
+        }
+        if (!result.popped) {
+          finishWait();
+          return false;
+        }
+        exitCommitted = true;
+        finishWait();
+        return schoolSessionEpoch.isCurrent(sessionRevision) &&
+            attempt.credentialRevision == CampusNativeLogin.revision;
+      },
     );
-    if (permit == null) return;
-    late final Future<void> confirming;
-    confirming = CampusNativeLogin.confirmRecovery(permit)
-        .catchError((Object _) => false)
-        .then<void>((_) {
-          if (identical(_pendingRecoveryConfirm, confirming)) {
-            _pendingRecoveryConfirm = null;
-          }
-        });
-    _pendingRecoveryConfirm = confirming;
+
+    unawaited(
+      confirmFuture.then<void>(
+        (_) => finishWait(),
+        onError: (Object _, StackTrace _) => finishWait(),
+      ),
+    );
+
+    try {
+      if (!waitDone.isCompleted) {
+        await waitDone.future;
+      }
+    } finally {
+      confirmAllowed = false;
+      finishWait();
+    }
+    return (committed: exitCommitted, popAttempted: popAttempted);
   }
 
   void _observeServiceReturn(String? address) {
@@ -925,7 +1017,6 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     if (attempt != null &&
         CampusNativeLogin.isServiceReturn(address, attempt.service)) {
       attempt.authenticatedReturn = true;
-      _maybeConfirmRecovery(attempt);
     }
   }
 
@@ -1423,7 +1514,6 @@ class _CampusLoginPageState extends State<CampusLoginPage>
           _nativeForm?.service == attempt.service;
       if (confirmedAutoSms) {
         attempt.passwordDispatched = true;
-        _maybeConfirmRecovery(attempt);
         return;
       }
       final confirmedAutoReturn =
@@ -1434,7 +1524,6 @@ class _CampusLoginPageState extends State<CampusLoginPage>
           attempt.authenticatedReturn;
       if (confirmedAutoReturn) {
         attempt.passwordDispatched = true;
-        _maybeConfirmRecovery(attempt);
         return;
       }
       _openOfficialForm();
@@ -1445,7 +1534,6 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     } else {
       attempt.smsDispatched = true;
     }
-    _maybeConfirmRecovery(attempt);
     if (_current(web, document)) {
       _waitForPage(web, '学校暂未确认登录，请重新尝试。');
       _scheduleSubmitCheck(web, document);
@@ -2064,6 +2152,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       notify: false,
     );
     _cancelTimers();
+    _cancelRecoveryWait();
     _probeSeq++;
     _staleSaveRevoked = false;
     setState(() {
@@ -2375,8 +2464,12 @@ class _CampusLoginPageState extends State<CampusLoginPage>
         _sessionClearedError || !schoolSessionEpoch.isCurrent(_sessionEpoch);
     return PopScope(
       onPopInvokedWithResult: (didPop, result) {
-        if (didPop && result != true) {
-          _markCancelled();
+        if (didPop) {
+          if (result == true) {
+            _poppedWithTrue = true;
+          } else {
+            _markCancelled();
+          }
         }
       },
       child: Scaffold(

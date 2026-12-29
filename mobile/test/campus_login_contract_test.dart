@@ -311,6 +311,7 @@ void main() {
     late List<String> calls;
     late List<CampusRecoveryPermit> permits;
     late Future<Object?> Function() take;
+    Future<bool>? metadata;
     var sequence = 0;
     Map<String, Object> reserved() => {
       'account': _credentials.account,
@@ -336,11 +337,13 @@ void main() {
       web = _RecoveryWeb();
       permits = [];
       take = () async => reserved();
+      metadata = null;
       messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (
         call,
       ) async {
         calls.add(call.method);
         if (call.method == 'takeForRecovery') return take();
+        if (call.method == 'hasSaved') return metadata;
         if (call.method == 'confirmRecovery' ||
             call.method == 'releaseUnsubmitted') {
           return call.arguments['reservation'] == 'synthetic-$sequence';
@@ -357,9 +360,18 @@ void main() {
       () async {
         for (var i = 0; i < 3; ++i) {
           expect(await submit(classroom), CampusRecoverySubmission.submitted);
-          expect(await CampusNativeLogin.confirmRecovery(permits.last), isTrue);
           expect(
-            await CampusNativeLogin.confirmRecovery(permits.last),
+            await CampusNativeLogin.confirmRecovery(
+              permits.last,
+              commitExit: () => true,
+            ),
+            isTrue,
+          );
+          expect(
+            await CampusNativeLogin.confirmRecovery(
+              permits.last,
+              commitExit: () => true,
+            ),
             isFalse,
           );
         }
@@ -493,13 +505,139 @@ void main() {
           expect(await submit(classroom), CampusRecoverySubmission.submitted);
           await invalidate();
           expect(
-            await CampusNativeLogin.confirmRecovery(permits.last),
+            await CampusNativeLogin.confirmRecovery(
+              permits.last,
+              commitExit: () => true,
+            ),
             isFalse,
           );
         }
         expect(calls, isNot(contains('confirmRecovery')));
       },
     );
+
+    for (final invalidate in [false, true]) {
+      test(
+        'queued confirmation checks session before exit (invalidate: $invalidate)',
+        () async {
+          expect(await submit(classroom), CampusRecoverySubmission.submitted);
+          final gate = Completer<bool>();
+          metadata = gate.future;
+          final blocker = CampusNativeLogin.hasSaved();
+          final permit = permits.last;
+          bool exit() {
+            calls.add('exit');
+            return true;
+          }
+
+          final confirmed = CampusNativeLogin.confirmRecovery(
+            permit,
+            commitExit: exit,
+          );
+          final duplicate = CampusNativeLogin.confirmRecovery(
+            permit,
+            commitExit: exit,
+          );
+          expect(calls, isNot(contains('exit')));
+          if (invalidate) invalidateSchoolSession();
+          gate.complete(true);
+          expect(await blocker, isTrue);
+          expect(await confirmed, !invalidate);
+          expect(await duplicate, isFalse);
+          expect(calls, [
+            'takeForRecovery',
+            'hasSaved',
+            if (!invalidate) ...['exit', 'confirmRecovery'],
+          ]);
+        },
+      );
+    }
+
+    test('a synchronous exit observer cannot overtake confirmation', () async {
+      expect(await submit(library), CampusRecoverySubmission.submitted);
+      metadata = Future.value(true);
+      late Future<bool> read;
+      final confirmed = await CampusNativeLogin.confirmRecovery(
+        permits.last,
+        commitExit: () {
+          calls.add('exit');
+          read = CampusNativeLogin.hasSaved();
+          return true;
+        },
+      );
+      expect(confirmed, isTrue);
+      expect(await read, isTrue);
+      expect(calls, ['takeForRecovery', 'exit', 'confirmRecovery', 'hasSaved']);
+    });
+
+    test('invalidation inside exit blocks native confirmation', () async {
+      for (final replace in [false, true]) {
+        expect(await submit(library), CampusRecoverySubmission.submitted);
+        Future<bool>? replacement;
+        final result = await CampusNativeLogin.confirmRecovery(
+          permits.last,
+          commitExit: () {
+            calls.add('exit');
+            if (replace) {
+              replacement = CampusNativeLogin.save(
+                const CampusCredentials(
+                  account: 'synthetic-replacement',
+                  password: 'synthetic-replacement-password',
+                ),
+              );
+            } else {
+              invalidateSchoolSession();
+            }
+            return true;
+          },
+        );
+        expect(result, isFalse);
+        if (replace) expect(await replacement!, isTrue);
+      }
+      expect(calls, [
+        'takeForRecovery',
+        'exit',
+        'takeForRecovery',
+        'exit',
+        'save',
+      ]);
+    });
+
+    test('cancelled or throwing exit consumes only its own permit', () async {
+      for (final throws in [false, true]) {
+        expect(await submit(classroom), CampusRecoverySubmission.submitted);
+        final permit = permits.last;
+        final result = await CampusNativeLogin.confirmRecovery(
+          permit,
+          commitExit: () {
+            calls.add('exit');
+            if (throws) throw StateError('synthetic exit failure');
+            return false;
+          },
+        );
+        expect(result, isFalse);
+        expect(
+          await CampusNativeLogin.confirmRecovery(
+            permit,
+            commitExit: () {
+              calls.add('retried');
+              return true;
+            },
+          ),
+          isFalse,
+        );
+      }
+      expect(calls, ['takeForRecovery', 'exit', 'takeForRecovery', 'exit']);
+      expect(await submit(library), CampusRecoverySubmission.submitted);
+      expect(
+        await CampusNativeLogin.confirmRecovery(
+          permits.last,
+          commitExit: () => true,
+        ),
+        isTrue,
+      );
+      expect(calls.last, 'confirmRecovery');
+    });
   });
 
   group('saved login recovery policy', () {

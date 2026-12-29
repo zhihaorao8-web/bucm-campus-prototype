@@ -167,6 +167,7 @@ class CampusLoginTestController extends PlatformInAppWebViewController {
 
 class SyntheticRecovery {
   final calls = <String>[];
+  bool _matchedReservation = false;
   bool ready = true;
   int submits = 0;
   SyntheticRecovery(WidgetTester tester) {
@@ -179,15 +180,19 @@ class SyntheticRecovery {
         case 'takeForRecovery':
           if (!ready) return null;
           ready = false;
+          _matchedReservation = false;
           return {
             'account': 'synthetic-user',
             'password': 'synthetic-pass',
             'reservation': 'synthetic-$submits',
           };
         case 'confirmRecovery':
-          expect(call.arguments['reservation'], 'synthetic-${submits - 1}');
-          ready = true;
-          return true;
+          // Confirmation can arrive during a route transition. Assert after
+          // pump completes, outside the binding's guarded async callback.
+          _matchedReservation =
+              call.arguments['reservation'] == 'synthetic-${submits - 1}';
+          ready = _matchedReservation;
+          return ready;
       }
       return null;
     });
@@ -279,6 +284,7 @@ class SyntheticRecovery {
     await tester.pump(const Duration(milliseconds: 400));
     expect(calls.where((m) => m == 'takeForRecovery'), hasLength(before + 1));
     expect(calls.where((m) => m == 'confirmRecovery'), hasLength(before + 1));
+    expect(_matchedReservation, isTrue, reason: 'wrong recovery reservation');
     expect(ready, isTrue);
   }
 }

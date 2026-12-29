@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -129,16 +130,21 @@ class CampusNativeLogin {
 
   static Future<T> _enqueue<T>(Future<T> Function() action) {
     final previous = _tail;
+    // A synchronous route exit can enqueue more work from a navigator
+    // observer. Publish this turn before invoking any user callback.
+    final marker = Completer<void>();
+    _tail = marker.future;
     final operation = previous == null
         ? Future<T>.sync(action)
         : previous.then((_) => action());
-    late final Future<void> marker;
-    marker = operation.then<void>((_) {}, onError: (_) {}).whenComplete(() {
-      if (identical(_tail, marker)) {
+    void finish() {
+      if (identical(_tail, marker.future)) {
         _tail = null;
       }
-    });
-    _tail = marker;
+      marker.complete();
+    }
+
+    operation.then<void>((_) => finish(), onError: (Object _) => finish());
     return operation;
   }
 
@@ -232,19 +238,35 @@ class CampusNativeLogin {
   }
 
   /// Only the page owning this attempt can attest to its matching service
-  /// return and completed challenges. Failure leaves the reservation paused.
-  static Future<bool> confirmRecovery(CampusRecoveryPermit permit) =>
-      _finishReservation(permit, 'confirmRecovery');
+  /// return, completed challenges and successful exit. The exit callback runs
+  /// synchronously at most once when the queue reaches this attempt.
+  /// A failed or cancelled exit leaves the reservation paused.
+  static Future<bool> confirmRecovery(
+    CampusRecoveryPermit permit, {
+    required bool Function() commitExit,
+  }) => _finishReservation(permit, commitExit: commitExit);
 
   static Future<bool> _finishReservation(
-    CampusRecoveryPermit permit,
-    String method,
-  ) async {
+    CampusRecoveryPermit permit, {
+    bool Function()? commitExit,
+  }) async {
     if (permit._used || !permit._current) return false;
     permit._used = true;
     try {
       return await _enqueue(() async {
         if (!permit._current || _mutationUnconfirmed) return false;
+        if (commitExit != null) {
+          try {
+            if (!commitExit()) return false;
+          } catch (_) {
+            return false;
+          }
+          // Route observers may synchronously clear or replace credentials.
+          if (!permit._current || _mutationUnconfirmed) return false;
+        }
+        final method = commitExit == null
+            ? 'releaseUnsubmitted'
+            : 'confirmRecovery';
         final ok = await channel
             .invokeMethod<bool>(method, {'reservation': permit._reservation})
             .timeout(CampusLoginPolicy.asyncReadinessTimeout);
@@ -313,7 +335,7 @@ class CampusNativeLogin {
       // A failed document load while the store was busy is known not to
       // have invoked JS. Cancellation and backgrounding are not such proof.
       if (permit._current && canReleaseUnsubmitted?.call() == true) {
-        await _finishReservation(permit, 'releaseUnsubmitted');
+        await _finishReservation(permit);
       }
       return unavailable;
     }
