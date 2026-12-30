@@ -257,7 +257,7 @@ flowchart LR
 | **录播直取与多画面播放** | 按服务可达性自动选择校园直连或官方 WebVPN（保留手动切换，不读取 Wi-Fi 名称）；`ClassroomImportCoordinator` 与 `ClassroomCourseController` 协调完整分页原子归档；点播时核验原学校课程 ID + 录播 ID 与当次权限，移交 Android 原生 Media3 `ClassroomPlayerGroup` 多路同步解码与单音频焦点管理。 |
 | **受控课堂直播（0.66 升级）** | `ClassroomLiveController` 与隔离受限 HTTPS 直连会话隔离录播 WebVPN 路径，分离直播窗口与录播进度、复用课程中心并细分失败类型；原生侧支持单路重试、小窗自动升为主画面、2 秒持续缓冲音频移交及 Media3 事件驱动状态通知。 |
 | **图书馆三级空间选座** | L1/L2 仅同源只读拉取 `/ic-web/seatMenu` 构建楼层与专绘示意图；进入 L3 后按需加载座位并按 `1.72:1` 校方画布比例映射（缺坐标自动回落可搜网格）；`LibrarySeatQueries` 将预约/取消确认绑定到当前会话与查询，中断后只读查单不自动重发写操作。 |
-| **本科教务与原生校园认证** | `TeachingQueryView` 复用双线路顶栏胶囊、结果请求绑定与按视口构建；直连原生登录支持密码、短信、扫码与手机号，`CampusLoginRecovery` 严控前台录播/图书馆单次恢复边界，退出清理支持部分失败复核与重试。 |
+| **本科教务与原生校园认证** | `TeachingQueryView` 复用双线路顶栏胶囊、结果请求绑定与按视口构建；直连原生登录支持密码、短信、扫码与手机号，`CampusLoginRecovery` 限制前台录播、图书馆及单独授权后主动直连教务的单次恢复，退出清理支持部分失败复核与重试。 |
 | **Glisse 底栏与两轮性能优化** | `GlassNavigation` 与 `AppLiquidGlass` 管理单 Pass 静止外壳、闭式阻尼弹簧 `liftedLens` 与 `BackdropSuspensionScope` 转场暂停；第二轮优化采用 1/4 离屏背景贴图与 33 ms 共享脉冲、Worker Isolate 大档案处理、角标内存索引及首用前主线程 WebView 守卫。 |
 | **CNB 双源更新与架构治理** | `UpdateManifestVerifier` 与客户端更新模块实现 P-256 离线签名校验、环境/构建隔离、HTTP 206 断点续传及安装前双重核验；AO-1–AO-7 拆解原生通道并建立 `flutter_sources.py` 资源一致性检验。 |
 
