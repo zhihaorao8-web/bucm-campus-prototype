@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 132" width="1200" height="132" role="img" aria-label="小杏er v0.68 候选（未发布）版本状态与历史实测性能指标摘要">
-  <title>小杏er v0.68 候选（未发布）版本状态与历史实测性能指标摘要</title>
-  <desc>当前源码为小杏er v0.68 候选（版本码 28，尚未公开发布），最新公开版仍为 v0.67（版本码 27）；右侧展示 v0.63 真机合成性能指标与 v0.66 模拟器直播同步指标。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 132" width="1200" height="132" role="img" aria-label="小杏er v0.68 预发布版本与历史实测性能指标摘要">
+  <title>小杏er v0.68 预发布版本与历史实测性能指标摘要</title>
+  <desc>当前公开预发布为小杏er v0.68（版本码 28）；右侧展示 v0.63 真机合成性能指标与 v0.66 模拟器直播同步指标。</desc>
   <defs>
     <linearGradient id="cardBg1" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#FEFBF5" />
@@ -23,10 +23,10 @@
   <g font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
     <rect x="8" y="8" width="287" height="116" rx="20" fill="url(#cardBg1)" stroke="#1C1E21" stroke-opacity="0.08" stroke-width="1" />
     <rect x="30" y="24" width="22" height="4" rx="2" fill="#B65B3A" />
-    <text x="60" y="29.5" font-size="10.5" font-weight="600" letter-spacing="1.0" fill="#8C6E63">RELEASE CANDIDATE</text>
-    <text x="30" y="68" font-size="30" font-weight="700" fill="#1E2022">v0.68 候选</text>
-    <text x="30" y="92" font-size="12.5" font-weight="600" fill="#2E3236">当前源码候选 · code 28（未发布）</text>
-    <text x="30" y="110" font-size="11" font-weight="400" fill="#5C6168">公开版仍为 v0.67（27）· 双源更新</text>
+    <text x="60" y="29.5" font-size="10.5" font-weight="600" letter-spacing="1.0" fill="#8C6E63">RELEASE</text>
+    <text x="30" y="68" font-size="30" font-weight="700" fill="#1E2022">v0.68</text>
+    <text x="30" y="92" font-size="12.5" font-weight="600" fill="#2E3236">最新公开预发布 · code 28</text>
+    <text x="30" y="110" font-size="11" font-weight="400" fill="#5C6168">CNB + GitHub 双源 · P-256 签名更新</text>
 
     <rect x="307" y="8" width="287" height="116" rx="20" fill="url(#cardBg2)" stroke="#1C1E21" stroke-opacity="0.08" stroke-width="1" />
     <rect x="329" y="24" width="22" height="4" rx="2" fill="#3482FF" />
