@@ -55,6 +55,23 @@
 - Antigravity 在 mobile 下运行 library_seat_queries、library_seat_reuse、library_seat_navigation 与 restricted_webview，共 144 项通过。总协调复核差异及日志。运行 `python scripts/check.py --flow auth-recovery` 并指定本地 Flutter，静态分析通过，默认测试 251 项通过，目录直取专项 25 项通过。报告 `report-1f6b9ef882b04f5b89e674de15ada679.json`。各组不累加。
 - 单独执行 CredentialRecoveryTest、test_teaching_consent.py、campus-sms、classroom-entry、recording-api、图书馆读 9 项与写 12 项合成检查，均通过。未启动设备、访问学校或重启历史实验。当前没有 Stitch Loop 查询工具，云端建议待复核。
 
+### S3 集成检查与日常验收
+
+2026-12-30。应用源码为 `70e7d532c4cdf6e0967a34a71163b1482939c19b`，版本 0.67（27）。[该提交的 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52667613749) quality 通过，工作分支按规则跳过 dual-preview。收尾提交只更新文档，远端检查以其实际 SHA 为准。
+
+- 本机 `python scripts/check.py --all` 使用固定 Flutter SDK，报告 `report-41d25e2c68fa4fa59280fea08a6c4239.json` 共 29 步全部通过。含静态分析、文档、工具测试 63 项、Java 5 组、Node 16 组、图标与合成样例。Flutter 默认 80 文件共 1,017 项通过、16 项跳过。开启直取的两文件专项 25 项通过，不与默认结果累加。未将跳过的预览、宿主受限场景计入通过数。
+- 本机 Gradle 默认代理拒绝连接，改为临时离线配置后 Debug 成功，Release 的 AndroidX 依赖未能离线解析。仅在本轮临时 Gradle 配置使用 Windows 当前代理，按[双包流程](BUILD_VARIANTS.md#可复用的双包与只读核验)重新顺序构建。 两包均通过 `verify_apks.py`，正常包名 `cn.bucm.campus_schedule`，内嵌源码与上述 SHA 完全一致，签名匹配项目配置。Release 已执行 R8。模式、三种 ABI 的引擎、公开资产、许可、更新配置隔离和 ZIP 完整性检查通过。
+- 本地预览目录 `build/flutter-previews/70e7d532-053389124d5144a5b9f4c5d9e837cf79/`。同目录含 `build-metadata.json` 与 `SHA256SUMS.txt`。按 Windows 换行读取后重新计算，两包均匹配。未上传 APK，未改版，预览包没有正式更新配置。
+
+| 预览包 | 字节 | SHA-256 |
+|---|---:|---|
+| Debug | 185056769 | `793cb46113de2ffe70b486124a1f3a12885b1f23047dade7b7c0176c0db2ba08` |
+| Release | 71498432 | `7d1c2709934e49ae1d34f93696a49060aee46bed7d56900fc30935e77185f91d` |
+
+**现场未验。** 本轮没有设备或学校访问授权。未安装、未测试 Android Keystore、真实 WebView 会话、R8 下的 XLS 运行、媒体播放及实际网络耗时。单台物理手机正常包的首次登录、教务准备、图书馆免多点、课表导入后取得录播来源、关闭重开、短信切换、自然失效及独立环境退出清理均未覆盖。旧样本和合成测试不代替现场结论。
+
+建议日常使用 3–7 天，仅统计手输账密、短信验证、多余登录提示、长时间等待和恢复失败次数。五项均未观察，不能填零。不制造失效、不定时采样、不保留敏感数据。Stitch Loop 本次不可用，云端建议待复核。待用户统一审核，未转正常维护、未合入或发布。
+
 ## 当前总览
 
 ### 开发会话交接阶段三
