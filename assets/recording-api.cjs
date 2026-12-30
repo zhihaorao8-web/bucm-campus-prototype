@@ -15,6 +15,24 @@
   let generation = 0, busy = false;
   const sources = new Map();
   function fail() { throw new Error('invalid-data'); }
+  // Inspect only a bounded prefix in the official client. Never instantiate a
+  // document, follow a form action or export page details to the native bridge.
+  function htmlState(value) {
+    if (typeof value !== 'string') return null;
+    const prefix = value.slice(0, 32768);
+    if (!/^\s*</.test(prefix)) return null;
+    const html = prefix.replace(/<!--[\s\S]*?(?:-->|$)|<script\b[^>]*>[\s\S]*?(?:<\/script\s*>|$)/gi, '');
+    const form = /<form\b[^>]*\saction\s*=\s*["'](?:https:\/\/cas\.bucm\.edu\.cn(?::443)?)?\/cas\/+login\/?(?:\?[^"'<>]*)?["'][^>]*>([\s\S]*?)<\/form\s*>/i.exec(html);
+    return form && /<input\b[^>]*\stype\s*=\s*["']password["']/i.test(form[1]) &&
+      /<input\b[^>]*\s(?:id\s*=\s*["']un["']|name\s*=\s*["']username["'])/i.test(form[1])
+      ? 'authentication' : 'unknown';
+  }
+  function responseState(response, httpError = false) {
+    if (!httpError && (Array.isArray(response) || Array.isArray(response?.list))) return null;
+    if (httpError && response?.status === 401) return 'authentication';
+    if (httpError && response?.status === 403) return 'forbidden';
+    return response?.status === 200 ? htmlState(response.data) : htmlState(response);
+  }
   function text(v, required = false) {
     if (v == null && !required) return '';
     if (typeof v !== 'string' || v.length > 500 || required && !v.trim()) fail();
@@ -43,10 +61,9 @@
       active();
       return result;
     } catch (e) {
-      const status = e?.response?.status;
       const state = epoch !== generation || !trusted() ? 'cancelled' :
-        status === 401 ? 'authentication' : status === 403 ? 'forbidden' :
-        e?.message === 'invalid-data' ? 'invalid-data' : e?.message === 'timeout' ? 'timeout' : 'error';
+        responseState(e?.response, true) ||
+        (e?.message === 'invalid-data' ? 'invalid-data' : e?.message === 'timeout' ? 'timeout' : 'error');
       return {state}; // No request config, URL, headers, body or error message escapes.
     } finally {
       clearTimeout(timer);
@@ -61,6 +78,8 @@
         if (!['', 1, 2].includes(boy)) fail();
         const rows = await request({url: '/cp/course/getCourseList', method: 'post', data: {xqCode, boy}, timeout: timeoutMs});
         active();
+        const state = responseState(rows);
+        if (state) return {state};
         if (!Array.isArray(rows) || rows.length > 1000) fail();
         const next = new Map();
         const courses = rows.map(row => {
@@ -83,6 +102,8 @@
           data: {courseCode: source.item.code, fz_id: source.fz, beginTime: '', endTime: '',
             xqCode: source.rawTerm, page, pageSize: 10}, timeout: timeoutMs});
         active();
+        const state = responseState(d);
+        if (state) return {state};
         if (!d || !Number.isSafeInteger(d.total) || d.total < 0 || d.total > 10000 ||
           !Array.isArray(d.list) || d.list.length > 10 || page > Math.max(1, Math.ceil(d.total / 10))) fail();
         const expected = Math.min(10, Math.max(0, d.total - (page - 1) * 10));

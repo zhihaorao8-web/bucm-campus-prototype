@@ -15,7 +15,7 @@ void main() {
       dedicatedClassroomEntry(
         'https://webvpn.bucm.edu.cn/https/77726476706e69737468656265737421e1ff5bd225256b5d300d8db9d6562d/cc/',
       ),
-      startsWith(vpnEntry),
+      'https://webvpn.bucm.edu.cn/https/77726476706e69737468656265737421e1ff5bd225256b5d300d8db9d6562d/coursePlatform/#/courseCenter/index?firstMenuId=11',
     );
     for (final invalid in [
       'http://qhz.bucm.edu.cn/cc/',
@@ -24,9 +24,23 @@ void main() {
       'https://webvpn.bucm.edu.cn/https/other/cc/',
       'https://webvpn.bucm.edu.cn/',
       'https://qhz.bucm.edu.cn/coursePlatform/',
+      'https://qhz.bucm.edu.cn/unknown/',
+      'https://i.bucm.edu.cn/tp_nup/',
+      'https://i.bucm.edu.cn/cc/',
     ]) {
       expect(dedicatedClassroomEntry(invalid), isNull);
     }
+  });
+  test('manual and automatic direct share the verified /cc/ entry', () {
+    const direct = AccessDecision(ClassroomAccess.direct, 'synthetic');
+    const vpn = AccessDecision(ClassroomAccess.vpn, 'synthetic');
+    const unavailable = AccessDecision(null, 'synthetic');
+    expect(classroomProbe, 'https://qhz.bucm.edu.cn/cc/');
+    expect(vpnEntry, 'https://webvpn.bucm.edu.cn/');
+    expect(direct.url, 'https://qhz.bucm.edu.cn/cc/');
+    expect(direct.url, isNot('https://i.bucm.edu.cn/tp_nup/'));
+    expect(vpn.url, 'https://webvpn.bucm.edu.cn/');
+    expect(unavailable.url, isNull);
   });
   test('requires platform branding and script, not just status 200', () {
     expect(
@@ -78,6 +92,8 @@ void main() {
       );
       for (final location in [
         'http://cas.bucm.edu.cn/',
+        'https://cas.bucm.edu.cn/status',
+        'https://cas.bucm.edu.cn/maintenance?next=/cas/login',
         'https://cas.bucm.edu.cn.evil.test/',
         'https://user@cas.bucm.edu.cn/',
         'https://cas.bucm.edu.cn:8880/',
@@ -99,8 +115,10 @@ void main() {
         requested.add(url);
         return const AccessProbe(ProbeState.available);
       });
-      expect(result.url, directEntry);
-      expect(requested, [classroomProbe]);
+      expect(result.mode, ClassroomAccess.direct);
+      expect(result.url, 'https://qhz.bucm.edu.cn/cc/');
+      expect(result.url, isNot('https://i.bucm.edu.cn/tp_nup/'));
+      expect(requested, ['https://qhz.bucm.edu.cn/cc/']);
       requested.clear();
       result = await chooseClassroomAccess((url) async {
         requested.add(url);
@@ -108,8 +126,12 @@ void main() {
           url == vpnEntry ? ProbeState.authentication : ProbeState.unavailable,
         );
       });
-      expect(result.url, vpnEntry);
-      expect(requested, [classroomProbe, vpnEntry]);
+      expect(result.mode, ClassroomAccess.vpn);
+      expect(result.url, 'https://webvpn.bucm.edu.cn/');
+      expect(requested, [
+        'https://qhz.bucm.edu.cn/cc/',
+        'https://webvpn.bucm.edu.cn/',
+      ]);
       result = await chooseClassroomAccess(
         (_) async => const AccessProbe(ProbeState.unexpected),
       );
@@ -127,5 +149,29 @@ void main() {
       (await probeClassroomEndpoint('https://example.com/')).state,
       ProbeState.unexpected,
     );
+  });
+  test('portal and unknown classroom paths stay unsupported', () async {
+    for (final address in [
+      'https://i.bucm.edu.cn/',
+      'https://i.bucm.edu.cn/tp_nup/',
+      'https://i.bucm.edu.cn/cc/',
+      'https://qhz.bucm.edu.cn/unknown/',
+      'https://qhz.bucm.edu.cn/coursePlatform/',
+      'https://webvpn.bucm.edu.cn/https/other/cc/',
+    ]) {
+      expect(
+        classifyProbe(
+          address,
+          200,
+          '<title>智慧教学平台</title><script></script>',
+          null,
+        ).state,
+        ProbeState.unexpected,
+      );
+      expect(
+        (await probeClassroomEndpoint(address)).state,
+        ProbeState.unexpected,
+      );
+    }
   });
 }

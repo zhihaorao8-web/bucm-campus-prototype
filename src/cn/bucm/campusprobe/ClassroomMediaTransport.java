@@ -2,7 +2,10 @@ package cn.bucm.campusprobe;
 
 import java.io.*;
 import java.net.*;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Streaming school media only. Credentials stay in the caller's native boundary.
  * Original implementation; Media3 DataSource design reference:
@@ -16,6 +19,14 @@ public final class ClassroomMediaTransport implements Closeable {
         public Failure(String code) { super(code); this.code=code; }
     }
     private static final long MAX_RESPONSE=64L*1024*1024;
+    private static final int HTML_LIMIT=32*1024;
+    private static final Pattern CAS_FORM=Pattern.compile(
+            "(?is)<form\\b[^>]*\\saction\\s*=\\s*[\"'](?:https://cas\\.bucm\\.edu\\.cn(?::443)?)?"
+            +"/cas/+login/?(?:\\?[^\"'<>]*)?[\"'][^>]*>(.*?)</form\\s*>");
+    private static final Pattern USER_FIELD=Pattern.compile(
+            "(?i)<input\\b[^>]*\\s(?:id\\s*=\\s*[\"']un[\"']|name\\s*=\\s*[\"']username[\"'])");
+    private static final Pattern PASSWORD_FIELD=Pattern.compile(
+            "(?i)<input\\b[^>]*\\stype\\s*=\\s*[\"']password[\"']");
     public static final String VPN_MEDIA="/https-8880/77726476706e69737468656265737421e1ef4a88737e6a457d05c7a99c406d3652/";
     public static final String VPN_MEDIA2="/https-8880/77726476706e69737468656265737421e1ef4a88757e6a457d05c7a99c406d3643/";
     public static final String VPN_MEDIA3="/https-8880/77726476706e69737468656265737421e1ef4a88747e6a457d05c7a99c406d3626/";
@@ -70,6 +81,26 @@ public final class ClassroomMediaTransport implements Closeable {
         } catch(Exception error) { return false; }
     }
     private void checkOpen() throws Failure { if(closed) throw new Failure("CANCELLED"); }
+    // Only inspect a bounded prefix of an explicit HTML response. Never
+    // navigate to the action, retain the document or pass it to the player.
+    private boolean loginDocument(HttpURLConnection c) throws IOException {
+        byte[] buffer=new byte[HTML_LIMIT];
+        InputStream stream=c.getInputStream();
+        input=stream;
+        int used=0;
+        while(used<buffer.length) {
+            checkOpen();
+            int count=stream.read(buffer,used,buffer.length-used);
+            if(count<=0) break;
+            used+=count;
+        }
+        checkOpen();
+        String html=new String(buffer,0,used,StandardCharsets.UTF_8)
+                .replaceAll("(?is)<!--.*?(?:-->|$)|<script\\b[^>]*>.*?(?:</script\\s*>|$)","");
+        Matcher form=CAS_FORM.matcher(html);
+        return form.find() && USER_FIELD.matcher(form.group(1)).find()
+                && PASSWORD_FIELD.matcher(form.group(1)).find();
+    }
     public long open(String address, String referer, String agent, long position, long length) throws IOException {
         if(connection!=null||input!=null) throw new Failure("ALREADY_OPEN");
         if(position<0||length==0||length< -1||length>MAX_RESPONSE||
@@ -107,12 +138,18 @@ public final class ClassroomMediaTransport implements Closeable {
                 if(status==401) throw new Failure("AUTHENTICATION");
                 if(status==403) throw new Failure("FORBIDDEN");
                 if(status!=200&&status!=206) throw new Failure("HTTP");
-                String type=c.getContentType();
-                if(type!=null&&(type.toLowerCase(Locale.ROOT).contains("text/html")||type.toLowerCase(Locale.ROOT).contains("application/json"))) throw new Failure("AUTHENTICATION");
                 String encoding=c.getContentEncoding();
                 if(encoding!=null&&!encoding.equalsIgnoreCase("identity")) throw new Failure("ENCODING");
                 long size=c.getContentLengthLong();
                 if(size>MAX_RESPONSE) throw new Failure("TOO_LARGE");
+                String type=c.getContentType();
+                if(type!=null) {
+                    String mime=type.split(";",2)[0].trim().toLowerCase(Locale.ROOT);
+                    if(mime.equals("text/html")||mime.equals("application/xhtml+xml")) {
+                        throw new Failure(status==200 && loginDocument(c) ? "AUTHENTICATION" : "UNKNOWN");
+                    }
+                    if(mime.equals("application/json")||mime.endsWith("+json")) throw new Failure("UNKNOWN");
+                }
                 if(status==206) {
                     String range=c.getHeaderField("Content-Range");
                     if(range==null) throw new Failure("RANGE");

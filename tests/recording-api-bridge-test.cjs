@@ -54,5 +54,22 @@ async function run(env,cmd,location=loc){return JSON.parse(await new AsyncFuncti
  const invalid=setup();
  assert.equal((await run(invalid,{action:'catalog',requestId:'https://private.test',semester:'2030-2031-1'})).state,'unsupported');
  assert.equal(invalid.calls(),0);
+ // Official CAS HTML is authentication; generic maintenance HTML is unknown.
+ // Neither response body nor form details may cross the bridge.
+ const loginHtml='<!doctype html><html><head><title>统一身份认证</title></head>'
+  +'<body><form action="https://cas.bucm.edu.cn/cas/login?service=https%3A%2F%2Fqhz.bucm.edu.cn%2FcoursePlatform%2F" method="post">'
+  +'<input id="un" name="username"><input id="pd" name="password" type="password"></form></body></html>';
+ const genericHtml='<!doctype html><html><body><div id="app">课程平台维护中，请重新登录后重试</div></body></html>';
+ const loginHtmlResult=await run(setup(()=>loginHtml),{action:'catalog',semester:'2030-2031-1'});
+ assert.equal(loginHtmlResult.state,'authentication');assert.equal(loginHtmlResult.officialContext,'direct');
+ assert(!JSON.stringify(loginHtmlResult).includes('统一身份认证'));
+ assert(!JSON.stringify(loginHtmlResult).includes('cas.bucm.edu.cn'));
+ const genericHtmlResult=await run(setup(()=>genericHtml),{action:'catalog',semester:'2030-2031-1'});
+ assert.equal(genericHtmlResult.state,'unknown');
+ assert(!JSON.stringify(genericHtmlResult).includes('维护中'));
+ for (const [status,state] of [[401,'authentication'],[403,'forbidden']]) {
+  const result=await run(setup(()=>{throw {response:{status,data:'synthetic-secret'}};}),{action:'catalog',semester:'2030-2031-1'});
+  assert.equal(result.state,state);assert(!JSON.stringify(result).includes('synthetic-secret'));
+ }
  console.log('Recording API bridge checks passed (capability, boundary, task ownership, cleanup and no arbitrary actions).');
 })().catch(e=>{console.error(e);process.exitCode=1;});

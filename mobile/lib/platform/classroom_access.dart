@@ -20,7 +20,6 @@ class AccessProbe {
       state == ProbeState.available || state == ProbeState.authentication;
 }
 
-const directEntry = SchoolEndpoints.portal;
 const vpnEntry = SchoolEndpoints.vpn;
 const classroomProbe = SchoolEndpoints.classroom;
 
@@ -65,7 +64,8 @@ AccessProbe classifyProbe(
         target.scheme == 'https' &&
         target.userInfo.isEmpty &&
         target.port == 443 &&
-        target.host == 'cas.bucm.edu.cn') {
+        target.host == SchoolEndpoints.casHost &&
+        RegExp(r'^/(?:cas/+)?login/?$').hasMatch(target.path)) {
       return const AccessProbe(ProbeState.authentication);
     }
     return const AccessProbe(ProbeState.unexpected);
@@ -95,7 +95,7 @@ class AccessDecision {
   final ClassroomAccess? mode;
   final String message;
   String? get url => switch (mode) {
-    ClassroomAccess.direct => directEntry,
+    ClassroomAccess.direct => classroomProbe,
     ClassroomAccess.vpn => vpnEntry,
     _ => null,
   };

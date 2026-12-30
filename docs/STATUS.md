@@ -32,6 +32,15 @@
 - `python scripts/prepare_flutter.py` 同步公共资产，`python scripts/check.py --changed --base HEAD --dry-run` 复核影响范围。Node 运行 `library-seat-read-test.cjs` 9 项、`library-seat-write-test.cjs` 12 项通过。
 - Antigravity 在 `mobile` 运行 Flutter 合成测试 library_seat_queries、library_seat_reuse、library_seat_navigation、restricted_webview，回执与日志均为 144 项通过。核对两个界面文件与来源一致，主线两项高对比度用例仍在。总协调执行 `flutter analyze --no-pub` 和文档检查通过。未启动设备或访问学校，未判定通用登录后的实际点击次数。
 
+### S1 课堂整合与阶段复核
+
+2026-12-30，课堂分项起点 `c15c35f`，比较基线 `9659179`。保留主线的读取次数限制、轮询合并、直取期间认证探测和直播专用手动认证。手选与自动直连统一从课堂 `/cc/` 进入，明确没有入口时复核当前页面后仅恢复一次。中断丢弃未完成分页，点播重验原课时权限。普通 HTML、JSON、403 或网络错误不当作登录失效。直播仍按四个节点逐跳检查 HTTPS、端口和路径。
+
+- Antigravity 运行 classroom_recovery_page、classroom_coordinator 和 classroom_live_entry，合成测试 67 项通过。总协调另验 ClassroomMediaTest 和课堂入口、目录、直取、桥接、直播及播放器脚本，均通过。未导入持久化实验、旧交接或研究材料。
+- 先执行 `python scripts/check.py --changed --base origin/main --dry-run`。共享原生凭据类触发全部主机检查，执行同一选择并指定本地 `--flutter`。本机报告 `report-d99760c7850040099d6c9946ac7f1fc2.json` 的 29 步退出码均为 0。工具测试 63 项、Java 5 组、Node 16 组、文档、资产、合成样例和 Flutter 静态分析通过。默认 Flutter 80 个测试文件，1,017 项通过、16 项跳过。开启 `CAMPUS_DIRECT_CATALOG=true` 的两文件专项 25 项通过。两组有重合，不相加。未执行截图采集，宿主不支持的着色器场景不计通过。
+- 本阶段 `b74e6cd` 文档 CI 通过。`530c6a4` 登录提交的 CI 在后续推送后取消；包含该项的 `c15c35f` 图书馆提交质量检查通过，双包预览跳过。收尾提交的独立分支同步及 CI 以其实际 SHA 和 GitHub 回执为准。当前会话无 Stitch Loop 查询接口，相关云端建议仍待复核。
+- 遗留体验问题和验证缺口包括通用登录后图书馆多一次点击、教务反向复用未判定、首次录播目录导入样本有限、正常重开和自然失效后的重复验证及等待情况未复核。仅记录，未进入 S2。未运行模拟器、真机或学校网络验收，未构建、安装或发布 APK，未验证跨天体验。
+
 ## 当前总览
 
 ### 开发会话交接阶段三

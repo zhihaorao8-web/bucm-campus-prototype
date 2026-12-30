@@ -3,8 +3,12 @@
   // Observed entry buttons and the verified HTTPS classroom entry only.
   // The extraction returns bounded state, never URLs or credentials.
   var prefix = '/https/77726476706e69737468656265737421e1ff5bd225256b5d300d8db9d6562d/';
-  function result(state, stage, reason) { return JSON.stringify({state: state, stage: stage || '', reason: reason || ''}); }
-  if (location.protocol !== 'https:' || location.port) return result('untrusted', '', 'scheme');
+  function result(state, stage, reason, directNoEntry) {
+    var value = {state: state, stage: stage || '', reason: reason || ''};
+    if (directNoEntry === true) value.directNoEntry = true;
+    return JSON.stringify(value);
+  }
+  if (location.protocol !== 'https:' || location.port || location.username || location.password) return result('untrusted', '', 'scheme');
   // A WebVPN upstream error is a successfully loaded document, not a
   // WebView transport error. Return only a category, never its URL/details.
   var vpnFailureText = location.protocol === 'https:' && !location.port &&
@@ -17,7 +21,9 @@
   }
   var vpn = location.hostname === 'webvpn.bucm.edu.cn';
   var direct = location.hostname === 'qhz.bucm.edu.cn';
-  if (location.hostname === 'cas.bucm.edu.cn') return result('authentication');
+  if (location.hostname === 'cas.bucm.edu.cn') {
+    return /^\/+cas\/+login\/?$/.test(location.pathname) ? result('authentication') : result('untrusted', '', 'route');
+  }
   if (!vpn && !direct) return result('untrusted', '', 'host');
   // The teaching app can require a separate CAS step inside WebVPN. The
   // portal session is already present, so keep the school's form in this view.
@@ -59,7 +65,22 @@
       return !node.children.length && node.getClientRects().length && node.textContent.trim() === '课程平台';
     });
   }
-  if (!element) return result('waiting', root ? 'portal' : 'platform', 'no-entry');
+  if (!element) {
+    // Only a settled, direct classroom page with no visible school entry
+    // may request the one-time dedicated fallback. Any login, verification
+    // or manual prompt, iframe, popup or unfinished DOM keeps the field off.
+    var domReady = !!document.body &&
+      (document.readyState === 'interactive' || document.readyState === 'complete');
+    var interactionPrompt = /登录|统一认证|身份认证|扫码|二维码|扫一扫|验证|滑块|手动|请点击|微信|\b(?:sign\s*in|log\s*in|captcha)\b/i
+      .test((body || '').replace(/退出登录|注销登录|已登录/g, ''));
+    var loadingText = /加载中|正在加载|请稍候|loading/i.test(body || '');
+    var visiblePopup = Array.from(document.querySelectorAll(
+      '.el-dialog__wrapper,.el-message-box__wrapper,.el-dialog,.el-message-box,.v-modal,.ant-modal,.el-loading-mask,.el-loading-spinner,[role="dialog"],[role="alertdialog"],dialog[open]'
+    )).some(function (node) { return node.getClientRects().length; });
+    var directNoEntry = direct && cc && !root && domReady &&
+      !interactionPrompt && !loadingText && !visiblePopup && !document.querySelector('iframe');
+    return result('waiting', root ? 'portal' : 'platform', 'no-entry', directNoEntry);
+  }
   var base = root ? 'cc' : 'coursePlatform';
   function target(value) {
     try {
