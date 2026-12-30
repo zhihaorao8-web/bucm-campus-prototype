@@ -34,7 +34,7 @@
 | 入口 | 唯一职责 |
 |---|---|
 | [AGENTS](../AGENTS.md) | 协作、安全、阶段审核、Git同步规则 |
-| [PROJECT_MANAGEMENT](PROJECT_MANAGEMENT.md) / [STITCH_LOOP](STITCH_LOOP.md) | 长期工作顺序、多 Agent 分工、复用/测试/证据/文档与交付门槛 / Stitch Loop 巡检规则 |
+| [PROJECT_MANAGEMENT](PROJECT_MANAGEMENT.md) / [DOCUMENTATION_STANDARDS](DOCUMENTATION_STANDARDS.md) / [STITCH_LOOP](STITCH_LOOP.md) | 长期工作顺序与分工 / 文档生命周期与知识沉淀规范 / Stitch Loop 巡检规则 |
 | [README](../README.md) | 产品、安装、开发与全量文档导航 |
 | [HANDOFF](HANDOFF.md) | 当前分支最小会话交接摘要 |
 | [PROJECT_BRIEF](PROJECT_BRIEF.md) / [COURSE_TIME_RULES](COURSE_TIME_RULES.md) | 生效需求与冲突决策 / 用户确认的作息与校历规则 |

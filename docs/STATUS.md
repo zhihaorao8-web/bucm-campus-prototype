@@ -2,6 +2,12 @@
 
 更新：2026-12-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。本页保留当前进行中工作与0.67 与 0.66 公开版本验证记录，更早历史见[历史验证归档索引](#历史验证归档索引)与[归档总索引](archive/INDEX.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 文档管理与知识沉淀规范优化
+
+2026-12-30，基于 `8759a91` 建立 [DOCUMENTATION_STANDARDS](DOCUMENTATION_STANDARDS.md) 作为文档治理与知识沉淀的单一规范，明确单一真相源（SSOT）+ 链接引用、新功能 5 阶段文档同步门禁、模块维护指南（`docs/<MODULE>.md`）与调研决策报告（`docs/research/<TOPIC>.md`）精简模板，以及按经验性质分流沉淀的去向表，同步接入 [AGENTS](../AGENTS.md)、[PROJECT_MANAGEMENT](PROJECT_MANAGEMENT.md)、[PR 模板](../.github/PULL_REQUEST_TEMPLATE.md)、[README](../README.md#文档索引) 与 [MAINTENANCE_PLAN](MAINTENANCE_PLAN.md)。
+
+- **本地验证与范围边界**：`python scripts/check.py --module docs`（1,246 个本地路径、456 个标题链接）与 `git diff --check` 通过。仅文档与 PR 模板修改，未改动应用代码、构建配置或版本，未执行 Flutter/Android 构建、模拟器、真机或学校验证。当前会话未提供 Stitch Loop 查询工具，云端建议待复核。
+
 ## 模块维护文档审查与校准
 
 2026-12-30，以主线 `c34ce36` 为基线对照全仓模块（161 个 Dart 文件、17 个 Android 宿主 Java 类、7 个共享 Java 核心、16 份网页脚本、8 个着色器与测试清单）完成文档校准，未修改应用代码、认证策略或版本。
