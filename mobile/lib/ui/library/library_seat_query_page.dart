@@ -327,10 +327,11 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
       }
     }
     final revision = schoolSessionEpoch.capture();
+    final foregroundSeq = _foregroundSeq;
     await _queries.loadAreas();
     if (!mounted || _showBookings || _authOrOfficialBusy) return;
     if (_queries.needsLogin) {
-      if (recover) await _recoverRead(revision);
+      if (recover) await _recoverRead(revision, foregroundSeq);
       return;
     }
     final floors = groupLibraryFloors(_queries.areas ?? const []);
@@ -365,6 +366,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
     }
     final date = _date;
     final revision = schoolSessionEpoch.capture();
+    final foregroundSeq = _foregroundSeq;
     final selectedArea = await _queries.loadAreaSeats(
       preferredAreaId: targetArea.id,
       date: date,
@@ -378,7 +380,9 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
       return;
     }
     if (selectedArea == null) {
-      if (recover && _queries.needsLogin) await _recoverRead(revision);
+      if (recover && _queries.needsLogin) {
+        await _recoverRead(revision, foregroundSeq);
+      }
       return;
     }
     final hadArea = _area?.id == selectedArea.id;
@@ -525,21 +529,14 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
       _isForegroundActiveRoute &&
       defaultTargetPlatform == TargetPlatform.android;
 
-  Future<void> _recoverRead(int revision) async {
-    final read = _queries.recoverableRead;
-    final foregroundSeq = _foregroundSeq;
+  Future<void> _recoverRead(int revision, int foregroundSeq) async {
     if (!_canRecoverRead ||
-        !schoolSessionEpoch.isCurrent(revision) ||
-        read == null) {
-      return;
-    }
-    if (!await CampusNativeLogin.hasSavedForRecovery() ||
-        !_canRecoverRead ||
         foregroundSeq != _foregroundSeq ||
-        read != _queries.recoverableRead ||
-        !schoolSessionEpoch.isCurrent(revision)) {
+        !schoolSessionEpoch.isCurrent(revision) ||
+        _queries.recoverableRead == null) {
       return;
     }
+    // A live campus session can be reused even without a saved password.
     await _authenticate(automatic: true);
   }
 
@@ -609,9 +606,8 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
           signedIn = true;
         case LibraryReuseResult.authentication:
           setState(() => _selected = null);
-          final canRecover =
-              automatic || await CampusNativeLogin.hasSavedForRecovery();
-          if (!current()) return;
+          final canRecover = await CampusNativeLogin.hasSavedForRecovery();
+          if (!current() || (automatic && !canRecover)) return;
           _authPhase = _LibraryAuthPhase.loginRoute;
           signedIn = await _openLibraryLogin(
             reason: reason,
@@ -1550,6 +1546,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
               ],
               if (_queries.needsLogin &&
                   _reuseFailure == null &&
+                  _authPhase != _LibraryAuthPhase.reusing &&
                   !(_showBookings && _queries.cancellation != null) &&
                   _queries.submission?.kind !=
                       LibrarySubmissionKind.authInterrupted) ...[
