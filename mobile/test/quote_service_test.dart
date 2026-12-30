@@ -62,89 +62,92 @@ Future<ProviderContainer> _pumpQuoteHarness(
 }
 
 void main() {
-  test('DailyQuote parses valid Hitokoto JSON and rejects invalid payloads', () {
-    final parsed = DailyQuote.tryFromHitokotoJson({
-      'hitokoto': '  山川异域，风月同天。  ',
-      'from': ' 绣袈裟衣缘 ',
-      'from_who': ' 长屋 ',
-    });
-    expect(parsed, isNotNull);
-    expect(parsed!.text, '山川异域，风月同天。');
-    expect(parsed.attribution, '绣袈裟衣缘 · 长屋');
-    expect(parsed.isOnline, isTrue);
+  test(
+    'DailyQuote parses valid Hitokoto JSON and rejects invalid payloads',
+    () {
+      final parsed = DailyQuote.tryFromHitokotoJson({
+        'hitokoto': '  山川异域，风月同天。  ',
+        'from': ' 绣袈裟衣缘 ',
+        'from_who': ' 长屋 ',
+      });
+      expect(parsed, isNotNull);
+      expect(parsed!.text, '山川异域，风月同天。');
+      expect(parsed.attribution, '绣袈裟衣缘 · 长屋');
+      expect(parsed.isOnline, isTrue);
 
-    expect(DailyQuote.tryFromHitokotoJson({'hitokoto': ''}), isNull);
-    expect(
-      DailyQuote.tryFromHitokotoJson({'hitokoto': '坏\x00控制字符'}),
-      isNull,
-    );
-    expect(
-      DailyQuote.tryFromHitokotoJson({'hitokoto': '字' * 121}),
-      isNull,
-    );
-  });
+      expect(DailyQuote.tryFromHitokotoJson({'hitokoto': ''}), isNull);
+      expect(DailyQuote.tryFromHitokotoJson({'hitokoto': '坏\x00控制字符'}), isNull);
+      expect(DailyQuote.tryFromHitokotoJson({'hitokoto': '字' * 121}), isNull);
+    },
+  );
 
-  test('QuoteService stays strictly offline unless allowOnline is true', () async {
-    var called = 0;
-    final offlineFirst = QuoteService(
-      fetcher: () async {
-        called++;
-        return const DailyQuote(
-          text: '在线句',
-          source: '一言',
-          isOnline: true,
-        );
-      },
-    );
+  test(
+    'QuoteService stays strictly offline unless allowOnline is true',
+    () async {
+      var called = 0;
+      final offlineFirst = QuoteService(
+        fetcher: () async {
+          called++;
+          return const DailyQuote(text: '在线句', source: '一言', isOnline: true);
+        },
+      );
 
-    final first = await offlineFirst.nextQuote(
-      allowOnline: false,
-      random: math.Random(1),
-    );
-    expect(first.isOnline, isFalse);
-    expect(called, 0);
+      final first = await offlineFirst.nextQuote(
+        allowOnline: false,
+        random: math.Random(1),
+      );
+      expect(first.isOnline, isFalse);
+      expect(called, 0);
 
-    final nextLocal = offlineFirst.pickLocal(
-      random: math.Random(1),
-      excludeText: first.text,
-    );
-    expect(nextLocal.text, isNot(first.text));
+      final nextLocal = offlineFirst.pickLocal(
+        random: math.Random(1),
+        excludeText: first.text,
+      );
+      expect(nextLocal.text, isNot(first.text));
 
-    final online = await offlineFirst.nextQuote(allowOnline: true);
-    expect(called, 1);
-    expect(online.isOnline, isTrue);
-    expect(online.text, '在线句');
+      final online = await offlineFirst.nextQuote(allowOnline: true);
+      expect(called, 1);
+      expect(online.isOnline, isTrue);
+      expect(online.text, '在线句');
 
-    final failing = QuoteService(
-      fetcher: () async => throw StateError('offline'),
-    );
-    final fallback = await failing.nextQuote(
-      allowOnline: true,
-      random: math.Random(2),
-    );
-    expect(fallback.isOnline, isFalse);
-    expect(QuoteService.localQuotes.any((q) => q.text == fallback.text), isTrue);
-  });
+      final failing = QuoteService(
+        fetcher: () async => throw StateError('offline'),
+      );
+      final fallback = await failing.nextQuote(
+        allowOnline: true,
+        random: math.Random(2),
+      );
+      expect(fallback.isOnline, isFalse);
+      expect(
+        QuoteService.localQuotes.any((q) => q.text == fallback.text),
+        isTrue,
+      );
+    },
+  );
 
-  test('AppearanceSettings keeps old JSON compatibility and validates onlineQuotes', () {
-    final legacy = const AppearanceSettings().toJson()..remove('onlineQuotes');
-    final loaded = AppearanceSettings.fromJson(legacy);
-    expect(loaded.onlineQuotes, isFalse);
+  test(
+    'AppearanceSettings keeps old JSON compatibility and validates onlineQuotes',
+    () {
+      final legacy = const AppearanceSettings().toJson()
+        ..remove('onlineQuotes');
+      final loaded = AppearanceSettings.fromJson(legacy);
+      expect(loaded.onlineQuotes, isFalse);
 
-    final enabled = AppearanceSettings.fromJson({
-      ...legacy,
-      'onlineQuotes': true,
-    });
-    expect(enabled.onlineQuotes, isTrue);
+      final enabled = AppearanceSettings.fromJson({
+        ...legacy,
+        'onlineQuotes': true,
+      });
+      expect(enabled.onlineQuotes, isTrue);
 
-    expect(
-      () => AppearanceSettings.fromJson({...legacy, 'onlineQuotes': 'yes'}),
-      throwsFormatException,
-    );
-  });
+      expect(
+        () => AppearanceSettings.fromJson({...legacy, 'onlineQuotes': 'yes'}),
+        throwsFormatException,
+      );
+    },
+  );
 
   testWidgets(
-    'Today page renders top random quote, refreshes on tap, and supports small/large scale',
+    'Today shows a refreshable quote after the course summary at all scales',
     (tester) async {
       var hits = 0;
       final service = QuoteService(
@@ -182,6 +185,14 @@ void main() {
         );
 
         final strip = find.byKey(const ValueKey('today-quote-strip'));
+        final list = find
+            .descendant(
+              of: find.byKey(const PageStorageKey('today-page')),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.scrollUntilVisible(strip, 160, scrollable: list);
+        await tester.pumpAndSettle();
         expect(strip, findsOneWidget);
         expect(hits, 0);
 
@@ -191,7 +202,10 @@ void main() {
             )
             .first
             .data;
-        await tester.tap(find.byKey(const ValueKey('today-quote-refresh')));
+        final refresh = find.byKey(const ValueKey('today-quote-refresh'));
+        await Scrollable.ensureVisible(tester.element(refresh), alignment: .5);
+        await tester.pumpAndSettle();
+        await tester.tap(refresh);
         await tester.pumpAndSettle();
         final afterText = tester
             .widgetList<Text>(

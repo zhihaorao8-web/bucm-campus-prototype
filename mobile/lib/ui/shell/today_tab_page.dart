@@ -39,72 +39,84 @@ class TodayTabPage extends ConsumerWidget {
         .map((c) => c.maxWeek)
         .reduce((a, b) => a > b ? a : b);
     final colors = Theme.of(context).colorScheme;
+    final width = MediaQuery.sizeOf(context).width - insets.horizontal;
+    final em = MediaQuery.textScalerOf(context).scale(AppType.body);
+    final compact =
+        width <= 320 || (width <= 360 && em > AppType.body) || em >= 24;
+    final dateAndTerm = <Widget>[
+      Wrap(
+        spacing: AppSpace.sm,
+        runSpacing: AppSpace.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            '${shortDate(now)}，星期${weekdays[now.weekday - 1]}',
+            style: Theme.of(context).textTheme.bodyLarge!.copyWith(
+              color: colors.onSurfaceVariant,
+              fontFeatures: tabularTime,
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.control,
+              vertical: AppSpace.xs,
+            ),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainer,
+              borderRadius: BorderRadius.circular(AppRadius.inset),
+              border: Border.all(color: colors.outlineVariant),
+            ),
+            child: Text(
+              teachingWeek >= 1 && teachingWeek <= maxWeek
+                  ? '第 $teachingWeek 教学周'
+                  : '非教学周',
+              style: TextStyle(
+                fontSize: AppType.caption,
+                color: colors.onSurfaceVariant,
+                fontFeatures: tabularTime,
+              ),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      ShellTermSelector(
+        data: data,
+        semester: semester,
+        onChanged: onSelectTerm,
+      ),
+    ];
     return ListView(
       key: const PageStorageKey('today-page'),
       controller: scrollController,
       padding: shellPagePadding(context, insets),
       children: [
-        if (demo) const ShellDemoNotice(),
-        const TodayQuoteBanner(),
-        const SizedBox(height: 14),
-        Wrap(
-          spacing: 12,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(
-              '${shortDate(now)}，星期${weekdays[now.weekday - 1]}',
-              style: Theme.of(context).textTheme.bodyLarge!.copyWith(
-                color: colors.onSurfaceVariant,
-                fontFeatures: tabularTime,
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.control,
-                vertical: AppSpace.xs,
-              ),
-              decoration: BoxDecoration(
-                color: colors.surfaceContainer,
-                borderRadius: BorderRadius.circular(AppRadius.inset),
-                border: Border.all(color: colors.outlineVariant),
-              ),
-              child: Text(
-                teachingWeek >= 1 && teachingWeek <= maxWeek
-                    ? '第 $teachingWeek 教学周'
-                    : '非教学周',
-                style: TextStyle(
-                  fontSize: AppType.caption,
-                  color: colors.onSurfaceVariant,
-                  fontFeatures: tabularTime,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        ShellTermSelector(
-          data: data,
-          semester: semester,
-          onChanged: onSelectTerm,
-        ),
-        const SizedBox(height: 16),
+        if (demo) const ShellDemoNotice(compact: true),
+        if (!compact) ...[...dateAndTerm, const SizedBox(height: AppSpace.lg)],
         if (next != null)
-          FocusCourseCard(event: next, now: now, overlaps: current)
+          FocusCourseCard(
+            event: next,
+            now: now,
+            overlaps: current,
+            compact: compact,
+          )
         else
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpace.xl),
             child: Text(
-              '这个学期没有后续课程了',
+              '本学期暂无后续课程',
               style: Theme.of(context).textTheme.titleLarge,
             ),
           ),
-        const SizedBox(height: 32),
+        if (compact) ...[const SizedBox(height: AppSpace.lg), ...dateAndTerm],
+        const SizedBox(height: AppSpace.lg),
+        const TodayQuoteBanner(),
+        const SizedBox(height: AppSpace.xl),
         Row(
           children: [
             Expanded(
               child: Text(
-                '今天的安排',
+                '今日安排',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
@@ -115,20 +127,20 @@ class TodayTabPage extends ConsumerWidget {
         if (today.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: AppSpace.xl),
-            child: Text('今天没有排课，留一点时间给自己。'),
+            child: Text('今日无课'),
           ),
         TodayCourseTimeline(
           events: today,
           now: now,
           showRecordingBadges: !demo,
         ),
-        const SizedBox(height: 16),
-        Text(
-          data.isDemo
-              ? '所有课程均为合成示例'
-              : '已保存到本机 · 本学期${data.lastImportFor(semester) == null ? '更新时间未知' : '更新于 ${schoolTimestamp(data.lastImportFor(semester)!)}'}',
-          style: TextStyle(color: colors.onSurfaceVariant),
-        ),
+        if (!data.isDemo) ...[
+          const SizedBox(height: AppSpace.lg),
+          Text(
+            '本学期${data.lastImportFor(semester) == null ? '更新时间未知' : '更新于 ${schoolTimestamp(data.lastImportFor(semester)!)}'}',
+            style: TextStyle(color: colors.onSurfaceVariant),
+          ),
+        ],
       ],
     );
   }

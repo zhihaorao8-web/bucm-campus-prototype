@@ -227,7 +227,7 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
         authVisible = showWeb = true;
         busy = loading = false;
         connectionPhase = ClassroomConnectionPhase.failed;
-        message = '学校页面加载超时。点击继续导入可重新加载，已完成的导入保留。';
+        message = bulk ? '学校页面加载超时。已导入内容保留。' : '学校页面加载超时。点击继续导入可重新加载，已完成的导入保留。';
         if (bulk) {
           importProgress.update(importIndex, ImportTaskStatus.failed, message);
         }
@@ -254,7 +254,9 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
       loading = false;
       authVisible = showWeb = true;
       connectionPhase = ClassroomConnectionPhase.unavailable;
-      message = '学校服务暂时无法连接。可稍后点击继续导入重新加载，或返回学校入口检查；已导入内容保留。';
+      message = bulk
+          ? '学校服务暂时无法连接。已导入内容保留。'
+          : '学校服务暂时无法连接。可稍后点击继续导入重新加载，或返回学校入口检查；已导入内容保留。';
       if (bulk) {
         importProgress.update(importIndex, ImportTaskStatus.failed, message);
       }
@@ -522,8 +524,12 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
             authVisible = showWeb = true;
             connectionPhase = ClassroomConnectionPhase.failed;
             message = state == 'untrusted'
-                ? '当前页面不属于已支持的学校入口路径。请在官方页面进入教学平台后点击继续导入。'
-                : '平台入口跳转未通过校验。请在官方页面手动进入，或切换学校 WebVPN 后继续导入。';
+                ? (bulk
+                      ? '当前页面不属于已支持的学校入口路径。请在官方页面进入教学平台。'
+                      : '当前页面不属于已支持的学校入口路径。请在官方页面进入教学平台后点击继续导入。')
+                : (bulk
+                      ? '平台入口跳转未通过校验。请在官方页面手动进入或切换学校 WebVPN。'
+                      : '平台入口跳转未通过校验。请在官方页面手动进入，或切换学校 WebVPN 后继续导入。');
           });
           return;
         }
@@ -557,7 +563,7 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
           _updatePage(() {
             busy = true;
             message = entryResult['reason'] == 'modal'
-                ? '学校页面有弹窗，请处理后继续导入。'
+                ? (bulk ? '请先处理学校页面的弹窗。' : '学校页面有弹窗，请处理后继续导入。')
                 : stage == ClassroomReadStage.portal
                 ? '正在等待 WebVPN 门户入口；可在官方页面手动进入教学平台。'
                 : '正在等待课程平台入口；可在官方页面手动进入课程平台。';
@@ -591,9 +597,7 @@ extension _ClassroomDocumentReader on _ClassroomCoursePageState {
         loading = false;
         authVisible = showWeb = true;
         connectionPhase = ClassroomConnectionPhase.failed;
-        message = bulk
-            ? '读取学校页面响应超时，原目录保留。可点击继续导入重试或打开学校页面查看。'
-            : readProgress.timeoutMessage;
+        message = bulk ? '读取学校页面响应超时，原目录保留。' : readProgress.timeoutMessage;
         if (bulk) {
           importProgress.update(importIndex, ImportTaskStatus.failed, message);
         }

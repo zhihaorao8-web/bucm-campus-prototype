@@ -267,7 +267,11 @@ void main() {
         of: find.byType(AppRouteSelector),
         matching: find.byType(Ink),
       );
-      await tester.tap(ink);
+      final trigger = find.descendant(
+        of: find.byType(AppRouteSelector),
+        matching: find.byType(InkWell),
+      );
+      await tester.tap(trigger);
       await tester.pumpAndSettle();
       expect(
         tester.getRect(find.byKey(popup)).bottom,
@@ -277,7 +281,7 @@ void main() {
       await tester.tap(find.text('学校 WebVPN'));
       await tester.pumpAndSettle();
       expect(picked, 'vpn');
-      await tester.tap(ink);
+      await tester.tap(trigger);
       await tester.pumpAndSettle();
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();

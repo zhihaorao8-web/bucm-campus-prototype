@@ -6,7 +6,10 @@ import '../../domain/schedule.dart';
 import '../common/app_icons.dart';
 import '../common/app_theme.dart';
 import '../common/course_surface.dart';
-import 'library_seat_map.dart';
+import '../../design/app_semantic_colors.dart';
+import '../common/app_inline_alert.dart';
+import '../common/app_key_value_row.dart';
+import '../common/app_sheet_header.dart';
 import 'library_sheet_primitives.dart';
 
 Future<bool?> showLibraryConfirmReservationSheet(
@@ -21,7 +24,16 @@ Future<bool?> showLibraryConfirmReservationSheet(
 }) {
   return showQuietSheet<bool>(
     context,
-    barrierLabel: '确认预约座位',
+    barrierLabel: '核对预约信息',
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(context).height * .86,
+    ),
+    headerBuilder: (sheetContext) => AppSheetHeader(
+      title: '核对预约信息',
+      showDragHandle: true,
+      closeLabel: '关闭预约核对',
+      onClose: () => Navigator.pop(sheetContext, false),
+    ),
     builder: (_) => _LibraryConfirmReservationSheet(
       seat: seat,
       areaLabel: areaLabel,
@@ -72,341 +84,97 @@ class _LibraryConfirmReservationSheetState
     final endMin = end.hour * 60 + end.minute;
     final durationText = formatLibraryDuration(endMin - startMin);
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final highContrast = MediaQuery.highContrastOf(context);
-    final partialTone = LibrarySeatPalette.toneOf(
-      context,
-      LibrarySeatStatus.partial,
+    final cancelMinutes = seat.rule?.cancelMinutes;
+    final checkIn = cancelMinutes != null && cancelMinutes > 0
+        ? '生效后 ${formatLibraryDuration(cancelMinutes)}内须签到，逾期记违约 1 次'
+        : '须按校方规定签到，逾期按校方规则记违约';
+    final media = MediaQuery.of(context);
+    final scrollActions =
+        media.size.height - media.padding.vertical - media.viewInsets.bottom <
+            560 ||
+        media.textScaler.scale(AppType.body) > AppType.body * 1.3;
+    final actions = LibraryResponsiveSheetActions(
+      secondaryLabel: '取消',
+      onSecondary: () => Navigator.pop(context, false),
+      primaryLabel: '提交预约',
+      onPrimary: blockingReason != null
+          ? null
+          : () {
+              if (confirmed) return;
+              confirmed = true;
+              Navigator.pop(context, true);
+            },
     );
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.86;
-
-    return SafeArea(
+    return Padding(
       key: const ValueKey('library-confirm-reservation-sheet'),
-      top: false,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpace.lg,
-            AppSpace.md,
-            AppSpace.lg,
-            AppSpace.lg,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              LibrarySheetHeader(
-                title: '确认预约座位',
-                closeTooltip: '关闭预约确认',
-                onClose: () => Navigator.of(context).pop(false),
-              ),
-              const SizedBox(height: AppSpace.sm),
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      CourseSurface(
-                        dense: true,
-                        radius: AppRadius.inset,
-                        color: highContrast
-                            ? colors.surface
-                            : colors.primaryContainer.withValues(
-                                alpha: dark ? 0.45 : 0.72,
-                              ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpace.md),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              LayoutBuilder(
-                                builder: (context, heroConstraints) {
-                                  final compactHero =
-                                      MediaQuery.textScalerOf(
-                                            context,
-                                          ).scale(14) >
-                                          20 ||
-                                      heroConstraints.maxWidth < 280;
-                                  final durationPill = endMin > startMin
-                                      ? Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: AppSpace.sm,
-                                            vertical: AppSpace.xs,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: highContrast
-                                                ? colors.surface
-                                                : colors.surface.withValues(
-                                                    alpha: dark ? 0.65 : 0.85,
-                                                  ),
-                                            borderRadius: BorderRadius.circular(
-                                              AppRadius.small,
-                                            ),
-                                            border: Border.all(
-                                              color: highContrast
-                                                  ? colors.outline
-                                                  : colors.primary.withValues(
-                                                      alpha: 0.28,
-                                                    ),
-                                            ),
-                                          ),
-                                          child: Text(
-                                            durationText,
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                                  color: colors.primary,
-                                                  fontWeight: FontWeight.w600,
-                                                  fontFeatures: tabularTime,
-                                                ),
-                                          ),
-                                        )
-                                      : null;
-                                  final titleRow = Row(
-                                    children: [
-                                      DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          color: highContrast
-                                              ? colors.surface
-                                              : colors.primary.withValues(
-                                                  alpha: dark ? 0.25 : 0.14,
-                                                ),
-                                          borderRadius: BorderRadius.circular(
-                                            AppRadius.small,
-                                          ),
-                                          border: highContrast
-                                              ? Border.all(
-                                                  color: colors.outline,
-                                                )
-                                              : null,
-                                        ),
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(
-                                            AppSpace.sm,
-                                          ),
-                                          child: AppIcon(
-                                            AppIcons.book,
-                                            size: AppControl.icon,
-                                            color: colors.primary,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: AppSpace.sm),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              seat.label,
-                                              style: theme.textTheme.titleLarge
-                                                  ?.copyWith(
-                                                    fontWeight: FontWeight.w700,
-                                                    fontFeatures: tabularTime,
-                                                  ),
-                                            ),
-                                            if (areaLabel.isNotEmpty)
-                                              Text(
-                                                areaLabel,
-                                                style: theme.textTheme.bodySmall
-                                                    ?.copyWith(
-                                                      color: colors
-                                                          .onSurfaceVariant,
-                                                    ),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                      if (!compactHero &&
-                                          durationPill != null) ...[
-                                        const SizedBox(width: AppSpace.sm),
-                                        durationPill,
-                                      ],
-                                    ],
-                                  );
-                                  if (!compactHero || durationPill == null) {
-                                    return titleRow;
-                                  }
-                                  return Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      titleRow,
-                                      const SizedBox(height: AppSpace.xs),
-                                      durationPill,
-                                    ],
-                                  );
-                                },
-                              ),
-                              const SizedBox(height: AppSpace.sm),
-                              Text(
-                                '日期：${isoDate(date)}',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontFeatures: tabularTime,
-                                ),
-                              ),
-                              const SizedBox(height: AppSpace.xs),
-                              Text(
-                                '时段：${formatClockMinutes(startMin)}–${formatClockMinutes(endMin)}',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontFeatures: tabularTime,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+      padding: const EdgeInsets.all(AppSpace.lg),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppKeyValueGroup(
+                    rows: [
+                      AppKeyValueRow(
+                        label: '座位',
+                        value: areaLabel.isEmpty
+                            ? seat.label
+                            : '$areaLabel · ${seat.label}',
+                        tabular: true,
                       ),
-                      const SizedBox(height: AppSpace.md),
-                      CourseSurface(
-                        dense: true,
-                        radius: AppRadius.inset,
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpace.md),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text('适用规则', style: theme.textTheme.titleSmall),
-                              const SizedBox(height: AppSpace.sm),
-                              for (final line in ruleLines)
-                                if (line.startsWith('签到提示：'))
-                                  Container(
-                                    margin: const EdgeInsets.only(
-                                      bottom: AppSpace.xs,
-                                    ),
-                                    padding: const EdgeInsets.all(AppSpace.sm),
-                                    decoration: BoxDecoration(
-                                      color: partialTone.background,
-                                      borderRadius: BorderRadius.circular(
-                                        AppRadius.small,
-                                      ),
-                                      border: Border.all(
-                                        color: partialTone.border,
-                                      ),
-                                    ),
-                                    child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            top: 1,
-                                          ),
-                                          child: AppIcon(
-                                            AppIcons.info,
-                                            size: 16,
-                                            color: partialTone.foreground,
-                                          ),
-                                        ),
-                                        const SizedBox(width: AppSpace.xs),
-                                        Expanded(
-                                          child: Text(
-                                            line,
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                                  color: partialTone.foreground,
-                                                  fontWeight: FontWeight.w500,
-                                                ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  )
-                                else
-                                  Padding(
-                                    padding: const EdgeInsets.only(
-                                      bottom: AppSpace.xs,
-                                    ),
-                                    child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            top: 2,
-                                          ),
-                                          child: AppIcon(
-                                            line.startsWith('当日开放：') ||
-                                                    line.startsWith('允许时长：')
-                                                ? AppIcons.clock
-                                                : AppIcons.info,
-                                            size: 15,
-                                            color: colors.onSurfaceVariant,
-                                          ),
-                                        ),
-                                        const SizedBox(width: AppSpace.xs),
-                                        Expanded(
-                                          child: Text(
-                                            line,
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                                  color:
-                                                      colors.onSurfaceVariant,
-                                                ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                            ],
-                          ),
-                        ),
+                      AppKeyValueRow(
+                        label: '日期',
+                        value: isoDate(date),
+                        tabular: true,
                       ),
-                      if (blockingReason != null) ...[
-                        const SizedBox(height: AppSpace.sm),
-                        Container(
-                          padding: const EdgeInsets.all(AppSpace.sm),
-                          decoration: BoxDecoration(
-                            color: highContrast
-                                ? colors.surface
-                                : colors.errorContainer.withValues(
-                                    alpha: dark ? 0.45 : 0.70,
-                                  ),
-                            borderRadius: BorderRadius.circular(
-                              AppRadius.small,
-                            ),
-                            border: Border.all(
-                              color: highContrast
-                                  ? colors.outline
-                                  : colors.error.withValues(alpha: 0.40),
-                            ),
-                          ),
-                          child: Text(
-                            blockingReason,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: colors.error,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: AppSpace.sm),
-                      Text(
-                        '确认后将向学校平台发送一次预约申请，并在“我的预约”中回查结果。',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
+                      AppKeyValueRow(
+                        label: '起止时间',
+                        value:
+                            '${formatClockMinutes(startMin)}–${formatClockMinutes(endMin)}',
+                        tabular: true,
+                      ),
+                      AppKeyValueRow(
+                        label: '总时长',
+                        value: durationText,
+                        tabular: true,
                       ),
                     ],
                   ),
-                ),
+                  const SizedBox(height: AppSpace.md),
+                  AppInlineAlert(
+                    tone: AppTone.warning,
+                    title: '签到与违约',
+                    message: checkIn,
+                  ),
+                  if (blockingReason != null) ...[
+                    const SizedBox(height: AppSpace.md),
+                    AppInlineAlert(
+                      tone: AppTone.danger,
+                      message: blockingReason,
+                    ),
+                  ],
+                  if (ruleLines.isNotEmpty) ...[
+                    const SizedBox(height: AppSpace.lg),
+                    Text('适用规则', style: theme.textTheme.titleSmall),
+                    for (final line in ruleLines) ...[
+                      const SizedBox(height: AppSpace.xs),
+                      Text(line, style: theme.textTheme.bodyMedium),
+                    ],
+                  ],
+                  if (scrollActions) ...[
+                    const SizedBox(height: AppSpace.md),
+                    actions,
+                  ],
+                ],
               ),
-              const SizedBox(height: AppSpace.md),
-              LibraryResponsiveSheetActions(
-                secondaryLabel: '取消',
-                onSecondary: () => Navigator.of(context).pop(false),
-                primaryLabel: '确认提交预约',
-                onPrimary: blockingReason != null
-                    ? null
-                    : () {
-                        if (confirmed) return;
-                        confirmed = true;
-                        Navigator.of(context).pop(true);
-                      },
-              ),
-            ],
+            ),
           ),
-        ),
+          if (!scrollActions) ...[const SizedBox(height: AppSpace.md), actions],
+        ],
       ),
     );
   }

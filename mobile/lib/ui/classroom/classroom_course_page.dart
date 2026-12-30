@@ -1038,9 +1038,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
   }) {
     final web = tab.controller;
     if (web == null) {
-      return Future<Map<String, dynamic>>.error(
-        const FormatException(),
-      );
+      return Future<Map<String, dynamic>>.error(const FormatException());
     }
     return scripts.command(web, command).timeout(timeout);
   }
@@ -1125,7 +1123,13 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       busy = false;
       loading = false;
       connectionPhase = ClassroomConnectionPhase.failed;
-      message = readProgress.timeoutMessage;
+      message = bulk
+          ? switch (readProgress.stage) {
+              ClassroomReadStage.portal => '尚未从 WebVPN 进入教学平台。可在学校页面手动进入。',
+              ClassroomReadStage.platform => '尚未进入课程平台。请检查平台入口或弹窗。',
+              _ => '课程数据读取超时。已导入内容保留。',
+            }
+          : readProgress.timeoutMessage;
       if (bulk) {
         importProgress.update(importIndex, ImportTaskStatus.failed, message);
       }
@@ -1233,7 +1237,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
           busy = false;
           loading = false;
           connectionPhase = ClassroomConnectionPhase.failed;
-          message = '当前学校页面未能读取，请重新加载页面后点击继续导入。';
+          message = bulk ? '当前学校页面未能读取，请重新加载页面。' : '当前学校页面未能读取，请重新加载页面后点击继续导入。';
           if (bulk) {
             importProgress.update(
               importIndex,
@@ -1567,6 +1571,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     message: message,
     courseCenterOnly: _liveCourseCenter,
     webBack: webBack,
+    retryLabel: bulk ? '重试这门课' : '继续导入',
     retryCurrent: retryCurrent,
     closeWeb: closeWeb,
     connect: (mode) => connect(mode, true),
@@ -1768,7 +1773,6 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     importProgress: importProgress,
     importFinished: importFinished,
     importIndex: importIndex,
-    completedSourceCount: completedArchives.length,
     completedTasksKey: completedTasksKey,
     pageCount: importPages.length,
     busy: busy,
@@ -1787,7 +1791,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     ),
     retryFailedImports: retryFailedImports,
     retryCurrent: retryCurrent,
-    skipFailedImport: skipFailedImport,
+    skipFailedImport: tabs.isEmpty ? null : skipFailedImport,
   );
 
   @override

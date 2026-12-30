@@ -14,6 +14,12 @@ import 'package:campus_schedule/data/classroom_library.dart';
 import 'package:campus_schedule/domain/classroom.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/ui/classroom/classroom_course_page.dart';
+import 'package:campus_schedule/application/classroom_connection_status.dart';
+import 'package:campus_schedule/application/classroom_import_progress.dart';
+import 'package:campus_schedule/ui/classroom/classroom_bulk_import_view.dart';
+import 'package:campus_schedule/design/app_semantic_colors.dart';
+import 'package:campus_schedule/ui/common/app_inline_alert.dart';
+import 'package:campus_schedule/ui/common/app_key_value_row.dart';
 import 'support/sample_course.dart';
 import 'support/memory_classroom_library.dart';
 import 'support/memory_appearance.dart';
@@ -202,6 +208,79 @@ void main() {
     await rootBundle.loadString('assets/classroom.js');
     await rootBundle.loadString('assets/classroom-entry.js');
   });
+  for (final (status, tone, title) in [
+    (ImportTaskStatus.completed, AppTone.success, '导入完成'),
+    (ImportTaskStatus.unmatched, AppTone.warning, '未找到匹配课程'),
+    (ImportTaskStatus.failed, AppTone.danger, '本轮未导入课程'),
+    (ImportTaskStatus.cancelled, AppTone.warning, '导入已停止'),
+  ]) {
+    testWidgets('bulk result distinguishes $status at 320dp with large text', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final progress = ClassroomImportProgress([local])
+        ..update(
+          0,
+          status,
+          status == ImportTaskStatus.failed ? '保存目录失败，原目录保留。' : null,
+        );
+      await tester.pumpWidget(
+        appearanceScope(
+          MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: ClassroomBulkImportView(
+              message: null,
+              localCourse: local,
+              importProgress: progress,
+              importFinished: true,
+              importIndex: 0,
+              completedTasksKey: GlobalKey(),
+              pageCount: 0,
+              busy: false,
+              loading: false,
+              connectionStatus: const ClassroomConnectionStatus(
+                ClassroomConnectionPhase.updated,
+              ),
+              openSchoolPage: () {},
+              openCourse: (_) {},
+              retryFailedImports: () {},
+              retryCurrent: () {},
+              skipFailedImport: null,
+            ),
+          ),
+        ),
+      );
+      final alert = tester.widget<AppInlineAlert>(find.byType(AppInlineAlert));
+      expect(alert.tone, tone);
+      expect(alert.title, title);
+      expect(find.textContaining('个学校来源'), findsNothing);
+      expect(find.text('同学期同名课程合并导入。'), findsNothing);
+      if (status == ImportTaskStatus.completed) {
+        expect(alert.message, '共 1 组');
+      } else if (status == ImportTaskStatus.unmatched) {
+        expect(alert.message, '请核对学期与课程名称');
+      } else if (status == ImportTaskStatus.cancelled) {
+        expect(alert.message, '已导入课程保留');
+      }
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(
+        find.text('只重试失败项'),
+        status == ImportTaskStatus.failed ? findsOneWidget : findsNothing,
+      );
+      if (status == ImportTaskStatus.failed) {
+        expect(alert.message, contains('保存目录失败，原目录保留。'));
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
   for (final expired in [false, true]) {
     testWidgets('online directory restores only catalog expired=$expired', (
       tester,
@@ -500,18 +579,40 @@ void main() {
     expect(library.saves, 0);
     expect(library.value.nameMatched, isFalse);
     expect(find.text('失败（1）'), findsOneWidget);
-    await tester.ensureVisible(find.text('保留失败项，继续其他课程'));
+    expect(find.text('重试这门课'), findsOneWidget);
+    expect(find.text('若无后续课程，将显示本轮结果。'), findsNothing);
+    await tester.ensureVisible(find.text('跳过，继续下一门'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('保留失败项，继续其他课程'));
+    await tester.tap(find.text('跳过，继续下一门'));
     await ticks(8);
     expect(find.text('未匹配（1）'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.text('完成'), findsNothing);
+    expect(find.text('返回'), findsOneWidget);
+    expect(
+      tester.widget<AppInlineAlert>(find.byType(AppInlineAlert)).tone,
+      AppTone.danger,
+    );
+    final rows = tester
+        .widget<AppKeyValueGroup>(find.byType(AppKeyValueGroup))
+        .rows;
+    expect(
+      {for (final row in rows) row.label: row.value},
+      {'已处理': '2 / 2 组', '成功': '0 组', '未匹配': '1 组', '失败': '1 组'},
+    );
+    expect(rows.every((r) => r.tabular), isTrue);
     controller.failSecond = false;
     await tester.ensureVisible(find.text('只重试失败项'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('只重试失败项'));
     await tester.pump();
     await ticks(12);
-    expect(find.text('导入完成'), findsOneWidget);
+    expect(find.text('部分课程已导入'), findsOneWidget);
+    expect(
+      tester.widget<AppInlineAlert>(find.byType(AppInlineAlert)).tone,
+      AppTone.warning,
+    );
+    expect(find.text('只重试失败项'), findsNothing);
     expect(controller.visited, ['a', 'b', 'b']);
     expect(library.saves, 1);
     expect(library.value.courses.length, 2);

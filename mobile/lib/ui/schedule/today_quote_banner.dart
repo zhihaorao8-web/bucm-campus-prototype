@@ -1,3 +1,4 @@
+import '../../design/app_shape.dart';
 import '../../design/app_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
@@ -6,7 +7,7 @@ import '../../application/appearance_controller.dart';
 import '../../application/quote_service.dart';
 import '../common/app_icons.dart';
 
-/// Airy editorial quote strip displayed at the top of the Today page.
+/// Secondary reading below the Today course summary.
 class TodayQuoteBanner extends ConsumerStatefulWidget {
   const TodayQuoteBanner({super.key});
 
@@ -100,8 +101,8 @@ class _TodayQuoteBannerState extends ConsumerState<TodayQuoteBanner> {
       child: Material(
         key: const ValueKey('today-quote-strip'),
         color: background,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.section),
+        shape: AppShape.rounded(
+          AppRadius.section,
           side: BorderSide(color: border),
         ),
         clipBehavior: Clip.antiAlias,
@@ -110,14 +111,9 @@ class _TodayQuoteBannerState extends ConsumerState<TodayQuoteBanner> {
             allowOnline: appearance.onlineQuotes,
             userTriggered: true,
           ),
-          borderRadius: BorderRadius.circular(AppRadius.section),
+          customBorder: AppShape.rounded(AppRadius.section),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.lg,
-              AppSpace.md,
-              6,
-              AppSpace.md,
-            ),
+            padding: const EdgeInsets.all(AppSpace.lg),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
@@ -168,15 +164,17 @@ class _TodayQuoteBannerState extends ConsumerState<TodayQuoteBanner> {
                               ),
                             ),
                             if (quote.isOnline) ...[
-                              const SizedBox(width: 6),
+                              const SizedBox(width: AppSpace.sm),
                               Container(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 1,
+                                  horizontal: AppSpace.sm,
+                                  vertical: AppSpace.xs,
                                 ),
                                 decoration: BoxDecoration(
                                   color: colors.primaryContainer,
-                                  borderRadius: BorderRadius.circular(8),
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.xs,
+                                  ),
                                 ),
                                 child: Text(
                                   '一言',

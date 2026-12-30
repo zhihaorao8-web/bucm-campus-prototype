@@ -14,6 +14,7 @@ import 'package:campus_schedule/platform/campus_native_login.dart';
 import 'package:campus_schedule/platform/session_epoch_guard.dart';
 import 'package:campus_schedule/platform/teaching_exam_session.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
+import 'package:campus_schedule/ui/common/app_info_disclosure.dart';
 import 'package:campus_schedule/ui/common/app_icon_controls.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
@@ -492,6 +493,27 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('准备考试安排查询'), findsOneWidget);
+      expect(find.text('线路 · 校园网直连'), findsOneWidget);
+      expect(find.textContaining('连接后仅获取可选学期'), findsNothing);
+      await tester.tap(find.byType(AppInfoDisclosure));
+      await tester.pumpAndSettle();
+      expect(find.text('查询说明'), findsOneWidget);
+      expect(find.textContaining('查询须由本人发起，结果不保存在本机'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('teaching-exam-term-selector')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('teaching-exam-query-button')),
+        findsNothing,
+      );
+      final connect = tester.widget<AppActionButton>(
+        find.byKey(const ValueKey('teaching-exam-connect-button')),
+      );
+      expect(connect.prominent, isTrue);
+      expect(connect.onPressed, isNotNull);
       expect(session.connectCalls, isEmpty);
       expect(session.queryCalls, isEmpty);
       final idleBeforeTop = tester
@@ -508,6 +530,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(SchoolPageLoadingView), findsOneWidget);
+      expect(find.text('获取可选学期'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('teaching-exam-open-official')),
         findsOneWidget,
@@ -543,6 +566,13 @@ void main() {
         find.byKey(const ValueKey('teaching-exam-ready-card')),
         findsOneWidget,
       );
+      expect(find.textContaining('个可选学期。'), findsNothing);
+      expect(find.textContaining('仅本人点击查询'), findsNothing);
+      await tester.tap(find.byType(AppInfoDisclosure));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('仅本人点击查询，不保存在本机；包含提前与期末考试'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       expect(session.queryCalls, isEmpty);
 
       final controlsFinder = find.byKey(
@@ -559,6 +589,7 @@ void main() {
 
       expect(session.queryCalls, ['2026-2027-1']);
       expect(find.text('正在查询 2026-2027-1 考试安排'), findsOneWidget);
+      expect(find.text('读取官方记录'), findsOneWidget);
       expect(tester.widget<AppActionButton>(queryButton).onPressed, isNull);
       final routeMenu = find.byKey(const ValueKey('teaching-exam-route-menu'));
       expect(tester.widget<InkWell>(routeMenu).onTap, isNull);
@@ -1298,7 +1329,7 @@ void main() {
         sourceStatuses: const {},
       );
       await tester.pumpAndSettle();
-      expect(find.text('暂时无法连接学校服务'), findsOneWidget);
+      expect(find.text('连接失败'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('teaching-exam-retry-query')),
         findsNothing,
@@ -1575,6 +1606,8 @@ void main() {
       await tester.tap(queryButtonFinder);
       await tester.pumpAndSettle();
       expect(unavailableCardFinder, findsOneWidget);
+      expect(queryButtonFinder, findsNothing);
+      expect(selectorFinder, findsOneWidget);
       expect(
         find.descendant(
           of: unavailableCardFinder,
@@ -1609,6 +1642,8 @@ void main() {
       await tester.tap(queryButtonFinder);
       await tester.pumpAndSettle();
       expect(unsupportedCardFinder, findsOneWidget);
+      expect(queryButtonFinder, findsNothing);
+      expect(selectorFinder, findsOneWidget);
       expect(
         find.descendant(
           of: unsupportedCardFinder,
@@ -1627,7 +1662,7 @@ void main() {
       expect(tester.getRect(controlsFinder).top, closeTo(compactTop, 2));
       expect(session.queryCalls, ['2026-2027-1', '2025-2026-2']);
 
-      // 5) Auth-level (login) query error stays preserved and term picker remains disabled.
+      // A login requirement cannot be cleared by switching terms.
       await tester.tap(queryButtonFinder);
       await tester.pumpAndSettle();
       expect(loginCardFinder, findsOneWidget);
@@ -1644,8 +1679,8 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.tap(selectorFinder);
-      await tester.pumpAndSettle();
+      expect(selectorFinder, findsNothing);
+      expect(queryButtonFinder, findsNothing);
       expect(menuFinder, findsNothing);
       expect(loginCardFinder, findsOneWidget);
 
@@ -1655,11 +1690,11 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('teaching-exam-target-vpn')));
       await tester.pumpAndSettle();
       expect(unavailableCardFinder, findsOneWidget);
-      expect(find.text('暂时无法连接学校服务'), findsOneWidget);
-      await tester.tap(selectorFinder);
-      await tester.pumpAndSettle();
+      expect(find.text('连接失败'), findsOneWidget);
+      expect(selectorFinder, findsNothing);
+      expect(queryButtonFinder, findsNothing);
       expect(menuFinder, findsNothing);
-      expect(find.text('暂时无法连接学校服务'), findsOneWidget);
+      expect(find.text('连接失败'), findsOneWidget);
       expect(find.text('本科考试安排'), findsNothing);
       expect(session.queryCalls, ['2026-2027-1', '2025-2026-2', '2026-2027-1']);
 
@@ -1732,7 +1767,24 @@ void main() {
           findsOneWidget,
         );
         expect(session.connectCalls, [target]);
-
+        expect(
+          tester
+              .widget<AppActionButton>(
+                find.byKey(const ValueKey('teaching-exam-login-button')),
+              )
+              .expand,
+          isTrue,
+        );
+        await tester.tap(find.byType(AppInfoDisclosure));
+        await tester.pumpAndSettle();
+        expect(find.text('登录说明'), findsOneWidget);
+        expect(
+          find.textContaining('登录返回后仅重新准备可选学期，不会自动发起考试查询'),
+          findsOneWidget,
+        );
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(session.queryCalls, isEmpty);
         await tester.tap(
           find.byKey(const ValueKey('teaching-exam-login-button')),
         );

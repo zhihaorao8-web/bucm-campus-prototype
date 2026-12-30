@@ -24,6 +24,7 @@ import 'package:campus_schedule/ui/auth/campus_login_page.dart';
 import 'package:campus_schedule/ui/common/acrylic_surface.dart';
 import 'package:campus_schedule/ui/common/app_icon_controls.dart';
 import 'package:campus_schedule/ui/common/app_icons.dart';
+import 'package:campus_schedule/ui/common/app_info_disclosure.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/common/course_surface.dart';
 import 'package:campus_schedule/ui/settings/app_settings_page.dart';
@@ -834,10 +835,21 @@ void main() {
         find.byKey(const ValueKey('settings-route-隐私与数据')),
         findsOneWidget,
       );
+      expect(find.text('默认不保存密码 · 凭据仅存本机'), findsOneWidget);
+      expect(find.textContaining('本次服务回跳'), findsNothing);
+      await tester.tap(find.byType(AppInfoDisclosure));
+      await tester.pumpAndSettle();
+      expect(find.text('凭据与授权说明'), findsOneWidget);
       expect(
-        find.text('勾选「保存账号密码」并完成学校全部验证后，账号密码才会加密保存在本机。课表与凭据不会上传。'),
+        find.textContaining(
+          '默认不保存密码；仅在本人勾选、完成学校全部验证并匹配本次服务回跳后，在本机加密保存一组账号密码，手机号登录不保存账号密码。',
+        ),
         findsOneWidget,
       );
+      expect(find.textContaining('课表与凭据不会上传至开发者服务器'), findsOneWidget);
+      expect(find.textContaining('教务查询须单独授权'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       expect(find.text('学校会话'), findsOneWidget);
       expect(find.text('本地数据'), findsOneWidget);
       final credentialsControl = find.descendant(

@@ -467,6 +467,19 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('准备体测成绩查询'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('teaching-fitness-term-selector')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('teaching-fitness-query-button')),
+        findsNothing,
+      );
+      final connect = tester.widget<AppActionButton>(
+        find.byKey(const ValueKey('teaching-fitness-connect-button')),
+      );
+      expect(connect.prominent, isTrue);
+      expect(connect.onPressed, isNotNull);
       expect(session.connectCalls, isEmpty);
       expect(session.queryCalls, isEmpty);
 
@@ -954,7 +967,15 @@ void main() {
         find.byKey(const ValueKey('teaching-fitness-unavailable-card')),
         findsOneWidget,
       );
-      expect(find.text('暂时无法连接学校服务'), findsOneWidget);
+      expect(find.text('本次查询未完成'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('teaching-fitness-query-button')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('teaching-fitness-term-selector')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const ValueKey('teaching-fitness-retry-query')),
         findsOneWidget,
@@ -972,7 +993,8 @@ void main() {
         find.byKey(const ValueKey('teaching-fitness-unsupported-card')),
         findsOneWidget,
       );
-      expect(find.text('暂时无法完整读取该学校页面'), findsOneWidget);
+      expect(find.text('暂不支持解析此页面'), findsOneWidget);
+      expect(find.text('请打开学校页面查看'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('teaching-fitness-card-0')),
         findsNothing,

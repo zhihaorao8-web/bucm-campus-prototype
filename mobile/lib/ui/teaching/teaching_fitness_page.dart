@@ -35,25 +35,14 @@ final _fitnessCopy = TeachingQueryCopy(
   loginReason: '登录后返回体测成绩查询',
   loginCancelledNotice: '已取消登录，未发起体测查询',
   loginSuccessNotice: '校园账号登录成功，正在准备可选学期',
-  loadingConnectSubtitle: '正在准备学校可选学期，不会自动提交体测查询。',
-  loadingQuerySubtitle: '正在读取学校官方体测成绩记录，请稍候。',
   loadingQueryTitle: (termLabel) => '正在查询 $termLabel 体测成绩',
   idleTitle: '准备体测成绩查询',
-  idleDetail: '默认使用校园网直连，校外可在右上角切换学校 WebVPN。连接后仅获取学校可选学期，点击「查询体测成绩」后才会读取体测记录。',
+  idleDetail: '连接后仅获取可选学期。查询须由本人发起，结果不保存在本机。',
   readyTitle: (termLabel) =>
       termLabel == null ? '已获取可选学期' : '已就绪 · $termLabel 学期',
-  readyDetail: (targetLabel, termCount) =>
-      '已从$targetLabel获取 $termCount 个可选学期，点击「查询体测成绩」读取学校记录。',
   loginDetail: (targetLabel) =>
       '当前$targetLabel会话需要本人完成学校官方认证。登录返回后仅重新准备可选学期，不会自动发起体测查询。',
   emptyTitle: '未查询到体测成绩',
-  emptyDetail: (termLabel) =>
-      '$termLabel 学期在学校页面返回空记录。如需核对，可切换其他学期后重新查询，或打开学校页面确认。',
-  unavailableDetail: (targetLabel) =>
-      '连接$targetLabel失败或响应超时，请检查网络连接；校外可在右上角切换学校 WebVPN 后重试。',
-  unsupportedTitle: '暂时无法完整读取该学校页面',
-  unsupportedDetail:
-      '当前学校页面结构、表头或状态无法可靠完整读取，已停止自动解析，不会展示部分样本。请打开学校页面直接查看学校原始体测成绩。',
 );
 
 /// Read-only undergraduate physical fitness query page backed by

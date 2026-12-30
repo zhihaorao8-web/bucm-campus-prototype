@@ -7,6 +7,7 @@ import '../../application/recording_badge_provider.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/schedule.dart';
 import '../common/app_icons.dart';
+import '../common/app_info_disclosure.dart';
 import '../common/app_theme.dart';
 import '../common/course_information_sheet.dart';
 import '../common/course_interaction.dart';
@@ -99,6 +100,22 @@ class CourseRow extends ConsumerWidget {
         : colors.surfaceContainer;
     final ink = AppColors.courseInk(context, colorIndex);
     final active = now != null && event.activeAt(now!);
+    final stacked = MediaQuery.textScalerOf(context).scale(AppType.body) >= 24;
+    final times = [
+      Text(
+        event.segment.start,
+        style: Theme.of(
+          context,
+        ).textTheme.titleMedium!.copyWith(fontFeatures: tabularTime),
+      ),
+      Text(
+        event.segment.end,
+        style: TextStyle(
+          color: colors.onSurfaceVariant,
+          fontFeatures: tabularTime,
+        ),
+      ),
+    ];
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpace.md),
       child: CourseCardLink(
@@ -132,36 +149,33 @@ class CourseRow extends ConsumerWidget {
                       ),
                       const SizedBox(width: 12),
                     ],
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(minWidth: 64),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            event.segment.start,
-                            style: Theme.of(context).textTheme.titleMedium!
-                                .copyWith(fontFeatures: tabularTime),
-                          ),
-                          Text(
-                            event.segment.end,
-                            style: TextStyle(
-                              color: colors.onSurfaceVariant,
-                              fontFeatures: tabularTime,
-                            ),
-                          ),
-                        ],
+                    if (!stacked) ...[
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minWidth: 64),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: times,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 16),
+                      const SizedBox(width: AppSpace.lg),
+                    ],
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          if (stacked) ...[
+                            Wrap(
+                              spacing: AppSpace.sm,
+                              runSpacing: AppSpace.xs,
+                              children: times,
+                            ),
+                            const SizedBox(height: AppSpace.sm),
+                          ],
                           Text(
                             event.course.name,
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: AppSpace.sm),
                           Text(courseLocation(event.course)),
                           if (active || conflict)
                             Padding(
@@ -227,13 +241,19 @@ class EmptySchedule extends StatelessWidget {
           color: Theme.of(context).colorScheme.primary,
         ),
         const SizedBox(height: 24),
-        Text('把课表留在手机里', style: Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height: 12),
-        const Text(
-          '在学校官方页面登录，导入后就能离线查看。应用不保存你的密码。',
-          style: TextStyle(fontSize: AppType.body, height: 1.6),
+        Text('导入课表', style: Theme.of(context).textTheme.headlineMedium),
+        const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(child: Text('默认不保存密码')),
+            AppInfoDisclosure(
+              label: '密码保存说明',
+              content:
+                  '从学校导入后可离线查看课表。默认不保存密码；仅在本人勾选、完成学校全部验证并匹配本次服务回跳后，才在本机加密保存一组账号密码。',
+            ),
+          ],
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: AppSpace.lg),
         MiuixButton(
           colors: MiuixButtonDefaults.buttonColorsPrimary(context),
           onPressed: onImport,

@@ -6,6 +6,10 @@ import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/application/library_seat_queries.dart';
 import 'package:campus_schedule/config/network_policy.dart';
 import 'package:campus_schedule/design/app_tokens.dart';
+import 'package:campus_schedule/design/app_semantic_colors.dart';
+import 'package:campus_schedule/ui/common/app_inline_alert.dart';
+import 'package:campus_schedule/ui/common/app_key_value_row.dart';
+import 'package:campus_schedule/ui/common/app_sheet_header.dart';
 import 'package:campus_schedule/domain/library_seat_projection.dart';
 import 'package:campus_schedule/domain/library_seats.dart';
 import 'package:campus_schedule/domain/schedule.dart';
@@ -22,6 +26,7 @@ import 'package:campus_schedule/ui/auth/campus_login_page.dart';
 import 'package:campus_schedule/ui/common/course_surface.dart';
 import 'package:campus_schedule/ui/shell/glass_navigation.dart';
 import 'package:campus_schedule/ui/library/library_floor_overview.dart';
+import 'package:campus_schedule/ui/library/library_reservation_sheets.dart';
 import 'package:campus_schedule/ui/library/library_seat_bookings.dart';
 import 'package:campus_schedule/ui/library/library_seat_map.dart';
 import 'package:campus_schedule/ui/library/library_seat_query_page.dart';
@@ -146,6 +151,7 @@ class FakeLibrarySeatReader extends LibrarySeatReader {
   )?
   onReserve;
   int reserveCalls = 0;
+  int seatReads = 0, bookingReads = 0;
   Future<LibraryWriteResult> Function(LibraryBooking)? onCancelBooking;
   int cancelCalls = 0;
   Future<LibraryReuseResult> Function()? onReuseSession;
@@ -167,6 +173,7 @@ class FakeLibrarySeatReader extends LibrarySeatReader {
 
   @override
   Future<List<LibrarySeat>> seats(String area, DateTime date) {
+    seatReads++;
     if (onSeats != null) return onSeats!(area, date);
     final next = Completer<List<LibrarySeat>>();
     pending.add(next);
@@ -175,6 +182,7 @@ class FakeLibrarySeatReader extends LibrarySeatReader {
 
   @override
   Future<LibraryBookingPage> bookings(DateTime begin, DateTime end, int page) {
+    bookingReads++;
     if (onBookings != null) return onBookings!(begin, end, page);
     return Future.value(LibraryBookingPage(const [], false, page: page));
   }
@@ -604,6 +612,29 @@ Rect? _seatDrawBounds(Invocation call) => switch (call.memberName) {
 }
 
 void main() {
+  testWidgets('no rule facts hides the heading but keeps check-in risk', (
+    tester,
+  ) async {
+    await tester.pumpWidget(wrapLibraryPage(FakeLibrarySeatReader()));
+    await tester.pumpAndSettle();
+    final result = showLibraryConfirmReservationSheet(
+      tester.element(find.byType(LibrarySeatQueryPage)),
+      seat: seat(hours: const []),
+      areaLabel: '二层北区',
+      date: DateTime(2026, 10, 10),
+      start: const TimeOfDay(hour: 9, minute: 0),
+      end: const TimeOfDay(hour: 10, minute: 0),
+      ruleLines: const [],
+      blockingReason: null,
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('适用规则'), findsNothing);
+    expect(find.text('须按校方规定签到，逾期按校方规则记违约'), findsOneWidget);
+    await tester.tap(find.byTooltip('关闭预约核对'));
+    await tester.pumpAndSettle();
+    expect(await result, isFalse);
+  });
+
   testWidgets(
     'idle and background reclaim the headless reader and allow reopen',
     (tester) async {
@@ -1442,7 +1473,7 @@ void main() {
         expectedWidth: 520,
         foregroundFinders: [
           find.text('二层北区 · N001'),
-          find.text('确认预约'),
+          find.text('核对预约'),
           find.byTooltip('清除选择'),
         ],
       );
@@ -1454,7 +1485,13 @@ void main() {
         findsNothing,
       );
       expect(find.text('二层北区 · N001'), findsOneWidget);
-      expect(find.textContaining('2026-10-10 08:30–22:00'), findsOneWidget);
+      final capsule = find.byKey(const ValueKey('library-selected-capsule'));
+      for (final label in ['2026-10-10', '08:30–22:00', '13 小时 30 分钟']) {
+        expect(
+          find.descendant(of: capsule, matching: find.text(label)),
+          findsOneWidget,
+        );
+      }
 
       // Tapping clear deselects it.
       await tester.tap(find.byTooltip('清除选择'));
@@ -1722,7 +1759,13 @@ void main() {
 
         final reader = FakeLibrarySeatReader()
           ..onSeats = (_, _) async => [
-            seat(id: '1', label: 'A001'),
+            seat(
+              id: '1',
+              label: 'A001',
+              rule: scenario.dark
+                  ? const LibrarySeatRule(cancelMinutes: 0)
+                  : null,
+            ),
             seat(id: '2', label: 'A002', reservations: [(at(10), at(11))]),
           ];
 
@@ -1742,10 +1785,50 @@ void main() {
         await reveal(tester, find.text('A001'));
         await tester.tap(find.text('A001'));
         await tester.pumpAndSettle();
-        await reveal(tester, find.text('确认预约'));
-        await tester.tap(find.text('确认预约'));
+        await reveal(tester, find.text('核对预约'));
+        final capsule = find.byKey(const ValueKey('library-selected-capsule'));
+        final clear = find.descendant(
+          of: capsule,
+          matching: find.byType(IconButton),
+        );
+        final review = find.descendant(
+          of: capsule,
+          matching: find.byType(FilledButton),
+        );
+        for (final button in [clear, review]) {
+          expect(tester.getSize(button).shortestSide, greaterThanOrEqualTo(48));
+        }
+        final scrollView = tester.widget<CustomScrollView>(
+          find.byKey(const PageStorageKey('library_seats')),
+        );
+        final padding =
+            scrollView.slivers.whereType<SliverPadding>().first.padding
+                as EdgeInsets;
+        expect(
+          padding.bottom,
+          closeTo(
+            tester.getSize(capsule).height + AppSpace.md + AppSpace.sm,
+            .1,
+          ),
+        );
+        await tester.tap(review);
         await tester.pumpAndSettle();
-        expect(find.text('确认预约座位'), findsOneWidget);
+        expect(find.text('核对预约信息'), findsOneWidget);
+        expect(
+          find.text(scenario.highContrast ? '注意 · 签到与违约' : '签到与违约'),
+          findsOneWidget,
+        );
+        expect(find.text('须按校方规定签到，逾期按校方规则记违约'), findsOneWidget);
+        expect(find.text('适用规则'), findsOneWidget);
+        expect(find.text('当日开放：08:30–22:00'), findsOneWidget);
+        expect(find.textContaining('提交前将复核余位'), findsNothing);
+        expect(find.textContaining('违约 1 次'), findsNothing);
+        final close = find.byTooltip('关闭预约核对');
+        final before = tester.getRect(close);
+        await tester.ensureVisible(find.text('取消'));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(close), before);
+        expect(find.text('提交预约').hitTestable(), findsOneWidget);
         await tester.tap(find.text('取消'));
         await tester.pumpAndSettle();
         expect(reader.reserveCalls, 0);
@@ -1862,8 +1945,8 @@ void main() {
         await reveal(tester, find.text('N001'));
         await tester.tap(find.text('N001'));
         await tester.pumpAndSettle();
-        await reveal(tester, find.text('确认预约'));
-        await tester.tap(find.text('确认预约'));
+        await reveal(tester, find.text('核对预约'));
+        await tester.tap(find.text('核对预约'));
         await tester.pumpAndSettle();
         final before = reads;
         switch (change) {
@@ -1875,7 +1958,7 @@ void main() {
             label = 'N002';
         }
         await tester.pumpAndSettle();
-        await tester.tap(find.text('确认提交预约'));
+        await tester.tap(find.text('提交预约'));
         await tester.pumpAndSettle();
         expect(reader.reserveCalls, 0);
         expect(reads, before + (change == 'seat renamed' ? 1 : 0));
@@ -2174,13 +2257,34 @@ void main() {
       await reveal(tester, find.text('N001'));
       await tester.tap(find.text('N001'));
       await tester.pumpAndSettle();
-      await reveal(tester, find.text('确认预约'));
-      await tester.tap(find.text('确认预约'));
+      final readsBefore = (reader.seatReads, reader.bookingReads);
+      await reveal(tester, find.text('核对预约'));
+      await tester.tap(find.text('核对预约'));
       await tester.pumpAndSettle();
 
-      expect(find.text('确认预约座位'), findsOneWidget);
-      expect(find.text('日期：2026-10-10'), findsOneWidget);
-      expect(find.text('时段：08:30–22:00'), findsOneWidget);
+      expect(find.text('核对预约信息'), findsOneWidget);
+      final sheet = find.byKey(
+        const ValueKey('library-confirm-reservation-sheet'),
+      );
+      final group = tester.widget<AppKeyValueGroup>(
+        find.descendant(of: sheet, matching: find.byType(AppKeyValueGroup)),
+      );
+      expect(group.rows.map((r) => r.label), ['座位', '日期', '起止时间', '总时长']);
+      expect(group.rows.every((r) => r.tabular), isTrue);
+      expect(group.rows.first.value, contains('N001'));
+      expect(group.rows.skip(1).map((r) => r.value), [
+        '2026-10-10',
+        '08:30–22:00',
+        '13 小时 30 分钟',
+      ]);
+      expect(find.text('签到与违约'), findsOneWidget);
+      expect(
+        tester
+            .widget<AppSheetHeader>(find.byType(AppSheetHeader))
+            .showDragHandle,
+        isTrue,
+      );
+      expect((reader.seatReads, reader.bookingReads), readsBefore);
       expect(find.textContaining('最长 15 小时'), findsWidgets);
       expect(find.textContaining('最多提前 1 天'), findsWidgets);
 
@@ -2188,11 +2292,14 @@ void main() {
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(reader.reserveCalls, 0);
+      expect((reader.seatReads, reader.bookingReads), readsBefore);
 
-      // Confirm once issues one write and verifies in bookings.
-      await tester.tap(find.text('确认预约'));
+      // A fast second tap during dismissal cannot issue another write.
+      await tester.tap(find.text('核对预约'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('确认提交预约'));
+      final submitPoint = tester.getCenter(find.text('提交预约'));
+      await tester.tapAt(submitPoint);
+      await tester.tapAt(submitPoint);
       await tester.pumpAndSettle();
 
       expect(reader.reserveCalls, 1);
@@ -2226,13 +2333,13 @@ void main() {
       await reveal(tester, find.text('N001'));
       await tester.tap(find.text('N001'));
       await tester.pumpAndSettle();
-      await reveal(tester, find.text('确认预约'));
-      await tester.tap(find.text('确认预约'));
+      await reveal(tester, find.text('核对预约'));
+      await tester.tap(find.text('核对预约'));
       await tester.pumpAndSettle();
 
       expect(find.text('开始时间早于当前时间，请先调整开始时间。'), findsOneWidget);
       final pastConfirm = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, '确认提交预约'),
+        find.widgetWithText(FilledButton, '提交预约'),
       );
       expect(pastConfirm.onPressed, isNull);
       await tester.tap(find.text('取消'));
@@ -2243,13 +2350,13 @@ void main() {
       await reveal(tester, find.text('N001'));
       await tester.tap(find.text('N001'));
       await tester.pumpAndSettle();
-      await reveal(tester, find.text('确认预约'));
-      await tester.tap(find.text('确认预约'));
+      await reveal(tester, find.text('核对预约'));
+      await tester.tap(find.text('核对预约'));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('超过学校允许的最长时长'), findsOneWidget);
       final overDurationConfirm = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, '确认提交预约'),
+        find.widgetWithText(FilledButton, '提交预约'),
       );
       expect(overDurationConfirm.onPressed, isNull);
       expect(reader.reserveCalls, 0);
@@ -2287,10 +2394,10 @@ void main() {
         await reveal(tester, find.text('N001'));
         await tester.tap(find.text('N001'));
         await tester.pumpAndSettle();
-        await reveal(tester, find.text('确认预约'));
-        await tester.tap(find.text('确认预约'));
+        await reveal(tester, find.text('核对预约'));
+        await tester.tap(find.text('核对预约'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('确认提交预约'));
+        await tester.tap(find.text('提交预约'));
         await tester.pumpAndSettle();
       }
 
@@ -2324,15 +2431,16 @@ void main() {
       await reveal(tester, find.text('N001'));
       await tester.tap(find.text('N001'));
       await tester.pumpAndSettle();
-      await reveal(tester, find.text('确认预约'));
-      await tester.tap(find.text('确认预约'));
+      await reveal(tester, find.text('核对预约'));
+      await tester.tap(find.text('核对预约'));
       await tester.pumpAndSettle();
       seatsResult = [
         seat(id: '100', label: 'N001', reservations: [(at(10), at(12))]),
       ];
-      await tester.tap(find.text('确认提交预约'));
+      await tester.tap(find.text('提交预约'));
       await tester.pumpAndSettle();
-      expect(find.text('余位已变化，未提交预约'), findsOneWidget);
+      expect(find.text('余位已变化，未提交'), findsOneWidget);
+      expect(find.text('已刷新座位列表'), findsOneWidget);
       expect(reader.reserveCalls, 0);
 
       // Reset seat back to available.
@@ -2347,8 +2455,8 @@ void main() {
       );
       await openAndConfirmFirstSeat();
       expect(reader.reserveCalls, 1);
-      expect(find.text('学校平台未受理预约'), findsOneWidget);
-      expect(find.textContaining('预约人数已达上限'), findsOneWidget);
+      expect(find.text('学校未受理预约'), findsOneWidget);
+      expect(find.text('预约人数已达上限 · 未自动重发'), findsOneWidget);
 
       // 3. Web required -> 1 write call (preflight stopped in bridge), no retry.
       reserveBehavior = () => const LibraryWriteResult(
@@ -2386,11 +2494,27 @@ void main() {
           const LibraryWriteResult(LibraryWriteStatus.uncertain);
       await openAndConfirmFirstSeat();
       expect(reader.reserveCalls, 4);
-      expect(find.text('提交结果暂不明确，请先查单'), findsOneWidget);
-      await tester.tap(find.text('去“我的预约”查单'));
+      expect(find.text('提交结果未确认'), findsOneWidget);
+      expect(
+        tester.widget<AppInlineAlert>(find.byType(AppInlineAlert)).tone,
+        AppTone.warning,
+      );
+      expect(find.text('未自动重发 · 请核对「我的预约」'), findsOneWidget);
+      await tester.tap(find.text('查看我的预约'));
       await tester.pumpAndSettle();
       expect(reader.reserveCalls, 4);
       expect(find.text('待生效 · 预约编号 8001'), findsOneWidget);
+      await tester.tap(find.text('选座'));
+      await tester.pumpAndSettle();
+      reserveBehavior = () =>
+          const LibraryWriteResult(LibraryWriteStatus.ok, bookingId: '9000');
+      await openAndConfirmFirstSeat();
+      expect(reader.reserveCalls, 5);
+      expect(find.text('申请已提交，待核对'), findsOneWidget);
+      expect(find.text('编号 9000 · 未自动重发'), findsOneWidget);
+      await tester.tap(find.text('查看我的预约'));
+      await tester.pumpAndSettle();
+      expect(reader.reserveCalls, 5);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -2870,7 +2994,10 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.textContaining('2026-10-10 08:30–10:00 · 1 小时 30 分钟'),
+        find.descendant(
+          of: find.byKey(const ValueKey('library-selected-capsule')),
+          matching: find.text('08:30–10:00'),
+        ),
         findsOneWidget,
       );
       await tester.pumpWidget(const SizedBox());
@@ -2942,7 +3069,7 @@ void main() {
           expectedWidth: 288,
           foregroundFinders: [
             find.text('二层北区 · 2N001'),
-            find.text('确认预约'),
+            find.text('核对预约'),
             find.byTooltip('清除选择'),
           ],
           reason: variant.name,
@@ -3145,8 +3272,8 @@ void main() {
       await reveal(tester, find.text('2N018'));
       await tester.tap(find.text('2N018'));
       await tester.pumpAndSettle();
-      await reveal(tester, find.text('确认预约'));
-      await tester.tap(find.text('确认预约'));
+      await reveal(tester, find.text('核对预约'));
+      await tester.tap(find.text('核对预约'));
       await tester.pumpAndSettle();
 
       expect(
@@ -3156,13 +3283,14 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(QuietSheet),
-          matching: find.text('确认预约座位'),
+          matching: find.text('核对预约信息'),
         ),
         findsOneWidget,
       );
-      expect(find.textContaining('签到提示：预约生效后 30 分钟 内未签到'), findsOneWidget);
+      expect(find.text('签到与违约'), findsOneWidget);
+      expect(find.text('生效后 30 分钟内须签到，逾期记违约 1 次'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('关闭预约确认'));
+      await tester.tap(find.byTooltip('关闭预约核对'));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('library-confirm-reservation-sheet')),
@@ -3399,18 +3527,20 @@ void main() {
           expectedWidth: 288,
           foregroundFinders: [
             find.text('二层北区 · 2N018'),
-            find.text('确认预约'),
+            find.text('核对预约'),
             find.byTooltip('清除选择'),
           ],
           reason: variant.name,
         );
-        await reveal(tester, find.text('确认预约'));
-        await tester.tap(find.text('确认预约'));
+        await reveal(tester, find.text('核对预约'));
+        await tester.tap(find.text('核对预约'));
         await tester.pumpAndSettle();
         expect(
           find.byKey(const ValueKey('library-confirm-reservation-sheet')),
           findsOneWidget,
         );
+        await tester.ensureVisible(find.text('取消'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('取消'));
         await tester.pumpAndSettle();
 
@@ -4659,10 +4789,10 @@ void main() {
         await reveal(tester, find.text('N001'));
         await tester.tap(find.text('N001'));
         await tester.pumpAndSettle();
-        await reveal(tester, find.text('确认预约'));
-        await tester.tap(find.text('确认预约'));
+        await reveal(tester, find.text('核对预约'));
+        await tester.tap(find.text('核对预约'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('确认提交预约'));
+        await tester.tap(find.text('提交预约'));
         await tester.pumpAndSettle();
 
         expect(reserveCount, 1);
@@ -4930,7 +5060,7 @@ void main() {
           expectedWidth: 288,
           foregroundFinders: [
             find.text('二层北区 · 2N001'),
-            find.text('确认预约'),
+            find.text('核对预约'),
             find.byTooltip('清除选择'),
           ],
           reason: reason,
@@ -5011,7 +5141,7 @@ void main() {
 
       FilledButton capsuleConfirmButton() => tester.widget<FilledButton>(
         find.ancestor(
-          of: find.descendant(of: capsuleFinder, matching: find.text('确认预约')),
+          of: find.descendant(of: capsuleFinder, matching: find.text('核对预约')),
           matching: find.byWidgetPredicate((w) => w is FilledButton),
         ),
       );
@@ -5020,10 +5150,10 @@ void main() {
       expect(capsuleConfirmButton().onPressed, isNotNull);
 
       await tester.tap(
-        find.descendant(of: capsuleFinder, matching: find.text('确认预约')),
+        find.descendant(of: capsuleFinder, matching: find.text('核对预约')),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('确认提交预约'));
+      await tester.tap(find.text('提交预约'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
@@ -5826,10 +5956,10 @@ void main() {
       await reveal(tester, find.text('N001'));
       await tester.tap(find.text('N001'));
       await tester.pumpAndSettle();
-      await reveal(tester, find.text('确认预约'));
-      await tester.tap(find.text('确认预约'));
+      await reveal(tester, find.text('核对预约'));
+      await tester.tap(find.text('核对预约'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('确认提交预约'));
+      await tester.tap(find.text('提交预约'));
       await tester.pumpAndSettle();
 
       expect(reserveReader.reserveCalls, 1);
@@ -6274,9 +6404,7 @@ void main() {
       );
       unawaited(
         nav.push<void>(
-          MaterialPageRoute(
-            builder: (_) => const Scaffold(body: Text('遮挡页面')),
-          ),
+          MaterialPageRoute(builder: (_) => const Scaffold(body: Text('遮挡页面'))),
         ),
       );
       await tester.pumpAndSettle();
@@ -6847,10 +6975,10 @@ void main() {
       await reveal(tester, find.text('N001'));
       await tester.tap(find.text('N001'));
       await tester.pumpAndSettle();
-      await reveal(tester, find.text('确认预约'));
-      await tester.tap(find.text('确认预约'));
+      await reveal(tester, find.text('核对预约'));
+      await tester.tap(find.text('核对预约'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('确认提交预约'));
+      await tester.tap(find.text('提交预约'));
       await tester.pumpAndSettle();
 
       expect(reader.reserveCalls, 1);
@@ -6868,9 +6996,7 @@ void main() {
       );
       unawaited(
         nav.push<void>(
-          MaterialPageRoute(
-            builder: (_) => const Scaffold(body: Text('临时遮挡')),
-          ),
+          MaterialPageRoute(builder: (_) => const Scaffold(body: Text('临时遮挡'))),
         ),
       );
       await tester.pumpAndSettle();
@@ -6944,9 +7070,7 @@ void main() {
       );
       unawaited(
         readNav.push<void>(
-          MaterialPageRoute(
-            builder: (_) => const Scaffold(body: Text('遮挡读')),
-          ),
+          MaterialPageRoute(builder: (_) => const Scaffold(body: Text('遮挡读'))),
         ),
       );
       await tester.pump();
@@ -6982,10 +7106,10 @@ void main() {
       await reveal(tester, find.text('N001'));
       await tester.tap(find.text('N001'));
       await tester.pumpAndSettle();
-      await reveal(tester, find.text('确认预约'));
-      await tester.tap(find.text('确认预约'));
+      await reveal(tester, find.text('核对预约'));
+      await tester.tap(find.text('核对预约'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('确认提交预约'));
+      await tester.tap(find.text('提交预约'));
       await tester.pump();
       await tester.pump();
       expect(writeReader.reserveCalls, 1);
@@ -6999,9 +7123,7 @@ void main() {
       );
       unawaited(
         writeNav.push<void>(
-          MaterialPageRoute(
-            builder: (_) => const Scaffold(body: Text('遮挡写')),
-          ),
+          MaterialPageRoute(builder: (_) => const Scaffold(body: Text('遮挡写'))),
         ),
       );
       await tester.pump();

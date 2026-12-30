@@ -2,6 +2,10 @@
 
 更新：2026-12-30。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
+## UI 专项第二批次（01–05）与零解释文案原则
+
+基于 `f81c388`，完成第二批次 5 项核心界面优化（`01` 今日页大字首屏与一言后移、`02` 登录与隐私「默认不保存密码」口径统一、`03` 教务查询分状态唯一主操作与错误恢复、`04` 批量录播导入进度态与结果态分离、`05` 图书馆预约核对与提交分离及待核对引导），并按用户要求落实「零解释性文案原则」（删除页面冗余解释段、流程旁白与汇总废话，必要合规与授权边界统一收进就近 `(i)` `AppInfoDisclosure` 轻浮层或压缩为单行短词，并为登录勾选项补齐独立读屏语义动作），同步写入 [DESIGN.md](../DESIGN.md#文案分级与合规零解释性文案原则) 与 [AGENTS.md](../AGENTS.md)。成绩骨架屏 A（`teaching_grade_skeleton.dart`）及全部认证、保存条件、教务只准备学期与预约零自动重发红线均保持不变。主机全量受影响测试与 5 张修改前后真实 Flutter 对比图视觉审查均已通过，详见[验证记录](STATUS.md#ui-专项第二批次0105与零解释文案精简)。已提交推送当前工作分支并交接至新 Codex 会话待审；第三批次（`06, 08–20`，不含可选周末/极字 `07, 21`）待用户授权，Android 设备与真机验收另行安排。
+
 ## UI 专项第一批次公共底座与 320dp 顶栏
 
 基于 `a0de19c`，按五大设计原则完成第一批次（`F1–F5` 公共底座 + 320dp 大字公共顶栏修复）：建立三层 `AppSemanticColors` 语义令牌与 5 个高频公共组件（`AppInlineAlert`、`AppKeyValueRow` / `AppKeyValueGroup`、`AppInfoDisclosure`、`AppSheetHeader`、`AppRouteSelector` + 通用 `showAppAnchoredMenu`），收敛 4 倍数间距与窄屏 `AppLayout.pageHorizontalInset`，基于 Flutter 3.47.9 原生 `RoundedSuperellipseBorder` / `ClipRSuperellipse` 建立 `AppShape` 连续圆角与 `AppRadius.concentric` 等距内缩并统一 28dp 抽屉顶角，新增 `AppHeaderLayout` + `AppAdaptiveTopBar` 与课堂 `QuietSliverAppBar` 2.0× 大字适配，同步写入[界面与交互开发规范](../DESIGN.md) Do / Don't 与合规文案红线。主机合成测试与修改前后高清视觉对比复验均已通过，详见[验证记录](STATUS.md#ui-专项第一批次公共底座与-320dp-顶栏)。已获用户批准提交推送并继续推进第二批次（优先项 `01–05`）；未合入主线、未发布，Android 设备与真机验收另行安排。

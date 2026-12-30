@@ -2,6 +2,15 @@
 
 更新：2026-12-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。本页保留当前进行中工作、0.68、0.67 和 0.66 发布验证记录，更早历史见[历史验证归档索引](#历史验证归档索引)与[归档总索引](archive/INDEX.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## UI 专项第二批次（01–05）与零解释文案精简
+
+2026-12-31，基于 `f81c388` 在分支 `zhihaorao8-web/audit-app-wide-ui` 完成第二批次（`01–05`）实施、零解释性文案精简、主机合成回归与修改前后高清视觉对比：
+
+- **规范与静态检查**：同步更新 [DESIGN.md](../DESIGN.md#文案分级与合规零解释性文案原则) 与 [AGENTS.md](../AGENTS.md) 确立「零解释性文案原则」；31 个改动 Dart 文件 `dart format`、`dart analyze` 与全量 `flutter analyze --no-pub` 均零问题（退出 0）；`git diff --check` 与 `python -B scripts/check.py --changed --base f81c388 --dry-run` 均退出 0；`python -B scripts/check.py --module docs --module tooling` 通过（70/70 工具测试、全部本地路径与标题链接、图标与合成检查）。
+- **主机 Flutter 合成回归**：锁定 Flutter 3.47.9 SDK 跑通 `check.py --changed --base f81c388` 覆盖的全部 55 组 Flutter 测试——36 组定向核心测试 **557 通过 / 9 跳过 / 0 失败**（含登录 `(i)` 与独立 `CustomSemanticsAction` 不误勾选保存、无规则隐藏标题仍保签到风险、教务手动查询与成绩骨架屏 A、预约零自动重发等断言），补跑 19 组消费方测试 **234/234 通过**；开启 `CAMPUS_DIRECT_CATALOG=true` 的 2 组直连目录测试 **25 通过**。跳过项仅为主机未开 `CAPTURE_PREVIEW` 与无 GPU Shader 滤镜。
+- **修改前后合成视觉对照（仓库外）**：离线渲染 `f81c388` 与当前工作区共 25 组合成场景（真实中文字体 `msyh.ttc`，2.0× DPR），两轮生成并经视觉审查通过 5 张高清对照图（`compare-01-today.png` 至 `compare-05-reservation.png`，覆盖 320dp 1.5×/2.0×、360dp/390dp、浅深色与高对比度，0 阻断缺陷、零方块字/缺失图标/重叠截断），全部临时工作树与抓图脚本已清理，未入库。
+- **范围边界与未验项**：`teaching_grade_skeleton.dart`、`app_icons.g.dart`、`liquid_glass.frag` 及凭据存储/校方协议均未改动；未构建 APK、未执行 Android 模拟器/真机 Impeller 与 TalkBack 实测，未访问真实学校，Stitch Loop 云端建议待复核。
+
 ## UI 专项第一批次公共底座与 320dp 顶栏
 
 2026-12-30，基于 `a0de19c` 在分支 `zhihaorao8-web/audit-app-wide-ui` 完成第一批次（`F1–F5` 公共底座 + 320dp 大字公共顶栏）实现、视觉审阅微调与主机合成回归：

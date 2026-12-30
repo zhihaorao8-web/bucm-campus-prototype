@@ -1,14 +1,18 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/platform/campus_native_login.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
+import 'package:campus_schedule/ui/common/app_info_disclosure.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/auth/campus_login_forms.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/memory_appearance.dart';
 
 // Synthetic-only credentials and notices for widget verification.
 const _syntheticAccount = '20260001';
@@ -138,11 +142,13 @@ void main() {
     (tester) async {
       final submissions = <(String, String, bool)>[];
       await tester.pumpWidget(
-        _wrapForm(
-          CampusPasswordForm(
-            busy: false,
-            onSubmit: (account, password, remember) =>
-                submissions.add((account, password, remember)),
+        appearanceScope(
+          _wrapForm(
+            CampusPasswordForm(
+              busy: false,
+              onSubmit: (account, password, remember) =>
+                  submissions.add((account, password, remember)),
+            ),
           ),
         ),
       );
@@ -154,12 +160,47 @@ void main() {
       expect(find.byType(CheckboxListTile), findsOneWidget);
       expect(tester.widget<CheckboxListTile>(rememberFinder).value, isFalse);
       expect(find.text('保存账号密码'), findsOneWidget);
-      expect(find.textContaining('仅保存在此设备'), findsOneWidget);
+      expect(find.text('默认不保存 · 教务须单独授权'), findsOneWidget);
+      final info = find.descendant(
+        of: rememberFinder,
+        matching: find.byType(AppInfoDisclosure),
+      );
+      expect(tester.widget<AppInfoDisclosure>(info).label, '保存与撤销说明');
+      expect(find.textContaining('本次服务回跳后'), findsNothing);
+      await tester.tap(info);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('仅在本人勾选、完成学校全部验证并匹配本次服务回跳后，在本机加密保存一组账号密码'),
+        findsOneWidget,
+      );
       expect(find.textContaining('录播或图书馆座位'), findsOneWidget);
-      expect(find.textContaining('教务查询默认不启用'), findsOneWidget);
+      expect(find.textContaining('教务查询默认关闭'), findsOneWidget);
       expect(find.textContaining('隐私与数据'), findsOneWidget);
       expect(find.textContaining('登录后仅准备学期'), findsOneWidget);
-      expect(find.textContaining('学校要求短信验证时，仍需本人完成'), findsOneWidget);
+      expect(find.textContaining('短信验证须由本人完成；手机号登录不保存账号密码'), findsOneWidget);
+      expect(find.textContaining('撤销教务授权不会删除账号密码'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.widget<CheckboxListTile>(rememberFinder).value, isFalse);
+      final node = tester.getSemantics(rememberFinder);
+      final action = CustomSemanticsAction.getIdentifier(
+        const CustomSemanticsAction(label: '保存与撤销说明'),
+      );
+      expect(
+        node.getSemanticsData().customSemanticsActionIds,
+        contains(action),
+      );
+      node.owner!.performAction(
+        node.id,
+        ui.SemanticsAction.customAction,
+        action,
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('撤销教务授权不会删除账号密码'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.widget<CheckboxListTile>(rememberFinder).value, isFalse);
+      expect(submissions, isEmpty);
 
       final accountFinder = find.byKey(
         const ValueKey('campus-password-account-field'),
@@ -381,6 +422,12 @@ void main() {
       expect(tester.widget<TextField>(accountFinder).enabled, isFalse);
       expect(tester.widget<TextField>(passwordFinder).enabled, isFalse);
       expect(tester.widget<CheckboxListTile>(rememberFinder).onChanged, isNull);
+      expect(
+        tester
+            .widget<AppInfoDisclosure>(find.byType(AppInfoDisclosure))
+            .enabled,
+        isFalse,
+      );
       expect(tester.widget<TextButton>(visibilityFinder).onPressed, isNull);
       expect(tester.widget<AppActionButton>(submitFinder).onPressed, isNull);
 
@@ -473,7 +520,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('短信二次验证'), findsOneWidget);
-      expect(find.textContaining('6 位短信验证码'), findsOneWidget);
+      expect(find.text('6 位验证码 · 离开即清'), findsOneWidget);
       expect(find.byKey(const ValueKey('campus-sms-notice')), findsOneWidget);
       expect(
         find.byKey(const ValueKey('campus-sms-request-code')),
@@ -1068,6 +1115,7 @@ void main() {
       await tester.pumpWidget(buildForm());
       await tester.pumpAndSettle();
       expect(find.text('保存账号密码'), findsNothing);
+      expect(find.text('不保存账号密码'), findsOneWidget);
       expect(smsRequests, isEmpty);
 
       // Invalid phone + empty captcha block SMS request.

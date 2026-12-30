@@ -160,7 +160,7 @@ void main() {
       await _reveal(tester, toggle);
       expect(tester.widget<MiuixSwitchPreference>(toggle).value, isFalse);
       expect(tester.widget<MiuixSwitchPreference>(toggle).enabled, isFalse);
-      expect(find.textContaining('需先勾选保存校园账号密码'), findsOneWidget);
+      expect(find.text('需先保存校园账号密码'), findsOneWidget);
       expect(tester.widget<AppArrowPreference>(clearCreds).enabled, isFalse);
 
       await tester.tap(toggle);
@@ -421,7 +421,7 @@ void main() {
       await _reveal(tester, toggle);
       expect(tester.widget<MiuixSwitchPreference>(toggle).value, isFalse);
       expect(tester.widget<MiuixSwitchPreference>(toggle).enabled, isFalse);
-      expect(find.textContaining('需先勾选保存校园账号密码'), findsOneWidget);
+      expect(find.text('需先保存校园账号密码'), findsOneWidget);
       expect(repo.value.courses, hasLength(1));
 
       // 3. Session logout also refreshes an active consent to disabled/off.

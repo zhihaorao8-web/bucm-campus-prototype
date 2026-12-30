@@ -222,6 +222,8 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
         connectionPhase = ClassroomConnectionPhase.failed;
         message = _liveCourseCenter
             ? '官方课程中心初始化失败，可返回课程后重试。'
+            : bulk
+            ? '学校网页组件未能初始化。'
             : '学校网页组件未能初始化，请点击继续导入或重新连接。';
         if (bulk) {
           importProgress.update(importIndex, ImportTaskStatus.failed, message);

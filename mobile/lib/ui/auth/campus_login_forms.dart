@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 
 import '../../design/app_tokens.dart';
 import '../../platform/campus_native_login.dart';
 import '../common/app_controls.dart';
 import '../common/app_icons.dart';
+import '../common/app_info_disclosure.dart';
+import '../common/app_sheet_header.dart';
 import '../common/app_theme.dart';
+import '../common/course_surface.dart';
 import '../common/school_loading_view.dart';
 
 /// Text controller that hides entered credentials or verification codes from
@@ -48,6 +52,26 @@ class CampusPasswordForm extends StatefulWidget {
 }
 
 class _CampusPasswordFormState extends State<CampusPasswordForm> {
+  static const _saveLabel = '保存与撤销说明';
+  static const _saveDetails =
+      '默认不保存；仅在本人勾选、完成学校全部验证并匹配本次服务回跳后，在本机加密保存一组账号密码。\n'
+      '默认仅用于本人前台查看录播或图书馆座位；教务查询默认关闭，须在「隐私与数据」单独授权（仅限本人主动直连，登录后仅准备学期）。\n'
+      '短信验证须由本人完成；手机号登录不保存账号密码。可在「隐私与数据」清除已保存的账号密码，撤销教务授权不会删除账号密码。';
+
+  // CheckboxListTile merges its secondary button into the checkbox semantics.
+  // Give screen readers a separate action that never toggles consent.
+  void _readSaveDetails() {
+    if (widget.busy) return;
+    showQuietSheet<void>(
+      context,
+      headerBuilder: (_) => const AppSheetHeader(title: _saveLabel),
+      builder: (_) => const SingleChildScrollView(
+        padding: EdgeInsets.all(AppSpace.lg),
+        child: Text(_saveDetails),
+      ),
+    );
+  }
+
   final _account = _RedactedTextEditingController();
   final _password = _RedactedTextEditingController();
   final _accountFocus = FocusNode();
@@ -254,22 +278,31 @@ class _CampusPasswordFormState extends State<CampusPasswordForm> {
                         horizontal: AppSpace.sm,
                         vertical: AppSpace.xs,
                       ),
-                      title: Text(
-                        '保存账号密码',
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          fontWeight: FontWeight.w500,
+                      title: Semantics(
+                        customSemanticsActions: {
+                          if (!widget.busy)
+                            const CustomSemanticsAction(label: _saveLabel):
+                                _readSaveDetails,
+                        },
+                        child: Text(
+                          '保存账号密码',
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
                       subtitle: Text(
-                        '仅保存在此设备，默认仅用于查看录播或图书馆座位。教务查询默认不启用，须在「隐私与数据」单独授权后才可用于本人前台主动直连，登录后仅准备学期。学校要求短信验证时，仍需本人完成。',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                          height: 1.45,
-                        ),
+                        '默认不保存 · 教务须单独授权',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      secondary: AppInfoDisclosure(
+                        label: _saveLabel,
+                        enabled: !widget.busy,
+                        content: _saveDetails,
                       ),
                     ),
                   ),
-                  const SizedBox(height: AppSpace.lg),
+                  const SizedBox(height: AppSpace.sm),
                   AppActionButton(
                     key: const ValueKey('campus-password-submit'),
                     label: '登录',
@@ -375,7 +408,7 @@ class _CampusSmsFormState extends State<CampusSmsForm> {
                   Text('短信二次验证', style: theme.textTheme.titleMedium),
                   const SizedBox(height: AppSpace.xs),
                   Text(
-                    '输入 6 位短信验证码。离开本页后自动清除。',
+                    '6 位验证码 · 离开即清',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
@@ -918,7 +951,7 @@ class _CampusMobileFormState extends State<CampusMobileForm> {
         Text('手机号登录', style: theme.textTheme.titleMedium),
         const SizedBox(height: AppSpace.xs),
         Text(
-          '使用数字北中医登记的手机号，输入图形验证码后主动获取短信验证码完成登录。',
+          '不保存账号密码',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: colors.onSurfaceVariant,
           ),

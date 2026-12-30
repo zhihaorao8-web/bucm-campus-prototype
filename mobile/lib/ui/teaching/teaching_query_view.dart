@@ -21,6 +21,7 @@ import '../../platform/teaching_query_session.dart';
 import '../../platform/webview_identity.dart';
 import '../common/app_controls.dart';
 import '../common/app_icons.dart';
+import '../common/app_info_disclosure.dart';
 import '../common/app_theme.dart';
 import '../auth/campus_login_page.dart';
 import '../common/course_surface.dart';
@@ -80,10 +81,12 @@ class TeachingQueryCustomNotice {
   const TeachingQueryCustomNotice({
     required this.child,
     this.includesOfficialAction = false,
+    this.requiresLogin = false,
   });
 
   final Widget child;
   final bool includesOfficialAction;
+  final bool requiresLogin;
 }
 
 typedef TeachingQueryStatusNoticeBuilder<T> =
@@ -151,19 +154,12 @@ class TeachingQueryCopy {
     required this.loginReason,
     required this.loginCancelledNotice,
     required this.loginSuccessNotice,
-    required this.loadingConnectSubtitle,
-    required this.loadingQuerySubtitle,
     required this.loadingQueryTitle,
     required this.idleTitle,
     required this.idleDetail,
     required this.readyTitle,
-    required this.readyDetail,
     required this.loginDetail,
     required this.emptyTitle,
-    required this.emptyDetail,
-    required this.unavailableDetail,
-    required this.unsupportedTitle,
-    required this.unsupportedDetail,
     this.formatTerm,
   });
 
@@ -180,19 +176,12 @@ class TeachingQueryCopy {
   final String loginReason;
   final String loginCancelledNotice;
   final String loginSuccessNotice;
-  final String loadingConnectSubtitle;
-  final String loadingQuerySubtitle;
   final String Function(String termLabel) loadingQueryTitle;
   final String idleTitle;
   final String idleDetail;
   final String Function(String? termLabel) readyTitle;
-  final String Function(String targetLabel, int termCount) readyDetail;
   final String Function(String targetLabel) loginDetail;
   final String emptyTitle;
-  final String Function(String termLabel) emptyDetail;
-  final String Function(String targetLabel) unavailableDetail;
-  final String unsupportedTitle;
-  final String unsupportedDetail;
   final String Function(String term)? formatTerm;
 
   String displayTerm(String term) => formatTerm?.call(term) ?? term;
@@ -1055,18 +1044,39 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         MediaQuery.sizeOf(context).width <= 360 &&
         MediaQuery.textScalerOf(context).scale(1.0) >= 1.75;
 
+    final custom = _customNotice(context, status);
+    // Keep a filter for recoverable query errors, but let the notice own
+    // the sole retry/login action. An empty string is a valid all-terms ID.
+    final hasTerm =
+        _selectedTerm != null && _query.terms.contains(_selectedTerm);
+    final showQuery =
+        _querying ||
+        (hasTerm &&
+            (status == TeachingQueryStatus.ready ||
+                status == TeachingQueryStatus.results));
+    final showFilter =
+        showQuery ||
+        (hasTerm &&
+            canPickTerm &&
+            custom?.requiresLogin != true &&
+            (status == TeachingQueryStatus.unavailable ||
+                status == TeachingQueryStatus.unsupported ||
+                status == TeachingQueryStatus.empty));
     final controlsAndStatus = Column(
+      key: showFilter ? null : keys.controls,
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildControlsCard(
-          context,
-          policy: policy,
-          compact: compact,
-          canPickTerm: canPickTerm,
-          canQuery: canQuery,
-          compactQueryLabel: compactQueryLoading,
-        ),
+        if (showFilter)
+          _buildControlsCard(
+            context,
+            showQuery: showQuery,
+            policy: policy,
+            compact: compact,
+            canPickTerm: canPickTerm,
+            canQuery: canQuery,
+            compactQueryLabel: compactQueryLoading,
+          ),
         if (useSliverQueryLoading) ...[
           const SizedBox(height: AppSpace.xs),
           Wrap(
@@ -1102,6 +1112,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
           ..._buildStatusAndOfficialWidgets(
             context,
             status: status,
+            custom: custom,
             policy: policy,
           ),
       ],
@@ -1182,6 +1193,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
   Widget _buildControlsCard(
     BuildContext context, {
     required AppVisualPolicy policy,
+    required bool showQuery,
     required bool compact,
     required bool canPickTerm,
     required bool canQuery,
@@ -1213,7 +1225,9 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     );
 
     final Widget cardBody;
-    if (compact) {
+    if (!showQuery) {
+      cardBody = termSelector;
+    } else if (compact) {
       cardBody = LayoutBuilder(
         builder: (context, constraints) {
           final scale = MediaQuery.textScalerOf(context).scale(1.0);
@@ -1256,7 +1270,6 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
                 width: 36,
@@ -1270,20 +1283,9 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
               ),
               const SizedBox(width: AppSpace.md),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(copy.cardTitle, style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 2),
-                    Text(
-                      copy.cardSubtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
+                child: Text(copy.cardTitle, style: theme.textTheme.titleMedium),
               ),
+              AppInfoDisclosure(label: '查询说明', content: copy.cardSubtitle),
             ],
           ),
           const SizedBox(height: AppSpace.lg),
@@ -1324,9 +1326,38 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     );
   }
 
+  TeachingQueryCustomNotice? _customNotice(
+    BuildContext context,
+    TeachingQueryStatus status,
+  ) {
+    final builder = widget.statusNoticeBuilder;
+    if (_session == null ||
+        builder == null ||
+        status == TeachingQueryStatus.loading ||
+        (status == TeachingQueryStatus.results &&
+            widget.sliverResultsBuilder == null)) {
+      return null;
+    }
+    return builder(
+      context,
+      result: _query.result,
+      status: status,
+      target: _target,
+      isBusy: _isBusy,
+      canRetryQuery: _query.canQuery,
+      onQuery: _querySelectedTerm,
+      onReconnect: () => unawaited(_connect(_target, allowAutoRecovery: true)),
+      onLogin: _openLogin,
+      onOpenOfficial: _openingOfficial || _openingLogin
+          ? null
+          : _openOfficialPage,
+    );
+  }
+
   List<Widget> _buildStatusAndOfficialWidgets(
     BuildContext context, {
     required TeachingQueryStatus status,
+    required TeachingQueryCustomNotice? custom,
     required AppVisualPolicy policy,
   }) {
     final keys = widget.keys;
@@ -1341,34 +1372,15 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         ? null
         : _openOfficialPage;
 
-    if (_session != null &&
-        status != TeachingQueryStatus.loading &&
-        (status != TeachingQueryStatus.results ||
-            widget.sliverResultsBuilder != null) &&
-        widget.statusNoticeBuilder != null) {
-      final custom = widget.statusNoticeBuilder!(
-        context,
-        result: _query.result,
-        status: status,
-        target: _target,
-        isBusy: _isBusy,
-        canRetryQuery: canRetryQuery,
-        onQuery: _querySelectedTerm,
-        onReconnect: () =>
-            unawaited(_connect(_target, allowAutoRecovery: true)),
-        onLogin: _openLogin,
-        onOpenOfficial: officialCallback,
-      );
-      if (custom != null) {
-        return [
-          const SizedBox(height: AppSpace.md),
-          custom.child,
-          if (!custom.includesOfficialAction) ...[
-            const SizedBox(height: AppSpace.sm),
-            Center(child: _buildLowWeightOfficialButton(context, policy)),
-          ],
-        ];
-      }
+    if (custom != null) {
+      return [
+        const SizedBox(height: AppSpace.md),
+        custom.child,
+        if (!custom.includesOfficialAction) ...[
+          const SizedBox(height: AppSpace.sm),
+          Center(child: _buildLowWeightOfficialButton(context, policy)),
+        ],
+      ];
     }
 
     switch (status) {
@@ -1390,9 +1402,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
               title: _querying
                   ? copy.loadingQueryTitle(queryLabel)
                   : '正在连接$targetLabel',
-              subtitle: _querying
-                  ? copy.loadingQuerySubtitle
-                  : copy.loadingConnectSubtitle,
+              subtitle: _querying ? '读取官方记录' : '获取可选学期',
               openSchoolButtonKey: keys.openOfficial,
               onOpenSchoolPage: officialCallback,
               secondaryAction: AppActionButton(
@@ -1413,12 +1423,18 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
             cardKey: keys.idleCard,
             icon: widget.icon,
             title: copy.idleTitle,
-            detail: copy.idleDetail,
+            detail: '线路 · $targetLabel',
+            infoDisclosure: AppInfoDisclosure(
+              label: '查询说明',
+              content: copy.idleDetail,
+            ),
             actions: [
               AppActionButton(
                 key: keys.connectButton,
                 label: '连接教务系统',
                 icon: AppIcons.sync,
+                prominent: true,
+                expand: true,
                 onPressed: _isBusy
                     ? null
                     : () =>
@@ -1431,6 +1447,29 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         ];
 
       case TeachingQueryStatus.ready:
+        if (terms.isEmpty) {
+          return [
+            TeachingQueryNoticeCard(
+              cardKey: keys.unavailableCard,
+              icon: AppIcons.info,
+              title: '未获取可选学期',
+              actions: [
+                AppActionButton(
+                  key: keys.reconnect,
+                  label: '重新连接',
+                  prominent: true,
+                  icon: AppIcons.sync,
+                  onPressed: _isBusy
+                      ? null
+                      : () => unawaited(
+                          _connect(_target, allowAutoRecovery: true),
+                        ),
+                ),
+              ],
+            ),
+            Center(child: _buildLowWeightOfficialButton(context, policy)),
+          ];
+        }
         final termLabel = _selectedTerm == null
             ? null
             : copy.displayTerm(_selectedTerm!);
@@ -1439,7 +1478,6 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
           _TeachingReadyStrip(
             key: keys.readyCard,
             title: copy.readyTitle(termLabel),
-            detail: copy.readyDetail(targetLabel, terms.length),
           ),
           const SizedBox(height: AppSpace.xs),
           Center(child: _buildLowWeightOfficialButton(context, policy)),
@@ -1452,12 +1490,18 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
             cardKey: keys.loginCard,
             icon: AppIcons.info,
             title: '需要登录校园账号',
-            detail: copy.loginDetail(targetLabel),
+            detail: targetLabel,
+            infoDisclosure: AppInfoDisclosure(
+              label: '登录说明',
+              content: copy.loginDetail(targetLabel),
+            ),
             actions: [
               AppActionButton(
                 key: keys.loginButton,
                 label: '登录校园账号',
                 icon: AppIcons.globe,
+                prominent: true,
+                expand: true,
                 onPressed: (_openingLogin || _openingOfficial)
                     ? null
                     : _openLogin,
@@ -1477,14 +1521,14 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
             cardKey: keys.emptyCard,
             icon: AppIcons.info,
             title: copy.emptyTitle,
-            detail: copy.emptyDetail(termLabel),
+            detail: termLabel,
             actions: [
               if (_selectedTerm != null && terms.contains(_selectedTerm))
                 AppActionButton(
                   key: keys.requeryButton,
                   label: '重新查询',
                   icon: AppIcons.refresh,
-                  outlined: true,
+                  prominent: true,
                   onPressed: _isBusy ? null : _querySelectedTerm,
                 ),
             ],
@@ -1500,14 +1544,15 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
             cardKey: keys.unavailableCard,
             icon: AppIcons.info,
             errorTone: true,
-            title: '暂时无法连接学校服务',
-            detail: copy.unavailableDetail(targetLabel),
+            title: canRetryQuery ? '本次查询未完成' : '连接失败',
+            detail: '$targetLabel · 连接失败或超时',
             actions: [
               if (canRetryQuery)
                 AppActionButton(
                   key: keys.retryQuery,
                   label: '重试查询',
                   icon: AppIcons.refresh,
+                  prominent: true,
                   onPressed: _isBusy ? null : _querySelectedTerm,
                 ),
               AppActionButton(
@@ -1515,6 +1560,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
                 label: '重新连接',
                 icon: AppIcons.sync,
                 outlined: canRetryQuery,
+                prominent: !canRetryQuery,
                 onPressed: _isBusy
                     ? null
                     : () =>
@@ -1538,14 +1584,14 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
             cardKey: keys.unsupportedCard,
             icon: AppIcons.info,
             errorTone: true,
-            title: copy.unsupportedTitle,
-            detail: copy.unsupportedDetail,
+            title: '暂不支持解析此页面',
+            detail: '请打开学校页面查看',
             actions: [
               AppActionButton(
                 key: keys.openOfficial,
                 label: '打开学校页面',
                 icon: AppIcons.globe,
-                outlined: false,
+                prominent: true,
                 onPressed: officialCallback,
               ),
               AppActionButton(
@@ -1624,14 +1670,9 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
 }
 
 class _TeachingReadyStrip extends StatelessWidget {
-  const _TeachingReadyStrip({
-    super.key,
-    required this.title,
-    required this.detail,
-  });
+  const _TeachingReadyStrip({super.key, required this.title});
 
   final String title;
-  final String detail;
 
   @override
   Widget build(BuildContext context) {
@@ -1651,24 +1692,12 @@ class _TeachingReadyStrip extends StatelessWidget {
           ),
           const SizedBox(width: AppSpace.sm),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: tabularTime,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  detail,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
+            child: Text(
+              title,
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+                fontFeatures: tabularTime,
+              ),
             ),
           ),
         ],
@@ -1808,7 +1837,8 @@ class TeachingQueryNoticeCard extends StatelessWidget {
     required this.cardKey,
     required this.icon,
     required this.title,
-    required this.detail,
+    this.detail,
+    this.infoDisclosure,
     this.errorTone = false,
     this.actions = const [],
   });
@@ -1816,7 +1846,8 @@ class TeachingQueryNoticeCard extends StatelessWidget {
   final Key cardKey;
   final AppIconData icon;
   final String title;
-  final String detail;
+  final String? detail;
+  final Widget? infoDisclosure;
   final bool errorTone;
   final List<Widget> actions;
 
@@ -1839,36 +1870,35 @@ class TeachingQueryNoticeCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: badgeBg,
-                    borderRadius: BorderRadius.circular(AppRadius.small),
+                if (infoDisclosure == null) ...[
+                  Container(
+                    width: 36,
+                    height: 36,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: badgeBg,
+                      borderRadius: BorderRadius.circular(AppRadius.small),
+                    ),
+                    child: AppIcon(icon, size: 20, color: badgeFg),
                   ),
-                  child: AppIcon(icon, size: 20, color: badgeFg),
-                ),
-                const SizedBox(width: AppSpace.md),
+                  const SizedBox(width: AppSpace.md),
+                ],
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: theme.textTheme.titleMedium),
-                      const SizedBox(height: AppSpace.xs),
-                      Text(
-                        detail,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
+                  child: Text(title, style: theme.textTheme.titleMedium),
                 ),
+                ?infoDisclosure,
               ],
             ),
+            if (detail != null && detail!.isNotEmpty) ...[
+              const SizedBox(height: AppSpace.xs),
+              Text(
+                detail!,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
             if (actions.isNotEmpty) ...[
               const SizedBox(height: AppSpace.md),
               Wrap(

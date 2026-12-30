@@ -8,6 +8,7 @@ import '../../platform/campus_native_login.dart';
 import '../common/app_controls.dart';
 import '../common/app_icon_controls.dart';
 import '../common/app_icons.dart';
+import '../common/app_info_disclosure.dart';
 import 'settings_scaffold.dart';
 
 /// Privacy boundary explanation and independent local cleanup confirmations.
@@ -369,7 +370,7 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
     } else if (teachingConsent == null) {
       teachingConsentSummary = '无法确认教务查询授权状态，暂不可修改';
     } else if (!teachingConsent.hasSaved) {
-      teachingConsentSummary = '需先勾选保存校园账号密码，才可为考试安排、课程成绩和体测直连查询单独授权';
+      teachingConsentSummary = '需先保存校园账号密码';
     } else if (teachingConsent.enabled) {
       teachingConsentSummary =
           '已开启。仅限本人前台主动连接直连考试安排、课程成绩和体测查询，每次至多提交一次，验证由本人完成，登录后仅准备学期，不覆盖课表与 WebVPN，关闭可单独撤销';
@@ -399,39 +400,15 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
       children: [
         settingsGroup([
           Padding(
-            padding: const EdgeInsets.all(AppSpace.comfortable),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            padding: const EdgeInsets.all(AppSpace.lg),
+            child: const Row(
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: colors.primaryContainer,
-                        borderRadius: BorderRadius.circular(AppRadius.small),
-                      ),
-                      child: AppIcon(
-                        AppIcons.info,
-                        size: 20,
-                        color: colors.primary,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpace.md),
-                    Expanded(
-                      child: Text(
-                        '凭据与本地数据',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpace.md),
-                const Text(
-                  '勾选「保存账号密码」并完成学校全部验证后，账号密码才会加密保存在本机。课表与凭据不会上传。',
-                  style: TextStyle(fontSize: AppType.body, height: 1.5),
+                Expanded(child: Text('默认不保存密码 · 凭据仅存本机')),
+                AppInfoDisclosure(
+                  label: '凭据与授权说明',
+                  content:
+                      '默认不保存密码；仅在本人勾选、完成学校全部验证并匹配本次服务回跳后，在本机加密保存一组账号密码，手机号登录不保存账号密码。\n'
+                      '课表与凭据不会上传至开发者服务器。录播与图书馆仅在本人前台访问时按需使用，教务查询须单独授权。',
                 ),
               ],
             ),

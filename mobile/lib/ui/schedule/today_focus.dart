@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import '../../design/app_tokens.dart';
-import '../../design/app_palette.dart';
+import '../../application/appearance_controller.dart';
+import '../../design/app_semantic_colors.dart';
 import '../common/course_interaction.dart';
 import '../common/acrylic_surface.dart';
 import 'package:flutter/material.dart';
@@ -21,23 +22,38 @@ double lessonProgress(Occurrence event, DateTime now) =>
 int remainingMinutes(DateTime end, DateTime now) =>
     (end.difference(now).inMilliseconds / 60000).ceil().clamp(0, 100000);
 
-class FocusCourseCard extends StatelessWidget {
+class FocusCourseCard extends ConsumerWidget {
   const FocusCourseCard({
     super.key,
     required this.event,
     required this.now,
     this.overlaps = 1,
+    this.compact = false,
   });
   final Occurrence event;
   final DateTime now;
   final int overlaps;
+  final bool compact;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = Theme.of(context).colorScheme;
     final active = event.activeAt(now);
-    final motion = !MediaQuery.disableAnimationsOf(context);
+    final policy = AppVisualPolicy.of(
+      context,
+      ref.watch(currentAppearanceProvider),
+    );
+    final motion = !policy.reducedMotion;
+    final dot = active
+        ? appToneOf(context, AppTone.success, policy).accent
+        : colors.primary;
+    final days = calendarDays(event.date, now);
+    final date = switch (days) {
+      0 => '今天 · ${shortDate(event.date)}',
+      1 => '明天 · ${shortDate(event.date)}',
+      _ => '${shortDate(event.date)} · 周${weekdays[event.date.weekday - 1]}',
+    };
     return CourseCardLink(
-      radius: 28,
+      radius: AppRadius.focus,
       onOpen: (tag) => showCourseDetails(
         context,
         event.course,
@@ -52,8 +68,10 @@ class FocusCourseCard extends StatelessWidget {
             color: Colors.transparent,
             contentColor: colors.onSurface,
           ),
-          cornerRadius: 28,
-          insideMargin: const EdgeInsets.all(AppLayout.focusInset),
+          cornerRadius: AppRadius.focus,
+          insideMargin: EdgeInsets.all(
+            compact ? AppSpace.lg : AppLayout.focusInset,
+          ),
           child: DefaultTextStyle(
             style: Theme.of(
               context,
@@ -62,8 +80,8 @@ class FocusCourseCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
+                  spacing: AppSpace.md,
+                  runSpacing: AppSpace.xs,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Row(
@@ -74,22 +92,18 @@ class FocusCourseCard extends StatelessWidget {
                           height: 8,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: active ? AppPalette.success : colors.primary,
-                            boxShadow: MediaQuery.highContrastOf(context)
+                            color: dot,
+                            boxShadow: policy.highContrast
                                 ? null
                                 : [
                                     BoxShadow(
-                                      color:
-                                          (active
-                                                  ? AppPalette.success
-                                                  : colors.primary)
-                                              .withValues(alpha: .12),
+                                      color: dot.withValues(alpha: .12),
                                       spreadRadius: 4,
                                     ),
                                   ],
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: AppSpace.sm),
                         Text(
                           active ? '正在上课' : '下一节课',
                           style: const TextStyle(fontWeight: FontWeight.w600),
@@ -99,18 +113,14 @@ class FocusCourseCard extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppSpace.control,
-                        vertical: 5,
+                        vertical: AppSpace.xs,
                       ),
                       decoration: BoxDecoration(
                         color: colors.primaryContainer,
                         borderRadius: BorderRadius.circular(AppRadius.section),
                       ),
                       child: Text(
-                        active
-                            ? '剩 ${remainingMinutes(event.end, now)} 分钟'
-                            : event.start.difference(now).inMinutes < 60
-                            ? '${remainingMinutes(event.start, now)} 分钟后开始'
-                            : '${shortDate(event.date)} 周${weekdays[event.date.weekday - 1]}',
+                        date,
                         style: TextStyle(
                           fontSize: AppType.smallLabel,
                           fontWeight: FontWeight.w600,
@@ -121,7 +131,7 @@ class FocusCourseCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                SizedBox(height: compact ? AppSpace.sm : AppSpace.lg),
                 Text(
                   event.segment.start,
                   style: TextStyle(
@@ -132,23 +142,36 @@ class FocusCourseCard extends StatelessWidget {
                     fontFeatures: tabularTime,
                   ),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  '${event.segment.end} ${active ? '下课' : '结束'}',
-                  style: TextStyle(
-                    color: colors.onSurfaceVariant,
-                    fontFeatures: tabularTime,
-                  ),
-                ),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpace.sm),
                 Text(
                   event.course.name,
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: compact
+                      ? Theme.of(context).textTheme.titleMedium
+                      : Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 8),
                 Text(
                   courseLocation(event.course),
                   style: TextStyle(color: colors.onSurfaceVariant),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                Wrap(
+                  spacing: AppSpace.md,
+                  runSpacing: AppSpace.xs,
+                  children: [
+                    Text(
+                      '${event.segment.end} ${active ? '下课' : '结束'}',
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        fontFeatures: tabularTime,
+                      ),
+                    ),
+                    if (active)
+                      Text('剩 ${remainingMinutes(event.end, now)} 分钟')
+                    else if (days == 0 &&
+                        event.start.difference(now).inMinutes < 60)
+                      Text('${remainingMinutes(event.start, now)} 分钟后开始'),
+                  ],
                 ),
                 if (active && overlaps > 1)
                   Padding(

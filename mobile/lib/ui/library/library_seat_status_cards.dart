@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../application/library_seat_queries.dart';
 import '../../design/app_tokens.dart';
+import '../../design/app_semantic_colors.dart';
+import '../common/app_inline_alert.dart';
 import '../../domain/library_seats.dart';
 import '../../domain/schedule.dart';
 import '../../platform/library_seat_reader.dart';
@@ -149,9 +151,6 @@ class LibrarySubmissionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final request = state.request;
-    final slot =
-        '${request.areaLabel.isEmpty ? request.seatLabel : '${request.areaLabel} · ${request.seatLabel}'} · '
-        '${request.beginTimestamp}–${formatClockMinutes(request.endMinutes)}';
     switch (state.kind) {
       case LibrarySubmissionKind.confirmed:
         final booking = state.booking!;
@@ -179,19 +178,33 @@ class LibrarySubmissionCard extends StatelessWidget {
           ],
         );
       case LibrarySubmissionKind.submittedUnverified:
-        final idNote = state.bookingId.isEmpty ? '' : '（编号 ${state.bookingId}）';
-        return LibrarySeatStatusCard(
-          title: '已提交预约，请核对“我的预约”',
-          detail: '学校已接收 $slot 的预约请求$idNote，但自动回查暂未确认记录。为避免重复预约，系统不会自动重发。',
-          actions: [
+      case LibrarySubmissionKind.uncertain:
+        final accepted =
+            state.kind == LibrarySubmissionKind.submittedUnverified;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppInlineAlert(
+              tone: AppTone.warning,
+              liveRegion: true,
+              title: accepted ? '申请已提交，待核对' : '提交结果未确认',
+              message: !accepted
+                  ? '未自动重发 · 请核对「我的预约」'
+                  : state.bookingId.isEmpty
+                  ? '未自动重发 · 请查看「我的预约」'
+                  : '编号 ${state.bookingId} · 未自动重发',
+            ),
+            const SizedBox(height: AppSpace.md),
             AppActionButton(
-              label: '去“我的预约”查单',
+              label: '查看我的预约',
               icon: AppIcons.chevronRight,
+              prominent: true,
               onPressed: busy ? null : () => openBookingsFor(request.date),
             ),
+            const SizedBox(height: AppSpace.sm),
             AppActionButton(
               label: '打开学校预约网页',
-              icon: AppIcons.chevronRight,
+              icon: AppIcons.globe,
               outlined: true,
               onPressed: busy ? null : openOfficial,
             ),
@@ -199,8 +212,8 @@ class LibrarySubmissionCard extends StatelessWidget {
         );
       case LibrarySubmissionKind.availabilityChanged:
         return LibrarySeatStatusCard(
-          title: '余位已变化，未提交预约',
-          detail: '提交前复核显示 $slot 在所选时段已不可预约，已为你刷新最新座位列表，未向学校发送预约请求。',
+          title: '余位已变化，未提交',
+          detail: '已刷新座位列表',
           isError: true,
           actions: [
             AppActionButton(
@@ -212,12 +225,9 @@ class LibrarySubmissionCard extends StatelessWidget {
           ],
         );
       case LibrarySubmissionKind.rejected:
-        final schoolMsg = state.message.isEmpty
-            ? '学校平台未接受本次预约申请。'
-            : '学校返回：${state.message}。';
         return LibrarySeatStatusCard(
-          title: '学校平台未受理预约',
-          detail: '$schoolMsg 已停止本次申请，不会自动重发；可核对余位或“我的预约”。',
+          title: '学校未受理预约',
+          detail: state.message.isEmpty ? '未自动重发' : '${state.message} · 未自动重发',
           isError: true,
           actions: [
             AppActionButton(
@@ -297,25 +307,6 @@ class LibrarySubmissionCard extends StatelessWidget {
             ),
           ],
         );
-      case LibrarySubmissionKind.uncertain:
-        return LibrarySeatStatusCard(
-          title: '提交结果暂不明确，请先查单',
-          detail: '请求可能已送达学校但响应超时或连接中断。为避免重复预约，系统禁止自动重发，请先到“我的预约”核对。',
-          isError: true,
-          actions: [
-            AppActionButton(
-              label: '去“我的预约”查单',
-              icon: AppIcons.chevronRight,
-              onPressed: busy ? null : () => openBookingsFor(request.date),
-            ),
-            AppActionButton(
-              label: '打开学校预约网页',
-              icon: AppIcons.chevronRight,
-              outlined: true,
-              onPressed: busy ? null : openOfficial,
-            ),
-          ],
-        );
     }
   }
 }
@@ -347,9 +338,14 @@ class LibrarySelectedSeatCapsule extends StatelessWidget {
     final duration = formatLibraryDuration(
       libraryTimeMinutes(end) - libraryTimeMinutes(start),
     );
-    final largeText =
+    final stacked =
+        MediaQuery.sizeOf(context).width <= 360 ||
         MediaQuery.textScalerOf(context).scale(AppType.body) >
-        AppType.body * 1.3;
+            AppType.body * 1.3;
+    final detailStyle = theme.textTheme.bodySmall?.copyWith(
+      color: colors.onSurface,
+      fontFeatures: tabularTime,
+    );
     final details = Row(
       children: [
         Expanded(
@@ -359,34 +355,34 @@ class LibrarySelectedSeatCapsule extends StatelessWidget {
             children: [
               Text(
                 area == null ? seat.label : '${area!.name} · ${seat.label}',
-                maxLines: largeText ? null : 1,
-                overflow: largeText
-                    ? TextOverflow.visible
-                    : TextOverflow.ellipsis,
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontFeatures: tabularTime,
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                '${isoDate(date)} ${formatLibraryTime(start)}–${formatLibraryTime(end)} · $duration',
-                maxLines: largeText ? null : 2,
-                overflow: largeText
-                    ? TextOverflow.visible
-                    : TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurface,
-                  fontFeatures: tabularTime,
-                ),
+              const SizedBox(height: AppSpace.xs),
+              Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.xs,
+                children: [
+                  Text(isoDate(date), style: detailStyle),
+                  Text(
+                    '${formatLibraryTime(start)}–${formatLibraryTime(end)}',
+                    style: detailStyle,
+                  ),
+                  Text(duration, style: detailStyle),
+                ],
               ),
             ],
           ),
         ),
         IconButton(
           tooltip: '清除选择',
-          constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+          constraints: const BoxConstraints.tightFor(
+            width: AppLayout.minTap,
+            height: AppLayout.minTap,
+          ),
           padding: EdgeInsets.zero,
-          visualDensity: VisualDensity.compact,
+          visualDensity: VisualDensity.standard,
           icon: const AppIcon(AppIcons.close, size: AppControl.icon),
           onPressed: busy ? null : clear,
         ),
@@ -398,10 +394,10 @@ class LibrarySelectedSeatCapsule extends StatelessWidget {
           horizontal: AppSpace.md,
           vertical: AppSpace.sm,
         ),
-        minimumSize: const Size(0, 42),
+        minimumSize: const Size(AppLayout.minTap, AppLayout.minTap),
       ),
       onPressed: busy ? null : confirm,
-      child: const Text('确认预约'),
+      child: const Text('核对预约'),
     );
     return Align(
       alignment: Alignment.bottomCenter,
@@ -413,18 +409,15 @@ class LibrarySelectedSeatCapsule extends StatelessWidget {
           blurKey: const ValueKey('library-selected-blur'),
           liquidGlass: true,
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpace.md,
-              vertical: AppSpace.sm,
-            ),
-            child: largeText
+            padding: const EdgeInsets.all(AppSpace.lg),
+            child: stacked
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       details,
                       const SizedBox(height: AppSpace.sm),
-                      Align(alignment: Alignment.centerRight, child: action),
+                      action,
                     ],
                   )
                 : Row(
