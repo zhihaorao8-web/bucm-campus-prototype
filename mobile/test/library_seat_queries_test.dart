@@ -1048,7 +1048,7 @@ void main() {
       TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
   setUp(() {
     messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (call) async {
-      return call.method == 'hasSaved' ? false : null;
+      return call.method == 'hasReadySaved' ? false : null;
     });
   });
   tearDown(() {
@@ -4329,7 +4329,7 @@ void main() {
         call,
       ) async {
         credentialCalls.add(call.method);
-        return call.method == 'hasSaved' ? true : null;
+        return call.method == 'hasReadySaved' ? true : null;
       });
       addTearDown(
         () =>
@@ -4361,7 +4361,7 @@ void main() {
       view.visit(SchoolEndpoints.librarySeatHome);
       await tester.pumpAndSettle();
       expect(reads, 2);
-      expect(credentialCalls, ['hasSaved']);
+      expect(credentialCalls, ['hasReadySaved']);
       expect(find.byType(CampusLoginPage), findsNothing);
       expect(find.text('需要登录学校账号'), findsOneWidget);
       expect(reader.reserveCalls, 0);

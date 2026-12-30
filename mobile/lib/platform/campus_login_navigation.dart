@@ -78,31 +78,7 @@ enum CampusLoginTarget {
   /// Positive markers from the target service, never a CAS form or a URL alone.
   String get readinessScript {
     if (this == library) {
-      return '''
-if (location.origin !== '${LibrarySeatPolicy.origin}' || window !== window.top) {
-  return false;
-}
-const stop = new AbortController();
-const timer = setTimeout(() => stop.abort(), 3000);
-try {
-  const response = await fetch('${LibrarySeatPolicy.origin}/ic-web/seatMenu', {
-    method: 'GET',
-    credentials: 'same-origin',
-    cache: 'no-store',
-    redirect: 'manual',
-    signal: stop.signal,
-  });
-  if (!response.ok || !(response.headers.get('content-type') ?? '').includes('json')) {
-    return false;
-  }
-  const body = await response.json();
-  return body?.code === 0 && Array.isArray(body.data);
-} catch (_) {
-  return false;
-} finally {
-  clearTimeout(timer);
-}
-''';
+      return librarySeatReadinessScript(detailed: false);
     }
     final marker = switch (this) {
       portal => r'/我的首页|应用中心|个人中心/.test(text)',
@@ -135,6 +111,44 @@ try {
 ''';
   }
 }
+
+/// The visible login page expects a boolean. Only the hidden reader consumes
+/// failure categories. Never return the response, headers or error details.
+String librarySeatReadinessScript({required bool detailed}) =>
+    '''
+const failure = category => $detailed ? category : false;
+if (location.origin !== '${LibrarySeatPolicy.origin}' || window !== window.top) {
+  return failure('unknown');
+}
+const stop = new AbortController();
+const timer = setTimeout(() => stop.abort(), 3000);
+try {
+  const response = await fetch('${LibrarySeatPolicy.origin}/ic-web/seatMenu', {
+    method: 'GET',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    redirect: 'manual',
+    signal: stop.signal,
+  });
+  if (response.type === 'opaqueredirect') return failure('unknown');
+  if (response.status === 401) return failure('authentication');
+  if (response.status === 403) return failure('forbidden');
+  if ([408, 504].includes(response.status)) return failure('timeout');
+  if (response.status === 429 || response.status >= 500) return failure('unavailable');
+  if (!response.ok || !(response.headers.get('content-type') ?? '').includes('json')) {
+    return failure('unknown');
+  }
+  const body = await response.json();
+  if (body?.code === 300) return failure('authentication');
+  if (body?.code === 403) return failure('forbidden');
+  return body?.code === 0 && Array.isArray(body.data) ? true : failure('unknown');
+} catch (error) {
+  if (stop.signal.aborted || error?.name === 'AbortError') return failure('timeout');
+  return failure(error?.name === 'TypeError' ? 'network' : 'unknown');
+} finally {
+  clearTimeout(timer);
+}
+''';
 
 enum CampusLoginMethod {
   password('账号密码', 'password_login'),

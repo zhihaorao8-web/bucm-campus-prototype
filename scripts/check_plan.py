@@ -11,7 +11,8 @@ MODULES = ('docs', 'schedule', 'storage', 'classroom', 'player', 'ui', 'adapter'
 FLUTTER_TESTS = {
     'update': ('update_manifest', 'app_update_controller', 'update_download', 'update_install'),
     'adapter': ('schedule', 'classroom_policy', 'library_seat_navigation', 'library_seat_queries',
-                'campus_login_contract', 'campus_login_native', 'teaching_exam_session', 'teaching_grade_session',
+                'campus_login_contract', 'campus_login_native', 'campus_login_save_queue',
+                'teaching_exam_session', 'teaching_grade_session',
                 'teaching_fitness_session', 'restricted_webview'),
     'schedule': ('schedule', 'schedule_import', 'schedule_difference', 'schedule_freshness', 'schedule_search',
                  'today_focus', 'week_grid', 'week_stack', 'weekday_tabs', 'course_colors'),
@@ -51,7 +52,7 @@ DEBUG_FLOWS = {
         'host': ('classroom',), 'tests': ('classroom_access', 'classroom_read_progress',
             'classroom_connection', 'classroom_recovery_page', 'classroom_coordinator', 'classroom_api_reader',
             'classroom_name_merge', 'classroom_preparation', 'campus_login_contract', 'campus_login_native',
-            'school_loading_view', 'teaching_consent_settings', 'teaching_recovery'),
+            'campus_login_save_queue', 'school_loading_view', 'teaching_consent_settings', 'teaching_recovery'),
         'direct': True,
     },
     'playback-resume': {

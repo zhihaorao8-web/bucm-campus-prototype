@@ -64,6 +64,8 @@ void main() {
           'takeForRecovery',
           {'address': address, 'target': target},
         );
+    Future<bool?> confirm(Object? reservation) => CampusNativeLogin.channel
+        .invokeMethod<bool>('confirmRecovery', {'reservation': reservation});
 
     // Run on an isolated install. Preserve any pre-existing credential pair.
     expect(await CampusNativeLogin.hasSaved(), isFalse);
@@ -88,10 +90,28 @@ void main() {
         ('library', library),
         ('classroom', classroom),
       ]) {
+        expect(await CampusNativeLogin.hasSavedForRecovery(), isTrue);
         final pair = await take(target, casFor(service));
         expect(pair?['account'] == credentials.account, isTrue);
         expect(pair?['password'] == credentials.password, isTrue);
+        expect(await CampusNativeLogin.hasSavedForRecovery(), isFalse);
+        expect(await CampusNativeLogin.hasSaved(), isTrue);
+        expect(await take('classroom', casFor(classroom)), isNull);
+        expect(await take('library', casFor(library)), isNull);
+        expect(await confirm('synthetic-wrong-id'), isFalse);
+        expect(await confirm(pair?['reservation']), isTrue);
+        expect(await CampusNativeLogin.hasSavedForRecovery(), isTrue);
+        expect(await confirm(pair?['reservation']), isFalse);
       }
+      final old = await take('library', casFor(library));
+      expect(await CampusNativeLogin.save(credentials), isTrue);
+      final next = await take('classroom', casFor(classroom));
+      expect(await confirm(old?['reservation']), isFalse);
+      expect(await take('library', casFor(library)), isNull);
+      await CampusNativeLogin.clear();
+      expect(await confirm(next?['reservation']), isFalse);
+      expect(await CampusNativeLogin.hasSavedForRecovery(), isFalse);
+      expect(await CampusNativeLogin.save(credentials), isTrue);
       // Only the dedicated, empty emulator may clear the whole WebView store.
       if (const bool.fromEnvironment('ISOLATED_LOGOUT_TEST')) {
         for (var attempt = 0; attempt < 2; attempt++) {

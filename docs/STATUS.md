@@ -17,6 +17,14 @@
 
 以上为整合决策，回归结果分项记录。来源分支 P4.2 仅有短期同入口样本，P4.3 通用登录后图书馆多一次点击、教务反向未判定、录播首次自动导入仅单次成功。保留这些限制，不重启原生落盘实验或接入登录成功显式 flush。
 
+### S1 登录凭据与教务
+
+2026-12-30，在 `b74e6cd` 上整合 `4c1f82e` 的登录业务及界面。保留主线的教务授权、短信分步反馈及直播手动登录。验证提交后撤销教务授权时，旧确认不能解除暂停。会话失效可返回重新登录，普通错误可在页内重试。
+
+- `python scripts/check.py --changed --base origin/main --dry-run` 提示跨模块影响。按[测试说明](TESTING.md)单跑 CredentialRecoveryTest、test_teaching_consent.py、test_debug_flows.py、campus-sms-test.cjs 通过。Android 36 与本机匹配的 Flutter embedding 下，四个原生凭据及授权类通过 javac 编译。未运行 Android 设备测试。
+- `mobile` 下 `flutter analyze --no-pub` 通过。Flutter 合成测试覆盖 campus_login_contract、campus_login_native、campus_login_save_queue、teaching_recovery、teaching_consent_settings、三项教务页面、schedule_import、classroom_live_entry、library_seat_queries 和 classroom_recovery_page。首轮 254 通过、38 失败均在 campus_login_native。并发测试未等登录路由入场就取上下文，修正测试等待后该文件 62 项全部通过。Antigravity 另验 settings 与 campus_login_forms 共 51 项通过。
+- 本项未实测学校、Android Keystore 或设备，不推断会话时长。文档起点 `b74e6cd` 远端检查通过，仅代表该次文档提交。
+
 ## 当前总览
 
 ### 开发会话交接阶段三

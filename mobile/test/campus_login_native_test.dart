@@ -147,7 +147,12 @@ _installChannelMocks() {
     if (customCredentialHandler != null) {
       return customCredentialHandler!(call);
     }
-    return call.method == 'hasSaved' ? false : null;
+    return switch (call.method) {
+      'hasSaved' => false,
+      'confirmRecovery' => true,
+      'releaseUnsubmitted' => true,
+      _ => null,
+    };
   });
   messenger.setMockMethodCallHandler(CampusNativeLogin.actionsChannel, (
     call,
@@ -241,6 +246,11 @@ Future<CampusLoginTestView> _openPage(
   await tester.tap(find.text('打开登录'));
   await tester.pump();
   expect(platform.views, hasLength(before + 1));
+  addTearDown(() async {
+    if (find.byType(CampusLoginPage).evaluate().isEmpty) return;
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
   return platform.views.last;
 }
 
@@ -335,6 +345,64 @@ Future<void> _submitSms(
   );
   await tester.tap(find.byKey(const ValueKey('campus-sms-submit')));
   await tester.pump();
+}
+
+Future<
+  ({
+    CampusLoginTestView view,
+    List<bool> outcomes,
+    Completer<Map<Object?, Object?>?> gate,
+    int Function() submits,
+  })
+>
+_startPendingSavedRecovery(
+  WidgetTester tester,
+  CampusLoginTestPlatform platform, {
+  required List<_RecordedChannelCall> credentialCalls,
+  required void Function(Future<Object?> Function(MethodCall call)? handler)
+  setHandler,
+  CampusLoginTarget target = CampusLoginTarget.library,
+  String? casUrl,
+}) async {
+  credentialCalls.clear();
+  final gate = Completer<Map<Object?, Object?>?>();
+  setHandler((call) async {
+    if (call.method == 'takeForRecovery') return gate.future;
+    if (call.method == 'releaseUnsubmitted' ||
+        call.method == 'confirmRecovery') {
+      return true;
+    }
+    return null;
+  });
+  final outcomes = <bool>[];
+  final view = await _openPage(
+    tester,
+    platform,
+    outcomes,
+    target: target,
+    recoverSavedCredentials: true,
+  );
+  var submits = 0;
+  view.controller.execute = (source) => _recoveryExecute(view, source);
+  view.controller.executeAsync = (body, args) {
+    if (body.contains('/ic-web/seatMenu')) return view.controller.ready;
+    if (args['account'] != null) {
+      submits++;
+      return true;
+    }
+    return {'form': 'password', 'error': 'none'};
+  };
+  view.visit(
+    casUrl ??
+        (target == CampusLoginTarget.classroom ? _classroomCas : _libraryCas),
+  );
+  await tester.pump();
+  await tester.pump();
+  expect(
+    credentialCalls.where((c) => c.method == 'takeForRecovery'),
+    hasLength(1),
+  );
+  return (view: view, outcomes: outcomes, gate: gate, submits: () => submits);
 }
 
 void main() {
@@ -1979,6 +2047,124 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
+  testWidgets('live CAS stays manual even if recovery is requested', (
+    tester,
+  ) async {
+    final platform = _installWebPlatform();
+    final mocks = _installChannelMocks();
+    final outcomes = <bool>[];
+    final view = await _openPage(
+      tester,
+      platform,
+      outcomes,
+      target: CampusLoginTarget.classroom,
+      classroomLive: true,
+      recoverSavedCredentials: true,
+    );
+    view.controller.executeAsync = (_, args) => {
+      'form': 'password',
+      'error': 'none',
+    };
+    view.visit(SchoolEndpoints.classroomLiveCas);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('campus-password-account-field')),
+      findsOneWidget,
+    );
+    expect(mocks.credentialCalls, isEmpty);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(outcomes, [false]);
+  });
+
+  testWidgets('paused teaching grant stays visible only in settings', (
+    tester,
+  ) async {
+    final mocks = _installChannelMocks();
+    mocks.setHandler((call) async {
+      if (call.method != 'teachingConsent') return null;
+      final args = call.arguments;
+      final readyOnly = args is Map && args['requireReady'] == true;
+      return {'hasSaved': !readyOnly, 'enabled': !readyOnly, 'generation': 1};
+    });
+    expect((await CampusNativeLogin.teachingConsent()).enabled, isTrue);
+    expect(await CampusNativeLogin.teachingConsentForRecovery(), isNull);
+    expect(mocks.credentialCalls.map((c) => c.method), [
+      'teachingConsent',
+      'teachingConsent',
+    ]);
+  });
+
+  testWidgets(
+    'generic and authorized teaching requests never share readiness',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+      mocks.setHandler((call) async {
+        if (call.method == 'teachingConsent') {
+          return {'hasSaved': true, 'enabled': true, 'generation': 2};
+        }
+        if (call.method == 'takeForRecovery') {
+          return {
+            'account': _syntheticAccount,
+            'password': _syntheticPassword,
+            'reservation': 'synthetic-query',
+          };
+        }
+        return call.method == 'confirmRecovery';
+      });
+      final grant = await CampusNativeLogin.teachingConsentForRecovery();
+      final query = (purpose: TeachingQueryPurpose.exam, consent: grant!);
+      for (final authorized in [false, true]) {
+        mocks.credentialCalls.clear();
+        final outcomes = <bool>[];
+        final before = platform.views.length;
+        final view = await _openPage(
+          tester,
+          platform,
+          outcomes,
+          recoverSavedCredentials: authorized,
+          teachingQuery: authorized ? query : null,
+        );
+        await tester.pump(const Duration(milliseconds: 350));
+        final other = openCampusLogin(
+          tester.element(find.byType(CampusLoginPage)),
+          target: CampusLoginTarget.teaching,
+          reason: '并发登录',
+          recoverSavedCredentials: !authorized,
+          teachingQuery: authorized ? null : query,
+        );
+        var submits = 0;
+        view.controller.execute = (source) => _recoveryExecute(view, source);
+        view.controller.executeAsync = (_, args) {
+          if (args['account'] != null) {
+            submits++;
+            return true;
+          }
+          return {'form': 'password', 'error': 'none'};
+        };
+        view.visit(_teachingCas);
+        await tester.pump();
+        await tester.pump();
+        expect(submits, authorized ? 1 : 0);
+        view.controller.ready = true;
+        await _visitDestinationAndSettle(tester, view, _teachingReturn);
+        expect(outcomes, [true]);
+        expect(await other, isFalse);
+        expect(platform.views, hasLength(before + 1));
+        expect(
+          mocks.credentialCalls.map((call) => call.method),
+          authorized ? ['takeForRecovery', 'confirmRecovery'] : <String>[],
+        );
+        if (authorized) {
+          expect(mocks.credentialCalls.last.arguments, {
+            'reservation': 'synthetic-query',
+          });
+        }
+      }
+    },
+  );
+
   testWidgets(
     'teaching recovery needs current consent and an exact query purpose',
     (tester) async {
@@ -1990,7 +2176,11 @@ void main() {
           return {'hasSaved': true, 'enabled': enabled, 'generation': 9};
         }
         if (call.method == 'takeForRecovery') {
-          return {'account': _syntheticAccount, 'password': _syntheticPassword};
+          return {
+            'account': _syntheticAccount,
+            'password': _syntheticPassword,
+            'reservation': 'synthetic-teaching',
+          };
         }
         return null;
       });
@@ -2079,10 +2269,15 @@ void main() {
     pending.complete({
       'account': _syntheticAccount,
       'password': _syntheticPassword,
+      'reservation': 'synthetic-revoked',
     });
     await tester.pump();
     expect(await revoked, isTrue);
     expect(submits, 0);
+    expect(
+      mocks.credentialCalls.map((call) => call.method),
+      ['teachingConsent', 'takeForRecovery', 'setTeachingConsent'],
+    );
     expect(mocks.credentialCalls.last.arguments, {
       'enabled': false,
       'generation': 4,
@@ -2180,12 +2375,17 @@ void main() {
         ),
       ]) {
         mocks.credentialCalls.clear();
+        final reservation = 'synthetic-res-${scenario.target.name}';
         mocks.setHandler((call) async {
           if (call.method == 'takeForRecovery') {
             return {
               'account': _syntheticAccount,
               'password': _syntheticPassword,
+              'reservation': reservation,
             };
+          }
+          if (call.method == 'confirmRecovery') {
+            return true;
           }
           return null;
         });
@@ -2249,6 +2449,11 @@ void main() {
           mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
           hasLength(1),
         );
+        final confirmCalls = mocks.credentialCalls
+            .where((c) => c.method == 'confirmRecovery')
+            .toList();
+        expect(confirmCalls, hasLength(1));
+        expect(confirmCalls.single.arguments, {'reservation': reservation});
         expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
       }
 
@@ -2296,8 +2501,13 @@ void main() {
       mocks.credentialCalls.clear();
       mocks.setHandler((call) async {
         if (call.method == 'takeForRecovery') {
-          return {'account': _syntheticAccount, 'password': _syntheticPassword};
+          return {
+            'account': _syntheticAccount,
+            'password': _syntheticPassword,
+            'reservation': 'synthetic-res-unconfirmed',
+          };
         }
+        if (call.method == 'confirmRecovery') return true;
         return null;
       });
       final unconfirmedOutcomes = <bool>[];
@@ -2326,6 +2536,10 @@ void main() {
       expect(
         mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
         hasLength(1),
+      );
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
       );
       expect(
         find.byKey(const ValueKey('campus-login-password-form')),
@@ -2604,6 +2818,7 @@ void main() {
       const syntheticPair = {
         'account': _syntheticAccount,
         'password': _syntheticPassword,
+        'reservation': 'synthetic-res-pending',
       };
 
       // 1. Cancel while takeForRecovery is pending.
@@ -2748,8 +2963,13 @@ void main() {
       final mocks = _installChannelMocks();
       mocks.setHandler((call) async {
         if (call.method == 'takeForRecovery') {
-          return {'account': _syntheticAccount, 'password': _syntheticPassword};
+          return {
+            'account': _syntheticAccount,
+            'password': _syntheticPassword,
+            'reservation': 'synthetic-res-wrong-pass',
+          };
         }
+        if (call.method == 'confirmRecovery') return true;
         return null;
       });
       final outcomes = <bool>[];
@@ -2805,9 +3025,14 @@ void main() {
         hasLength(1),
       );
       expect(submits, 1);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
       expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
 
       // Manual update with remember checked saves updated pair once on ST return.
+      final revisionBeforeSave = CampusNativeLogin.revision;
       await _submitPassword(
         tester,
         account: _syntheticAccount,
@@ -2824,6 +3049,10 @@ void main() {
         mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
         hasLength(1),
       );
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
       final saves = mocks.credentialCalls
           .where((c) => c.method == 'save')
           .toList();
@@ -2832,6 +3061,7 @@ void main() {
         'account': _syntheticAccount,
         'password': _syntheticNewPassword,
       });
+      expect(CampusNativeLogin.revision, revisionBeforeSave + 1);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
@@ -2843,8 +3073,13 @@ void main() {
       final mocks = _installChannelMocks();
       mocks.setHandler((call) async {
         if (call.method == 'takeForRecovery') {
-          return {'account': _syntheticAccount, 'password': _syntheticPassword};
+          return {
+            'account': _syntheticAccount,
+            'password': _syntheticPassword,
+            'reservation': 'synthetic-res-sms',
+          };
         }
+        if (call.method == 'confirmRecovery') return true;
         return null;
       });
 
@@ -2948,6 +3183,13 @@ void main() {
           mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
           hasLength(1),
         );
+        final confirmCalls = mocks.credentialCalls
+            .where((c) => c.method == 'confirmRecovery')
+            .toList();
+        expect(confirmCalls, hasLength(1));
+        expect(confirmCalls.single.arguments, {
+          'reservation': 'synthetic-res-sms',
+        });
         expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
       }
 
@@ -3009,6 +3251,13 @@ void main() {
         mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
         hasLength(1),
       );
+      final libConfirmCalls = mocks.credentialCalls
+          .where((c) => c.method == 'confirmRecovery')
+          .toList();
+      expect(libConfirmCalls, hasLength(1));
+      expect(libConfirmCalls.single.arguments, {
+        'reservation': 'synthetic-res-sms',
+      });
       expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
@@ -3081,4 +3330,2968 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
+
+  testWidgets(
+    'openCampusLogin coordinates concurrent same-target and cross-target requests, blocks background/covered opens, and never re-pops on cancel',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+      _registerLifecycleTearDown(tester);
+      mocks.setHandler((call) async {
+        if (call.method == 'takeForRecovery') {
+          return {
+            'account': _syntheticAccount,
+            'password': _syntheticPassword,
+            'reservation': 'synthetic-res-concurrent',
+          };
+        }
+        if (call.method == 'confirmRecovery') return true;
+        return null;
+      });
+
+      late BuildContext hostContext;
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          locale: const Locale('zh', 'CN'),
+          supportedLocales: const [Locale('zh', 'CN')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) {
+                hostContext = context;
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Concurrent same-target + cross-target requests open only 1 route and submit once.
+      final sameA = openCampusLogin(
+        hostContext,
+        target: CampusLoginTarget.library,
+        reason: '图书馆并发请求 A',
+        recoverSavedCredentials: true,
+      );
+      final sameB = openCampusLogin(
+        hostContext,
+        target: CampusLoginTarget.library,
+        reason: '图书馆并发请求 B',
+        recoverSavedCredentials: true,
+      );
+      final crossClassroom = openCampusLogin(
+        hostContext,
+        target: CampusLoginTarget.classroom,
+        reason: '录播并发请求',
+        recoverSavedCredentials: true,
+      );
+      var crossDone = false;
+      unawaited(crossClassroom.then((_) => crossDone = true));
+      await tester.pump();
+      await tester.pump();
+
+      expect(platform.views, hasLength(1));
+      expect(find.byType(CampusLoginPage), findsOneWidget);
+      expect(crossDone, isFalse);
+
+      final view = platform.views.single;
+      var submits = 0;
+      view.controller.executeAsync = (body, args) {
+        if (body.contains('/ic-web/seatMenu')) return view.controller.ready;
+        if (args['account'] != null) {
+          submits++;
+          return true;
+        }
+        return {'form': 'password', 'error': 'none'};
+      };
+      view.visit(_libraryCas);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(submits, 1);
+
+      view.controller.ready = true;
+      view.visit(_libraryReturn);
+      await tester.pumpAndSettle();
+
+      expect(await sameA, isTrue);
+      expect(await sameB, isTrue);
+      expect(await crossClassroom, isFalse);
+      expect(platform.views, hasLength(1));
+      expect(find.byType(CampusLoginPage), findsNothing);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
+        hasLength(1),
+      );
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        hasLength(1),
+      );
+
+      // 2. Cancelling active login settles all waiters with false and never re-pops.
+      mocks.credentialCalls.clear();
+      final cancelPrimary = openCampusLogin(
+        hostContext,
+        target: CampusLoginTarget.classroom,
+        reason: '录播主请求',
+      );
+      final cancelSame = openCampusLogin(
+        hostContext,
+        target: CampusLoginTarget.classroom,
+        reason: '录播同目标等待者',
+      );
+      final cancelCross = openCampusLogin(
+        hostContext,
+        target: CampusLoginTarget.library,
+        reason: '图书馆异目标等待者',
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(platform.views, hasLength(2));
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(await cancelPrimary, isFalse);
+      expect(await cancelSame, isFalse);
+      expect(await cancelCross, isFalse);
+      expect(platform.views, hasLength(2));
+      expect(find.byType(CampusLoginPage), findsNothing);
+      expect(mocks.credentialCalls, isEmpty);
+
+      // 3. Backgrounded app and covered route cannot open CampusLoginPage.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      expect(
+        await openCampusLogin(
+          hostContext,
+          target: CampusLoginTarget.library,
+          reason: '后台调用',
+          recoverSavedCredentials: true,
+        ),
+        isFalse,
+      );
+      expect(platform.views, hasLength(2));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+
+      Navigator.of(hostContext).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('前景遮挡页')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        await openCampusLogin(
+          hostContext,
+          target: CampusLoginTarget.library,
+          reason: '被遮挡路由调用',
+          recoverSavedCredentials: true,
+        ),
+        isFalse,
+      );
+      expect(platform.views, hasLength(2));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'fast ST return before JS perform reply confirms recovery only after ready exit, never when not ready or cancelled',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+
+      // 1. Matching ST return does not confirm recovery while destination is not ready or after failure/cancel.
+      mocks.setHandler((call) async {
+        if (call.method == 'takeForRecovery') {
+          return {
+            'account': _syntheticAccount,
+            'password': _syntheticPassword,
+            'reservation': 'synthetic-res-auth-first',
+          };
+        }
+        if (call.method == 'confirmRecovery') return true;
+        return null;
+      });
+      final authFirstOutcomes = <bool>[];
+      final authFirstView = await _openPage(
+        tester,
+        platform,
+        authFirstOutcomes,
+        target: CampusLoginTarget.library,
+        recoverSavedCredentials: true,
+      );
+      authFirstView.controller.executeAsync = (body, args) {
+        if (body.contains('/ic-web/seatMenu')) return false;
+        if (args['account'] != null) return true;
+        return {'form': 'password', 'error': 'none'};
+      };
+      authFirstView.visit(_libraryCas);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      authFirstView.visit(_libraryReturn);
+      await tester.pump();
+      await tester.pump();
+      expect(authFirstOutcomes, isEmpty);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+
+      authFirstView.failLoad(_libraryReturn);
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(authFirstOutcomes, [false]);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
+        hasLength(1),
+      );
+
+      // 2. Fast ST return arrives before JS perform resolves true (even with ready=true).
+      mocks.credentialCalls.clear();
+      mocks.setHandler((call) async {
+        if (call.method == 'takeForRecovery') {
+          return {
+            'account': _syntheticAccount,
+            'password': _syntheticPassword,
+            'reservation': 'synthetic-res-fast-ok',
+          };
+        }
+        if (call.method == 'confirmRecovery') return true;
+        return null;
+      });
+      final fastOkOutcomes = <bool>[];
+      final fastOkView = await _openPage(
+        tester,
+        platform,
+        fastOkOutcomes,
+        target: CampusLoginTarget.library,
+        recoverSavedCredentials: true,
+      );
+      final fastOkGate = Completer<bool>();
+      fastOkView.controller.executeAsync = (body, args) {
+        if (body.contains('/ic-web/seatMenu')) {
+          return fastOkView.controller.ready;
+        }
+        if (args['account'] != null) return fastOkGate.future;
+        return {'form': 'password', 'error': 'none'};
+      };
+      fastOkView.visit(_libraryCas);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      fastOkView.controller.ready = true;
+      fastOkView.visit(_libraryReturn);
+      await tester.pump();
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      expect(fastOkOutcomes, isEmpty);
+
+      fastOkGate.complete(true);
+      await tester.pumpAndSettle();
+      expect(fastOkOutcomes, [true]);
+      final fastOkConfirms = mocks.credentialCalls
+          .where((c) => c.method == 'confirmRecovery')
+          .toList();
+      expect(fastOkConfirms, hasLength(1));
+      expect(fastOkConfirms.single.arguments, {
+        'reservation': 'synthetic-res-fast-ok',
+      });
+
+      // 3. Fast ST return arrives before JS perform reply is lost to navigation.
+      mocks.credentialCalls.clear();
+      mocks.setHandler((call) async {
+        if (call.method == 'takeForRecovery') {
+          return {
+            'account': _syntheticAccount,
+            'password': _syntheticPassword,
+            'reservation': 'synthetic-res-fast-nav',
+          };
+        }
+        if (call.method == 'confirmRecovery') return true;
+        return null;
+      });
+      await tester.runAsync(() async {
+        rootBundle.evict('assets/classroom.js');
+        await rootBundle.loadString('assets/classroom.js');
+      });
+      final fastNavOutcomes = <bool>[];
+      final fastNavView = await _openPage(
+        tester,
+        platform,
+        fastNavOutcomes,
+        target: CampusLoginTarget.classroom,
+        recoverSavedCredentials: true,
+      );
+      final fastNavGate = Completer<bool>();
+      final firstSnapshot = Completer<void>.sync();
+      fastNavView.controller.execute = (source) {
+        final value = _recoveryExecute(fastNavView, source);
+        if (source.contains('"action":"snapshot"') &&
+            !firstSnapshot.isCompleted) {
+          firstSnapshot.complete();
+        }
+        return value;
+      };
+      fastNavView.controller.executeAsync = (_, args) {
+        if (args['account'] != null) return fastNavGate.future;
+        return {'form': 'password', 'error': 'none'};
+      };
+      fastNavView.visit(_classroomCas);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      fastNavView.visit(_classroomReturn);
+      await tester.runAsync(
+        () => firstSnapshot.future.timeout(const Duration(seconds: 2)),
+      );
+      await tester.pump();
+      fastNavGate.completeError(PlatformException(code: 'NAV'));
+      await tester.pump();
+      await tester.pump();
+
+      expect(fastNavOutcomes, isEmpty);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      expect(find.text('正在确认学校登录状态'), findsOneWidget);
+
+      fastNavView.controller.ready = true;
+      await tester.pump(CampusLoginPolicy.readinessPoll);
+      await tester.pumpAndSettle();
+      expect(fastNavOutcomes, [true]);
+      final fastNavConfirms = mocks.credentialCalls
+          .where((c) => c.method == 'confirmRecovery')
+          .toList();
+      expect(fastNavConfirms, hasLength(1));
+      expect(fastNavConfirms.single.arguments, {
+        'reservation': 'synthetic-res-fast-nav',
+      });
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'SMS wait, cancel, and expiry during saved recovery perform zero confirmRecovery and ignore late ST returns',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+      mocks.setHandler((call) async {
+        if (call.method == 'takeForRecovery') {
+          return {
+            'account': _syntheticAccount,
+            'password': _syntheticPassword,
+            'reservation': 'synthetic-res-sms-stop',
+          };
+        }
+        if (call.method == 'confirmRecovery') return true;
+        return null;
+      });
+
+      // 1. SMS wait then cancel + late ST return -> zero confirmRecovery.
+      final cancelOutcomes = <bool>[];
+      final cancelView = await _openPage(
+        tester,
+        platform,
+        cancelOutcomes,
+        target: CampusLoginTarget.library,
+        recoverSavedCredentials: true,
+      );
+      var phase = 'password';
+      cancelView.controller.executeAsync = (body, args) {
+        if (body.contains('/ic-web/seatMenu')) {
+          return cancelView.controller.ready;
+        }
+        if (args['account'] != null) {
+          phase = 'sms';
+          return true;
+        }
+        if (phase == 'sms') {
+          return {
+            'form': 'sms',
+            'error': 'none',
+            'maskedPhone': _syntheticMaskedPhone,
+            'smsSent': true,
+          };
+        }
+        return {'form': 'password', 'error': 'none'};
+      };
+      cancelView.visit(_libraryCas);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      cancelView.visit('https://cas.bucm.edu.cn/cas/login');
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('campus-login-sms-form-0')),
+        findsOneWidget,
+      );
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('campus-sms-cancel')));
+      await tester.pump();
+      cancelView.controller.ready = true;
+      cancelView.visit(_libraryReturn);
+      await tester.pumpAndSettle();
+      expect(cancelOutcomes, [false]);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
+
+      // 2. SMS expired discards attempt so late ST return performs zero confirmRecovery.
+      mocks.credentialCalls.clear();
+      final expiredOutcomes = <bool>[];
+      final expiredView = await _openPage(
+        tester,
+        platform,
+        expiredOutcomes,
+        target: CampusLoginTarget.library,
+        recoverSavedCredentials: true,
+      );
+      var expiredPhase = 'password';
+      expiredView.controller.executeAsync = (body, args) {
+        if (body.contains('/ic-web/seatMenu')) {
+          return expiredView.controller.ready;
+        }
+        if (args['account'] != null) {
+          expiredPhase = 'sms';
+          return true;
+        }
+        if (expiredPhase == 'sms') {
+          return {
+            'form': 'sms',
+            'error': 'smsExpired',
+            'maskedPhone': _syntheticMaskedPhone,
+            'smsSent': false,
+          };
+        }
+        return {'form': 'password', 'error': 'none'};
+      };
+      expiredView.visit(_libraryCas);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expiredView.visit('https://cas.bucm.edu.cn/cas/login');
+      await tester.pumpAndSettle();
+      expect(find.text('短信验证码或本次验证已过期，请取消后重新登录。'), findsOneWidget);
+
+      expiredView.controller.ready = true;
+      expiredView.visit(_libraryReturn);
+      await tester.pumpAndSettle();
+      expect(expiredOutcomes, [true]);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'backgrounding during native probe or pending perform blocks auto-recovery, late confirmRecovery, late save, and background pop',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+      _registerLifecycleTearDown(tester);
+      mocks.setHandler((call) async {
+        if (call.method == 'takeForRecovery') {
+          return {
+            'account': _syntheticAccount,
+            'password': _syntheticPassword,
+            'reservation': 'synthetic-res-bg',
+          };
+        }
+        if (call.method == 'confirmRecovery') return true;
+        return null;
+      });
+
+      // 1. Background while initial native probe is pending blocks takeForRecovery and leaves manual form usable.
+      final probeOutcomes = <bool>[];
+      final probeView = await _openPage(
+        tester,
+        platform,
+        probeOutcomes,
+        target: CampusLoginTarget.library,
+        recoverSavedCredentials: true,
+      );
+      final probeGate = Completer<Object?>();
+      var probeSubmits = 0;
+      probeView.controller.executeAsync = (body, args) {
+        if (body.contains('/ic-web/seatMenu')) {
+          return probeView.controller.ready;
+        }
+        if (args['account'] != null) {
+          probeSubmits++;
+          return true;
+        }
+        return probeGate.isCompleted
+            ? {'form': 'password', 'error': 'none'}
+            : probeGate.future;
+      };
+      probeView.visit(_libraryCas);
+      await tester.pump();
+      await tester.pump();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      probeGate.complete({'form': 'password', 'error': 'none'});
+      await tester.pump();
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
+        isEmpty,
+      );
+      expect(probeSubmits, 0);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
+        isEmpty,
+      );
+      expect(probeSubmits, 0);
+      expect(
+        find.byKey(const ValueKey('campus-login-password-form')),
+        findsOneWidget,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      // 2. Background while automatic recovery perform is pending blocks confirmRecovery and background pop.
+      mocks.credentialCalls.clear();
+      final autoOutcomes = <bool>[];
+      final autoView = await _openPage(
+        tester,
+        platform,
+        autoOutcomes,
+        target: CampusLoginTarget.library,
+        recoverSavedCredentials: true,
+      );
+      final autoPerformGate = Completer<bool>();
+      autoView.controller.executeAsync = (body, args) {
+        if (body.contains('/ic-web/seatMenu')) return autoView.controller.ready;
+        if (args['account'] != null) return autoPerformGate.future;
+        return {'form': 'password', 'error': 'none'};
+      };
+      autoView.visit(_libraryCas);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      autoPerformGate.complete(true);
+      autoView.controller.ready = true;
+      autoView.visit(_libraryReturn);
+      await tester.pump();
+      await tester.pump();
+
+      expect(autoOutcomes, isEmpty);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(autoOutcomes, [true]);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
+
+      // 3. Background while manual remember-checked perform is pending blocks late save.
+      mocks.credentialCalls.clear();
+      final manualOutcomes = <bool>[];
+      final manualView = await _openPage(
+        tester,
+        platform,
+        manualOutcomes,
+        target: CampusLoginTarget.teaching,
+      );
+      final manualPerformGate = Completer<bool>();
+      manualView.controller.executeAsync = (_, args) {
+        if (args['account'] != null) return manualPerformGate.future;
+        return {'form': 'password', 'error': 'none'};
+      };
+      manualView.visit(_teachingCas);
+      await tester.pumpAndSettle();
+      await _submitPassword(tester, remember: true);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      manualPerformGate.complete(true);
+      manualView.controller.ready = true;
+      manualView.visit(_teachingReturn);
+      await tester.pump();
+      expect(manualOutcomes, isEmpty);
+      expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(manualOutcomes, [true]);
+      expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'credential clear, account switch, and session logout discard active attempts while distinguishing clear from logout and preserving manual login',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+      mocks.setHandler((call) async {
+        if (call.method == 'takeForRecovery') {
+          return {
+            'account': _syntheticAccount,
+            'password': _syntheticPassword,
+            'reservation': 'synthetic-res-revoke',
+          };
+        }
+        if (call.method == 'confirmRecovery') return true;
+        return null;
+      });
+
+      // 1. Independent credential clear preserves schoolSessionEpoch, discards recovery attempt, and keeps manual login usable.
+      final clearOutcomes = <bool>[];
+      final clearView = await _openPage(
+        tester,
+        platform,
+        clearOutcomes,
+        target: CampusLoginTarget.library,
+        recoverSavedCredentials: true,
+      );
+      clearView.controller.executeAsync = (body, args) {
+        if (body.contains('/ic-web/seatMenu')) {
+          return clearView.controller.ready;
+        }
+        if (args['account'] != null) return true;
+        return {'form': 'password', 'error': 'none'};
+      };
+      clearView.visit(_libraryCas);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      final epochBeforeClear = schoolSessionEpoch.capture();
+      final revBeforeClear = CampusNativeLogin.revision;
+      await CampusNativeLogin.clear();
+      await tester.pump();
+      expect(schoolSessionEpoch.isCurrent(epochBeforeClear), isTrue);
+      expect(CampusNativeLogin.revision, revBeforeClear + 1);
+
+      clearView.controller.ready = true;
+      clearView.visit(_libraryReturn);
+      await tester.pumpAndSettle();
+      expect(clearOutcomes, [true]);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
+
+      // 2. Account switch (external save incrementing revision) discards in-flight recovery attempt.
+      mocks.credentialCalls.clear();
+      final switchOutcomes = <bool>[];
+      final switchView = await _openPage(
+        tester,
+        platform,
+        switchOutcomes,
+        target: CampusLoginTarget.library,
+        recoverSavedCredentials: true,
+      );
+      switchView.controller.executeAsync = (body, args) {
+        if (body.contains('/ic-web/seatMenu')) {
+          return switchView.controller.ready;
+        }
+        if (args['account'] != null) return true;
+        return {'form': 'password', 'error': 'none'};
+      };
+      switchView.visit(_libraryCas);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      final revBeforeSwitch = CampusNativeLogin.revision;
+      expect(
+        await CampusNativeLogin.save(
+          const CampusCredentials(
+            account: _syntheticAltAccount,
+            password: _syntheticNewPassword,
+          ),
+        ),
+        isTrue,
+      );
+      expect(CampusNativeLogin.revision, revBeforeSwitch + 1);
+      await tester.pump();
+
+      switchView.controller.ready = true;
+      switchView.visit(_libraryReturn);
+      await tester.pumpAndSettle();
+      expect(switchOutcomes, [true]);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'save'),
+        hasLength(1),
+      );
+
+      // 3. Full session logout invalidates both epoch and revision and blocks late completion/confirmation.
+      mocks.credentialCalls.clear();
+      final logoutOutcomes = <bool>[];
+      final logoutView = await _openPage(
+        tester,
+        platform,
+        logoutOutcomes,
+        target: CampusLoginTarget.library,
+        recoverSavedCredentials: true,
+      );
+      logoutView.controller.executeAsync = (body, args) {
+        if (body.contains('/ic-web/seatMenu')) {
+          return logoutView.controller.ready;
+        }
+        if (args['account'] != null) return true;
+        return {'form': 'password', 'error': 'none'};
+      };
+      logoutView.visit(_libraryCas);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      final epochBeforeLogout = schoolSessionEpoch.capture();
+      final revBeforeLogout = CampusNativeLogin.revision;
+      await tester.runAsync(
+        () => ProviderContainer.test()
+            .read(schoolSessionControllerProvider)
+            .clearSession(),
+      );
+      await tester.pumpAndSettle();
+      expect(schoolSessionEpoch.isCurrent(epochBeforeLogout), isFalse);
+      expect(CampusNativeLogin.revision, greaterThan(revBeforeLogout));
+      expect(find.text('学校会话已清除，请重新登录。'), findsOneWidget);
+
+      logoutView.controller.ready = true;
+      logoutView.visit(_libraryReturn);
+      await tester.pumpAndSettle();
+      expect(logoutOutcomes, isEmpty);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(logoutOutcomes, [false]);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'valid session/SSO, QR scan, mobile login, and manual password without remember never unlock paused recovery; manual re-authorization saves and increments revision',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+      mocks.setHandler((call) async {
+        // Paused saved credentials: takeForRecovery returns null.
+        if (call.method == 'takeForRecovery') return null;
+        if (call.method == 'confirmRecovery') return true;
+        return null;
+      });
+
+      // 1. Valid session / SSO directly reaches destination: zero reads, zero confirmRecovery, zero save.
+      final ssoOutcomes = <bool>[];
+      final ssoView = await _openPage(
+        tester,
+        platform,
+        ssoOutcomes,
+        target: CampusLoginTarget.library,
+        recoverSavedCredentials: true,
+      );
+      ssoView.controller.ready = true;
+      ssoView.controller.executeAsync = (body, _) =>
+          body.contains('/ic-web/seatMenu') ? ssoView.controller.ready : null;
+      ssoView.visit(CampusLoginTarget.library.entry);
+      await tester.pumpAndSettle();
+      expect(ssoOutcomes, [true]);
+      expect(mocks.credentialCalls, isEmpty);
+
+      // 2. QR scan login does not unlock paused password recovery.
+      mocks.credentialCalls.clear();
+      final qrOutcomes = <bool>[];
+      final qrView = await _openPage(
+        tester,
+        platform,
+        qrOutcomes,
+        target: CampusLoginTarget.library,
+        recoverSavedCredentials: true,
+      );
+      var qrTab = 'password';
+      qrView.controller.execute = (source) {
+        if (source.contains("querySelector('a#qrcode_login').click()")) {
+          qrTab = 'qr';
+          return true;
+        }
+        return source.contains('.click()') ? true : qrView.controller.ready;
+      };
+      qrView.controller.executeAsync = (body, _) {
+        if (body.contains('/ic-web/seatMenu')) return qrView.controller.ready;
+        if (qrTab == 'qr') {
+          return {
+            'form': 'qr',
+            'qrState': 'ready',
+            'qrDataUrl': _syntheticPngDataUrl(),
+          };
+        }
+        return {'form': 'password', 'error': 'none'};
+      };
+      qrView.visit(_libraryCas);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, '企业微信扫码'));
+      await tester.pumpAndSettle();
+      qrView.controller.ready = true;
+      qrView.visit(_libraryReturn);
+      await tester.pumpAndSettle();
+      expect(qrOutcomes, [true]);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
+
+      // 3. Mobile login does not unlock paused password recovery.
+      mocks.credentialCalls.clear();
+      final mobileOutcomes = <bool>[];
+      final mobileView = await _openPage(
+        tester,
+        platform,
+        mobileOutcomes,
+        target: CampusLoginTarget.library,
+        recoverSavedCredentials: true,
+      );
+      var mobileTab = 'password';
+      mobileView.controller.execute = (source) {
+        if (source.contains("querySelector('a#loginByMobile').click()")) {
+          mobileTab = 'mobile';
+          return true;
+        }
+        return source.contains('.click()') ? true : mobileView.controller.ready;
+      };
+      mobileView.controller.executeAsync = (body, args) {
+        if (body.contains('/ic-web/seatMenu')) {
+          return mobileView.controller.ready;
+        }
+        if (mobileTab == 'mobile') {
+          if (args['action'] == 'submitMobile') return true;
+          return {
+            'form': 'mobile',
+            'error': 'none',
+            'smsSent': true,
+            'cooldownSeconds': 0,
+            'canSendSms': true,
+            'captchaDataUrl': _syntheticPngDataUrl(),
+            'requiresAccountChoice': false,
+          };
+        }
+        return {'form': 'password', 'error': 'none'};
+      };
+      mobileView.visit(_libraryCas);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, '手机号'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('campus-mobile-phone-field')),
+        _syntheticPhone,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('campus-mobile-sms-field')),
+        _syntheticSmsCode,
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('campus-mobile-submit')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('campus-mobile-submit')));
+      await tester.pump();
+      mobileView.controller.ready = true;
+      mobileView.visit(_libraryReturn);
+      await tester.pumpAndSettle();
+      expect(mobileOutcomes, [true]);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
+
+      // 4. Manual password without remember does not save or confirmRecovery.
+      mocks.credentialCalls.clear();
+      final manualNoSaveOutcomes = <bool>[];
+      final manualNoSaveView = await _openPage(
+        tester,
+        platform,
+        manualNoSaveOutcomes,
+        target: CampusLoginTarget.library,
+        recoverSavedCredentials: true,
+      );
+      manualNoSaveView.controller.executeAsync = (body, args) {
+        if (body.contains('/ic-web/seatMenu')) {
+          return manualNoSaveView.controller.ready;
+        }
+        if (args['account'] != null) return true;
+        return {'form': 'password', 'error': 'none'};
+      };
+      manualNoSaveView.visit(_libraryCas);
+      await tester.pumpAndSettle();
+      await _submitPassword(tester, remember: false);
+      manualNoSaveView.controller.ready = true;
+      manualNoSaveView.visit(_libraryReturn);
+      await tester.pumpAndSettle();
+      expect(manualNoSaveOutcomes, [true]);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
+
+      // 5. Manual password with remember saves updated pair and increments revision.
+      mocks.credentialCalls.clear();
+      final revBeforeSave = CampusNativeLogin.revision;
+      final manualSaveOutcomes = <bool>[];
+      final manualSaveView = await _openPage(
+        tester,
+        platform,
+        manualSaveOutcomes,
+        target: CampusLoginTarget.library,
+        recoverSavedCredentials: true,
+      );
+      manualSaveView.controller.executeAsync = (body, args) {
+        if (body.contains('/ic-web/seatMenu')) {
+          return manualSaveView.controller.ready;
+        }
+        if (args['account'] != null) return true;
+        return {'form': 'password', 'error': 'none'};
+      };
+      manualSaveView.visit(_libraryCas);
+      await tester.pumpAndSettle();
+      await _submitPassword(
+        tester,
+        account: _syntheticAccount,
+        password: _syntheticNewPassword,
+        remember: true,
+      );
+      manualSaveView.controller.ready = true;
+      manualSaveView.visit(_libraryReturn);
+      await tester.pumpAndSettle();
+      expect(manualSaveOutcomes, [true]);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'save'),
+        hasLength(1),
+      );
+      expect(CampusNativeLogin.revision, revBeforeSave + 1);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'main-frame load or HTTP error while takeForRecovery is pending releases unsubmitted reservation once without submit or confirm',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+
+      // 1. onReceivedError while takeForRecovery is pending on active foreground route.
+      final netRun = await _startPendingSavedRecovery(
+        tester,
+        platform,
+        credentialCalls: mocks.credentialCalls,
+        setHandler: mocks.setHandler,
+        target: CampusLoginTarget.library,
+      );
+      netRun.view.failLoad(_libraryCas);
+      await tester.pump();
+      expect(find.text('学校页面无法加载，请检查网络后重试。'), findsOneWidget);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'releaseUnsubmitted'),
+        isEmpty,
+      );
+      netRun.gate.complete(const {
+        'account': _syntheticAccount,
+        'password': _syntheticPassword,
+        'reservation': 'synthetic-res-net-fail',
+      });
+      await tester.pumpAndSettle();
+      final netReleases = mocks.credentialCalls
+          .where((c) => c.method == 'releaseUnsubmitted')
+          .toList();
+      expect(netReleases, hasLength(1));
+      expect(netReleases.single.arguments, {
+        'reservation': 'synthetic-res-net-fail',
+      });
+      expect(netRun.submits(), 0);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
+        hasLength(1),
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(netRun.outcomes, [false]);
+
+      // 2. onReceivedHttpError while takeForRecovery is pending on active foreground route.
+      final httpRun = await _startPendingSavedRecovery(
+        tester,
+        platform,
+        credentialCalls: mocks.credentialCalls,
+        setHandler: mocks.setHandler,
+        target: CampusLoginTarget.classroom,
+      );
+      httpRun.view.params.onReceivedHttpError?.call(
+        httpRun.view.web,
+        WebResourceRequest(url: WebUri(_classroomCas), isForMainFrame: true),
+        WebResourceResponse(
+          statusCode: 503,
+          reasonPhrase: 'Service Unavailable',
+        ),
+      );
+      await tester.pump();
+      expect(find.text('学校服务暂时无法打开，请稍后重试。'), findsOneWidget);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'releaseUnsubmitted'),
+        isEmpty,
+      );
+      httpRun.gate.complete(const {
+        'account': _syntheticAccount,
+        'password': _syntheticPassword,
+        'reservation': 'synthetic-res-http-fail',
+      });
+      await tester.pumpAndSettle();
+      final httpReleases = mocks.credentialCalls
+          .where((c) => c.method == 'releaseUnsubmitted')
+          .toList();
+      expect(httpReleases, hasLength(1));
+      expect(httpReleases.single.arguments, {
+        'reservation': 'synthetic-res-http-fail',
+      });
+      expect(httpRun.submits(), 0);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
+        hasLength(1),
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(httpRun.outcomes, [false]);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'cancel, backgrounding, or covering route while takeForRecovery is pending never releases, submits, or confirms even after prior load error',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+      _registerLifecycleTearDown(tester);
+
+      // 1. Direct cancel before takeForRecovery returns.
+      final cancelRun = await _startPendingSavedRecovery(
+        tester,
+        platform,
+        credentialCalls: mocks.credentialCalls,
+        setHandler: mocks.setHandler,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      cancelRun.gate.complete(const {
+        'account': _syntheticAccount,
+        'password': _syntheticPassword,
+        'reservation': 'synthetic-res-cancel',
+      });
+      await tester.pumpAndSettle();
+      expect(cancelRun.outcomes, [false]);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'releaseUnsubmitted'),
+        isEmpty,
+      );
+      expect(cancelRun.submits(), 0);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+
+      // 2. Load error followed by cancel before takeForRecovery returns.
+      final failCancelRun = await _startPendingSavedRecovery(
+        tester,
+        platform,
+        credentialCalls: mocks.credentialCalls,
+        setHandler: mocks.setHandler,
+      );
+      failCancelRun.view.failLoad(_libraryCas);
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      failCancelRun.gate.complete(const {
+        'account': _syntheticAccount,
+        'password': _syntheticPassword,
+        'reservation': 'synthetic-res-fail-cancel',
+      });
+      await tester.pumpAndSettle();
+      expect(failCancelRun.outcomes, [false]);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'releaseUnsubmitted'),
+        isEmpty,
+      );
+      expect(failCancelRun.submits(), 0);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+
+      // 3. Direct backgrounding before takeForRecovery returns.
+      final bgRun = await _startPendingSavedRecovery(
+        tester,
+        platform,
+        credentialCalls: mocks.credentialCalls,
+        setHandler: mocks.setHandler,
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      bgRun.gate.complete(const {
+        'account': _syntheticAccount,
+        'password': _syntheticPassword,
+        'reservation': 'synthetic-res-bg',
+      });
+      await tester.pump();
+      await tester.pump();
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'releaseUnsubmitted'),
+        isEmpty,
+      );
+      expect(bgRun.submits(), 0);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'releaseUnsubmitted'),
+        isEmpty,
+      );
+      expect(bgRun.submits(), 0);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(bgRun.outcomes, [false]);
+
+      // 4. Load error followed by backgrounding before takeForRecovery returns.
+      final failBgRun = await _startPendingSavedRecovery(
+        tester,
+        platform,
+        credentialCalls: mocks.credentialCalls,
+        setHandler: mocks.setHandler,
+      );
+      failBgRun.view.failLoad(_libraryCas);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      failBgRun.gate.complete(const {
+        'account': _syntheticAccount,
+        'password': _syntheticPassword,
+        'reservation': 'synthetic-res-fail-bg',
+      });
+      await tester.pump();
+      await tester.pump();
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'releaseUnsubmitted'),
+        isEmpty,
+      );
+      expect(failBgRun.submits(), 0);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'releaseUnsubmitted'),
+        isEmpty,
+      );
+      expect(failBgRun.submits(), 0);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(failBgRun.outcomes, [false]);
+
+      // 5. Load error followed by covering route before takeForRecovery returns.
+      final failCoverRun = await _startPendingSavedRecovery(
+        tester,
+        platform,
+        credentialCalls: mocks.credentialCalls,
+        setHandler: mocks.setHandler,
+      );
+      failCoverRun.view.failLoad(_libraryCas);
+      await tester.pump();
+      Navigator.of(tester.element(find.byType(CampusLoginPage))).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('遮挡页面')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('遮挡页面'), findsOneWidget);
+      failCoverRun.gate.complete(const {
+        'account': _syntheticAccount,
+        'password': _syntheticPassword,
+        'reservation': 'synthetic-res-fail-cover',
+      });
+      await tester.pump();
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'releaseUnsubmitted'),
+        isEmpty,
+      );
+      expect(failCoverRun.submits(), 0);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(failCoverRun.outcomes, [false]);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'clearSession while takeForRecovery is pending never releases, submits, or confirms',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+
+      final sessionRun = await _startPendingSavedRecovery(
+        tester,
+        platform,
+        credentialCalls: mocks.credentialCalls,
+        setHandler: mocks.setHandler,
+        target: CampusLoginTarget.classroom,
+      );
+      final epochBefore = schoolSessionEpoch.capture();
+      final revBefore = CampusNativeLogin.revision;
+      await tester.runAsync(() async {
+        final clearSessionFuture = ProviderContainer.test()
+            .read(schoolSessionControllerProvider)
+            .clearSession();
+        // Complete takeForRecovery before awaiting clearSession because
+        // clearWithSession queues behind takeForRecovery in the native queue.
+        sessionRun.gate.complete(const {
+          'account': _syntheticAccount,
+          'password': _syntheticPassword,
+          'reservation': 'synthetic-res-clear-session',
+        });
+        await clearSessionFuture;
+      });
+      await tester.pumpAndSettle();
+      expect(schoolSessionEpoch.isCurrent(epochBefore), isFalse);
+      expect(CampusNativeLogin.revision, greaterThan(revBefore));
+      expect(find.text('学校会话已清除，请重新登录。'), findsOneWidget);
+      expect(mocks.schoolCalls, contains('clearSession'));
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'releaseUnsubmitted'),
+        isEmpty,
+      );
+      expect(sessionRun.submits(), 0);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(sessionRun.outcomes, [false]);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'P4.1-N back cancel during queued save skips native write and during pop animation leaks no notice',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+
+      // 1. Queued save cancelled via back before its turn arrives skips native save.
+      final queueBlocker = Completer<bool>();
+      mocks.setHandler((call) async {
+        if (call.method == 'hasSaved') return queueBlocker.future;
+        return null;
+      });
+      final outcomes = <bool>[];
+      final view = await _openPage(tester, platform, outcomes);
+      view.controller.executeAsync = (_, args) => args['account'] != null
+          ? true
+          : {'form': 'password', 'error': 'none'};
+      view.visit(_teachingCas);
+      await tester.pumpAndSettle();
+      await _submitPassword(tester, remember: true);
+
+      final blockedRead = CampusNativeLogin.hasSaved();
+      view.controller.ready = true;
+      view.visit(_teachingReturn);
+      await tester.pump();
+      expect(find.text('正在确认学校登录状态'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(outcomes, [false]);
+      expect(find.byType(CampusLoginPage), findsNothing);
+
+      queueBlocker.complete(false);
+      expect(await blockedRead, isFalse);
+      await tester.pumpAndSettle();
+      expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
+      expect(find.text('已登录，校园账号密码未保存。'), findsNothing);
+      expect(find.text('已登录，未能在本机保存校园账号密码。'), findsNothing);
+      expect(outcomes, [false]);
+
+      // Coordinator is free and a subsequent login can still save cleanly.
+      mocks.setHandler(null);
+      await tester.tap(find.text('打开登录'));
+      await tester.pump();
+      final second = platform.views.last;
+      second.controller.executeAsync = (_, args) => args['account'] != null
+          ? true
+          : {'form': 'password', 'error': 'none'};
+      second.visit(_teachingCas);
+      await tester.pumpAndSettle();
+      await _submitPassword(
+        tester,
+        account: _syntheticAltAccount,
+        password: _syntheticNewPassword,
+        remember: true,
+      );
+      second.controller.ready = true;
+      second.visit(_teachingReturn);
+      await tester.pumpAndSettle();
+      expect(outcomes, [false, true]);
+      final savedCalls = mocks.credentialCalls
+          .where((c) => c.method == 'save')
+          .toList();
+      expect(savedCalls, hasLength(1));
+      expect(savedCalls.single.arguments, {
+        'account': _syntheticAltAccount,
+        'password': _syntheticNewPassword,
+      });
+
+      // 2. In-flight save throwing during pop animation after back cancel leaks no notice.
+      mocks.credentialCalls.clear();
+      final saveStarted = Completer<void>();
+      final saveGate = Completer<void>();
+      mocks.setHandler((call) async {
+        if (call.method == 'save') {
+          if (!saveStarted.isCompleted) saveStarted.complete();
+          await saveGate.future;
+          throw PlatformException(code: 'KEYSTORE');
+        }
+        return null;
+      });
+      await tester.tap(find.text('打开登录'));
+      await tester.pump();
+      final third = platform.views.last;
+      third.controller.executeAsync = (_, args) => args['account'] != null
+          ? true
+          : {'form': 'password', 'error': 'none'};
+      third.visit(_teachingCas);
+      await tester.pumpAndSettle();
+      await _submitPassword(tester, remember: true);
+      third.controller.ready = true;
+      third.visit(_teachingReturn);
+      await tester.pump();
+      await saveStarted.future;
+
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(milliseconds: 50));
+      saveGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(outcomes, [false, true, false]);
+      expect(find.text('已登录，未能在本机保存校园账号密码。'), findsNothing);
+      expect(find.text('已登录，校园账号密码未保存。'), findsNothing);
+      mocks.setHandler(null);
+      await CampusNativeLogin.clear();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'P4.1-N opening official page during finish immediately abandons queued save and queued confirm',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+
+      // 1. Tap open-official while save is queued -> native save skipped and route stays open.
+      final queueBlocker = Completer<bool>();
+      mocks.setHandler((call) async {
+        if (call.method == 'hasSaved') return queueBlocker.future;
+        return null;
+      });
+      final outcomes = <bool>[];
+      final view = await _openPage(tester, platform, outcomes);
+      view.controller.executeAsync = (_, args) => args['account'] != null
+          ? true
+          : {'form': 'password', 'error': 'none'};
+      view.visit(_teachingCas);
+      await tester.pumpAndSettle();
+      await _submitPassword(tester, remember: true);
+
+      final blockedRead = CampusNativeLogin.hasSaved();
+      view.controller.ready = true;
+      view.visit(_teachingReturn);
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('campus-login-open-official')),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('campus-login-open-official')),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('campus-login-open-official')),
+        findsNothing,
+      );
+
+      queueBlocker.complete(false);
+      expect(await blockedRead, isFalse);
+      await tester.pumpAndSettle();
+
+      expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
+      expect(outcomes, isEmpty);
+      expect(find.byType(CampusLoginPage), findsOneWidget);
+      expect(find.text('已登录，校园账号密码未保存。'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(outcomes, [false]);
+
+      // 2. Tap open-official while confirmRecovery is queued -> releasing queue skips confirm and never pops official page.
+      mocks.credentialCalls.clear();
+      final confirmQueueBlocker = Completer<bool>();
+      addTearDown(() {
+        if (!confirmQueueBlocker.isCompleted) {
+          confirmQueueBlocker.complete(false);
+        }
+      });
+      mocks.setHandler((call) async {
+        if (call.method == 'hasSaved') return confirmQueueBlocker.future;
+        if (call.method == 'takeForRecovery') {
+          return {
+            'account': _syntheticAccount,
+            'password': _syntheticPassword,
+            'reservation': 'synthetic-res-official',
+          };
+        }
+        if (call.method == 'confirmRecovery') return true;
+        return null;
+      });
+      final recoveryOutcomes = <bool>[];
+      final recoveryView = await _openPage(
+        tester,
+        platform,
+        recoveryOutcomes,
+        target: CampusLoginTarget.library,
+        recoverSavedCredentials: true,
+      );
+      recoveryView.controller.executeAsync = (body, args) {
+        if (body.contains('/ic-web/seatMenu')) {
+          return recoveryView.controller.ready;
+        }
+        if (args['account'] != null) return true;
+        return {'form': 'password', 'error': 'none'};
+      };
+      recoveryView.visit(_libraryCas);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      final confirmQueueRead = CampusNativeLogin.hasSaved();
+      recoveryView.controller.ready = true;
+      recoveryView.visit(_libraryReturn);
+      await tester.pump();
+      expect(find.text('正在确认学校登录状态'), findsOneWidget);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('campus-login-open-official')),
+      );
+      await tester.pump();
+      confirmQueueBlocker.complete(false);
+      expect(await confirmQueueRead, isFalse);
+      await tester.pumpAndSettle();
+
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      expect(recoveryOutcomes, isEmpty);
+      expect(find.byType(CampusLoginPage), findsOneWidget);
+
+      // Completing a fresh navigation on the official page still converges cleanly without confirmation.
+      recoveryView.visit(_libraryReturn);
+      await tester.pumpAndSettle();
+      expect(recoveryOutcomes, [true]);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'P4.1-N background or covering route blocks queued save and notices and converges after cover+background',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+
+      // 1. Background while save is queued skips native save and defers notice+pop to resume.
+      final queueBlocker = Completer<bool>();
+      mocks.setHandler((call) async {
+        if (call.method == 'hasSaved') return queueBlocker.future;
+        return null;
+      });
+      final bgOutcomes = <bool>[];
+      final bgView = await _openPage(tester, platform, bgOutcomes);
+      _registerLifecycleTearDown(tester);
+      bgView.controller.executeAsync = (_, args) => args['account'] != null
+          ? true
+          : {'form': 'password', 'error': 'none'};
+      bgView.visit(_teachingCas);
+      await tester.pumpAndSettle();
+      await _submitPassword(tester, remember: true);
+
+      final blockedRead = CampusNativeLogin.hasSaved();
+      bgView.controller.ready = true;
+      bgView.visit(_teachingReturn);
+      await tester.pump();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      queueBlocker.complete(false);
+      expect(await blockedRead, isFalse);
+      await tester.pump();
+      await tester.pump();
+
+      expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
+      expect(bgOutcomes, isEmpty);
+      expect(find.text('已登录，校园账号密码未保存。'), findsNothing);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(bgOutcomes, [true]);
+      expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
+      expect(find.text('已登录，校园账号密码未保存。'), findsOneWidget);
+
+      // 2. In-flight save throwing in background hides notice/pop until resumed.
+      mocks.credentialCalls.clear();
+      final staleStarted = Completer<void>();
+      final staleGate = Completer<void>();
+      mocks.setHandler((call) async {
+        if (call.method == 'save') {
+          if (!staleStarted.isCompleted) staleStarted.complete();
+          await staleGate.future;
+          throw PlatformException(code: 'CREDENTIAL_STALE');
+        }
+        return null;
+      });
+      final staleOutcomes = <bool>[];
+      final staleView = await _openPage(tester, platform, staleOutcomes);
+      staleView.controller.executeAsync = (_, args) => args['account'] != null
+          ? true
+          : {'form': 'password', 'error': 'none'};
+      staleView.visit(_teachingCas);
+      await tester.pumpAndSettle();
+      await _submitPassword(tester, remember: true);
+      staleView.controller.ready = true;
+      staleView.visit(_teachingReturn);
+      await tester.pump();
+      await staleStarted.future;
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      staleGate.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(staleOutcomes, isEmpty);
+      expect(find.text('已登录，未能在本机保存校园账号密码。'), findsNothing);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(staleOutcomes, [true]);
+      expect(find.text('已登录，未能在本机保存校园账号密码。'), findsOneWidget);
+      mocks.setHandler(null);
+      await CampusNativeLogin.clear();
+
+      // 3. Cover + background -> resume while still covered -> close cover converges cleanly.
+      mocks.credentialCalls.clear();
+      final coverStarted = Completer<void>();
+      final coverGate = Completer<void>();
+      mocks.setHandler((call) async {
+        if (call.method == 'save') {
+          if (!coverStarted.isCompleted) coverStarted.complete();
+          await coverGate.future;
+        }
+        return null;
+      });
+      final coverOutcomes = <bool>[];
+      final coverView = await _openPage(tester, platform, coverOutcomes);
+      coverView.controller.executeAsync = (_, args) => args['account'] != null
+          ? true
+          : {'form': 'password', 'error': 'none'};
+      coverView.visit(_teachingCas);
+      await tester.pumpAndSettle();
+      await _submitPassword(tester, remember: true);
+      coverView.controller.ready = true;
+      coverView.visit(_teachingReturn);
+      await tester.pump();
+      await coverStarted.future;
+
+      Navigator.of(tester.element(find.byType(CampusLoginPage))).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('遮挡页面')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('遮挡页面'), findsOneWidget);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      coverGate.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(coverOutcomes, isEmpty);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(coverOutcomes, isEmpty);
+      expect(find.text('遮挡页面'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(coverOutcomes, [true]);
+      expect(find.byType(CampusLoginPage), findsNothing);
+
+      // 4. Switching to official page during post-frame pending-pop invalidates pending pop via _finishSeq.
+      mocks.credentialCalls.clear();
+      final postFrameStarted = Completer<void>();
+      final postFrameGate = Completer<void>();
+      mocks.setHandler((call) async {
+        if (call.method == 'save') {
+          if (!postFrameStarted.isCompleted) postFrameStarted.complete();
+          await postFrameGate.future;
+        }
+        return null;
+      });
+      final postFrameOutcomes = <bool>[];
+      final postFrameView = await _openPage(
+        tester,
+        platform,
+        postFrameOutcomes,
+      );
+      postFrameView.controller.executeAsync = (_, args) =>
+          args['account'] != null
+          ? true
+          : {'form': 'password', 'error': 'none'};
+      postFrameView.visit(_teachingCas);
+      await tester.pumpAndSettle();
+      await _submitPassword(tester, remember: true);
+      postFrameView.controller.ready = true;
+      postFrameView.visit(_teachingReturn);
+      await tester.pump();
+      await postFrameStarted.future;
+
+      Navigator.of(tester.element(find.byType(CampusLoginPage))).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('遮挡页面')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      postFrameGate.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(postFrameOutcomes, isEmpty);
+
+      // Pop cover route (schedules postFrame finishPop) and invalidate session before post-frame runs.
+      Navigator.of(tester.element(find.text('遮挡页面'))).pop();
+      invalidateSchoolSession();
+      await tester.pumpAndSettle();
+      expect(postFrameOutcomes, isEmpty);
+      expect(find.text('学校会话已清除，请重新登录。'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('campus-login-return-relogin')),
+      );
+      await tester.pumpAndSettle();
+      expect(postFrameOutcomes, [false]);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'P4.1-N background pause before readiness on WebVPN and manual official page converges on resume',
+    (tester) async {
+      final platform = _installWebPlatform();
+      _installChannelMocks();
+
+      // 1. WebVPN pauses polling in background and converges on resume.
+      final vpnOutcomes = <bool>[];
+      final vpnView = await _openPage(
+        tester,
+        platform,
+        vpnOutcomes,
+        target: CampusLoginTarget.vpn,
+      );
+      _registerLifecycleTearDown(tester);
+      vpnView.controller.execute = (source) {
+        if (source.contains('统一认证扫码')) return !vpnView.controller.ready;
+        return vpnView.controller.ready;
+      };
+      vpnView.visit(SchoolEndpoints.vpn);
+      await tester.pump();
+      await tester.pump();
+      expect(vpnOutcomes, isEmpty);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      vpnView.controller.ready = true;
+      await tester.pump(CampusLoginPolicy.readinessPoll);
+      expect(vpnOutcomes, isEmpty);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(vpnOutcomes, [true]);
+
+      // 2. Manual official WebView pauses polling in background and converges on resume.
+      final manualOutcomes = <bool>[];
+      final manualView = await _openPage(
+        tester,
+        platform,
+        manualOutcomes,
+        target: CampusLoginTarget.teaching,
+      );
+      await tester.pump(const Duration(milliseconds: 350));
+      manualView.controller.execute = (_) => manualView.controller.ready;
+      await tester.tap(
+        find.byKey(const ValueKey('campus-login-open-official')),
+      );
+      await tester.pump();
+      manualView.visit(_teachingReturn);
+      await tester.pump();
+      expect(manualOutcomes, isEmpty);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      manualView.controller.ready = true;
+      await tester.pump(CampusLoginPolicy.readinessPoll);
+      expect(manualOutcomes, isEmpty);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(manualOutcomes, [true]);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'P4.1-N clearSession immediately unmounts WebView, blocks stale in-page retry, exits cleanly, and allows fresh coordinator login',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+
+      // 1. clearSession while save is still hung immediately unmounts WebView and allows exit.
+      final saveStarted = Completer<void>();
+      final saveGate = Completer<void>();
+      mocks.setHandler((call) async {
+        if (call.method == 'save') {
+          if (!saveStarted.isCompleted) saveStarted.complete();
+          await saveGate.future;
+        }
+        return null;
+      });
+      final outcomes = <bool>[];
+      final view = await _openPage(tester, platform, outcomes);
+      view.controller.executeAsync = (_, args) => args['account'] != null
+          ? true
+          : {'form': 'password', 'error': 'none'};
+      view.visit(_teachingCas);
+      await tester.pumpAndSettle();
+      await _submitPassword(tester, remember: true);
+      view.controller.ready = true;
+      view.visit(_teachingReturn);
+      await tester.pump();
+      await saveStarted.future;
+      expect(find.byType(InAppWebView), findsOneWidget);
+
+      late final Future<void> clearFuture;
+      await tester.runAsync(() async {
+        clearFuture = ProviderContainer.test()
+            .read(schoolSessionControllerProvider)
+            .clearSession();
+      });
+      await tester.pump();
+
+      // Even before the hung save returns, WebView is unmounted and stale retry is disallowed.
+      expect(find.byType(InAppWebView), findsNothing);
+      expect(find.text('学校会话已清除，请重新登录。'), findsOneWidget);
+      expect(find.text('重试'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('campus-login-return-relogin')),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('campus-login-return-relogin')),
+      );
+      await tester.pumpAndSettle();
+      expect(outcomes, [false]);
+      expect(find.byType(CampusLoginPage), findsNothing);
+
+      await tester.runAsync(() async {
+        saveGate.complete();
+        await clearFuture;
+      });
+      await tester.pumpAndSettle();
+      expect(outcomes, [false]);
+      expect(find.text('已登录，校园账号密码未保存。'), findsNothing);
+      expect(find.text('已登录，未能在本机保存校园账号密码。'), findsNothing);
+
+      // Re-opening login starts a fresh coordinator epoch and succeeds cleanly.
+      mocks.setHandler(null);
+      await tester.tap(find.text('打开登录'));
+      await tester.pump();
+      final freshView = platform.views.last;
+      freshView.controller.ready = true;
+      freshView.visit(_teachingService);
+      await tester.pumpAndSettle();
+      expect(outcomes, [false, true]);
+
+      // 2. clearSession during background pending-pop shows session-cleared UI on resume.
+      final bgSaveStarted = Completer<void>();
+      final bgSaveGate = Completer<void>();
+      mocks.setHandler((call) async {
+        if (call.method == 'save') {
+          if (!bgSaveStarted.isCompleted) bgSaveStarted.complete();
+          await bgSaveGate.future;
+        }
+        return null;
+      });
+      final bgOutcomes = <bool>[];
+      final bgView = await _openPage(tester, platform, bgOutcomes);
+      _registerLifecycleTearDown(tester);
+      bgView.controller.executeAsync = (_, args) => args['account'] != null
+          ? true
+          : {'form': 'password', 'error': 'none'};
+      bgView.visit(_teachingCas);
+      await tester.pumpAndSettle();
+      await _submitPassword(tester, remember: true);
+      bgView.controller.ready = true;
+      bgView.visit(_teachingReturn);
+      await tester.pump();
+      await bgSaveStarted.future;
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      bgSaveGate.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(bgOutcomes, isEmpty);
+
+      invalidateSchoolSession();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(bgOutcomes, isEmpty);
+      expect(find.byType(InAppWebView), findsNothing);
+      expect(find.text('学校会话已清除，请重新登录。'), findsOneWidget);
+      expect(find.text('重试'), findsNothing);
+      await tester.tap(
+        find.byKey(const ValueKey('campus-login-return-relogin')),
+      );
+      await tester.pumpAndSettle();
+      expect(bgOutcomes, [false]);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'P4.1-N hung queued confirm and save time out cleanly, abandon queued work, and late completions never affect new flow',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+
+      // 1. Queued save times out -> abandons queued native save -> new flow saves cleanly.
+      final queueBlocker = Completer<bool>();
+      mocks.setHandler((call) async {
+        if (call.method == 'hasSaved') return queueBlocker.future;
+        return null;
+      });
+      final outcomes = <bool>[];
+      final view = await _openPage(tester, platform, outcomes);
+      view.controller.executeAsync = (_, args) => args['account'] != null
+          ? true
+          : {'form': 'password', 'error': 'none'};
+      view.visit(_teachingCas);
+      await tester.pumpAndSettle();
+      await _submitPassword(tester, remember: true);
+
+      final blockedRead = CampusNativeLogin.hasSaved();
+      view.controller.ready = true;
+      view.visit(_teachingReturn);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(outcomes, isEmpty);
+
+      await tester.pump(CampusLoginPolicy.asyncReadinessTimeout);
+      await tester.pumpAndSettle();
+      expect(outcomes, [true]);
+      expect(find.text('已登录，校园账号密码未保存。'), findsOneWidget);
+
+      // Releasing the earlier queue blocker must not dispatch the timed-out save.
+      queueBlocker.complete(false);
+      expect(await blockedRead, isFalse);
+      await tester.pumpAndSettle();
+      expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
+
+      // Subsequent login saves cleanly without interference.
+      mocks.setHandler(null);
+      await tester.tap(find.text('打开登录'));
+      await tester.pump();
+      final second = platform.views.last;
+      second.controller.executeAsync = (_, args) => args['account'] != null
+          ? true
+          : {'form': 'password', 'error': 'none'};
+      second.visit(_teachingCas);
+      await tester.pumpAndSettle();
+      await _submitPassword(
+        tester,
+        account: _syntheticAltAccount,
+        password: _syntheticNewPassword,
+        remember: true,
+      );
+      second.controller.ready = true;
+      second.visit(_teachingReturn);
+      await tester.pumpAndSettle();
+      expect(outcomes, [true, true]);
+      final savedCalls = mocks.credentialCalls
+          .where((c) => c.method == 'save')
+          .toList();
+      expect(savedCalls, hasLength(1));
+      expect(savedCalls.single.arguments, {
+        'account': _syntheticAltAccount,
+        'password': _syntheticNewPassword,
+      });
+
+      // 2. In-flight save timing out and throwing late does not affect a newly opened login page.
+      mocks.credentialCalls.clear();
+      final hungSaveStarted = Completer<void>();
+      final hungSaveGate = Completer<void>();
+      var saveAttempt = 0;
+      mocks.setHandler((call) async {
+        if (call.method == 'save') {
+          saveAttempt++;
+          if (saveAttempt == 1) {
+            if (!hungSaveStarted.isCompleted) hungSaveStarted.complete();
+            await hungSaveGate.future;
+            throw PlatformException(code: 'LATE_SAVE_FAIL');
+          }
+        }
+        return null;
+      });
+      await tester.tap(find.text('打开登录'));
+      await tester.pump();
+      final third = platform.views.last;
+      third.controller.executeAsync = (_, args) => args['account'] != null
+          ? true
+          : {'form': 'password', 'error': 'none'};
+      third.visit(_teachingCas);
+      await tester.pumpAndSettle();
+      await _submitPassword(tester, remember: true);
+      third.controller.ready = true;
+      third.visit(_teachingReturn);
+      await tester.pump();
+      await hungSaveStarted.future;
+
+      await tester.pump(CampusLoginPolicy.asyncReadinessTimeout);
+      await tester.pumpAndSettle();
+      expect(outcomes, [true, true, true]);
+      expect(find.byType(CampusLoginPage), findsNothing);
+      expect(find.text('已登录，暂无法确认校园账号密码是否已保存。'), findsOneWidget);
+      expect(find.text('已登录，校园账号密码未保存。'), findsNothing);
+      expect(find.text('已登录，未能在本机保存校园账号密码。'), findsNothing);
+
+      // Open a brand-new login flow while the old in-flight save is still pending.
+      await tester.tap(find.text('打开登录'));
+      await tester.pump();
+      final fourth = platform.views.last;
+      fourth.controller.executeAsync = (_, args) => args['account'] != null
+          ? true
+          : {'form': 'password', 'error': 'none'};
+      fourth.visit(_teachingCas);
+      await tester.pumpAndSettle();
+
+      // Late failure from the old save must not throw unhandled or disturb the new page.
+      hungSaveGate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(CampusLoginPage), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('campus-login-password-form')),
+        findsOneWidget,
+      );
+      expect(outcomes, [true, true, true]);
+
+      fourth.controller.ready = true;
+      fourth.visit(_teachingService);
+      await tester.pumpAndSettle();
+      expect(outcomes, [true, true, true, true]);
+      mocks.setHandler(null);
+      await CampusNativeLogin.clear();
+
+      // 3. Queued confirmRecovery behind a hung read times out cleanly and skips native confirm after release.
+      mocks.credentialCalls.clear();
+      final confirmBlocker = Completer<bool>();
+      addTearDown(() {
+        if (!confirmBlocker.isCompleted) confirmBlocker.complete(false);
+      });
+      mocks.setHandler((call) async {
+        if (call.method == 'hasSaved') return confirmBlocker.future;
+        if (call.method == 'takeForRecovery') {
+          return {
+            'account': _syntheticAccount,
+            'password': _syntheticPassword,
+            'reservation': 'synthetic-res-timeout',
+          };
+        }
+        if (call.method == 'confirmRecovery') return true;
+        return null;
+      });
+      final confirmOutcomes = <bool>[];
+      final confirmView = await _openPage(
+        tester,
+        platform,
+        confirmOutcomes,
+        target: CampusLoginTarget.library,
+        recoverSavedCredentials: true,
+      );
+      confirmView.controller.executeAsync = (body, args) {
+        if (body.contains('/ic-web/seatMenu')) {
+          return confirmView.controller.ready;
+        }
+        if (args['account'] != null) return true;
+        return {'form': 'password', 'error': 'none'};
+      };
+      confirmView.visit(_libraryCas);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      final confirmQueueRead = CampusNativeLogin.hasSaved();
+      confirmView.controller.ready = true;
+      confirmView.visit(_libraryReturn);
+      await tester.pump();
+      expect(find.text('正在确认学校登录状态'), findsOneWidget);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+
+      await tester.pump(CampusLoginPolicy.asyncReadinessTimeout);
+      await tester.pumpAndSettle();
+      expect(confirmOutcomes, [true]);
+      expect(find.byType(CampusLoginPage), findsNothing);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+
+      // Releasing the late blocker must not dispatch confirmRecovery or affect new flows.
+      confirmBlocker.complete(false);
+      expect(await confirmQueueRead, isFalse);
+      await tester.pumpAndSettle();
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+
+      mocks.setHandler(null);
+      await tester.tap(find.text('打开登录'));
+      await tester.pump();
+      final afterConfirm = platform.views.last;
+      afterConfirm.controller.ready = true;
+      afterConfirm.visit(_libraryReturn);
+      await tester.pumpAndSettle();
+      expect(confirmOutcomes, [true, true]);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  for (final scenario
+      in <
+        ({
+          String name,
+          String? details,
+          String reservation,
+          bool initialNativeSaved,
+          bool marksNativeSaved,
+          int expectedChangesDelta,
+          String? expectedResumeNotice,
+          bool allowsNextRecovery,
+        })
+      >[
+        (
+          name:
+              'T9b verified CREDENTIAL_STALE on background save defers pop without failure notice and allows next foreground recovery',
+          details: 'verified',
+          reservation: 'synthetic-t9b-verified',
+          initialNativeSaved: false,
+          marksNativeSaved: true,
+          expectedChangesDelta: 1,
+          expectedResumeNotice: null,
+          allowsNextRecovery: true,
+        ),
+        (
+          name:
+              'T9b notStarted CREDENTIAL_STALE on background save shows unsaved notice on resume without locking next foreground recovery',
+          details: 'notStarted',
+          reservation: 'synthetic-t9b-not-started',
+          initialNativeSaved: true,
+          marksNativeSaved: false,
+          expectedChangesDelta: 0,
+          expectedResumeNotice: '已登录，校园账号密码未保存。',
+          allowsNextRecovery: true,
+        ),
+        (
+          name:
+              'T9b CREDENTIAL_STALE without details on background save stays conservative and blocks next foreground recovery',
+          details: null,
+          reservation: 'synthetic-t9b-unknown',
+          initialNativeSaved: true,
+          marksNativeSaved: false,
+          expectedChangesDelta: 0,
+          expectedResumeNotice: '已登录，未能在本机保存校园账号密码。',
+          allowsNextRecovery: false,
+        ),
+      ]) {
+    testWidgets(
+      scenario.name,
+      (tester) async {
+        final platform = _installWebPlatform();
+        final mocks = _installChannelMocks();
+        _registerLifecycleTearDown(tester);
+        final saveStarted = Completer<void>();
+        final saveGate = Completer<void>();
+        addTearDown(() async {
+          mocks.setHandler(null);
+          await CampusNativeLogin.clear();
+        });
+        addTearDown(() {
+          if (!saveGate.isCompleted) saveGate.complete();
+        });
+
+        await CampusNativeLogin.clear();
+        mocks.credentialCalls.clear();
+
+        var nativeSaved = scenario.initialNativeSaved;
+        var staleThrows = 0;
+        AppLifecycleState? saveReplyLifecycle;
+        mocks.setHandler((call) async {
+          if (call.method == 'save') {
+            if (!saveStarted.isCompleted) saveStarted.complete();
+            await saveGate.future;
+            saveReplyLifecycle = WidgetsBinding.instance.lifecycleState;
+            if (scenario.marksNativeSaved) nativeSaved = true;
+            staleThrows++;
+            throw PlatformException(
+              code: 'CREDENTIAL_STALE',
+              message: '登录状态已变更',
+              details: scenario.details,
+            );
+          }
+          if (nativeSaved && call.method == 'takeForRecovery') {
+            return {
+              'account': _syntheticAccount,
+              'password': _syntheticPassword,
+              'reservation': scenario.reservation,
+            };
+          }
+          if (call.method == 'hasSaved' || call.method == 'hasReadySaved') {
+            return nativeSaved;
+          }
+          if (call.method == 'confirmRecovery' ||
+              call.method == 'releaseUnsubmitted') {
+            return true;
+          }
+          return null;
+        });
+
+        final changesBeforeSave = CampusNativeLogin.changes.value;
+        final outcomes = <bool>[];
+        final view = await _openPage(tester, platform, outcomes);
+        var initialSubmits = 0;
+        view.controller.executeAsync = (_, args) {
+          if (args['account'] != null) {
+            initialSubmits++;
+            return true;
+          }
+          return {'form': 'password', 'error': 'none'};
+        };
+
+        view.visit(_teachingCas);
+        await tester.pumpAndSettle();
+        await _submitPassword(tester, remember: true);
+        expect(initialSubmits, 1);
+
+        // Foreground service return issues native save; background before reply.
+        view.controller.ready = true;
+        view.visit(_teachingReturn);
+        await tester.pump();
+        await saveStarted.future;
+
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump();
+
+        saveGate.complete();
+        await tester.pump();
+        await tester.pump();
+
+        // In background: simulated save threw CREDENTIAL_STALE with expected
+        // receipt, with no pop, no notice, no credential read, and no submit.
+        final saveCalls = mocks.credentialCalls
+            .where((c) => c.method == 'save')
+            .toList();
+        expect(saveCalls, hasLength(1));
+        expect(saveCalls.single.arguments, {
+          'account': _syntheticAccount,
+          'password': _syntheticPassword,
+        });
+        expect(staleThrows, 1);
+        expect(saveReplyLifecycle, AppLifecycleState.paused);
+        expect(
+          CampusNativeLogin.changes.value,
+          changesBeforeSave + scenario.expectedChangesDelta,
+        );
+        expect(outcomes, isEmpty);
+        expect(find.byType(CampusLoginPage), findsOneWidget);
+        expect(find.textContaining('已登录'), findsNothing);
+        expect(find.text('已登录，未能在本机保存校园账号密码。'), findsNothing);
+        expect(find.text('已登录，校园账号密码未保存。'), findsNothing);
+        expect(find.text('已登录，暂无法确认校园账号密码是否已保存。'), findsNothing);
+        expect(
+          mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
+          isEmpty,
+        );
+        expect(initialSubmits, 1);
+
+        // Resuming to foreground finishes once with the expected notice state.
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+
+        expect(outcomes, [true]);
+        expect(find.byType(CampusLoginPage), findsNothing);
+        if (scenario.expectedResumeNotice case final notice?) {
+          expect(find.text(notice), findsOneWidget);
+          for (final other in const [
+            '已登录，未能在本机保存校园账号密码。',
+            '已登录，校园账号密码未保存。',
+            '已登录，暂无法确认校园账号密码是否已保存。',
+          ]) {
+            if (other != notice) expect(find.text(other), findsNothing);
+          }
+        } else {
+          expect(find.textContaining('已登录'), findsNothing);
+          expect(find.text('已登录，未能在本机保存校园账号密码。'), findsNothing);
+          expect(find.text('已登录，校园账号密码未保存。'), findsNothing);
+          expect(find.text('已登录，暂无法确认校园账号密码是否已保存。'), findsNothing);
+        }
+        expect(
+          CampusNativeLogin.changes.value,
+          changesBeforeSave + scenario.expectedChangesDelta,
+        );
+        expect(
+          mocks.credentialCalls.where((c) => c.method == 'save'),
+          hasLength(1),
+        );
+        expect(
+          mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
+          isEmpty,
+        );
+
+        if (!scenario.allowsNextRecovery) {
+          // Reading hasSaved must not unlock unconfirmed mutation protection.
+          expect(await CampusNativeLogin.hasSaved(), isTrue);
+        }
+
+        // Next independent foreground library login verifies recovery unlock vs
+        // conservative lock and single-submit contract.
+        mocks.credentialCalls.clear();
+        final recoveryOutcomes = <bool>[];
+        final recoveryView = await _openPage(
+          tester,
+          platform,
+          recoveryOutcomes,
+          target: CampusLoginTarget.library,
+          recoverSavedCredentials: true,
+        );
+        var recoverySubmits = 0;
+        ({String? account, String? password})? submittedPair;
+        recoveryView.controller.execute = (source) =>
+            _recoveryExecute(recoveryView, source);
+        recoveryView.controller.executeAsync = (body, args) {
+          if (body.contains('/ic-web/seatMenu')) {
+            return recoveryView.controller.ready;
+          }
+          if (args['account'] != null) {
+            recoverySubmits++;
+            submittedPair = (
+              account: args['account'] as String?,
+              password: args['password'] as String?,
+            );
+            return true;
+          }
+          return {'form': 'password', 'error': 'none'};
+        };
+
+        recoveryView.visit(_libraryCas);
+        if (scenario.allowsNextRecovery) {
+          await tester.pump();
+          await tester.pump();
+          await tester.pump();
+
+          final takeCalls = mocks.credentialCalls
+              .where((c) => c.method == 'takeForRecovery')
+              .toList();
+          expect(takeCalls, hasLength(1));
+          expect(takeCalls.single.arguments, {
+            'address': _libraryCas,
+            'target': CampusLoginTarget.library.name,
+          });
+          expect(recoverySubmits, 1);
+          expect(submittedPair, (
+            account: _syntheticAccount,
+            password: _syntheticPassword,
+          ));
+          expect(
+            find.byKey(const ValueKey('campus-login-password-form')),
+            findsNothing,
+          );
+          final tree = tester
+              .element(find.byType(CampusLoginPage))
+              .toStringDeep();
+          expect(tree, isNot(contains(_syntheticAccount)));
+          expect(tree, isNot(contains(_syntheticPassword)));
+
+          recoveryView.controller.ready = true;
+          await _visitDestinationAndSettle(
+            tester,
+            recoveryView,
+            _libraryReturn,
+          );
+
+          expect(recoveryOutcomes, [true]);
+          expect(find.byType(CampusLoginPage), findsNothing);
+          expect(
+            mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
+            hasLength(1),
+          );
+          expect(recoverySubmits, 1);
+          final confirmCalls = mocks.credentialCalls
+              .where((c) => c.method == 'confirmRecovery')
+              .toList();
+          expect(confirmCalls, hasLength(1));
+          expect(confirmCalls.single.arguments, {
+            'reservation': scenario.reservation,
+          });
+          expect(
+            mocks.credentialCalls.where((c) => c.method == 'save'),
+            isEmpty,
+          );
+        } else {
+          await tester.pumpAndSettle();
+
+          expect(
+            find.byKey(const ValueKey('campus-login-password-form')),
+            findsOneWidget,
+          );
+          expect(
+            mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
+            isEmpty,
+          );
+          expect(recoverySubmits, 0);
+          expect(submittedPair, isNull);
+
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(recoveryOutcomes, [false]);
+          expect(find.byType(CampusLoginPage), findsNothing);
+        }
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+  }
+
+  Future<
+    ({
+      CampusLoginTestView view,
+      List<bool> outcomes,
+      Completer<bool> queueBlocker,
+      Future<bool> blockedRead,
+    })
+  >
+  startQueuedRecoveryConfirm(
+    WidgetTester tester,
+    CampusLoginTestPlatform platform, {
+    required List<_RecordedChannelCall> credentialCalls,
+    required void Function(Future<Object?> Function(MethodCall call)? handler)
+    setHandler,
+    required String reservation,
+    bool loaded = false,
+  }) async {
+    credentialCalls.clear();
+    final queueBlocker = Completer<bool>();
+    addTearDown(() {
+      if (!queueBlocker.isCompleted) queueBlocker.complete(false);
+    });
+    setHandler((call) async {
+      return switch (call.method) {
+        'hasSaved' => queueBlocker.future,
+        'takeForRecovery' => {
+          'account': _syntheticAccount,
+          'password': _syntheticPassword,
+          'reservation': reservation,
+        },
+        'confirmRecovery' => true,
+        _ => null,
+      };
+    });
+    final outcomes = <bool>[];
+    final view = await _openPage(
+      tester,
+      platform,
+      outcomes,
+      target: CampusLoginTarget.library,
+      recoverSavedCredentials: true,
+    );
+    view.controller.executeAsync = (body, args) {
+      if (body.contains('/ic-web/seatMenu')) return view.controller.ready;
+      if (args['account'] != null) return true;
+      return {'form': 'password', 'error': 'none'};
+    };
+    view.visit(_libraryCas);
+    for (var i = 0; i < 4; i++) {
+      await tester.pump();
+    }
+    expect(
+      credentialCalls.where((c) => c.method == 'takeForRecovery'),
+      hasLength(1),
+    );
+
+    final blockedRead = CampusNativeLogin.hasSaved();
+    view.controller.ready = true;
+    view.visit(_libraryReturn, loaded: loaded);
+    await tester.pump();
+    await tester.pump();
+    expect(outcomes, isEmpty);
+    expect(find.byType(CampusLoginPage), findsOneWidget);
+    expect(find.text('正在确认学校登录状态'), findsOneWidget);
+    expect(
+      credentialCalls.where((c) => c.method == 'confirmRecovery'),
+      isEmpty,
+    );
+    return (
+      view: view,
+      outcomes: outcomes,
+      queueBlocker: queueBlocker,
+      blockedRead: blockedRead,
+    );
+  }
+
+  testWidgets(
+    'T5b back cancel while recovery confirmation is queued skips confirmRecovery and save after queue release',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+      final run = await startQueuedRecoveryConfirm(
+        tester,
+        platform,
+        credentialCalls: mocks.credentialCalls,
+        setHandler: mocks.setHandler,
+        reservation: 'synthetic-t5b-back-cancel',
+      );
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(run.outcomes, [false]);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+
+      run.queueBlocker.complete(false);
+      expect(await run.blockedRead, isFalse);
+      await tester.pumpAndSettle();
+
+      expect(run.outcomes, [false]);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'T5b hung native confirmRecovery does not block successful pop and late error does not disturb next login',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+      final confirmStarted = Completer<void>();
+      final confirmGate = Completer<void>();
+      try {
+        mocks.setHandler((call) async {
+          if (call.method == 'takeForRecovery') {
+            return {
+              'account': _syntheticAccount,
+              'password': _syntheticPassword,
+              'reservation': 'synthetic-t5b-hung-native',
+            };
+          }
+          if (call.method == 'confirmRecovery') {
+            if (!confirmStarted.isCompleted) confirmStarted.complete();
+            await confirmGate.future;
+            throw StateError('late native confirm error');
+          }
+          return null;
+        });
+        final outcomes = <bool>[];
+        final view = await _openPage(
+          tester,
+          platform,
+          outcomes,
+          target: CampusLoginTarget.library,
+          recoverSavedCredentials: true,
+        );
+        view.controller.executeAsync = (body, args) {
+          if (body.contains('/ic-web/seatMenu')) return view.controller.ready;
+          if (args['account'] != null) return true;
+          return {'form': 'password', 'error': 'none'};
+        };
+        view.visit(_libraryCas);
+        for (var i = 0; i < 4; i++) {
+          await tester.pump();
+        }
+
+        view.controller.ready = true;
+        view.visit(_libraryReturn);
+        await tester.pumpAndSettle();
+
+        // Exits immediately after synchronous pop(true) without waiting for native confirm reply.
+        expect(outcomes, [true]);
+        expect(find.byType(CampusLoginPage), findsNothing);
+        expect(confirmStarted.isCompleted, isTrue);
+        final confirmCalls = mocks.credentialCalls
+            .where((c) => c.method == 'confirmRecovery')
+            .toList();
+        expect(confirmCalls, hasLength(1));
+        expect(confirmCalls.single.arguments, {
+          'reservation': 'synthetic-t5b-hung-native',
+        });
+        expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
+
+        // Open a brand-new login flow while the previous native confirmRecovery is still hung.
+        mocks.setHandler(null);
+        final viewsBeforeNext = platform.views.length;
+        await tester.tap(find.text('打开登录'));
+        await tester.pump();
+        expect(platform.views, hasLength(viewsBeforeNext + 1));
+        final nextView = platform.views.last;
+        nextView.controller.executeAsync = (body, args) {
+          if (body.contains('/ic-web/seatMenu')) {
+            return nextView.controller.ready;
+          }
+          if (args['account'] != null) return true;
+          return {'form': 'password', 'error': 'none'};
+        };
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.byType(CampusLoginPage), findsOneWidget);
+
+        // Late error from the hung native confirmRecovery must not disturb the new page.
+        confirmGate.complete();
+        nextView.visit(_libraryCas);
+        await tester.pumpAndSettle();
+        expect(find.byType(CampusLoginPage), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('campus-login-password-form')),
+          findsOneWidget,
+        );
+        expect(outcomes, [true]);
+
+        nextView.controller.ready = true;
+        nextView.visit(_libraryReturn);
+        await tester.pumpAndSettle();
+        expect(outcomes, [true, true]);
+        expect(find.byType(CampusLoginPage), findsNothing);
+      } finally {
+        if (!confirmGate.isCompleted) confirmGate.complete();
+        mocks.setHandler(null);
+      }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'T5b rejected pop via local history skips confirmRecovery and does not fallback-pop a second time',
+    (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+      mocks.setHandler((call) async {
+        if (call.method == 'takeForRecovery') {
+          return {
+            'account': _syntheticAccount,
+            'password': _syntheticPassword,
+            'reservation': 'synthetic-t5b-local-history',
+          };
+        }
+        if (call.method == 'confirmRecovery') return true;
+        return null;
+      });
+      final outcomes = <bool>[];
+      final view = await _openPage(
+        tester,
+        platform,
+        outcomes,
+        target: CampusLoginTarget.library,
+        recoverSavedCredentials: true,
+      );
+      view.controller.executeAsync = (body, args) {
+        if (body.contains('/ic-web/seatMenu')) return view.controller.ready;
+        if (args['account'] != null) return true;
+        return {'form': 'password', 'error': 'none'};
+      };
+      view.visit(_libraryCas);
+      for (var i = 0; i < 4; i++) {
+        await tester.pump();
+      }
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
+        hasLength(1),
+      );
+
+      var localHistoryRemoved = false;
+      final route = ModalRoute.of(
+        tester.element(find.byType(CampusLoginPage)),
+      )!;
+      route.addLocalHistoryEntry(
+        LocalHistoryEntry(onRemove: () => localHistoryRemoved = true),
+      );
+
+      view.controller.ready = true;
+      view.visit(_libraryReturn);
+      await tester.pumpAndSettle();
+
+      expect(localHistoryRemoved, isTrue);
+      expect(outcomes, isEmpty);
+      expect(find.byType(CampusLoginPage), findsOneWidget);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(outcomes, [false]);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  for (final scenario
+      in <
+        ({
+          String name,
+          String interruption,
+          bool restoreBeforeRelease,
+          String reservation,
+        })
+      >[
+        (
+          name:
+              'T5b background during queued confirmation skips confirmRecovery after release and defers pop to resume',
+          interruption: 'background',
+          restoreBeforeRelease: false,
+          reservation: 'synthetic-t5b-bg-release',
+        ),
+        (
+          name:
+              'T5b background then foreground resume before queue release still skips confirmRecovery',
+          interruption: 'background',
+          restoreBeforeRelease: true,
+          reservation: 'synthetic-t5b-bg-resume-first',
+        ),
+        (
+          name:
+              'T5b covering route during queued confirmation skips confirmRecovery after release and defers pop to uncover',
+          interruption: 'cover',
+          restoreBeforeRelease: false,
+          reservation: 'synthetic-t5b-cover-release',
+        ),
+        (
+          name:
+              'T5b covering route uncovered before queue release still skips confirmRecovery',
+          interruption: 'cover',
+          restoreBeforeRelease: true,
+          reservation: 'synthetic-t5b-cover-uncover-first',
+        ),
+        (
+          name:
+              'T5b credential clear during queued confirmation skips confirmRecovery and completes exit cleanly',
+          interruption: 'clear',
+          restoreBeforeRelease: false,
+          reservation: 'synthetic-t5b-clear',
+        ),
+        (
+          name:
+              'T5b session clear during queued confirmation skips confirmRecovery and requires return relogin',
+          interruption: 'clearSession',
+          restoreBeforeRelease: false,
+          reservation: 'synthetic-t5b-clear-session',
+        ),
+        (
+          name:
+              'T5b unmount during queued confirmation skips confirmRecovery after queue release',
+          interruption: 'unmount',
+          restoreBeforeRelease: false,
+          reservation: 'synthetic-t5b-unmount',
+        ),
+      ]) {
+    testWidgets(scenario.name, (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+      _registerLifecycleTearDown(tester);
+      final run = await startQueuedRecoveryConfirm(
+        tester,
+        platform,
+        credentialCalls: mocks.credentialCalls,
+        setHandler: mocks.setHandler,
+        reservation: scenario.reservation,
+      );
+
+      Future<void> releaseQueue() async {
+        run.queueBlocker.complete(false);
+        expect(await run.blockedRead, isFalse);
+      }
+
+      switch (scenario.interruption) {
+        case 'background':
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.hidden,
+          );
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.paused,
+          );
+          await tester.pump();
+          if (scenario.restoreBeforeRelease) {
+            tester.binding.handleAppLifecycleStateChanged(
+              AppLifecycleState.hidden,
+            );
+            tester.binding.handleAppLifecycleStateChanged(
+              AppLifecycleState.inactive,
+            );
+            tester.binding.handleAppLifecycleStateChanged(
+              AppLifecycleState.resumed,
+            );
+            await tester.pump();
+            expect(run.outcomes, isEmpty);
+            await releaseQueue();
+            await tester.pumpAndSettle();
+          } else {
+            await releaseQueue();
+            await tester.pump();
+            await tester.pump();
+            expect(run.outcomes, isEmpty);
+            expect(
+              mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+              isEmpty,
+            );
+            tester.binding.handleAppLifecycleStateChanged(
+              AppLifecycleState.hidden,
+            );
+            tester.binding.handleAppLifecycleStateChanged(
+              AppLifecycleState.inactive,
+            );
+            tester.binding.handleAppLifecycleStateChanged(
+              AppLifecycleState.resumed,
+            );
+            await tester.pumpAndSettle();
+          }
+          expect(run.outcomes, [true]);
+          expect(find.byType(CampusLoginPage), findsNothing);
+        case 'cover':
+          Navigator.of(tester.element(find.byType(CampusLoginPage))).push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) => const Scaffold(body: Text('遮挡页面')),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('遮挡页面'), findsOneWidget);
+          if (scenario.restoreBeforeRelease) {
+            await tester.binding.handlePopRoute();
+            await tester.pumpAndSettle();
+            expect(find.text('遮挡页面'), findsNothing);
+            expect(run.outcomes, isEmpty);
+            await releaseQueue();
+            await tester.pumpAndSettle();
+          } else {
+            await releaseQueue();
+            await tester.pump();
+            await tester.pump();
+            expect(run.outcomes, isEmpty);
+            expect(
+              mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+              isEmpty,
+            );
+            await tester.binding.handlePopRoute();
+            await tester.pumpAndSettle();
+          }
+          expect(run.outcomes, [true]);
+          expect(find.byType(CampusLoginPage), findsNothing);
+        case 'clear':
+          final clearing = CampusNativeLogin.clear();
+          await tester.pump();
+          await releaseQueue();
+          await clearing;
+          await tester.pumpAndSettle();
+          expect(run.outcomes, [true]);
+          expect(find.byType(CampusLoginPage), findsNothing);
+        case 'clearSession':
+          invalidateSchoolSession();
+          await tester.pump();
+          expect(find.byType(InAppWebView), findsNothing);
+          expect(find.text('学校会话已清除，请重新登录。'), findsOneWidget);
+          await releaseQueue();
+          await tester.pumpAndSettle();
+          expect(run.outcomes, isEmpty);
+          await tester.tap(
+            find.byKey(const ValueKey('campus-login-return-relogin')),
+          );
+          await tester.pumpAndSettle();
+          expect(run.outcomes, [false]);
+        case 'unmount':
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump();
+          await releaseQueue();
+          await tester.pump();
+          expect(run.outcomes, [false]);
+      }
+
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'confirmRecovery'),
+        isEmpty,
+      );
+      expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+  }
 }
