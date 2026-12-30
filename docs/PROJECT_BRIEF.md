@@ -2,6 +2,8 @@
 
 更新：2026-12-30。本文只记录当前规则；历史证据见[STATUS](STATUS.md)及Git历史，原始提示词见[归档](requirements/ORIGINAL_PROMPT.md)。后续用户确认优先。
 
+校园登录实现与故障定位见[技术指南](CAMPUS_LOGIN.md)，历史取舍见[调研报告](research/CAMPUS_LOGIN_RESEARCH.md)。认证授权以本文为准。
+
 ## 目标与授权
 
 - [0.66](releases/0.66.md) 已获授权并同步发布至 GitHub 和 CNB。仅本地发布双包接入正式更新公钥，普通开发和 CI 预览不启用。
