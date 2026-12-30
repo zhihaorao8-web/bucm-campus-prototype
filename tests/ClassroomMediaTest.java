@@ -1,6 +1,7 @@
 import cn.bucm.campusprobe.ClassroomMediaTransport;
 import java.io.*;
 import java.net.*;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /** No sockets or school session: fake HTTPS connections exercise actual requests. */
@@ -147,8 +148,20 @@ public final class ClassroomMediaTest {
             Fake denied=new Fake(MEDIA,new byte[0]);denied.status=code;
             ClassroomMediaTransport r=transport(denied);failure(code==401?"AUTHENTICATION":code==403?"FORBIDDEN":"HTTP",()->r.open(MEDIA,"","Synthetic",0,-1));
         }
-        Fake html=new Fake(MEDIA,new byte[0]);html.type="text/html;charset=utf-8";
-        failure("AUTHENTICATION",()->transport(html).open(MEDIA,"","Synthetic",0,-1));
+        // A 200 HTML/JSON response is not by itself a login challenge. Only an
+        // official CAS login document confirms authentication; generic error or
+        // SPA HTML must stay unknown instead of looking like an expired session.
+        String genericHtml="<!doctype html><html><body><div id=\"app\">页面改版或维护中，请稍后重试。登录入口</div></body></html>";
+        Fake html=new Fake(MEDIA,genericHtml.getBytes(StandardCharsets.UTF_8));html.type="text/html;charset=utf-8";
+        failure("UNKNOWN",()->transport(html).open(MEDIA,"","Synthetic",0,-1));
+        String officialLoginHtml="<!doctype html><html><head><title>统一身份认证</title></head><body>"
+                +"<form action=\"https://cas.bucm.edu.cn/cas/login?service=https%3A%2F%2Fqhz.bucm.edu.cn%2FcoursePlatform%2F\" method=\"post\">"
+                +"<input id=\"un\" name=\"username\"><input id=\"pd\" name=\"password\" type=\"password\">"
+                +"<button id=\"index_login_btn\">登录</button></form></body></html>";
+        Fake loginHtml=new Fake(MEDIA,officialLoginHtml.getBytes(StandardCharsets.UTF_8));loginHtml.type="text/html;charset=utf-8";
+        failure("AUTHENTICATION",()->transport(loginHtml).open(MEDIA,"","Synthetic",0,-1));
+        Fake json=new Fake(MEDIA,"{\"code\":401}".getBytes(StandardCharsets.UTF_8));json.type="application/json;charset=utf-8";
+        failure("UNKNOWN",()->transport(json).open(MEDIA,"","Synthetic",0,-1));
         Fake partial=new Fake(MEDIA,new byte[]{2,3});partial.status=206;partial.range="bytes 2-3/5";
         ClassroomMediaTransport p=transport(partial);check(p.open(MEDIA,"","Synthetic",2,2)==2);p.close();
         partial.range="bytes 0-1/5";failure("RANGE",()->transport(partial).open(MEDIA,"","Synthetic",2,2));

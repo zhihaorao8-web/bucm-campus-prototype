@@ -185,6 +185,34 @@ class _CredentialChannelMocks {
     _handler = handler;
   }
 
+  void allowTeachingRecovery({required int generation}) {
+    setHandler((call) {
+      if (call.method == 'teachingConsent') {
+        return {'hasSaved': true, 'enabled': true, 'generation': generation};
+      }
+      if (call.method == 'takeForRecovery') {
+        return {
+          'account': _syntheticAccount,
+          'password': _syntheticPassword,
+          'reservation': 'synthetic-teaching-$generation',
+        };
+      }
+      if (call.method == 'confirmRecovery') {
+        return call.arguments['reservation'] ==
+            'synthetic-teaching-$generation';
+      }
+      return null;
+    });
+  }
+
+  void expectConfirmedOnce(int generation) {
+    final confirmations = ofMethod('confirmRecovery');
+    expect(confirmations, hasLength(1));
+    expect(confirmations.single.arguments, {
+      'reservation': 'synthetic-teaching-$generation',
+    });
+  }
+
   Iterable<_RecordedChannelCall> ofMethod(String method) =>
       calls.where((call) => call.method == method);
 }
@@ -404,15 +432,7 @@ void main() {
       _configureViewport(tester);
       final platform = _installWebPlatform();
       final mocks = _installCredentialMocks();
-      mocks.setHandler((call) async {
-        if (call.method == 'teachingConsent') {
-          return {'hasSaved': true, 'enabled': true, 'generation': 7};
-        }
-        if (call.method == 'takeForRecovery') {
-          return {'account': _syntheticAccount, 'password': _syntheticPassword};
-        }
-        return null;
-      });
+      mocks.allowTeachingRecovery(generation: 7);
 
       Future<void> runScenario({
         required TeachingQueryPurpose purpose,
@@ -494,6 +514,7 @@ void main() {
         await tester.pump();
 
         expect(passwordSubmits, 1);
+        expect(mocks.ofMethod('confirmRecovery'), isEmpty);
         final recoveryCalls = mocks.ofMethod('takeForRecovery').toList();
         expect(recoveryCalls, hasLength(1));
         expect(recoveryCalls.single.arguments, {
@@ -532,6 +553,7 @@ void main() {
         ]);
         expect(session.queryCalls, isEmpty);
         expect(mocks.ofMethod('takeForRecovery'), hasLength(1));
+        mocks.expectConfirmedOnce(7);
         expect(mocks.ofMethod('save'), isEmpty);
 
         await tester.pumpWidget(const SizedBox());
@@ -582,15 +604,7 @@ void main() {
       _configureViewport(tester);
       final platform = _installWebPlatform();
       final mocks = _installCredentialMocks();
-      mocks.setHandler((call) async {
-        if (call.method == 'teachingConsent') {
-          return {'hasSaved': true, 'enabled': true, 'generation': 5};
-        }
-        if (call.method == 'takeForRecovery') {
-          return {'account': _syntheticAccount, 'password': _syntheticPassword};
-        }
-        return null;
-      });
+      mocks.allowTeachingRecovery(generation: 5);
 
       // 1. Reconnect after successful login still returning login must NOT loop.
       final loopSession = _FakeExamSession();
@@ -625,6 +639,7 @@ void main() {
         CampusLoginTarget.teaching,
       ]);
       expect(mocks.ofMethod('takeForRecovery'), hasLength(1));
+      mocks.expectConfirmedOnce(5);
       await tester.pumpWidget(const SizedBox());
 
       // 2. Cancelling login shows cancel notice and does not retry.
@@ -652,6 +667,7 @@ void main() {
       );
       expect(cancelSession.connectCalls, [CampusLoginTarget.teaching]);
       expect(cancelSession.queryCalls, isEmpty);
+      expect(mocks.ofMethod('confirmRecovery'), isEmpty);
       await tester.pumpWidget(const SizedBox());
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
@@ -974,15 +990,7 @@ void main() {
       _configureViewport(tester);
       final platform = _installWebPlatform();
       final mocks = _installCredentialMocks();
-      mocks.setHandler((call) async {
-        if (call.method == 'teachingConsent') {
-          return {'hasSaved': true, 'enabled': true, 'generation': 11};
-        }
-        if (call.method == 'takeForRecovery') {
-          return {'account': _syntheticAccount, 'password': _syntheticPassword};
-        }
-        return null;
-      });
+      mocks.allowTeachingRecovery(generation: 11);
 
       // 1. Embedded pinned tabs in AppShell keep zero session/consent/recovery across build, switch, and resume.
       {
@@ -1146,6 +1154,7 @@ void main() {
         ]);
         expect(querySession.queryCalls, ['2025-2026-1']);
         expect(mocks.ofMethod('takeForRecovery'), hasLength(1));
+        mocks.expectConfirmedOnce(11);
         await tester.pumpWidget(const SizedBox());
       }
 

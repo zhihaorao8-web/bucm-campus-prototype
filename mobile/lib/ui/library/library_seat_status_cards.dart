@@ -499,6 +499,94 @@ class LibraryCancellationCard extends StatelessWidget {
   }
 }
 
+class LibrarySessionReuseFailureCard extends StatelessWidget {
+  const LibrarySessionReuseFailureCard({
+    super.key,
+    required this.result,
+    required this.hasPendingWriteVerification,
+    required this.busy,
+    required this.loading,
+    required this.onRetry,
+    required this.onManualLogin,
+    required this.onOpenOfficial,
+  });
+
+  final LibraryReuseResult result;
+  final bool hasPendingWriteVerification;
+  final bool busy;
+  final bool loading;
+  final VoidCallback onRetry;
+  final VoidCallback onManualLogin;
+  final VoidCallback onOpenOfficial;
+
+  @override
+  Widget build(BuildContext context) {
+    final (title, detail) = switch (result) {
+      LibraryReuseResult.network => (
+        '网络连接异常',
+        hasPendingWriteVerification
+            ? '当前无法连接图书馆服务，请确认已接入校园网后重试核对预约；系统不会自动重发写请求。'
+            : '当前无法连接图书馆服务，请确认已接入校园网后重试；原操作内容已保留，未触发自动登录。',
+      ),
+      LibraryReuseResult.timeout => (
+        '会话检查超时',
+        hasPendingWriteVerification
+            ? '学校页面响应较慢，本次检查已停止。请稍后重试核对预约，或手动登录；系统不会自动重发写请求。'
+            : '学校页面响应较慢，本次检查已停止并保留原操作上下文。可稍后重试，或手动登录。',
+      ),
+      LibraryReuseResult.unavailable => (
+        '图书馆服务暂不可用',
+        hasPendingWriteVerification
+            ? '学校预约服务暂时不可用，已停止自动登录。可稍后重试核对预约，或打开学校预约网页；系统不会自动重发写请求。'
+            : '学校预约服务暂时不可用，已停止自动登录并保留原操作上下文。可稍后重试，或打开学校预约网页。',
+      ),
+      LibraryReuseResult.forbidden => (
+        '当前账号暂无访问权限',
+        hasPendingWriteVerification
+            ? '学校平台拒绝了本次访问，未触发自动登录。可手动登录或打开学校预约网页核对预约；系统不会自动重发写请求。'
+            : '学校平台拒绝了本次访问，未触发自动登录。可手动登录确认账号，或打开学校预约网页查看权限。',
+      ),
+      LibraryReuseResult.unknown ||
+      LibraryReuseResult.ready ||
+      LibraryReuseResult.authentication ||
+      LibraryReuseResult.cancelled => (
+        '页面状态暂无法确认',
+        hasPendingWriteVerification
+            ? '学校返回了未识别的跳转或页面内容，未触发自动登录。可重试核对、手动登录或打开学校预约网页；系统不会自动重发写请求。'
+            : '学校返回了未识别的跳转或页面内容，未触发自动登录。可重试检查、手动登录或打开学校预约网页。',
+      ),
+    };
+    return LibrarySeatStatusCard(
+      key: const ValueKey('library-reuse-failure-card'),
+      title: title,
+      detail: detail,
+      isError: true,
+      actions: [
+        AppActionButton(
+          key: const ValueKey('library-reuse-retry-button'),
+          label: hasPendingWriteVerification ? '重试核对' : '重试检查',
+          icon: AppIcons.refresh,
+          onPressed: busy || loading ? null : onRetry,
+        ),
+        AppActionButton(
+          key: const ValueKey('library-manual-login-button'),
+          label: '手动登录',
+          icon: AppIcons.chevronRight,
+          outlined: true,
+          onPressed: busy || loading ? null : onManualLogin,
+        ),
+        AppActionButton(
+          key: const ValueKey('library-reuse-official-button'),
+          label: '打开学校预约网页',
+          icon: AppIcons.globe,
+          outlined: true,
+          onPressed: busy ? null : onOpenOfficial,
+        ),
+      ],
+    );
+  }
+}
+
 class LibraryCampusNetworkNotice extends StatelessWidget {
   const LibraryCampusNetworkNotice({super.key});
   @override

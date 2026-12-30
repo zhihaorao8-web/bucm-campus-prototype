@@ -204,7 +204,7 @@
 
 > [!NOTE]
 > **持续待验与未开放范围**
-> - **独立待验**：原生校园登录阶段 5（24h/72h/7 天自然跨天复用、直连扫码与手机号真机实测）、活跃校方直播物理真机整版实播、图书馆物理真机提交/取消、完整 TalkBack 与系统预测返回、以及正式生产签名建立（跟踪清单见 [DEVELOPMENT_PLAN](docs/DEVELOPMENT_PLAN.md#独立待验与待确认事项)）。
+> - **独立待验**：原生校园登录阶段 5（随日常使用观察会话复用、直连扫码与手机号真机实测）、活跃校方直播物理真机整版实播、图书馆物理真机提交/取消、完整 TalkBack 与系统预测返回、以及正式生产签名建立（跟踪清单见 [DEVELOPMENT_PLAN](docs/DEVELOPMENT_PLAN.md#独立待验与待确认事项)）。
 > - **当前未开放**：WebVPN 直播、校方观看记录上报、线上互动、图书馆其他业务、课程提醒、社区、视频离线下载、后台播放及 iOS / Windows 交付。
 
 ---
@@ -257,7 +257,7 @@ flowchart LR
 | **录播直取与多画面播放** | 按服务可达性自动选择校园直连或官方 WebVPN（保留手动切换，不读取 Wi-Fi 名称）；`ClassroomImportCoordinator` 与 `ClassroomCourseController` 协调完整分页原子归档；点播时核验原学校课程 ID + 录播 ID 与当次权限，移交 Android 原生 Media3 `ClassroomPlayerGroup` 多路同步解码与单音频焦点管理。 |
 | **受控课堂直播（0.66 升级）** | `ClassroomLiveController` 与隔离受限 HTTPS 直连会话隔离录播 WebVPN 路径，分离直播窗口与录播进度、复用课程中心并细分失败类型；原生侧支持单路重试、小窗自动升为主画面、2 秒持续缓冲音频移交及 Media3 事件驱动状态通知。 |
 | **图书馆三级空间选座** | L1/L2 仅同源只读拉取 `/ic-web/seatMenu` 构建楼层与专绘示意图；进入 L3 后按需加载座位并按 `1.72:1` 校方画布比例映射（缺坐标自动回落可搜网格）；`LibrarySeatQueries` 将预约/取消确认绑定到当前会话与查询，中断后只读查单不自动重发写操作。 |
-| **本科教务与原生校园认证** | `TeachingQueryView` 复用双线路顶栏胶囊、结果请求绑定与按视口构建；直连原生登录支持密码、短信、扫码与手机号，`CampusLoginRecovery` 严控前台录播/图书馆单次恢复边界，退出清理支持部分失败复核与重试。 |
+| **本科教务与原生校园认证** | `TeachingQueryView` 复用双线路顶栏胶囊、结果请求绑定与按视口构建；直连原生登录支持密码、短信、扫码与手机号，`CampusLoginRecovery` 限制前台录播、图书馆及单独授权后主动直连教务的单次恢复，退出清理支持部分失败复核与重试。 |
 | **Glisse 底栏与两轮性能优化** | `GlassNavigation` 与 `AppLiquidGlass` 管理单 Pass 静止外壳、闭式阻尼弹簧 `liftedLens` 与 `BackdropSuspensionScope` 转场暂停；第二轮优化采用 1/4 离屏背景贴图与 33 ms 共享脉冲、Worker Isolate 大档案处理、角标内存索引及首用前主线程 WebView 守卫。 |
 | **CNB 双源更新与架构治理** | `UpdateManifestVerifier` 与客户端更新模块实现 P-256 离线签名校验、环境/构建隔离、HTTP 206 断点续传及安装前双重核验；AO-1–AO-7 拆解原生通道并建立 `flutter_sources.py` 资源一致性检验。 |
 
@@ -279,9 +279,9 @@ flowchart LR
 | 维度 | 已有验证证据 | 仍待独立验证 |
 |---|---|---|
 | **课表、导入与找课** | 官方 XLS 与稳定 DOM 各 31 条整学期逐项对照（0 差异）、单周切换保护、WebVPN 回跳后手动继续导入、隔离 R8 XLS 实测、学期内离线找课 | 「无课表课程」独立列表待产品确认 |
-| **校园认证与退出清理** | 真机原生密码与短信、本机加密保存、图书馆复用账密接续短信并恢复查询；AO-2/AO-4/AO-7 隔离清理与部分失败重试覆盖 | 直连 CAS 扫码与手机号真机实测、录播自然失效重登、7 天自然跨天会话、设备端模拟清理失败 |
+| **校园认证与退出清理** | 真机原生密码与短信、本机加密保存、图书馆复用账密接续短信并恢复查询；AO-2/AO-4/AO-7 隔离清理与部分失败重试覆盖 | 直连 CAS 扫码与手机号真机实测、录播自然失效重登、跨天自然观察、设备端模拟清理失败 |
 | **本科教务查询** | 模拟器与真机完成校园网直连及学校 WebVPN 双线验收，全部学期课程成绩 47 条与校方逐字段核对 | 非空期末考试、真实多页课程成绩分页、有值体测单项及补测/免测样本 |
-| **轻新课堂录播与直播** | 录播校园直连、WebVPN 回跳、真机听音与完整课时已通过；直播修复通过 16 项模拟器媒体测试，合入前有模拟器校方实播记录和用户真机测试反馈 | 0.67 发布包完整课时实播、断网恢复与自然下播；录播水印组合、门户直连回跳、自然失效恢复与 7 天跨天 |
+| **轻新课堂录播与直播** | 录播校园直连、WebVPN 回跳、真机听音与完整课时已通过；直播修复通过 16 项模拟器媒体测试，合入前有模拟器校方实播记录和用户真机测试反馈 | 0.67 发布包完整课时实播、断网恢复与自然下播；录播水印组合、门户直连回跳、自然失效恢复与跨天自然观察 |
 | **图书馆座位预约** | 模拟器真实校园会话下通过原生提交、非空查单、原生取消、L1–L3 三级空间示意图、双视图与退出会话清理 | 物理真机提交、查单与取消 |
 | **CNB 双源与应用内更新** | 0.67 双包分段回读、序号 4 清单验签通过。隔离模拟器验证双包同类型升级、同版检查及正常版 0.66→0.67 应用内暂停续传、授权与安装 | 物理真机线上应用内完整升级、弱网与多运营商长链实测 |
 | **两轮性能优化** | Android 17 真机 120 Hz 隔离 Release 合成对照：稳态背景 GPU 均频 827–1,004 → 192–196 MHz，冷启动总 PSS 223.54 → 171.39 MiB，固定底栏 400 条成绩滚动 Raster p95 8.80 → 7.32 ms | 60/90 Hz 同档切周与滚动复核、Phase 1C 动态背景视觉连续性目检、长时温升与首次打开真实学校页面 |
@@ -348,6 +348,7 @@ AndroidManifest.xml          应用唯一版本来源
 |---|---|
 | **需求与进度** | [分支交接](docs/HANDOFF.md) · [生效需求与授权](docs/PROJECT_BRIEF.md) · [开发进度与公开版本](docs/DEVELOPMENT_PLAN.md) · [验证证据](docs/STATUS.md) · [架构优化任务单](docs/ARCHITECTURE_PLAN.md) |
 | **设计与架构** | [项目架构设计规范](docs/ARCHITECTURE_STANDARDS.md) · [架构与复用索引](docs/ARCHITECTURE.md) · [界面与交互规范](DESIGN.md) · [图标系统](docs/ICON_SYSTEM.md) · [品牌素材](design/branding/README.md) |
+| **校园登录** | [现行流程、权限矩阵与排障](docs/CAMPUS_LOGIN.md) · [调研证据与方案取舍](docs/research/CAMPUS_LOGIN_RESEARCH.md) |
 | **业务规则** | [课程时间](docs/COURSE_TIME_RULES.md) · [课堂协议与恢复](docs/CLASSROOM.md) · [播放器与来源](docs/PLAYER.md) |
 | **开发与协作** | [开发入口](docs/DEVELOPMENT.md) · [Flutter 工程](mobile/README.md) · [维护说明](AGENTS.md) · [项目管理与文档分工](docs/PROJECT_MANAGEMENT.md#文档与证据分工) · [DeepSeek 派单](docs/PROJECT_MANAGEMENT.md#deepseek-派单与复核) · [Stitch Loop 巡检](docs/STITCH_LOOP.md) · [首批 18 项审查](docs/research/STITCH_LOOP_REVIEW.md) · [PR 模板](.github/PULL_REQUEST_TEMPLATE.md) |
 | **构建与验证** | [Android 构建与专项验证](docs/FLUTTER.md) · [分层测试](docs/TESTING.md) · [测试版诊断](docs/TEST_DIAGNOSTICS.md) · [双包规范](docs/BUILD_VARIANTS.md) · [版本规范](docs/VERSIONING.md) · [应用更新协议](docs/APP_UPDATE.md) · [GitHub 与 CNB 发布流程](docs/APP_UPDATE.md#u5-正式镜像操作顺序) · [第三方许可](docs/THIRD_PARTY.md) |

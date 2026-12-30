@@ -237,12 +237,24 @@ void main() {
       isNull,
     );
   });
-  for (final state in ['authentication', 'forbidden', 'error', 'timeout']) {
+  for (final state in [
+    'authentication',
+    'forbidden',
+    'error',
+    'timeout',
+    'unknown',
+  ]) {
     test('$state stops without fallback', () async {
       final reader = ClassroomApiReader((cmd) async => {'state': state});
       await expectLater(
         reader.read(semester: c.semester, courses: [c], active: () => true),
-        throwsA(isA<ClassroomApiFailure>()),
+        throwsA(
+          isA<ClassroomApiFailure>().having(
+            (error) => error.state,
+            'state',
+            state,
+          ),
+        ),
       );
     });
   }

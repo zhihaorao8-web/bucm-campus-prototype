@@ -215,6 +215,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(find.text('校园账号登录成功'), findsOneWidget);
+      expect(find.text('未完成登录，可重新尝试。'), findsNothing);
       expect(
         tester.widget<SnackBar>(find.byType(SnackBar)).behavior,
         SnackBarBehavior.floating,
@@ -1456,6 +1457,11 @@ void main() {
       expect(find.byType(CampusLoginPage), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
+      expect(find.text('未完成登录，可重新尝试。'), findsOneWidget);
+      expect(
+        tester.widget<SnackBar>(find.byType(SnackBar)).behavior,
+        SnackBarBehavior.floating,
+      );
       expect(find.byType(CampusLoginPage), findsNothing);
       expect(find.text('校园账号登录成功'), findsNothing);
       expect(rowEnabled('more-campus-login'), isTrue);
@@ -1463,6 +1469,52 @@ void main() {
       expect(rowEnabled('settings-import-recordings'), isTrue);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+  testWidgets(
+    'more campus login can retry after cancel and shows no notice when unmounted',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final platform = CampusLoginTestPlatform();
+      final previous = InAppWebViewPlatform.instance;
+      InAppWebViewPlatform.instance = platform;
+      if (previous != null) {
+        addTearDown(() => InAppWebViewPlatform.instance = previous);
+      }
+
+      await tester.pumpWidget(app(MemoryRepository(const ScheduleData())));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+
+      final loginRow = find.byKey(const ValueKey('more-campus-login'));
+      await reveal(tester, loginRow);
+      await tester.tap(loginRow);
+      await tester.pump();
+      expect(platform.views, hasLength(1));
+      platform.views.last.visit('https://cas.bucm.edu.cn/cas/login');
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('未完成登录，可重新尝试。'), findsOneWidget);
+      expect(find.text('校园账号登录成功'), findsNothing);
+      expect(find.byType(SnackBar), findsOneWidget);
+
+      await tester.tap(loginRow);
+      await tester.pump();
+      expect(platform.views, hasLength(2));
+      platform.views.last.visit('https://cas.bucm.edu.cn/cas/login');
+      await tester.pumpAndSettle();
+      expect(find.byType(CampusLoginPage), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+      expect(find.text('校园账号登录成功'), findsNothing);
+      expect(find.text('未完成登录，可重新尝试。'), findsNothing);
+      expect(tester.takeException(), isNull);
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );

@@ -5,7 +5,9 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
     ClassroomSchoolTab tab,
     InAppWebViewController web,
   ) async {
+    if (!mounted || !tabs.contains(tab)) return;
     tab.controller = web;
+    if (tab.readsStopped || tabs[active] != tab) return;
     if (needsCatalog) {
       // A retained view can have returned to an entry or
       // authentication page. Wait for a verified SPA
@@ -87,6 +89,9 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
         message = _liveCourseCenter
             ? '已阻止离开 HTTPS 直连课程中心的跳转。'
             : '已阻止非学校或非 HTTPS 跳转，请切换学校 WebVPN。';
+        if (bulk) {
+          importProgress.update(importIndex, ImportTaskStatus.failed, message);
+        }
       });
     }
     return allowed
@@ -95,6 +100,11 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
   }
 
   void onLoadStart(ClassroomSchoolTab tab, WebUri? url) {
+    if (tab.readsStopped &&
+        connectionPhase == ClassroomConnectionPhase.paused &&
+        !manualWeb) {
+      return;
+    }
     tab.advancing = false;
     tab.loadTimedOut = false;
     if (mounted && tabs.isNotEmpty && tabs[active] == tab) {
@@ -133,7 +143,6 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
     if (mounted && tabs.isNotEmpty && tabs[active] == tab) {
       tab.loadTimer?.cancel();
       tab.loadTimer = null;
-      tab.ccLoads = 0;
       if (tab.loadTimedOut || tab.readsStopped) return;
       if (loading) _updatePage(() => loading = false);
       scheduleRead(tab);
@@ -190,11 +199,33 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
   void onTrustFailure(ClassroomSchoolTab tab) {
     if (mounted && tabs.contains(tab) && tabs[active] == tab) {
       stopDocumentReads(tab);
+      tab.loadTimedOut = true;
       _updatePage(() {
         loading = false;
         busy = false;
         connectionPhase = ClassroomConnectionPhase.failed;
         message = '学校连接证书校验失败，已停止加载。';
+        if (bulk) {
+          importProgress.update(importIndex, ImportTaskStatus.failed, message);
+        }
+      });
+    }
+  }
+
+  void onGateError(ClassroomSchoolTab tab, Object error) {
+    if (mounted && tabs.contains(tab) && tabs[active] == tab) {
+      stopDocumentReads(tab);
+      tab.loadTimedOut = true;
+      _updatePage(() {
+        loading = false;
+        busy = false;
+        connectionPhase = ClassroomConnectionPhase.failed;
+        message = _liveCourseCenter
+            ? '官方课程中心初始化失败，可返回课程后重试。'
+            : '学校网页组件未能初始化，请点击继续导入或重新连接。';
+        if (bulk) {
+          importProgress.update(importIndex, ImportTaskStatus.failed, message);
+        }
       });
     }
   }
@@ -223,6 +254,7 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
         return;
       }
       stopDocumentReads(tab);
+      tab.loadTimedOut = true;
       _updatePage(() {
         loading = false;
         busy = false;
@@ -230,6 +262,9 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
         message = _liveCourseCenter
             ? '官方课程中心未能加载，可返回课程后重试。'
             : '学校页面未能加载，请检查网络或切换 WebVPN。';
+        if (bulk) {
+          importProgress.update(importIndex, ImportTaskStatus.failed, message);
+        }
       });
     }
   }

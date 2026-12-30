@@ -1,6 +1,80 @@
 # 当前验证概览
 
-更新：2026-12-28。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。本页保留当前进行中工作与0.67 与 0.66 公开版本验证记录，更早历史见[历史验证归档索引](#历史验证归档索引)与[归档总索引](archive/INDEX.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2026-12-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。本页保留当前进行中工作与0.67 与 0.66 公开版本验证记录，更早历史见[历史验证归档索引](#历史验证归档索引)与[归档总索引](archive/INDEX.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+
+## 校园登录专项文档
+
+2026-12-30。以 `70e7d53` 的集成实现为依据，核对登录协调、前台补登、教务授权、原业务恢复与退出清理，整理[技术指南](CAMPUS_LOGIN.md)。将 R0–R7、同类项目对照、历史会话样本和离线实验汇入[调研与技术决策](research/CAMPUS_LOGIN_RESEARCH.md)。仅维护文档，未重新运行应用、访问设备或学校。既有 S3 现场未验项保持不变。
+
+## 校园登录 V2 计划切换
+
+2026-12-30 [S1](DEVELOPMENT_PLAN.md#s1-主线整合与能力确认) 开工。GitHub 分支引用与本地比对一致。共同祖先 `0b53669`，`git rev-list --left-right --count 4c1f82e...9659179` 为 26 / 60。两侧相对祖先的改动有 32 个共同路径，含 12 个生产文件。Orca 独立工作树起点为 `9659179`。未提供 Stitch Loop 查询工具，云端建议及分析基线待复核。
+
+| 对照项 | 主线现有能力 | S1 处理与验收边界 |
+|---|---|---|
+| 登录与加密保存 | 原生表单、短信分步提示、Keystore | 保留主线提示与验证条件，整合单一登录流程、取消保护和已验证保存的队列处理 |
+| 补登与教务 | 默认关闭的独立授权、撤销及账号绑定 | 按用户决定保留，叠加同一凭据跨业务单次占用。通用登录、课表、设置、WebVPN 和直播零读取，教务不自动查成绩等数据 |
+| 课表和设置退出 | 手动刷新、退出清理并保留离线课表 | 复用主线，回跳后由本人再次刷新，退出后旧回执无效 |
+| 录播目录 | 页面读取限时、通知合并 | 对齐直连入口、失败分类、原课程恢复与权限复验，保留已有超时保护 |
+| 直播 | 课堂专用 HTTPS 认证、场次恢复和媒体白名单 | 保留主线手动认证及播放边界，避免录播路径覆盖 |
+| 图书馆 | 预约与取消、查单、座位图 | 整合会话复用与前台恢复，写操作中断仅查单，保持主线座位图 |
+
+以上为整合决策，回归结果分项记录。来源分支 P4.2 仅有短期同入口样本，P4.3 通用登录后图书馆多一次点击、教务反向未判定、录播首次自动导入仅单次成功。保留这些限制，不重启原生落盘实验或接入登录成功显式 flush。
+
+### S1 登录凭据与教务
+
+2026-12-30，在 `b74e6cd` 上整合 `4c1f82e` 的登录业务及界面。保留主线的教务授权、短信分步反馈及直播手动登录。验证提交后撤销教务授权时，旧确认不能解除暂停。会话失效可返回重新登录，普通错误可在页内重试。
+
+- `python scripts/check.py --changed --base origin/main --dry-run` 提示跨模块影响。按[测试说明](TESTING.md)单跑 CredentialRecoveryTest、test_teaching_consent.py、test_debug_flows.py、campus-sms-test.cjs 通过。Android 36 与本机匹配的 Flutter embedding 下，四个原生凭据及授权类通过 javac 编译。未运行 Android 设备测试。
+- `mobile` 下 `flutter analyze --no-pub` 通过。Flutter 合成测试覆盖 campus_login_contract、campus_login_native、campus_login_save_queue、teaching_recovery、teaching_consent_settings、三项教务页面、schedule_import、classroom_live_entry、library_seat_queries 和 classroom_recovery_page。首轮 254 通过、38 失败均在 campus_login_native。并发测试未等登录路由入场就取上下文，修正测试等待后该文件 62 项全部通过。Antigravity 另验 settings 与 campus_login_forms 共 51 项通过。
+- 本项未实测学校、Android Keystore 或设备，不推断会话时长。文档起点 `b74e6cd` 远端检查通过，仅代表该次文档提交。
+
+### S1 图书馆复用与查单
+
+2026-12-30，起点 `530c6a4`。对照 `4c1f82e`，整合图书馆认证挑战分类、前台恢复和中断查单。保留主线高对比度座位图及其回归，不重试预约或取消写入。
+
+- `python scripts/prepare_flutter.py` 同步公共资产，`python scripts/check.py --changed --base HEAD --dry-run` 复核影响范围。Node 运行 `library-seat-read-test.cjs` 9 项、`library-seat-write-test.cjs` 12 项通过。
+- Antigravity 在 `mobile` 运行 Flutter 合成测试 library_seat_queries、library_seat_reuse、library_seat_navigation、restricted_webview，回执与日志均为 144 项通过。核对两个界面文件与来源一致，主线两项高对比度用例仍在。总协调执行 `flutter analyze --no-pub` 和文档检查通过。未启动设备或访问学校，未判定通用登录后的实际点击次数。
+
+### S1 课堂整合与阶段复核
+
+2026-12-30，课堂分项起点 `c15c35f`，比较基线 `9659179`。保留主线的读取次数限制、轮询合并、直取期间认证探测和直播专用手动认证。手选与自动直连统一从课堂 `/cc/` 进入，明确没有入口时复核当前页面后仅恢复一次。中断丢弃未完成分页，点播重验原课时权限。普通 HTML、JSON、403 或网络错误不当作登录失效。直播仍按四个节点逐跳检查 HTTPS、端口和路径。
+
+- Antigravity 运行 classroom_recovery_page、classroom_coordinator 和 classroom_live_entry，合成测试 67 项通过。总协调另验 ClassroomMediaTest 和课堂入口、目录、直取、桥接、直播及播放器脚本，均通过。未导入持久化实验、旧交接或研究材料。
+- 先执行 `python scripts/check.py --changed --base origin/main --dry-run`。共享原生凭据类触发全部主机检查，执行同一选择并指定本地 `--flutter`。本机报告 `report-d99760c7850040099d6c9946ac7f1fc2.json` 的 29 步退出码均为 0。工具测试 63 项、Java 5 组、Node 16 组、文档、资产、合成样例和 Flutter 静态分析通过。默认 Flutter 80 个测试文件，1,017 项通过、16 项跳过。开启 `CAMPUS_DIRECT_CATALOG=true` 的两文件专项 25 项通过。两组有重合，不相加。未执行截图采集，宿主不支持的着色器场景不计通过。
+- 本阶段 `b74e6cd` 文档 CI 通过。`530c6a4` 登录提交的 CI 在后续推送后取消；包含该项的 `c15c35f` 图书馆提交质量检查通过，双包预览跳过。收尾提交的独立分支同步及 CI 以其实际 SHA 和 GitHub 回执为准。当前会话无 Stitch Loop 查询接口，相关云端建议仍待复核。
+- 遗留体验问题和验证缺口包括通用登录后图书馆多一次点击、教务反向复用未判定、首次录播目录导入样本有限、正常重开和自然失效后的重复验证及等待情况未复核。仅记录，未进入 S2。未运行模拟器、真机或学校网络验收，未构建、安装或发布 APK，未验证跨天体验。
+
+### S2 日常登录体验
+
+2026-12-30。用户授权 S2、S3 连续执行，三阶段统一审核。起点 [S1 收尾 0729ff9](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52664712464) 的 quality 通过，dual-preview 跳过。仅图书馆发现需要改动的已知日常问题。DeepSeek Flash 只读核对其余路径，未发现其他可确认的普通缺陷。
+
+| 项目 | 正常路径及必要安全回归 | 本轮未覆盖 |
+|---|---|---|
+| S2-1 | 旧版在复用前检查已保存凭据，未保存时需多点一次。现在前台目录、座位读取遇认证挑战先复用 CAS，成功后自动恢复原读。合成用例确认未保存也能零点击、零凭据检查、不弹登录页。仅明确需要认证才查补登资格，无资格等待手动。教务复用只准备学期，录播进入目录。 | 真实跨业务会话、学校目录完整性 |
+| S2-2 | 复用期间只显示原进度条。单文档不重复探测，失败可重试，网络错误和禁止访问不触发补登。录播读取限时、保留原目录及恢复重试沿用现有实现。 | 首屏耗时及校方响应，未把 1–3 秒参考值视为实测 |
+| S2-3 | 合成凭据文件重新读盘仍保持暂停，重复确认和旧授权失效。仅授权的前台恢复提交一次，短信由本人完成，失败不循环。未改落盘策略。 | Android Keystore、进程重启及自然失效后的真实提示次数 |
+| S2-4 | 覆盖原录播任务和权限复验、图书馆短信后续读、预约和取消中断只查单。教务不自动查数据，课表保留回跳后再点刷新。退出、切页或后台中断复用后丢弃迟到结果。 | 真实短信应用切换、首次导入和自然跨天 |
+
+- Antigravity 在 mobile 下运行 library_seat_queries、library_seat_reuse、library_seat_navigation 与 restricted_webview，共 144 项通过。总协调复核差异及日志。运行 `python scripts/check.py --flow auth-recovery` 并指定本地 Flutter，静态分析通过，默认测试 251 项通过，目录直取专项 25 项通过。报告 `report-1f6b9ef882b04f5b89e674de15ada679.json`。各组不累加。
+- 单独执行 CredentialRecoveryTest、test_teaching_consent.py、campus-sms、classroom-entry、recording-api、图书馆读 9 项与写 12 项合成检查，均通过。未启动设备、访问学校或重启历史实验。当前没有 Stitch Loop 查询工具，云端建议待复核。
+
+### S3 集成检查与日常验收
+
+2026-12-30。应用源码为 `70e7d532c4cdf6e0967a34a71163b1482939c19b`，版本 0.67（27）。[该提交的 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52667613749) quality 通过，工作分支按规则跳过 dual-preview。收尾提交只更新文档，远端检查以其实际 SHA 为准。
+
+- 本机 `python scripts/check.py --all` 使用固定 Flutter SDK，报告 `report-41d25e2c68fa4fa59280fea08a6c4239.json` 共 29 步全部通过。含静态分析、文档、工具测试 63 项、Java 5 组、Node 16 组、图标与合成样例。Flutter 默认 80 文件共 1,017 项通过、16 项跳过。开启直取的两文件专项 25 项通过，不与默认结果累加。未将跳过的预览、宿主受限场景计入通过数。
+- 本机 Gradle 默认代理拒绝连接，改为临时离线配置后 Debug 成功，Release 的 AndroidX 依赖未能离线解析。仅在本轮临时 Gradle 配置使用 Windows 当前代理，按[双包流程](BUILD_VARIANTS.md#可复用的双包与只读核验)重新顺序构建。 两包均通过 `verify_apks.py`，正常包名 `cn.bucm.campus_schedule`，内嵌源码与上述 SHA 完全一致，签名匹配项目配置。Release 已执行 R8。模式、三种 ABI 的引擎、公开资产、许可、更新配置隔离和 ZIP 完整性检查通过。
+- 本地预览目录 `build/flutter-previews/70e7d532-053389124d5144a5b9f4c5d9e837cf79/`。同目录含 `build-metadata.json` 与 `SHA256SUMS.txt`。按 Windows 换行读取后重新计算，两包均匹配。未上传 APK，未改版，预览包没有正式更新配置。
+
+| 预览包 | 字节 | SHA-256 |
+|---|---:|---|
+| Debug | 185056769 | `793cb46113de2ffe70b486124a1f3a12885b1f23047dade7b7c0176c0db2ba08` |
+| Release | 71498432 | `7d1c2709934e49ae1d34f93696a49060aee46bed7d56900fc30935e77185f91d` |
+
+**现场未验。** 本轮没有设备或学校访问授权。未安装、未测试 Android Keystore、真实 WebView 会话、R8 下的 XLS 运行、媒体播放及实际网络耗时。单台物理手机正常包的首次登录、教务准备、图书馆免多点、课表导入后取得录播来源、关闭重开、短信切换、自然失效及独立环境退出清理均未覆盖。旧样本和合成测试不代替现场结论。
+
+建议日常使用 3–7 天，仅统计手输账密、短信验证、多余登录提示、长时间等待和恢复失败次数。五项均未观察，不能填零。不制造失效、不定时采样、不保留敏感数据。Stitch Loop 本次不可用，云端建议待复核。待用户统一审核，未转正常维护、未合入或发布。
 
 ## 当前总览
 
