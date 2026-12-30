@@ -12,6 +12,7 @@ import tempfile
 import time
 from urllib.parse import unquote
 import uuid
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -33,6 +34,61 @@ def changed_files(root, base):
     result |= paths('diff', '--name-only', '--no-renames', '-z', 'HEAD', '--')
     result |= paths('ls-files', '--others', '--exclude-standard', '-z')
     return sorted(result), ancestor
+
+
+def _is_version_only_manifest(old_text, new_text):
+    ns = '{http://schemas.android.com/apk/res/android}'
+    version_attrs = {ns + 'versionCode', ns + 'versionName'}
+    try:
+        old_root = ET.fromstring(old_text)
+        new_root = ET.fromstring(new_text)
+    except ET.ParseError:
+        return False
+    if old_root.tag != 'manifest' or new_root.tag != 'manifest' or list(old_root) or list(new_root):
+        return False
+    if (old_root.text or '').strip() != (new_root.text or '').strip():
+        return False
+    old_other = {k: v for k, v in old_root.attrib.items() if k not in version_attrs}
+    new_other = {k: v for k, v in new_root.attrib.items() if k not in version_attrs}
+    if old_other != new_other:
+        return False
+    version = new_root.get(ns + 'versionName') or ''
+    code = new_root.get(ns + 'versionCode') or ''
+    return bool(re.fullmatch(r'\d+\.\d+(?:\.\d+)?', version) and code.isdigit())
+
+
+def _is_version_only_pubspec(old_text, new_text):
+    old_lines = old_text.splitlines()
+    new_lines = new_text.splitlines()
+    if len(old_lines) != len(new_lines):
+        return False
+    version_line = re.compile(r'^version:\s+\d+\.\d+\.\d+\+\d+$')
+    diffs = [(o, n) for o, n in zip(old_lines, new_lines) if o != n]
+    return bool(diffs) and all(version_line.fullmatch(o) and version_line.fullmatch(n) for o, n in diffs)
+
+
+def version_only_files(root, base, paths, target=None):
+    """Identify manifest/pubspec edits that only bump version metadata; fail closed."""
+    candidates = {'AndroidManifest.xml': _is_version_only_manifest,
+                  'mobile/pubspec.yaml': _is_version_only_pubspec}
+    matched = set()
+    for path in paths:
+        checker = candidates.get(path)
+        if checker is None:
+            continue
+        try:
+            old_text = subprocess.check_output(
+                ['git', 'show', f'{base}:{path}'], cwd=root, stderr=subprocess.PIPE).decode('utf-8')
+            if target is None:
+                new_text = (root / path).read_text(encoding='utf-8')
+            else:
+                new_text = subprocess.check_output(
+                    ['git', 'show', f'{target}:{path}'], cwd=root, stderr=subprocess.PIPE).decode('utf-8')
+        except (OSError, UnicodeDecodeError, subprocess.CalledProcessError):
+            continue
+        if checker(old_text, new_text):
+            matched.add(path)
+    return matched
 
 
 def markdown_lines(text):
@@ -218,9 +274,10 @@ def main(argv=None):
     report = {'schema': 1, 'scope': 'synthetic-host-checks', 'status': 'failed'}
     try:
         paths, ancestor = changed_files(ROOT, args.base) if args.changed else (None, None)
+        version_only = version_only_files(ROOT, ancestor, paths) if args.changed else ()
         plan = (make_flow_plan(ROOT, args.flow, direct=args.direct_catalog) if args.flow else
                 make_plan(ROOT, modules=args.module or (), changed=paths, legacy=legacy,
-                          direct=args.direct_catalog, all_checks=args.all))
+                          direct=args.direct_catalog, all_checks=args.all, version_only=version_only))
         flutter = args.flutter or shutil.which('flutter') or str(ROOT / 'build/toolchain/flutter/bin' / ('flutter.bat' if os.name == 'nt' else 'flutter'))
         report.update({'legacy': legacy, 'flow': args.flow, 'mergeBase': ancestor, 'changed': paths, 'plan': asdict(plan)})
         print(json.dumps({'legacy': legacy, 'changed': paths, 'mergeBase': ancestor,

@@ -13,7 +13,9 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts import check
-from scripts.check_plan import Plan, make_plan
+from scripts.check_plan import Plan, is_doc_asset, make_plan
+
+ZERO_SHA = '0' * 40
 
 
 def sha(value):
@@ -33,21 +35,39 @@ def policy(event_name, event, source_sha):
     ref = event.get('ref', '')
     if not (ref == 'refs/heads/main' or ref.startswith('refs/heads/codex/')):
         raise ValueError('CI accepts main/codex branches, not tags or unknown refs.')
-    mode = 'full' if ref == 'refs/heads/main' or ref.startswith('refs/heads/codex/release/') else 'changed'
-    preview = mode == 'full'
     if event_name == 'workflow_dispatch':
         profile = event.get('inputs', {}).get('profile', 'changed')
         if profile not in ('changed', 'full', 'preview'):
             raise ValueError('Unknown dispatch profile.')
         mode, preview = ('changed' if profile == 'changed' else 'full'), profile == 'preview'
+        return {'sourceSha': source_sha, 'base': 'origin/main' if mode == 'changed' else None,
+                'mode': mode, 'preview': preview}
+    if ref == 'refs/heads/main':
+        before = event.get('before', '')
+        if isinstance(before, str) and re.fullmatch(r'[0-9a-f]{40}', before) and before != ZERO_SHA:
+            return {'sourceSha': source_sha, 'base': before, 'mode': 'main', 'preview': False}
+        return {'sourceSha': source_sha, 'base': None, 'mode': 'full', 'preview': False}
+    if ref.startswith('refs/heads/codex/release/'):
+        return {'sourceSha': source_sha, 'base': None, 'mode': 'full', 'preview': True}
     # Compare the whole branch, not only the last push: prior checks may have
     # been cancelled by concurrency, including the first push of a new branch.
-    return {'sourceSha': source_sha, 'base': 'origin/main' if mode == 'changed' else None,
-            'mode': mode, 'preview': preview}
+    return {'sourceSha': source_sha, 'base': 'origin/main', 'mode': 'changed', 'preview': False}
 
 
 def head(root):
     return sha(subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip())
+
+
+def _is_ancestor(root, older, newer):
+    result = subprocess.run(['git', 'merge-base', '--is-ancestor', older, newer],
+                            cwd=root, stderr=subprocess.DEVNULL)
+    return result.returncode == 0
+
+
+def _diff_paths(root, older, newer):
+    value = subprocess.check_output(
+        ['git', 'diff', '--name-only', '--no-renames', '-z', older, newer, '--'], cwd=root)
+    return sorted({p.decode('utf-8') for p in value.split(b'\0') if p})
 
 
 def materialize(root, selected):
@@ -57,8 +77,22 @@ def materialize(root, selected):
         base = subprocess.check_output(['git', 'rev-parse', '--verify', '--end-of-options',
                                         selected['base'] + '^{commit}'], cwd=root, text=True).strip()
         selected = {**selected, 'base': sha(base)}
-        paths, _ = check.changed_files(root, selected['base'])
-        plan = make_plan(root, changed=paths)
+        paths, ancestor = check.changed_files(root, selected['base'])
+        version_only = check.version_only_files(root, ancestor, paths, target=selected['sourceSha'])
+        plan = make_plan(root, changed=paths, version_only=version_only)
+    elif selected['mode'] == 'main':
+        before = selected.get('base')
+        if before and _is_ancestor(root, before, selected['sourceSha']):
+            paths = _diff_paths(root, before, selected['sourceSha'])
+            if paths and all(is_doc_asset(p) for p in paths):
+                selected = {**selected, 'mode': 'changed', 'base': sha(before)}
+                plan = make_plan(root, changed=paths)
+            else:
+                selected = {**selected, 'mode': 'full', 'base': None}
+                plan = make_plan(root, all_checks=True)
+        else:
+            selected = {**selected, 'mode': 'full', 'base': None}
+            plan = make_plan(root, all_checks=True)
     else:
         plan = make_plan(root, all_checks=True)
     return {'schema': 1, 'scope': 'ci-host-selection', **selected,

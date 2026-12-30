@@ -8,8 +8,8 @@ import unittest
 from unittest.mock import patch
 
 from scripts import check
-from scripts.check_plan import (MODULES, DIRECT_TESTS, NODE_TESTS, affected_tests,
-                                dart_dependencies, flutter_files, make_plan, validate_inventory)
+from scripts.check_plan import (MODULES, DIRECT_TESTS, NODE_TESTS, L3_CHANNEL, L3_MEDIA, L3_XLS, L4_APK,
+                                affected_tests, dart_dependencies, flutter_files, make_plan, validate_inventory)
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / 'build/checks/tooling'
@@ -174,9 +174,45 @@ class SelectionTest(unittest.TestCase):
         self.assertNotIn('test/preview_capture_test.dart', all_plan.flutter)
 
     def test_document_only_changes_do_not_require_sdk(self):
-        plan = make_plan(ROOT, changed=['README.md', 'docs/TESTING.md'])
+        plan = make_plan(ROOT, changed=['README.md', 'docs/TESTING.md',
+                                        'docs/showcase/readme-hero-dark.svg',
+                                        'docs/showcase/today-light.png'])
         self.assertTrue(plan.docs)
         self.assertFalse(plan.java or plan.node or plan.flutter or plan.analyze)
+        fallback = make_plan(ROOT, changed=['docs/showcase/unexpected.txt'])
+        self.assertEqual(set(fallback.modules), set(MODULES))
+
+    def test_version_only_bump_selects_tooling_and_l4_without_l3(self):
+        plan = make_plan(ROOT, changed=['AndroidManifest.xml', 'mobile/pubspec.yaml', 'CHANGELOG.md'],
+                         version_only={'AndroidManifest.xml', 'mobile/pubspec.yaml'})
+        self.assertEqual(plan.modules, ['docs', 'tooling'])
+        self.assertFalse(plan.java or plan.node or plan.flutter or plan.analyze)
+        self.assertEqual(plan.required_manual, [L4_APK])
+        unverified = make_plan(ROOT, changed=['AndroidManifest.xml', 'mobile/pubspec.yaml'])
+        self.assertEqual(set(unverified.modules), set(MODULES))
+        self.assertEqual(set(unverified.required_manual), {L3_CHANNEL, L3_XLS, L3_MEDIA, L4_APK})
+
+    def test_android_l3_manual_notes_are_scoped_and_fail_closed(self):
+        channel = make_plan(ROOT, changed=['mobile/android/app/src/main/java/cn/bucm/campus_schedule/CampusCredentialStore.java'])
+        self.assertEqual(channel.required_manual, [L3_CHANNEL])
+        media = make_plan(ROOT, changed=['mobile/android/app/src/main/java/cn/bucm/campus_schedule/ClassroomPlayerGroup.java'])
+        self.assertEqual(media.required_manual, [L3_MEDIA])
+        xls = make_plan(ROOT, changed=['mobile/android/app/src/androidTest/java/cn/bucm/campus_schedule/ReleaseParserTest.java'])
+        self.assertEqual(xls.required_manual, [L3_XLS])
+        shared = make_plan(ROOT, changed=['mobile/android/app/proguard-rules.pro'])
+        self.assertEqual(set(shared.required_manual), {L3_CHANNEL, L3_XLS, L3_MEDIA, L4_APK})
+
+    def test_version_only_diff_checkers_fail_closed(self):
+        old_m = '<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:versionCode="27" android:versionName="0.67" />'
+        new_m = '<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:versionCode="28" android:versionName="0.68" />'
+        self.assertTrue(check._is_version_only_manifest(old_m, new_m))
+        self.assertFalse(check._is_version_only_manifest(old_m, new_m.replace('/>', 'package="x" />')))
+        self.assertFalse(check._is_version_only_manifest(old_m, new_m.replace('0.68', '0.68-beta')))
+        old_p = 'name: campus_schedule\nversion: 0.67.0+27\ndependencies:\n  flutter:\n    sdk: flutter\n'
+        new_p = 'name: campus_schedule\nversion: 0.68.0+28\ndependencies:\n  flutter:\n    sdk: flutter\n'
+        self.assertTrue(check._is_version_only_pubspec(old_p, new_p))
+        self.assertFalse(check._is_version_only_pubspec(old_p, new_p + '  http: ^1.0.0\n'))
+        self.assertFalse(check._is_version_only_pubspec(old_p, old_p))
 
     def test_empty_diff_and_tooling_do_not_invoke_flutter(self):
         plan = make_plan(ROOT, changed=[])
@@ -316,6 +352,31 @@ class GitScopeTest(unittest.TestCase):
             self.assertEqual(ancestor, base)
             with self.assertRaises(subprocess.CalledProcessError):
                 check.changed_files(root, '--not-a-real-ref')
+
+    def test_version_only_files_checks_git_diff_against_base(self):
+        with synthetic_directory() as folder:
+            root = Path(folder)
+            def git(*args):
+                return subprocess.check_output(['git', '-c', 'user.name=Synthetic',
+                    '-c', 'user.email=synthetic@example.invalid', *args], cwd=root, stderr=subprocess.STDOUT)
+            git('init', '-q')
+            (root / 'AndroidManifest.xml').write_text(
+                '<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:versionCode="27" android:versionName="0.67" />\n',
+                encoding='utf-8')
+            (root / 'mobile').mkdir()
+            (root / 'mobile/pubspec.yaml').write_text('name: campus_schedule\nversion: 0.67.0+27\n', encoding='utf-8')
+            git('add', '.')
+            git('commit', '-qm', 'base')
+            base = git('rev-parse', 'HEAD').decode().strip()
+            (root / 'AndroidManifest.xml').write_text(
+                '<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:versionCode="28" android:versionName="0.68" />\n',
+                encoding='utf-8')
+            (root / 'mobile/pubspec.yaml').write_text('name: campus_schedule\nversion: 0.68.0+28\n', encoding='utf-8')
+            self.assertEqual(check.version_only_files(root, base, ['AndroidManifest.xml', 'mobile/pubspec.yaml']),
+                             {'AndroidManifest.xml', 'mobile/pubspec.yaml'})
+            (root / 'mobile/pubspec.yaml').write_text('name: campus_schedule\nversion: 0.68.0+28\nextra: 1\n', encoding='utf-8')
+            self.assertEqual(check.version_only_files(root, base, ['AndroidManifest.xml', 'mobile/pubspec.yaml']),
+                             {'AndroidManifest.xml'})
 
 
 if __name__ == '__main__':
