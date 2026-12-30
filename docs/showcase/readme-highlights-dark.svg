@@ -1,4 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 132" width="1200" height="132" role="img" aria-label="小杏er 当前版本与实测指标摘要">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 132" width="1200" height="132" role="img" aria-label="小杏er v0.68 候选（未发布）版本状态与历史实测性能指标摘要">
+  <title>小杏er v0.68 候选（未发布）版本状态与历史实测性能指标摘要</title>
+  <desc>当前源码为小杏er v0.68 候选（版本码 28，尚未公开发布），最新公开版仍为 v0.67（版本码 27）；右侧展示 v0.63 真机合成性能指标与 v0.66 模拟器直播同步指标。</desc>
   <defs>
     <linearGradient id="cardBg1" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#1E1715" />
@@ -21,24 +23,24 @@
   <g font-family="'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
     <rect x="8" y="8" width="287" height="116" rx="20" fill="url(#cardBg1)" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="1" />
     <rect x="30" y="24" width="22" height="4" rx="2" fill="#E08663" />
-    <text x="60" y="29.5" font-size="10.5" font-weight="600" letter-spacing="1.0" fill="#B8988C">RELEASE</text>
-    <text x="30" y="68" font-size="30" font-weight="700" fill="#F4F6FA">v0.67</text>
-    <text x="30" y="92" font-size="12.5" font-weight="600" fill="#DCE2EC">最新公开预发布 · code 27</text>
-    <text x="30" y="110" font-size="11" font-weight="400" fill="#95A0B0">CNB + GitHub 双源 · P-256 签名更新</text>
+    <text x="60" y="29.5" font-size="10.5" font-weight="600" letter-spacing="1.0" fill="#B8988C">RELEASE CANDIDATE</text>
+    <text x="30" y="68" font-size="30" font-weight="700" fill="#F4F6FA">v0.68 候选</text>
+    <text x="30" y="92" font-size="12.5" font-weight="600" fill="#DCE2EC">当前源码候选 · code 28（未发布）</text>
+    <text x="30" y="110" font-size="11" font-weight="400" fill="#95A0B0">公开版仍为 v0.67（27）· 双源更新</text>
 
     <rect x="307" y="8" width="287" height="116" rx="20" fill="url(#cardBg2)" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="1" />
     <rect x="329" y="24" width="22" height="4" rx="2" fill="#6BA4FF" />
     <text x="359" y="29.5" font-size="10.5" font-weight="600" letter-spacing="1.0" fill="#89A2C7">120 HZ GPU</text>
     <text x="329" y="68" font-size="30" font-weight="700" fill="#F4F6FA">192 MHz</text>
     <text x="329" y="92" font-size="12.5" font-weight="600" fill="#DCE2EC">真机稳态背景 GPU 均频</text>
-    <text x="329" y="110" font-size="11" font-weight="400" fill="#95A0B0">较优化前 827–1,004 MHz 显著回落</text>
+    <text x="329" y="110" font-size="11" font-weight="400" fill="#95A0B0">0.63 实测 · 原 827–1,004 MHz</text>
 
     <rect x="606" y="8" width="287" height="116" rx="20" fill="url(#cardBg3)" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="1" />
     <rect x="628" y="24" width="22" height="4" rx="2" fill="#5EE0A8" />
     <text x="658" y="29.5" font-size="10.5" font-weight="600" letter-spacing="1.0" fill="#84B39E">COLD START PSS</text>
     <text x="628" y="68" font-size="30" font-weight="700" fill="#F4F6FA">171.4 MiB</text>
     <text x="628" y="92" font-size="12.5" font-weight="600" fill="#DCE2EC">真机冷启动总内存占用</text>
-    <text x="628" y="110" font-size="11" font-weight="400" fill="#95A0B0">WebView 延后初始化（原 223.5 MiB）</text>
+    <text x="628" y="110" font-size="11" font-weight="400" fill="#95A0B0">0.63 延后 WebView · 原 223.5 MiB</text>
 
     <rect x="905" y="8" width="287" height="116" rx="20" fill="url(#cardBg4)" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="1" />
     <rect x="927" y="24" width="22" height="4" rx="2" fill="#A78BFA" />

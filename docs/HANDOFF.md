@@ -6,7 +6,7 @@
 
 ## Git 与现场
 
-候选分支 `codex/release/0.68` 基于 `main@a79be8f`，冻结于 `aed895c24d9e3aaefa498e25e43cff765493bb87`。集成分支 `zhihaorao8-web/docs-0.68-candidate` 在候选之上补录验收证据（`459ad80`）及项目文档。核验本地安装包须指向冻结源码。PR、合并提交和主线 CI 状态以 GitHub 实际回执为准。
+候选分支 `codex/release/0.68` 基于 `main@a79be8f`，冻结于 `aed895c24d9e3aaefa498e25e43cff765493bb87`。集成分支 `zhihaorao8-web/docs-0.68-candidate` 在候选之上补录验收证据（`459ad80`）、项目文档、README 徽标和四份展示图。核验本地安装包须指向冻结源码。合入记录见 [PR #51](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/51)，主线 CI 以实际合并提交为准。
 
 ## 成果与决策
 
