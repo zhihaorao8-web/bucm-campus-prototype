@@ -8,7 +8,12 @@
 
 - 基线全量宿主检查、quality 和 dual-preview 通过。已核对 0.67 四份附件的大小和摘要，CNB 两条线上清单均与留存文件一致，验签通过，序号均为 4。未改动公开附件或清单。
 - 调整版本后本地 `scripts/check.py --all` 通过。静态分析无问题，工具测试 63 项、Java 5 组、Node 16 组通过。Flutter 默认 1,017 项通过、16 项跳过，直取专项 25 项通过，分组不累加。报告 `report-99b59f46fb5745fda2f928b736c6d89d.json`。
-- 候选提交 CI、隔离 Android 专项、正式配置双包核验与同类型覆盖升级需按精确源码另行记录。暂缓真机登录、短信切换、关闭重开及自然失效恢复，未验证真实学校链路。Stitch Loop 暂无只读查询工具，待复核。
+- 冻结提交 `aed895c24d9e3aaefa498e25e43cff765493bb87` 已推送，[精确 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52701649752) 的 quality 和 dual-preview 均通过。CI 预览包未用作候选附件。
+- 全新离线 Android 16 x86_64 模拟器执行 `school_adapter_test.dart`，开启隔离退出用例，4 项通过。覆盖方法通道、Keystore 跨业务占用与确认、撤销和清理、合成 WebView 表单以及课表解析。首次启动 Gradle 时临时代理参数中的竖线被 Windows 批处理解释为管道，移除该参数后通过，未修改构建配置。
+- 首次原生媒体测试中模拟器进程崩溃，ADB 中断，无有效结论。切换至宿主 GPU 并关闭模拟器 Vulkan 后，`check_native_media.py --offline` 复验 16/16 通过，报告 `build/native-media-summary.json`。重新生成 Release 配置，隔离 `connectedReleaseAndroidTest` 通过合成二进制 XLS 的教师、周次及节次断言（1/1）。均未使用真实学校数据。
+- 隔离测试后在干净候选提交执行 `build_flutter_previews.ps1 -Kind release`，顺序重建正常包名 `cn.bucm.campus_schedule` 的 Debug 和 Release。构建前后核对 CI。版本、源码标识、0.67 兼容证书、三种 ABI 引擎、正式更新配置、许可及公开资产、测试素材排除、ZIP 和 SHA-256 均通过。原件目录 `build/flutter-previews/aed895c2-630d4a8126084aa89ac48b4e6327ba40/`，见[附件摘要](releases/0.68.md#本地候选附件)。
+- 两次从空白安装状态分别安装经核验的 0.67 同类型原包，设置深色偏好，再用 `adb install -r` 原地升级到 0.68。两组安装前后均校验版本和设备 APK 摘要，首次安装时间与深色设置保留。项目信息显示 0.68，只有 Debug 显示测试诊断入口。模拟器已关闭。
+- 暂缓真机登录、短信切换、关闭重开及自然失效恢复。未访问学校，未验证物理设备或应用内在线下载升级。Stitch Loop 暂无只读查询工具，待复核。候选尚未合入或发布，未签发新清单。
 
 ## 文档管理与知识沉淀规范优化
 
