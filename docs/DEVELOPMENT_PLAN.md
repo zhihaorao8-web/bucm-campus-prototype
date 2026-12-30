@@ -2,6 +2,10 @@
 
 更新：2026-12-30。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
+## 课程成绩查询骨架屏
+
+基于 `58083c0`，已在独立页和底栏入口接入本人手动查询时的流光骨架屏，保留取消和学校页面入口，减少动画时静态显示。连接、登录、其他教务查询和数据处理不变。见[合成验证与待验项](STATUS.md#课程成绩查询骨架屏)，待用户审核。
+
 ## 0.68 发布
 
 [小杏er 0.68](releases/0.68.md) 已公开预发布。双包和序号 5 清单已上线，正常版完成模拟器应用内升级。详见[发布验证](STATUS.md#068-发布验证)。

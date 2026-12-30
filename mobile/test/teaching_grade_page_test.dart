@@ -25,6 +25,7 @@ import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'package:campus_schedule/ui/common/school_loading_view.dart';
 import 'package:campus_schedule/ui/teaching/teaching_exam_page.dart';
 import 'package:campus_schedule/ui/teaching/teaching_grade_page.dart';
+import 'package:campus_schedule/ui/teaching/teaching_grade_skeleton.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -598,7 +599,16 @@ void main() {
       await tester.pump();
 
       expect(session.queryCalls, ['']);
-      expect(find.text('正在查询全部学期课程成绩'), findsOneWidget);
+      expect(find.byType(SchoolPageLoadingView), findsNothing);
+      expect(find.text('全部学期课程成绩'), findsOneWidget);
+      expect(find.text('正在读取…'), findsOneWidget);
+      expect(find.text('本次筛选：全部学期'), findsOneWidget);
+      expect(find.bySemanticsLabel('正在查询全部学期课程成绩'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('teaching-grade-skeleton-0')),
+        findsOneWidget,
+      );
+      expect(find.text('取消查询'), findsOneWidget);
       expect(tester.widget<AppActionButton>(queryButton).onPressed, isNull);
       final routeMenu = find.byKey(const ValueKey('teaching-grade-route-menu'));
       expect(tester.widget<InkWell>(routeMenu).onTap, isNull);
@@ -1935,6 +1945,489 @@ void main() {
       await tester.pumpAndSettle();
       expect(factoryCalls, 3);
 
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'grade query skeleton shows shimmer on shapes only, aligns with real card, supports cancel and cleans up on completion',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      late _FakeTeachingGradeSession session;
+      Completer<void>? queryGate;
+
+      await tester.pumpWidget(
+        _wrapPage(
+          TeachingGradePage(
+            sessionFactory: () {
+              session = _FakeTeachingGradeSession()
+                ..onConnect = (_) async {
+                  session.emit(
+                    status: TeachingQueryStatus.ready,
+                    terms: const ['', '2026-2027-1'],
+                    selectedTerm: '',
+                  );
+                }
+                ..onQuery = (_) async {
+                  await queryGate?.future;
+                };
+              return session;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      queryGate = Completer<void>();
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-grade-query-button')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.byType(SchoolPageLoadingView), findsNothing);
+      expect(find.byType(TeachingGradeSkeletonScope), findsOneWidget);
+      final skeleton0 = find.byKey(const ValueKey('teaching-grade-skeleton-0'));
+      expect(skeleton0, findsOneWidget);
+      final slotRect = tester.getRect(skeleton0);
+
+      // Single region semantics announcement; decorative skeleton cards stay excluded.
+      expect(find.bySemanticsLabel('正在查询全部学期课程成绩'), findsOneWidget);
+      expect(
+        find.descendant(of: skeleton0, matching: find.byType(ExcludeSemantics)),
+        findsWidgets,
+      );
+
+      // Cancel and official fallback remain reachable with >= 48dp touch height.
+      final cancelButton = find.byKey(const ValueKey('teaching-grade-cancel'));
+      final officialButton = find.byKey(
+        const ValueKey('teaching-grade-open-official'),
+      );
+      expect(find.text('取消查询'), findsOneWidget);
+      expect(tester.getSize(cancelButton).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(officialButton).height, greaterThanOrEqualTo(48));
+
+      // Shimmer wraps only placeholder shape groups inside the card, never QuietCard itself.
+      final masks = find.descendant(
+        of: skeleton0,
+        matching: find.byType(ShaderMask),
+      );
+      expect(masks, findsNWidgets(3));
+      expect(
+        find.ancestor(
+          of: find.descendant(of: skeleton0, matching: find.byType(QuietCard)),
+          matching: find.byType(ShaderMask),
+        ),
+        findsNothing,
+      );
+      expect(
+        tester.widget<ShaderMask>(masks.first).blendMode,
+        BlendMode.srcATop,
+      );
+
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.getRect(skeleton0), slotRect);
+
+      // Completing the query replaces skeletons cleanly at the exact same slot.
+      session.emit(
+        status: TeachingQueryStatus.results,
+        selectedTerm: '',
+        records: _sampleGrades,
+      );
+      queryGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(skeleton0, findsNothing);
+      expect(find.byType(TeachingGradeSkeletonScope), findsNothing);
+      final card0 = find.byKey(const ValueKey('teaching-grade-card-0'));
+      expect(card0, findsOneWidget);
+      final cardRect = tester.getRect(card0);
+      expect((slotRect.top - cardRect.top).abs(), lessThan(2));
+      expect(slotRect.width, cardRect.width);
+
+      // Re-querying and tapping 取消查询 cancels cleanly and disposes shimmer.
+      queryGate = Completer<void>();
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-grade-query-button')),
+      );
+      await tester.pump();
+      expect(skeleton0, findsOneWidget);
+      await tester.tap(cancelButton);
+      await tester.pump();
+      queryGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(session.cancelCalls, 1);
+      expect(skeleton0, findsNothing);
+      expect(
+        find.byKey(const ValueKey('teaching-grade-idle-card')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'grade query skeleton respects reduced motion and TickerMode disabling',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      // 1. Reduced motion: static placeholders with zero ShaderMask.
+      late _FakeTeachingGradeSession reducedSession;
+      final reducedGate = Completer<void>();
+      await tester.pumpWidget(
+        _wrapPage(
+          TeachingGradePage(
+            sessionFactory: () {
+              reducedSession = _FakeTeachingGradeSession()
+                ..onConnect = (_) async {
+                  reducedSession.emit(
+                    status: TeachingQueryStatus.ready,
+                    terms: const ['2026-2027-1'],
+                    selectedTerm: '2026-2027-1',
+                  );
+                }
+                ..onQuery = (_) async => reducedGate.future;
+              return reducedSession;
+            },
+          ),
+          reduceMotion: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-grade-query-button')),
+      );
+      await tester.pumpAndSettle();
+
+      final skeleton0 = find.byKey(const ValueKey('teaching-grade-skeleton-0'));
+      expect(skeleton0, findsOneWidget);
+      expect(find.bySemanticsLabel('正在查询 2026-2027-1 课程成绩'), findsOneWidget);
+      expect(
+        find.descendant(of: skeleton0, matching: find.byType(ShaderMask)),
+        findsNothing,
+      );
+      reducedGate.complete();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+
+      // 2. TickerMode toggle: disabling TickerMode stops shimmer immediately.
+      final tickerEnabled = ValueNotifier<bool>(true);
+      addTearDown(tickerEnabled.dispose);
+      late _FakeTeachingGradeSession tickerSession;
+      final tickerGate = Completer<void>();
+      await tester.pumpWidget(
+        _wrapPage(
+          ValueListenableBuilder<bool>(
+            valueListenable: tickerEnabled,
+            builder: (_, enabled, child) =>
+                TickerMode(enabled: enabled, child: child!),
+            child: TeachingGradePage(
+              sessionFactory: () {
+                tickerSession = _FakeTeachingGradeSession()
+                  ..onConnect = (_) async {
+                    tickerSession.emit(
+                      status: TeachingQueryStatus.ready,
+                      terms: const ['', '2026-2027-1'],
+                      selectedTerm: '',
+                    );
+                  }
+                  ..onQuery = (_) async => tickerGate.future;
+                return tickerSession;
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-grade-query-button')),
+      );
+      await tester.pump();
+      expect(
+        find.descendant(of: skeleton0, matching: find.byType(ShaderMask)),
+        findsWidgets,
+      );
+
+      tickerEnabled.value = false;
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: skeleton0, matching: find.byType(ShaderMask)),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+      tickerGate.complete();
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'grade query skeleton adapts to 320dp narrow screen, 2.0x large text, dark mode shimmer and high contrast',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      late _FakeTeachingGradeSession session;
+      final queryGate = Completer<void>();
+      await tester.pumpWidget(
+        _wrapPage(
+          TeachingGradePage(
+            sessionFactory: () {
+              session = _FakeTeachingGradeSession()
+                ..onConnect = (_) async {
+                  session.emit(
+                    status: TeachingQueryStatus.ready,
+                    terms: const ['', '2026-2027-1'],
+                    selectedTerm: '',
+                  );
+                }
+                ..onQuery = (_) async => queryGate.future;
+              return session;
+            },
+          ),
+          dark: true,
+          scale: 2.0,
+          highContrast: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final queryButton = find.byKey(
+        const ValueKey('teaching-grade-query-button'),
+      );
+      await tester.ensureVisible(queryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(queryButton);
+      await tester.pump();
+      // Continuous shimmer prevents pumpAndSettle; advance enough frames for
+      // the top-bar entrance animation to finish before measuring slot geometry.
+      for (var i = 0; i < 100; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+
+      final skeleton0 = find.byKey(const ValueKey('teaching-grade-skeleton-0'));
+      expect(skeleton0, findsOneWidget);
+      final skeletonWidget = tester.widget<TeachingGradeSkeletonCard>(
+        skeleton0,
+      );
+      expect(skeletonWidget.stacked, isTrue);
+      expect(skeletonWidget.highContrast, isTrue);
+
+      final darkMasks = find.descendant(
+        of: skeleton0,
+        matching: find.byType(ShaderMask),
+      );
+      expect(darkMasks, findsNWidgets(3));
+      expect(
+        tester.widget<ShaderMask>(darkMasks.first).blendMode,
+        BlendMode.dstIn,
+      );
+
+      final cancelButton = find.byKey(const ValueKey('teaching-grade-cancel'));
+      final officialButton = find.byKey(
+        const ValueKey('teaching-grade-open-official'),
+      );
+      expect(
+        find.descendant(of: queryButton, matching: find.text('查询中')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: cancelButton, matching: find.text('取消')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: officialButton, matching: find.text('学校页面')),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSemantics(cancelButton).getSemanticsData().label,
+        contains('取消查询'),
+      );
+      expect(
+        tester.getSemantics(officialButton).getSemanticsData().label,
+        contains('打开学校页面'),
+      );
+      expect(tester.getSize(cancelButton).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(officialButton).height, greaterThanOrEqualTo(48));
+      expect(
+        (tester.getCenter(cancelButton).dy -
+                tester.getCenter(officialButton).dy)
+            .abs(),
+        lessThan(2),
+      );
+
+      final slotRect = tester.getRect(skeleton0);
+      session.emit(
+        status: TeachingQueryStatus.results,
+        selectedTerm: '',
+        records: [_sampleGrades.first],
+      );
+      queryGate.complete();
+      await tester.pumpAndSettle();
+
+      final card0 = find.byKey(const ValueKey('teaching-grade-card-0'));
+      final cardRect = tester.getRect(card0);
+      expect((slotRect.top - cardRect.top).abs(), lessThan(2));
+      expect(slotRect.width, cardRect.width);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'grade query skeleton keeps full labels at 320dp 1.5x text scale',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      late _FakeTeachingGradeSession session;
+      final queryGate = Completer<void>();
+      await tester.pumpWidget(
+        _wrapPage(
+          TeachingGradePage(
+            sessionFactory: () {
+              session = _FakeTeachingGradeSession()
+                ..onConnect = (_) async {
+                  session.emit(
+                    status: TeachingQueryStatus.ready,
+                    terms: const ['', '2026-2027-1'],
+                    selectedTerm: '',
+                  );
+                }
+                ..onQuery = (_) async => queryGate.future;
+              return session;
+            },
+          ),
+          scale: 1.5,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final queryButton = find.byKey(
+        const ValueKey('teaching-grade-query-button'),
+      );
+      await tester.ensureVisible(queryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(queryButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(
+        find.descendant(of: queryButton, matching: find.text('正在查询课程成绩')),
+        findsOneWidget,
+      );
+      expect(find.text('取消查询'), findsOneWidget);
+      expect(find.text('打开学校页面'), findsOneWidget);
+
+      queryGate.complete();
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'embedded pinned grade tab keeps SchoolPageLoadingView on connect, shows skeleton on manual query and disposes cleanly on tab leave',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 960);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      Completer<void>? connectGate;
+      Completer<void>? queryGate;
+      final sessions = <_FakeTeachingGradeSession>[];
+      final appearanceRepo = MemoryAppearanceRepository(
+        const AppearanceSettings(
+          swipePages: true,
+          pinnedDockFeature: PinnedDockFeature.grade,
+        ),
+      );
+
+      await tester.pumpWidget(
+        wrapPinnedShell(
+          AppShell(
+            teachingGradeSessionFactory: () {
+              final session = _FakeTeachingGradeSession();
+              session.onConnect = (_) async {
+                await connectGate?.future;
+              };
+              session.onQuery = (_) async {
+                await queryGate?.future;
+              };
+              sessions.add(session);
+              return session;
+            },
+          ),
+          appearanceRepo: appearanceRepo,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('teaching-grade-idle-card')),
+        findsOneWidget,
+      );
+
+      // Connect still uses SchoolPageLoadingView, never skeleton cards.
+      connectGate = Completer<void>();
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-grade-connect-button')),
+      );
+      await tester.pump();
+      expect(find.byType(SchoolPageLoadingView), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('teaching-grade-skeleton-0')),
+        findsNothing,
+      );
+
+      sessions.single.emit(
+        status: TeachingQueryStatus.ready,
+        terms: const ['', '2026-2027-1'],
+        selectedTerm: '',
+      );
+      connectGate.complete();
+      await tester.pumpAndSettle();
+
+      // Manual query shows skeleton list with cancel + open-official actions.
+      queryGate = Completer<void>();
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-grade-query-button')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.byType(SchoolPageLoadingView), findsNothing);
+      expect(
+        find.byKey(const ValueKey('teaching-grade-skeleton-0')),
+        findsOneWidget,
+      );
+      expect(find.text('取消查询'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('teaching-grade-open-official')),
+        findsOneWidget,
+      );
+
+      // Switching away mid-query disposes session and skeleton animation cleanly.
+      await tester.tap(find.byKey(const ValueKey('tab-3')));
+      await tester.pumpAndSettle();
+      expect(sessions.single.disposed, isTrue);
+      expect(find.byType(TeachingGradeSkeletonScope), findsNothing);
+      queryGate.complete();
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

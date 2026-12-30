@@ -67,6 +67,13 @@ typedef TeachingQuerySliverResultsBuilder<T> =
       required AppVisualPolicy policy,
     });
 
+typedef TeachingQuerySliverLoadingBuilder =
+    TeachingQuerySliverResults Function(
+      BuildContext context, {
+      required String selectedTerm,
+      required AppVisualPolicy policy,
+    });
+
 /// Custom status notice returned by [TeachingQueryStatusNoticeBuilder].
 class TeachingQueryCustomNotice {
   const TeachingQueryCustomNotice({
@@ -896,6 +903,7 @@ class TeachingQueryView<T, S extends TeachingQuerySession<T>>
     this.resultsShowOfficialAction,
     this.resultsBuilder,
     this.sliverResultsBuilder,
+    this.sliverQueryLoadingBuilder,
     this.embedded = false,
     this.active = true,
     this.scrollController,
@@ -919,6 +927,7 @@ class TeachingQueryView<T, S extends TeachingQuerySession<T>>
   final bool Function(TeachingQueryResult<T> result)? resultsShowOfficialAction;
   final TeachingQueryResultsBuilder<T>? resultsBuilder;
   final TeachingQuerySliverResultsBuilder<T>? sliverResultsBuilder;
+  final TeachingQuerySliverLoadingBuilder? sliverQueryLoadingBuilder;
   final bool embedded;
   final bool active;
   final ScrollController? scrollController;
@@ -1580,6 +1589,16 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     final canQuery = interactive && _query.canQuery;
     final canSwitchTarget = _canSwitchTargetNow;
     final compact = _hasSubmittedQuery;
+    final sliverQueryLoadingBuilder = widget.sliverQueryLoadingBuilder;
+    final useSliverQueryLoading =
+        status == TeachingQueryStatus.loading &&
+        _querying &&
+        _selectedTerm != null &&
+        sliverQueryLoadingBuilder != null;
+    final compactQueryLoading =
+        useSliverQueryLoading &&
+        MediaQuery.sizeOf(context).width <= 360 &&
+        MediaQuery.textScalerOf(context).scale(1.0) >= 1.75;
 
     final controlsAndStatus = Column(
       mainAxisSize: MainAxisSize.min,
@@ -1591,20 +1610,58 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
           compact: compact,
           canPickTerm: canPickTerm,
           canQuery: canQuery,
+          compactQueryLabel: compactQueryLoading,
         ),
-        ..._buildStatusAndOfficialWidgets(
-          context,
-          status: status,
-          policy: policy,
-        ),
+        if (useSliverQueryLoading) ...[
+          const SizedBox(height: AppSpace.xs),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              TextButton(
+                key: keys.cancel,
+                onPressed: _cancel,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(AppLayout.minTap, AppLayout.minTap),
+                  padding: compactQueryLoading
+                      ? const EdgeInsets.symmetric(
+                          horizontal: AppSpace.sm,
+                          vertical: AppSpace.sm,
+                        )
+                      : null,
+                ),
+                child: Text(
+                  compactQueryLoading ? '取消' : '取消查询',
+                  semanticsLabel: compactQueryLoading ? '取消查询' : null,
+                ),
+              ),
+              _buildLowWeightOfficialButton(
+                context,
+                policy,
+                compactLabel: compactQueryLoading,
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.xs),
+        ] else
+          ..._buildStatusAndOfficialWidgets(
+            context,
+            status: status,
+            policy: policy,
+          ),
       ],
     );
 
     Widget? fillChild;
     Widget? contentSliver;
     final sliverResultsBuilder = widget.sliverResultsBuilder;
-    final sliverResults =
-        status == TeachingQueryStatus.results && sliverResultsBuilder != null
+    final sliverResults = useSliverQueryLoading
+        ? sliverQueryLoadingBuilder(
+            context,
+            selectedTerm: _selectedTerm!,
+            policy: policy,
+          )
+        : status == TeachingQueryStatus.results && sliverResultsBuilder != null
         ? sliverResultsBuilder(context, result: _query.result!, policy: policy)
         : null;
     if (sliverResults != null) {
@@ -1675,6 +1732,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     required bool compact,
     required bool canPickTerm,
     required bool canQuery,
+    bool compactQueryLabel = false,
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -1710,7 +1768,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
           final queryButton = AppActionButton(
             key: keys.queryButton,
             label: _querying
-                ? (stacked ? copy.queryingLabel : '查询中')
+                ? (stacked && !compactQueryLabel ? copy.queryingLabel : '查询中')
                 : copy.queryLabel,
             icon: AppIcons.search,
             prominent: true,
@@ -2082,8 +2140,9 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
 
   Widget _buildLowWeightOfficialButton(
     BuildContext context,
-    AppVisualPolicy policy,
-  ) {
+    AppVisualPolicy policy, {
+    bool compactLabel = false,
+  }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final disabled = _openingOfficial || _openingLogin;
@@ -2096,14 +2155,17 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       onPressed: disabled ? null : _openOfficialPage,
       style: TextButton.styleFrom(
         minimumSize: const Size(AppLayout.minTap, AppLayout.minTap),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.md,
+        padding: EdgeInsets.symmetric(
+          horizontal: compactLabel ? AppSpace.sm : AppSpace.md,
           vertical: AppSpace.sm,
         ),
         foregroundColor: fg,
       ),
       icon: AppIcon(AppIcons.globe, size: 16, color: fg),
-      label: const Text('打开学校页面'),
+      label: Text(
+        compactLabel ? '学校页面' : '打开学校页面',
+        semanticsLabel: compactLabel ? '打开学校页面' : null,
+      ),
     );
   }
 }

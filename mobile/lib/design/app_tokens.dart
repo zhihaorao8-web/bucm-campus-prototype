@@ -56,6 +56,7 @@ abstract final class AppMotion {
   static const libraryZoneHighlight = Duration(milliseconds: 560);
   static const title = Duration(milliseconds: 1350);
   static const wave = Duration(milliseconds: 2400);
+  static const shimmer = Duration(milliseconds: 1600);
   static const navigationCurve = Cubic(.23, 1, .32, 1);
   static const segmentCurve = Curves.easeOutCubic;
 }
@@ -80,6 +81,18 @@ abstract final class AppSurface {
   static const focusDark = Color(0xFF252F38);
   static const focusShadowLight = Color(0xFF75AFC2);
   static const dockDark = Color(0xFF282828);
+  static const skeletonLight = Color(0x1C000000);
+  static const skeletonDark = Color(0x26FFFFFF);
+  static const skeletonShimmerLight = <Color>[
+    Color(0x00FFFFFF),
+    Color(0x60FFFFFF),
+    Color(0x00FFFFFF),
+  ];
+  static const skeletonShimmerDark = <Color>[
+    Color(0x90FFFFFF),
+    Color(0xFFFFFFFF),
+    Color(0x90FFFFFF),
+  ];
   static const edgeVariation = .02;
   static double listAlpha(bool dark, {bool dense = false}) =>
       dense ? (dark ? .84 : .90) : (dark ? .64 : .78);

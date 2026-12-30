@@ -1,6 +1,6 @@
 # 界面与交互开发规范
 
-更新：2026-12-22。适用当前Flutter Android课表、本科教务查询、轻新课堂录播及直连直播、图书馆座位预约，保留0.3已验收的MIUIX结构、柔光亚克力和B1标题。本文是当前组件规范；需求见[PROJECT_BRIEF](docs/PROJECT_BRIEF.md)，公共计算见[ARCHITECTURE](docs/ARCHITECTURE.md)，验证证据见[STATUS](docs/STATUS.md)，独有模拟器采样见[UI验证](docs/research/UI_VALIDATION.md)。旧UI计划已精简，不覆盖本文。
+更新：2026-12-30。适用当前Flutter Android课表、本科教务查询、轻新课堂录播及直连直播、图书馆座位预约，保留0.3已验收的MIUIX结构、柔光亚克力和B1标题。本文是当前组件规范；需求见[PROJECT_BRIEF](docs/PROJECT_BRIEF.md)，公共计算见[ARCHITECTURE](docs/ARCHITECTURE.md)，验证证据见[STATUS](docs/STATUS.md)，独有模拟器采样见[UI验证](docs/research/UI_VALIDATION.md)。旧UI计划已精简，不覆盖本文。
 
 ## 开发顺序与参数来源
 
@@ -53,6 +53,8 @@ AppActionButton的busy/权限决定仍由调用方传onPressed。等待时禁用
 **高对比座位平面图**遵循 `AppVisualPolicy`。系统开启高对比，或应用内「色彩对比度」选择中对比度、高对比度时，使用形状区分可见、未选中的座位。空闲用空框，半空闲用底部横条，使用中用实心圆点，不开放用叉号，仅查看用双框。小格隐藏座号时仍保留标记，放大后给座号留出空间。选中填充、键盘焦点描边、筛选隐藏的虚线占位各自独立。
 
 地图下方的图例复用座位标记和 `LibrarySeatPalette.statusLabel`，随宽度和字号换行，仅作说明。筛选仍使用上方的统计控件。普通模式、文字列表、点击区域和读屏状态名称保持原有规则。
+
+课程成绩独立页与底栏页仅在手动查询时展示骨架。标题与筛选信息沿用结果区布局，记录数位置显示「正在读取…」。保留至少 48dp 的「取消查询」「打开学校页面」。窄屏大字下可显示「取消」「学校页面」，保留完整读屏标签。占位与成绩卡共用 `GradeRecordCardShell` 和换行断点，不预填分数、条数或补重学期。由 `TeachingGradeSkeletonScope` 统一驱动 `AppMotion.shimmer`，仅占位形状流光。减少动画或停用 `TickerMode` 时静态显示。标题区域播报一次查询状态，占位不计入成绩索引。
 
 学校网页加载统一复用 `SchoolPageLoadingView`，用于校园登录、教务导入、录播连接及图书馆网页入口。等待期间保留原 WebView，请求继续进行。界面有显式「打开学校页面」时，点击可显示当前网页。覆盖期间隔离隐藏网页的触控、焦点与语义。系统减少动画时显示静态图案，窄屏和大字下保留状态文案和可操作按钮。合成验收使用 `school_loading_view`、`campus_login_native`、`settings` 和录播恢复测试。
 

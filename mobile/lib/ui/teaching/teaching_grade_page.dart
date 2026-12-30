@@ -8,8 +8,8 @@ import '../../platform/campus_native_login.dart';
 import '../../platform/teaching_grade_session.dart';
 import '../common/app_icons.dart';
 import '../common/app_theme.dart';
-import '../common/course_surface.dart';
 import '../common/visual_policy.dart';
+import 'teaching_grade_skeleton.dart';
 import 'teaching_query_view.dart';
 
 export 'teaching_query_view.dart' show TeachingQueryTabController;
@@ -114,6 +114,62 @@ class TeachingGradePage extends StatelessWidget {
       loginOpener: loginOpener,
       officialPageBuilder: officialPageBuilder,
       sliverResultsBuilder: _buildGradeResults,
+      sliverQueryLoadingBuilder: _buildGradeQueryLoading,
+    );
+  }
+
+  TeachingQuerySliverResults _buildGradeQueryLoading(
+    BuildContext context, {
+    required String selectedTerm,
+    required AppVisualPolicy policy,
+  }) {
+    final filterLabel = formatTeachingGradeTerm(selectedTerm);
+    final headerTitle = selectedTerm.isEmpty
+        ? '全部学期课程成绩'
+        : '$selectedTerm 课程成绩';
+    final count = gradeSkeletonCount(context);
+
+    SliverList buildList({required bool stacked}) => SliverList.builder(
+      itemCount: count,
+      addSemanticIndexes: false,
+      itemBuilder: (context, i) => Padding(
+        padding: EdgeInsets.only(bottom: i < count - 1 ? AppSpace.md : 0),
+        child: TeachingGradeSkeletonCard(
+          key: ValueKey('teaching-grade-skeleton-$i'),
+          highContrast: policy.highContrast,
+          stacked: stacked,
+        ),
+      ),
+    );
+    late final stackedList = buildList(stacked: true);
+    late final inlineList = buildList(stacked: false);
+
+    return (
+      semanticChildCount: 0,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Semantics(
+            container: true,
+            excludeSemantics: true,
+            liveRegion: true,
+            label: _gradeCopy.loadingQueryTitle(filterLabel),
+            child: _GradeSectionHeader(
+              title: headerTitle,
+              statusLabel: '正在读取…',
+              filterLabel: filterLabel,
+            ),
+          ),
+        ),
+        TeachingGradeSkeletonScope(
+          reducedMotion: policy.reducedMotion,
+          child: SliverLayoutBuilder(
+            builder: (context, constraints) =>
+                gradeCardStacked(context, constraints.crossAxisExtent)
+                ? stackedList
+                : inlineList,
+          ),
+        ),
+      ],
     );
   }
 
@@ -153,58 +209,17 @@ class TeachingGradePage extends StatelessWidget {
       semanticChildCount: records.length,
       slivers: [
         SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.xs,
-              0,
-              AppSpace.xs,
-              AppSpace.md,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: AppSpace.sm,
-                  runSpacing: AppSpace.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        headerTitle,
-                        style: theme.textTheme.titleMedium,
-                      ),
-                    ),
-                    Text(
-                      '共 ${records.length} 条记录',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.primary,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: tabularTime,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '本次筛选：$filterLabel',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                    fontFeatures: tabularTime,
-                  ),
-                ),
-              ],
-            ),
+          child: _GradeSectionHeader(
+            title: headerTitle,
+            statusLabel: '共 ${records.length} 条记录',
+            filterLabel: filterLabel,
           ),
         ),
         SliverLayoutBuilder(
-          builder: (context, constraints) {
-            final scale = MediaQuery.textScalerOf(context).scale(1.0);
-            final innerWidth =
-                constraints.crossAxisExtent - AppLayout.compactCardInset * 2;
-            final stacked = innerWidth < 260 || scale > 1.4;
-            return stacked ? stackedList : inlineList;
-          },
+          builder: (context, constraints) =>
+              gradeCardStacked(context, constraints.crossAxisExtent)
+              ? stackedList
+              : inlineList,
         ),
         SliverToBoxAdapter(
           child: Padding(
@@ -319,35 +334,71 @@ class _GradeRecordCard extends StatelessWidget {
       highContrast: highContrast,
     );
 
-    return QuietCard(
-      cornerRadius: AppRadius.card,
-      insideMargin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(AppLayout.compactCardInset),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (stacked) ...[
-              headerInfo,
-              const SizedBox(height: AppSpace.sm),
-              scoreBox,
-            ] else
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: headerInfo),
-                  const SizedBox(width: AppSpace.md),
-                  scoreBox,
-                ],
+    return GradeRecordCardShell(
+      header: headerInfo,
+      scoreBox: scoreBox,
+      metricsStrip: metricsStrip,
+      stacked: stacked,
+      retakeRow: hasRetake
+          ? _GradeRetakeRow(retakeTerm: grade.retakeTerm, stacked: stacked)
+          : null,
+    );
+  }
+}
+
+class _GradeSectionHeader extends StatelessWidget {
+  const _GradeSectionHeader({
+    required this.title,
+    required this.statusLabel,
+    required this.filterLabel,
+  });
+
+  final String title;
+  final String statusLabel;
+  final String filterLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.xs,
+        0,
+        AppSpace.xs,
+        AppSpace.md,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(title, style: theme.textTheme.titleMedium),
               ),
-            const SizedBox(height: AppSpace.md),
-            metricsStrip,
-            if (hasRetake) ...[
-              const SizedBox(height: AppSpace.sm),
-              _GradeRetakeRow(retakeTerm: grade.retakeTerm, stacked: stacked),
+              Text(
+                statusLabel,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: tabularTime,
+                ),
+              ),
             ],
-          ],
-        ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '本次筛选：$filterLabel',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+              fontFeatures: tabularTime,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -388,78 +439,70 @@ class _GradeScoreBox extends StatelessWidget {
 
     return Semantics(
       label: '最终成绩：$value',
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(AppRadius.small),
-          border: Border.all(width: highContrast ? 1.1 : .7, color: border),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.md,
-            vertical: AppSpace.sm,
-          ),
-          child: fullWidth
-              ? Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: GradeScoreSurface(
+        background: bg,
+        border: border,
+        highContrast: highContrast,
+        child: fullWidth
+            ? Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    '最终成绩',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: hasValue ? fg : colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.sm),
+                  Flexible(
+                    child: Text(
+                      value,
+                      textAlign: TextAlign.end,
+                      style:
+                          (hasValue
+                                  ? theme.textTheme.titleLarge
+                                  : theme.textTheme.bodyMedium)
+                              ?.copyWith(
+                                color: fg,
+                                fontWeight: hasValue
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                fontFeatures: tabularTime,
+                              ),
+                    ),
+                  ),
+                ],
+              )
+            : ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 72),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
                       '最终成绩',
-                      style: theme.textTheme.labelMedium?.copyWith(
+                      style: theme.textTheme.labelSmall?.copyWith(
                         color: hasValue ? fg : colors.onSurfaceVariant,
                       ),
                     ),
-                    const SizedBox(width: AppSpace.sm),
-                    Flexible(
-                      child: Text(
-                        value,
-                        textAlign: TextAlign.end,
-                        style:
-                            (hasValue
-                                    ? theme.textTheme.titleLarge
-                                    : theme.textTheme.bodyMedium)
-                                ?.copyWith(
-                                  color: fg,
-                                  fontWeight: hasValue
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  fontFeatures: tabularTime,
-                                ),
-                      ),
+                    const SizedBox(height: 2),
+                    Text(
+                      value,
+                      style:
+                          (hasValue
+                                  ? theme.textTheme.titleLarge
+                                  : theme.textTheme.bodyMedium)
+                              ?.copyWith(
+                                color: fg,
+                                fontWeight: hasValue
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                fontFeatures: tabularTime,
+                              ),
                     ),
                   ],
-                )
-              : ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 72),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '最终成绩',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: hasValue ? fg : colors.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        value,
-                        style:
-                            (hasValue
-                                    ? theme.textTheme.titleLarge
-                                    : theme.textTheme.bodyMedium)
-                                ?.copyWith(
-                                  color: fg,
-                                  fontWeight: hasValue
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  fontFeatures: tabularTime,
-                                ),
-                      ),
-                    ],
-                  ),
                 ),
-        ),
+              ),
       ),
     );
   }
@@ -583,90 +626,74 @@ class _GradeMetricsStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final fill = highContrast
-        ? colors.surfaceContainerHighest
-        : colors.surfaceContainerLow.withValues(alpha: .65);
-    final border = highContrast ? colors.outline : colors.outlineVariant;
     final items = [('原始成绩', originalScore), ('学分', credit), ('绩点', gradePoint)];
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: BorderRadius.circular(AppRadius.small),
-        border: Border.all(width: highContrast ? 1 : .6, color: border),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.md,
-          vertical: AppSpace.sm,
-        ),
-        child: stacked
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < items.length; i++) ...[
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          flex: 2,
-                          child: Text(
-                            items[i].$1,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
+    return GradeMetricsSurface(
+      highContrast: highContrast,
+      child: stacked
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < items.length; i++) ...[
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: Text(
+                          items[i].$1,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
-                        const SizedBox(width: AppSpace.sm),
-                        Expanded(
-                          flex: 3,
-                          child: Text(
-                            items[i].$2,
-                            textAlign: TextAlign.end,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: tabularTime,
-                            ),
+                      ),
+                      const SizedBox(width: AppSpace.sm),
+                      Expanded(
+                        flex: 3,
+                        child: Text(
+                          items[i].$2,
+                          textAlign: TextAlign.end,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: tabularTime,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (i < items.length - 1) const SizedBox(height: AppSpace.xs),
+                ],
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < items.length; i++) ...[
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          items[i].$1,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          items[i].$2,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: tabularTime,
                           ),
                         ),
                       ],
                     ),
-                    if (i < items.length - 1)
-                      const SizedBox(height: AppSpace.xs),
-                  ],
+                  ),
+                  if (i < items.length - 1) const SizedBox(width: AppSpace.sm),
                 ],
-              )
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (var i = 0; i < items.length; i++) ...[
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            items[i].$1,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            items[i].$2,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: tabularTime,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (i < items.length - 1)
-                      const SizedBox(width: AppSpace.sm),
-                  ],
-                ],
-              ),
-      ),
+              ],
+            ),
     );
   }
 }
