@@ -2,6 +2,14 @@
 
 更新：2026-12-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。本页保留当前进行中工作与0.67 与 0.66 公开版本验证记录，更早历史见[历史验证归档索引](#历史验证归档索引)与[归档总索引](archive/INDEX.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 0.68 候选验证
+
+2026-12-30。候选分支 `codex/release/0.68` 基于 [main@a79be8f](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52697987945)。根 Manifest 调整至 0.68（28），同步 Flutter 0.68.0+28。[候选说明](releases/0.68.md)。
+
+- 基线全量宿主检查、quality 和 dual-preview 通过。已核对 0.67 四份附件的大小和摘要，CNB 两条线上清单均与留存文件一致，验签通过，序号均为 4。未改动公开附件或清单。
+- 调整版本后本地 `scripts/check.py --all` 通过。静态分析无问题，工具测试 63 项、Java 5 组、Node 16 组通过。Flutter 默认 1,017 项通过、16 项跳过，直取专项 25 项通过，分组不累加。报告 `report-99b59f46fb5745fda2f928b736c6d89d.json`。
+- 候选提交 CI、隔离 Android 专项、正式配置双包核验与同类型覆盖升级需按精确源码另行记录。暂缓真机登录、短信切换、关闭重开及自然失效恢复，未验证真实学校链路。Stitch Loop 暂无只读查询工具，待复核。
+
 ## 文档管理与知识沉淀规范优化
 
 2026-12-30，基于 `8759a91` 建立 [DOCUMENTATION_STANDARDS](DOCUMENTATION_STANDARDS.md) 作为文档治理与知识沉淀的单一规范，明确单一真相源（SSOT）+ 链接引用、新功能 5 阶段文档同步门禁、模块维护指南（`docs/<MODULE>.md`）与调研决策报告（`docs/research/<TOPIC>.md`）精简模板，以及按经验性质分流沉淀的去向表，同步接入 [AGENTS](../AGENTS.md)、[PROJECT_MANAGEMENT](PROJECT_MANAGEMENT.md)、[PR 模板](../.github/PULL_REQUEST_TEMPLATE.md)、[README](../README.md#文档索引) 与 [MAINTENANCE_PLAN](MAINTENANCE_PLAN.md)。
