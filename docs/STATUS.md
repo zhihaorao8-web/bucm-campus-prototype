@@ -25,6 +25,13 @@
 - `mobile` 下 `flutter analyze --no-pub` 通过。Flutter 合成测试覆盖 campus_login_contract、campus_login_native、campus_login_save_queue、teaching_recovery、teaching_consent_settings、三项教务页面、schedule_import、classroom_live_entry、library_seat_queries 和 classroom_recovery_page。首轮 254 通过、38 失败均在 campus_login_native。并发测试未等登录路由入场就取上下文，修正测试等待后该文件 62 项全部通过。Antigravity 另验 settings 与 campus_login_forms 共 51 项通过。
 - 本项未实测学校、Android Keystore 或设备，不推断会话时长。文档起点 `b74e6cd` 远端检查通过，仅代表该次文档提交。
 
+### S1 图书馆复用与查单
+
+2026-12-30，起点 `530c6a4`。对照 `4c1f82e`，整合图书馆认证挑战分类、前台恢复和中断查单。保留主线高对比度座位图及其回归，不重试预约或取消写入。
+
+- `python scripts/prepare_flutter.py` 同步公共资产，`python scripts/check.py --changed --base HEAD --dry-run` 复核影响范围。Node 运行 `library-seat-read-test.cjs` 9 项、`library-seat-write-test.cjs` 12 项通过。
+- Antigravity 在 `mobile` 运行 Flutter 合成测试 library_seat_queries、library_seat_reuse、library_seat_navigation、restricted_webview，回执与日志均为 144 项通过。核对两个界面文件与来源一致，主线两项高对比度用例仍在。总协调执行 `flutter analyze --no-pub` 和文档检查通过。未启动设备或访问学校，未判定通用登录后的实际点击次数。
+
 ## 当前总览
 
 ### 开发会话交接阶段三

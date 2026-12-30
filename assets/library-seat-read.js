@@ -118,8 +118,9 @@ try {
     method: 'GET', credentials: 'same-origin', cache: 'no-store',
     redirect: 'manual', signal: stop.signal,
   });
-  if (response.type === 'opaqueredirect' || response.status === 401 ||
-      response.status === 403) return result('login');
+  if (response.type === 'opaqueredirect') return result('error');
+  if (response.status === 401) return result('login');
+  if (response.status === 403) return result('forbidden');
   if (!response.ok || !(response.headers.get('content-type') ?? '').includes('json')) {
     return result('error');
   }
@@ -138,6 +139,7 @@ try {
   }
   const body = JSON.parse(json + decoder.decode());
   if (body.code === 300) return result('login');
+  if (body.code === 403) return result('forbidden');
   const rawData = job.action === 'bookings' && body.data === null && body.count === 0
     ? []
     : body.data;

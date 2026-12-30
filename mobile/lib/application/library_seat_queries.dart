@@ -71,8 +71,7 @@ class LibrarySeatQueries extends ChangeNotifier {
   LibraryBookingQuery? _verification;
 
   /// A pending write can only resume as a read of its original booking list.
-  LibraryBookingQuery? get verificationAfterLogin =>
-      needsLogin ? _verification : null;
+  LibraryBookingQuery? get pendingVerification => _verification;
 
   bool hasBookingsFor(LibraryBookingQuery query) =>
       bookings != null && _loadedQuery == query;
@@ -92,9 +91,7 @@ class LibrarySeatQueries extends ChangeNotifier {
   /// Only the same failed area/seat read can finish a saved-login probe.
   Object? _failedSeatRead;
   Object? get recoverableRead =>
-      needsLogin && _verification == null && _failedSeatRead == _revision
-      ? _revision
-      : null;
+      needsLogin && _failedSeatRead == _revision ? _revision : null;
 
   bool _disposed = false;
   bool loading = false,
@@ -494,13 +491,23 @@ class LibrarySeatQueries extends ChangeNotifier {
     }
   }
 
-  Future<bool> tryReuseCampusSession() async {
-    if (_disposed || submitting) return false;
+  Future<LibraryReuseResult> tryReuseCampusSession() async {
+    if (_disposed || submitting || loading) return LibraryReuseResult.cancelled;
+    final revision = _revision;
+    final session = schoolSessionEpoch.capture();
+    LibraryReuseResult result;
     try {
-      return await _reader.tryReuseCampusSession();
+      result = await _reader.tryReuseCampusSession();
+    } on TimeoutException {
+      result = LibraryReuseResult.timeout;
     } catch (_) {
-      return false;
+      result = LibraryReuseResult.unavailable;
     }
+    return revision == _revision &&
+            !_disposed &&
+            schoolSessionEpoch.isCurrent(session)
+        ? result
+        : LibraryReuseResult.cancelled;
   }
 
   /// Drop the reader's WebView before the visible authentication flow while

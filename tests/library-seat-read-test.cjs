@@ -24,6 +24,9 @@ async function read(command, response, origin = settings.origin) {
   const payload = await run({ origin, pathname: settings.document }, window, async (url, options) => {
     calls.push({ url, options });
     if (response instanceof Error) throw response;
+    if (response instanceof Response) return response;
+    if (response && (response.type === 'opaqueredirect' ||
+        typeof response.headers?.get === 'function')) return response;
     return Response.json(response);
   });
   return { data: JSON.parse(payload), calls };
@@ -216,6 +219,33 @@ test('authentication failure differs from an empty list and a network error', as
   assert.equal((await read(job, { code: 300, data: null })).data.status, 'login');
   assert.deepEqual((await read(job, { code: 0, data: [] })).data, { status: 'ok', rows: [], count: 0 });
   assert.equal((await read(job, new Error('synthetic timeout'))).data.status, 'error');
+});
+
+test('permission denial, opaque redirects and generic HTML are not login challenges', async () => {
+  const job = { action: 'areas' };
+  const unauthorized = await read(job, new Response('', { status: 401 }));
+  assert.equal(unauthorized.data.status, 'login');
+
+  const forbidden = await read(job, new Response('denied', {
+    status: 403,
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+  }));
+  assert.equal(forbidden.data.status, 'forbidden');
+
+  const opaque = await read(job, {
+    type: 'opaqueredirect',
+    status: 0,
+    ok: false,
+    headers: new Headers(),
+    body: null,
+  });
+  assert.equal(opaque.data.status, 'error');
+
+  const genericHtml = await read(job, new Response(
+    '<!doctype html><html><body><div id="app">页面改版或维护中，请稍后重试。登录入口</div></body></html>',
+    { status: 200, headers: { 'Content-Type': 'text/html;charset=utf-8' } },
+  ));
+  assert.equal(genericHtml.data.status, 'error');
 });
 
 test('the bridge rejects other document origins, URLs and commands before fetch', async () => {

@@ -268,3 +268,114 @@ test('maps rejection, auth interruption, and network uncertainty without retryin
   assert.equal(postTimeout.calls.length, 3);
   assert.equal(postTimeout.data.status, 'uncertain');
 });
+
+const opaqueRedirect = () => ({
+  type: 'opaqueredirect',
+  status: 0,
+  ok: false,
+  headers: new Headers(),
+  body: null,
+});
+
+test('401 is the confirmed login challenge for preflight, reads and writes', async () => {
+  const valid = { action: 'reserve', seat: '100', date: '2026-10-10', start: '09:00', end: '12:00' };
+
+  const config = await runWrite(valid, url => {
+    assert.equal(url.pathname, '/ic-web/sysConfig/public');
+    return new Response('', { status: 401 });
+  });
+  assert.equal(config.data.status, 'login');
+  assert.equal(config.calls.length, 1);
+
+  const user = await runWrite(valid, url => {
+    if (url.pathname === '/ic-web/sysConfig/public') return defaultConfig();
+    return new Response('', { status: 401 });
+  });
+  assert.equal(user.data.status, 'login');
+  assert.equal(user.calls.length, 2);
+
+  const post = await runWrite(valid, url => {
+    if (url.pathname === '/ic-web/sysConfig/public') return defaultConfig();
+    if (url.pathname === '/ic-web/auth/userInfo') return defaultUser();
+    return new Response('', { status: 401 });
+  });
+  assert.equal(post.data.status, 'login');
+  assert.equal(post.calls.length, 3);
+  assert.equal(post.calls.filter(call => call.options.method === 'POST').length, 1);
+
+  const cancel = await runWrite(cancellation, cancellationResponse([cancellationRow], () =>
+    new Response('', { status: 401 })));
+  assert.equal(cancel.data.status, 'login');
+  assert.equal(cancel.calls.filter(call => call.options.method === 'POST').length, 1);
+});
+
+test('403 is denied without treating it as login or replaying a write', async () => {
+  const valid = { action: 'reserve', seat: '100', date: '2026-10-10', start: '09:00', end: '12:00' };
+
+  const config = await runWrite(valid, () =>
+    new Response('denied', { status: 403 }));
+  assert.equal(config.data.status, 'precheck_error');
+  assert.equal(config.calls.length, 1);
+
+  const user = await runWrite(valid, url => {
+    if (url.pathname === '/ic-web/sysConfig/public') return defaultConfig();
+    return new Response('denied', { status: 403 });
+  });
+  assert.equal(user.data.status, 'precheck_error');
+  assert.equal(user.calls.length, 2);
+
+  const post = await runWrite(valid, url => {
+    if (url.pathname === '/ic-web/sysConfig/public') return defaultConfig();
+    if (url.pathname === '/ic-web/auth/userInfo') return defaultUser();
+    return new Response('denied', { status: 403 });
+  });
+  assert.equal(post.data.status, 'rejected');
+  assert.equal(post.calls.length, 3);
+  assert.equal(post.calls.filter(call => call.options.method === 'POST').length, 1);
+
+  const cancel = await runWrite(cancellation, cancellationResponse([cancellationRow], () =>
+    new Response('denied', { status: 403 })));
+  assert.equal(cancel.data.status, 'rejected');
+  assert.equal(cancel.calls.filter(call => call.options.method === 'POST').length, 1);
+});
+
+test('opaque redirects and generic HTML remain unknown and never replay a POST', async () => {
+  const valid = { action: 'reserve', seat: '100', date: '2026-10-10', start: '09:00', end: '12:00' };
+  const html = () => new Response(
+    '<!doctype html><html><body>页面改版或维护中，请重新登录后重试。</body></html>',
+    { status: 200, headers: { 'Content-Type': 'text/html;charset=utf-8' } },
+  );
+
+  const config = await runWrite(valid, () => opaqueRedirect());
+  assert.equal(config.data.status, 'precheck_error');
+  assert.equal(config.calls.length, 1);
+
+  const user = await runWrite(valid, url => {
+    if (url.pathname === '/ic-web/sysConfig/public') return defaultConfig();
+    return opaqueRedirect();
+  });
+  assert.equal(user.data.status, 'precheck_error');
+  assert.equal(user.calls.length, 2);
+
+  const userHtml = await runWrite(valid, url => {
+    if (url.pathname === '/ic-web/sysConfig/public') return defaultConfig();
+    return html();
+  });
+  assert.equal(userHtml.data.status, 'precheck_error');
+  assert.equal(userHtml.calls.length, 2);
+
+  for (const response of [opaqueRedirect, html]) {
+    const post = await runWrite(valid, url => {
+      if (url.pathname === '/ic-web/sysConfig/public') return defaultConfig();
+      if (url.pathname === '/ic-web/auth/userInfo') return defaultUser();
+      return response();
+    });
+    assert.equal(post.data.status, 'uncertain');
+    assert.equal(post.calls.length, 3);
+    assert.equal(post.calls.filter(call => call.options.method === 'POST').length, 1);
+
+    const cancel = await runWrite(cancellation, cancellationResponse([cancellationRow], response));
+    assert.equal(cancel.data.status, 'uncertain');
+    assert.equal(cancel.calls.filter(call => call.options.method === 'POST').length, 1);
+  }
+});
