@@ -90,6 +90,8 @@ P1、P2、P4.1 基础及 N/O、T5b、T9b 冻结，P3 仅补日常验收。P4.1-P
 
 ## 轻新课堂直播
 
+- **2026-12-30 维护文档。** 汇总[直播故障定位](CLASSROOM.md#直播故障定位)和最小回归路径，对照 0.67 与主线认证差异。仅核对源码、合成用例与文档链接，[检查记录](STATUS.md#直播维护文档核对)完成后停审。
+
 - **已交付基线。** HTTPS 直连直播首版已随 [0.64 预发布](releases/0.64.md)合入 `main@a44b0fc`（[PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)），四阶段直播优化已随 [0.66 预发布](releases/0.66.md)合入 `main@827c945`（[PR #38](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/38)）。[已确认范围](PROJECT_BRIEF.md#轻新课堂规则) · [会话与媒体契约](CLASSROOM.md#直播接入契约) · [直播播放底层](PLAYER.md#直播播放底层) · [历史实施明细](archive/DEVELOPMENT_PLAN_HISTORY.md#轻新课堂直播历史实施记录)
 - **[0.67 预发布](releases/0.67.md)。** 已完成直播会话恢复、四节点校验、双路校时与播放器界面适配。[模拟器校方实播复测](STATUS.md#模拟器校方实播复测)及用户反馈的真机测试通过。未逐项核实断网恢复、自然下播与人工听音。
 

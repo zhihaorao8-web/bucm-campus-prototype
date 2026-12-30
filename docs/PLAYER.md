@@ -26,6 +26,8 @@ Android `ClassroomPlayerGroup` 为小窗优先选择不超过 640×360、1.2 Mbp
 
 ## 直播播放底层
 
+尚未出首帧时，先按[直播故障定位](CLASSROOM.md#直播故障定位)区分认证、场次、媒体和水印失败。双路校时用例的时间戳要求见[最小回归路径](CLASSROOM.md#最小回归路径)。
+
 [直播业务控制器](../mobile/lib/application/classroom_live_controller.dart)复核场次和权限后，将临时媒体描述交给 `prepareLive`。Android 仅在前台接受直播准备，按直播专用规则逐资源、逐跳校验。播放器状态只返回纹理、画面角色及控制字段。播放退到后台即释放直播组。
 
 [ClassroomPlayerState](../mobile/lib/platform/classroom_player.dart) 仅为录播解析并校验非负的 `position`、`duration`。直播位置相对于移动窗口，实测可短暂为负。直播不建立录播时间轴，两个兼容读数均为 0，原生同步仍使用 Media3 的实时偏移。准备、轮询和操作回包共用这一规则。同一会话不能切换播放模式，播放、重连、结束及错误状态独立于位置判断。[实播对照](archive/STATUS_0.65_0.66.md#直播移动窗口第一阶段)
