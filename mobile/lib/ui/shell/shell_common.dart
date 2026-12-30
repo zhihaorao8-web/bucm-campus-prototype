@@ -5,14 +5,20 @@ import '../../domain/schedule.dart';
 import '../common/app_icons.dart';
 
 EdgeInsets shellPagePadding(
+  BuildContext context,
   EdgeInsets insets, {
-  double horizontal = AppLayout.pageInset,
-}) => EdgeInsets.fromLTRB(
-  horizontal + insets.left,
-  insets.top + AppSpace.md,
-  horizontal + insets.right,
-  insets.bottom + AppSpace.xxl,
-);
+  double? horizontal,
+}) {
+  horizontal ??= AppLayout.pageHorizontalInset(
+    MediaQuery.sizeOf(context).width - insets.horizontal,
+  );
+  return EdgeInsets.fromLTRB(
+    horizontal + insets.left,
+    insets.top + AppSpace.md,
+    horizontal + insets.right,
+    insets.bottom + AppSpace.xxl,
+  );
+}
 
 class ShellDemoNotice extends StatelessWidget {
   const ShellDemoNotice({super.key});

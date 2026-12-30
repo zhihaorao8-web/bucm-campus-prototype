@@ -4,7 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
+import '../common/app_anchored_menu.dart';
+import '../common/app_route_selector.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -197,23 +198,8 @@ class TeachingQueryCopy {
   String displayTerm(String term) => formatTerm?.call(term) ?? term;
 }
 
-/// Selectable item for [showTeachingAnchoredMenu].
-class TeachingMenuOption<T> {
-  const TeachingMenuOption({
-    required this.value,
-    required this.label,
-    this.itemKey,
-    this.subtitle,
-  });
+typedef TeachingMenuOption<T> = AppMenuOption<T>;
 
-  final T value;
-  final String label;
-  final Key? itemKey;
-  final String? subtitle;
-}
-
-/// Displays a compact scrollable popover anchored to [anchorContext], adjusting
-/// within safe screen bounds and preserving selection, semantics, and keyboard focus.
 Future<T?> showTeachingAnchoredMenu<T>({
   required BuildContext context,
   required BuildContext anchorContext,
@@ -226,40 +212,19 @@ Future<T?> showTeachingAnchoredMenu<T>({
   bool matchAnchorWidth = true,
   double minWidth = 188,
   double maxWidth = 340,
-}) {
-  if (options.isEmpty) return Future<T?>.value(null);
-  final navigator = Navigator.of(context);
-  final overlayBox =
-      navigator.overlay?.context.findRenderObject() as RenderBox?;
-  final anchorBox = anchorContext.findRenderObject() as RenderBox?;
-  if (anchorBox == null || !anchorBox.hasSize) {
-    return Future<T?>.value(null);
-  }
-  final anchorOffset = anchorBox.localToGlobal(
-    Offset.zero,
-    ancestor: overlayBox,
-  );
-  final anchorRect = anchorOffset & anchorBox.size;
-  final reducedMotion =
-      MediaQuery.disableAnimationsOf(context) ||
-      FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-
-  return navigator.push<T>(
-    _TeachingAnchoredMenuRoute<T>(
-      anchorRect: anchorRect,
-      options: options,
-      selected: selected,
-      headerTitle: headerTitle,
-      barrierText: barrierLabel,
-      menuKey: menuKey,
-      alignEnd: alignEnd,
-      matchAnchorWidth: matchAnchorWidth,
-      minWidth: minWidth,
-      maxWidth: maxWidth,
-      reducedMotion: reducedMotion,
-    ),
-  );
-}
+}) => showAppAnchoredMenu<T>(
+  context: context,
+  anchorContext: anchorContext,
+  options: options,
+  selected: selected,
+  headerTitle: headerTitle,
+  barrierLabel: barrierLabel,
+  menuKey: menuKey,
+  alignEnd: alignEnd,
+  matchAnchorWidth: matchAnchorWidth,
+  minWidth: minWidth,
+  maxWidth: maxWidth,
+);
 
 /// Anchored compact popover for teaching term lists, keeping empty string `''`
 /// selectable for course grade all-terms queries.
@@ -289,485 +254,6 @@ Future<String?> showTeachingTermPopover({
       ),
   ],
 );
-
-class _TeachingAnchoredMenuRoute<T> extends PopupRoute<T> {
-  _TeachingAnchoredMenuRoute({
-    required this.anchorRect,
-    required this.options,
-    required this.selected,
-    required this.headerTitle,
-    required this.barrierText,
-    this.menuKey,
-    required this.alignEnd,
-    required this.matchAnchorWidth,
-    required this.minWidth,
-    required this.maxWidth,
-    required this.reducedMotion,
-  });
-
-  final Rect anchorRect;
-  final List<TeachingMenuOption<T>> options;
-  final T? selected;
-  final String headerTitle;
-  final String barrierText;
-  final Key? menuKey;
-  final bool alignEnd;
-  final bool matchAnchorWidth;
-  final double minWidth;
-  final double maxWidth;
-  final bool reducedMotion;
-
-  @override
-  Color? get barrierColor => Colors.black.withValues(alpha: 0.14);
-
-  @override
-  bool get barrierDismissible => true;
-
-  @override
-  String get barrierLabel => barrierText;
-
-  @override
-  Duration get transitionDuration =>
-      reducedMotion ? Duration.zero : AppMotion.contentEnter;
-
-  @override
-  Duration get reverseTransitionDuration =>
-      reducedMotion ? Duration.zero : AppMotion.contentExit;
-
-  @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) {
-    final media = MediaQuery.of(context);
-    final viewPadding = media.padding + media.viewInsets;
-    final openBelow = _shouldOpenBelow(
-      viewportHeight: media.size.height,
-      padding: viewPadding,
-      anchorRect: anchorRect,
-    );
-    final scaleAlignment = Alignment(
-      alignEnd ? 0.85 : -0.85,
-      openBelow ? -1.0 : 1.0,
-    );
-
-    Widget menu = CustomSingleChildLayout(
-      delegate: _TeachingMenuPositionDelegate(
-        anchorRect: anchorRect,
-        padding: viewPadding,
-        alignEnd: alignEnd,
-        matchAnchorWidth: matchAnchorWidth,
-        minWidth: minWidth,
-        maxWidth: maxWidth,
-      ),
-      child: _TeachingAnchoredMenuBody<T>(
-        menuKey: menuKey,
-        headerTitle: headerTitle,
-        options: options,
-        selected: selected,
-      ),
-    );
-
-    if (!reducedMotion) {
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: AppMotion.segmentCurve,
-        reverseCurve: Curves.easeIn,
-      );
-      menu = FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
-          alignment: scaleAlignment,
-          child: menu,
-        ),
-      );
-    }
-
-    return menu;
-  }
-}
-
-bool _shouldOpenBelow({
-  required double viewportHeight,
-  required EdgeInsets padding,
-  required Rect anchorRect,
-}) {
-  const margin = AppSpace.md;
-  const gap = 6.0;
-  final safeTop = padding.top + margin;
-  final safeBottom = math.max(
-    safeTop,
-    viewportHeight - padding.bottom - margin,
-  );
-  final spaceBelow = math.max(0.0, safeBottom - (anchorRect.bottom + gap));
-  final spaceAbove = math.max(0.0, (anchorRect.top - gap) - safeTop);
-  return spaceBelow >= 140.0 || spaceBelow >= spaceAbove;
-}
-
-class _TeachingMenuPositionDelegate extends SingleChildLayoutDelegate {
-  _TeachingMenuPositionDelegate({
-    required this.anchorRect,
-    required this.padding,
-    required this.alignEnd,
-    required this.matchAnchorWidth,
-    required this.minWidth,
-    required this.maxWidth,
-  });
-
-  static const _margin = AppSpace.md;
-  static const _gap = 6.0;
-
-  final Rect anchorRect;
-  final EdgeInsets padding;
-  final bool alignEnd;
-  final bool matchAnchorWidth;
-  final double minWidth;
-  final double maxWidth;
-
-  @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
-    final size = constraints.biggest;
-    final safeLeft = padding.left + _margin;
-    final safeRight = math.max(safeLeft, size.width - padding.right - _margin);
-    final safeTop = padding.top + _margin;
-    final safeBottom = math.max(
-      safeTop,
-      size.height - padding.bottom - _margin,
-    );
-    final safeWidth = math.max(0.0, safeRight - safeLeft);
-    final safeHeight = math.max(0.0, safeBottom - safeTop);
-
-    final minW = math.min(minWidth, safeWidth);
-    final maxW = math.max(minW, math.min(maxWidth, safeWidth));
-    final targetMaxWidth = matchAnchorWidth
-        ? anchorRect.width.clamp(minW, maxW)
-        : maxW;
-    final targetMinWidth = matchAnchorWidth ? targetMaxWidth : minW;
-
-    final openBelow = _shouldOpenBelow(
-      viewportHeight: size.height,
-      padding: padding,
-      anchorRect: anchorRect,
-    );
-    final spaceBelow = math.max(0.0, safeBottom - (anchorRect.bottom + _gap));
-    final spaceAbove = math.max(0.0, (anchorRect.top - _gap) - safeTop);
-    final availableSide = openBelow ? spaceBelow : spaceAbove;
-    final preferredCap = math.min(size.height * 0.48, 340.0);
-    final maxHeight = math
-        .min(preferredCap, math.max(availableSide, math.min(120.0, safeHeight)))
-        .clamp(0.0, safeHeight);
-
-    return BoxConstraints(
-      minWidth: targetMinWidth,
-      maxWidth: targetMaxWidth,
-      minHeight: 0,
-      maxHeight: maxHeight,
-    );
-  }
-
-  @override
-  Offset getPositionForChild(Size size, Size childSize) {
-    final safeLeft = padding.left + _margin;
-    final safeRight = math.max(safeLeft, size.width - padding.right - _margin);
-    final safeTop = padding.top + _margin;
-    final safeBottom = math.max(
-      safeTop,
-      size.height - padding.bottom - _margin,
-    );
-
-    final openBelow = _shouldOpenBelow(
-      viewportHeight: size.height,
-      padding: padding,
-      anchorRect: anchorRect,
-    );
-
-    final rawDx = alignEnd
-        ? (anchorRect.right - childSize.width)
-        : anchorRect.left;
-    final dx = clampDouble(
-      rawDx,
-      safeLeft,
-      math.max(safeLeft, safeRight - childSize.width),
-    );
-    final rawDy = openBelow
-        ? (anchorRect.bottom + _gap)
-        : (anchorRect.top - _gap - childSize.height);
-    final dy = clampDouble(
-      rawDy,
-      safeTop,
-      math.max(safeTop, safeBottom - childSize.height),
-    );
-    return Offset(dx, dy);
-  }
-
-  @override
-  bool shouldRelayout(covariant _TeachingMenuPositionDelegate oldDelegate) =>
-      anchorRect != oldDelegate.anchorRect ||
-      padding != oldDelegate.padding ||
-      alignEnd != oldDelegate.alignEnd ||
-      matchAnchorWidth != oldDelegate.matchAnchorWidth ||
-      minWidth != oldDelegate.minWidth ||
-      maxWidth != oldDelegate.maxWidth;
-}
-
-class _TeachingAnchoredMenuBody<T> extends StatefulWidget {
-  const _TeachingAnchoredMenuBody({
-    this.menuKey,
-    required this.headerTitle,
-    required this.options,
-    required this.selected,
-  });
-
-  final Key? menuKey;
-  final String headerTitle;
-  final List<TeachingMenuOption<T>> options;
-  final T? selected;
-
-  @override
-  State<_TeachingAnchoredMenuBody<T>> createState() =>
-      _TeachingAnchoredMenuBodyState<T>();
-}
-
-class _TeachingAnchoredMenuBodyState<T>
-    extends State<_TeachingAnchoredMenuBody<T>> {
-  final GlobalKey _selectedItemKey = GlobalKey();
-  final ScrollController _scrollController = ScrollController();
-
-  int get _selectedIndex =>
-      widget.options.indexWhere((option) => option.value == widget.selected);
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final selectedContext = _selectedItemKey.currentContext;
-      if (selectedContext != null) {
-        Scrollable.ensureVisible(
-          selectedContext,
-          alignment: 0.5,
-          duration: Duration.zero,
-        );
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final highContrast = MediaQuery.highContrastOf(context);
-    final selectedIndex = _selectedIndex;
-    final autofocusIndex = selectedIndex >= 0 ? selectedIndex : 0;
-
-    final surfaceColor = highContrast
-        ? colors.surface
-        : colors.surfaceContainerHigh.withValues(alpha: dark ? 0.96 : 0.98);
-
-    return Semantics(
-      scopesRoute: true,
-      namesRoute: true,
-      explicitChildNodes: true,
-      label: widget.headerTitle,
-      child: FocusTraversalGroup(
-        policy: WidgetOrderTraversalPolicy(),
-        child: CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.escape): () =>
-                Navigator.of(context).maybePop(),
-            const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
-                FocusScope.of(context).nextFocus(),
-            const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
-                FocusScope.of(context).previousFocus(),
-          },
-          child: Material(
-            key: widget.menuKey,
-            color: surfaceColor,
-            elevation: highContrast ? 2 : 10,
-            shadowColor: Colors.black.withValues(alpha: dark ? 0.45 : 0.16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.section),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.lg,
-                    vertical: AppSpace.sm,
-                  ),
-                  child: Text(
-                    widget.headerTitle,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: highContrast
-                          ? colors.onSurface
-                          : colors.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                Divider(
-                  height: 1,
-                  thickness: 0.5,
-                  color: highContrast ? colors.outline : colors.outlineVariant,
-                ),
-                Flexible(
-                  child: Scrollbar(
-                    controller: _scrollController,
-                    thumbVisibility: widget.options.length > 6,
-                    child: SingleChildScrollView(
-                      controller: _scrollController,
-                      padding: const EdgeInsets.all(AppSpace.xs),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (var i = 0; i < widget.options.length; i++)
-                            _TeachingMenuItemTile<T>(
-                              itemContainerKey: i == selectedIndex
-                                  ? _selectedItemKey
-                                  : null,
-                              option: widget.options[i],
-                              selected: i == selectedIndex,
-                              autofocus: i == autofocusIndex,
-                              highContrast: highContrast,
-                              onTap: () => Navigator.of(
-                                context,
-                              ).pop(widget.options[i].value),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TeachingMenuItemTile<T> extends StatelessWidget {
-  const _TeachingMenuItemTile({
-    this.itemContainerKey,
-    required this.option,
-    required this.selected,
-    required this.autofocus,
-    required this.highContrast,
-    required this.onTap,
-  });
-
-  final Key? itemContainerKey;
-  final TeachingMenuOption<T> option;
-  final bool selected;
-  final bool autofocus;
-  final bool highContrast;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final fillColor = selected
-        ? (highContrast
-              ? colors.surfaceContainerHighest
-              : colors.primaryContainer.withValues(alpha: 0.72))
-        : Colors.transparent;
-    final foreground = selected
-        ? (highContrast ? colors.onSurface : colors.primary)
-        : colors.onSurface;
-
-    return MergeSemantics(
-      child: Semantics(
-        button: true,
-        selected: selected,
-        child: Padding(
-          key: itemContainerKey,
-          padding: const EdgeInsets.symmetric(vertical: 1),
-          child: Material(
-            color: fillColor,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.small),
-              side: selected && highContrast
-                  ? BorderSide(width: 1.1, color: colors.outline)
-                  : BorderSide.none,
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              key: option.itemKey,
-              autofocus: autofocus,
-              onTap: onTap,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: AppLayout.minTap),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.md,
-                    vertical: AppSpace.sm,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              option.label,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: foreground,
-                                fontWeight: selected
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
-                                fontFeatures: tabularTime,
-                              ),
-                            ),
-                            if (option.subtitle != null &&
-                                option.subtitle!.trim().isNotEmpty) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                option.subtitle!,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      if (selected) ...[
-                        const SizedBox(width: AppSpace.sm),
-                        AppIcon(
-                          AppIcons.check,
-                          size: AppControl.icon,
-                          color: highContrast
-                              ? colors.onSurface
-                              : colors.primary,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// Bridges the embedded teaching tab's current route and busy state to the
 /// shell's top-bar route menu action without triggering eager connections.
@@ -829,54 +315,32 @@ class TeachingQueryTabController extends ChangeNotifier {
 }
 
 /// Top-bar route switcher action bound to an embedded [TeachingQueryTabController].
-class TeachingQueryRouteMenuAction extends StatefulWidget {
+class TeachingQueryRouteMenuAction extends StatelessWidget {
   const TeachingQueryRouteMenuAction({
     super.key,
     required this.controller,
     required this.buttonKey,
-    required this.highContrast,
     this.visible = true,
     this.enabled = true,
   });
-
   final TeachingQueryTabController controller;
   final Key buttonKey;
-  final bool highContrast;
-  final bool visible;
-  final bool enabled;
-
-  @override
-  State<TeachingQueryRouteMenuAction> createState() =>
-      _TeachingQueryRouteMenuActionState();
-}
-
-class _TeachingQueryRouteMenuActionState
-    extends State<TeachingQueryRouteMenuAction> {
-  final GlobalKey _anchorKey = GlobalKey();
-
+  final bool visible, enabled;
   @override
   Widget build(BuildContext context) {
-    if (!widget.visible) return const SizedBox.shrink();
-    return ListenableBuilder(
-      listenable: widget.controller,
-      builder: (context, _) {
-        final effectiveEnabled =
-            widget.enabled && widget.controller.canSwitchTarget;
-        return _TeachingRouteMenuButton(
-          anchorKey: _anchorKey,
-          buttonKey: widget.buttonKey,
-          label: teachingTargetLabel(widget.controller.target),
-          enabled: effectiveEnabled,
-          highContrast: widget.highContrast,
-          onTap: () {
-            if (!effectiveEnabled) return;
-            final anchorContext = _anchorKey.currentContext;
-            if (anchorContext != null) {
-              widget.controller.openRouteMenu(anchorContext);
-            }
-          },
-        );
-      },
+    if (!visible) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: AppSpace.sm),
+      child: ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) => AppRouteSelector(
+          buttonKey: buttonKey,
+          label: teachingTargetLabel(controller.target),
+          onOpen: enabled && controller.canSwitchTarget
+              ? controller.openRouteMenu
+              : null,
+        ),
+      ),
     );
   }
 }
@@ -941,7 +405,6 @@ class TeachingQueryView<T, S extends TeachingQuerySession<T>>
 
 class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     extends ConsumerState<TeachingQueryView<T, S>> {
-  final GlobalKey _routeMenuAnchorKey = GlobalKey();
   final GlobalKey _termAnchorKey = GlobalKey();
   ScrollController? _ownedScrollController;
 
@@ -1213,24 +676,16 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     unawaited(_connect(target, allowAutoRecovery: true));
   }
 
-  Future<void> _openRouteMenu({BuildContext? anchorContext}) async {
-    final effectiveAnchor = anchorContext ?? _routeMenuAnchorKey.currentContext;
-    if (!_canSwitchTargetNow ||
-        effectiveAnchor == null ||
-        (!widget.embedded && _session == null)) {
+  Future<void> _openRouteMenu({required BuildContext anchorContext}) async {
+    if (!_canSwitchTargetNow || (!widget.embedded && _session == null)) {
       return;
     }
     final action = _actionToken;
-    final picked = await showTeachingAnchoredMenu<CampusLoginTarget>(
+    final picked = await showAppRouteMenu<CampusLoginTarget>(
       context: context,
-      anchorContext: effectiveAnchor,
+      anchorContext: anchorContext,
       menuKey: widget.keys.routeMenuPopup,
-      headerTitle: '访问线路',
-      barrierLabel: '关闭访问线路菜单',
-      alignEnd: true,
-      matchAnchorWidth: false,
-      minWidth: 196,
-      maxWidth: 260,
+
       selected: _target,
       options: [
         TeachingMenuOption<CampusLoginTarget>(
@@ -1710,14 +1165,12 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       title: copy.pageTitle,
       scrollController: _effectiveScrollController,
       actions: [
-        _TeachingRouteMenuButton(
-          anchorKey: _routeMenuAnchorKey,
+        AppRouteSelector(
           buttonKey: keys.routeMenu,
           label: teachingTargetLabel(_target),
-          enabled: canSwitchTarget,
-          highContrast: policy.highContrast,
-          onTap: _openRouteMenu,
+          onOpen: canSwitchTarget ? _openRouteMenuForAnchor : null,
         ),
+        const SizedBox(width: AppSpace.sm),
         DockPinButton(widget.dockFeature),
       ],
       fillChild: fillChild,
@@ -2166,125 +1619,6 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         compactLabel ? '学校页面' : '打开学校页面',
         semanticsLabel: compactLabel ? '打开学校页面' : null,
       ),
-    );
-  }
-}
-
-class _TeachingRouteMenuButton extends StatelessWidget {
-  const _TeachingRouteMenuButton({
-    required this.anchorKey,
-    required this.buttonKey,
-    required this.label,
-    required this.enabled,
-    required this.highContrast,
-    required this.onTap,
-  });
-
-  final Key anchorKey;
-  final Key buttonKey;
-  final String label;
-  final bool enabled;
-  final bool highContrast;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final width = MediaQuery.sizeOf(context).width;
-    final scale = MediaQuery.textScalerOf(context).scale(1.0);
-    final iconOnly = width < 340 || scale >= 1.6;
-    final fill = highContrast
-        ? colors.surfaceContainerHighest
-        : colors.surfaceContainerHighest.withValues(
-            alpha: AppHeader.routeMenuFillAlpha,
-          );
-    final border = highContrast
-        ? colors.outline
-        : colors.outlineVariant.withValues(alpha: .32);
-    final fg = enabled
-        ? colors.onSurface
-        : colors.onSurfaceVariant.withValues(alpha: .48);
-    final radius = BorderRadius.circular(AppRadius.button);
-
-    final button = Tooltip(
-      message: '访问线路：$label',
-      child: Semantics(
-        button: true,
-        enabled: enabled,
-        label: '访问线路，$label，点击切换',
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            key: buttonKey,
-            borderRadius: radius,
-            onTap: enabled ? onTap : null,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minWidth: AppLayout.minTap,
-                minHeight: AppLayout.minTap,
-                maxWidth: iconOnly
-                    ? AppLayout.minTap
-                    : AppHeader.routeMenuMaxWidth,
-              ),
-              child: Align(
-                widthFactor: 1,
-                heightFactor: 1,
-                child: Ink(
-                  key: anchorKey,
-                  height: AppHeader.routeMenuHeight,
-                  decoration: ShapeDecoration(
-                    color: fill,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: radius,
-                      side: BorderSide(
-                        width: highContrast ? 1.1 : .7,
-                        color: border,
-                      ),
-                    ),
-                  ),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: iconOnly ? AppSpace.compact : AppSpace.sm,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        AppIcon(
-                          AppIcons.globe,
-                          size: 16,
-                          color: enabled ? colors.primary : fg,
-                        ),
-                        if (!iconOnly) ...[
-                          const SizedBox(width: AppSpace.xs),
-                          Flexible(
-                            child: Text(
-                              label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: fg,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(width: AppSpace.xs),
-                        AppIcon(AppIcons.chevronDown, size: 12, color: fg),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(end: AppSpace.sm),
-      child: button,
     );
   }
 }

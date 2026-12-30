@@ -2,6 +2,15 @@
 
 更新：2026-12-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。本页保留当前进行中工作、0.68、0.67 和 0.66 发布验证记录，更早历史见[历史验证归档索引](#历史验证归档索引)与[归档总索引](archive/INDEX.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## UI 专项第一批次公共底座与 320dp 顶栏
+
+2026-12-30，基于 `a0de19c` 在分支 `zhihaorao8-web/audit-app-wide-ui` 完成第一批次（`F1–F5` 公共底座 + 320dp 大字公共顶栏）实现、视觉审阅微调与主机合成回归：
+
+- **静态分析与脚本登记**：41 个改动/新增 Dart 文件 `dart format`、`dart analyze` 零问题（退出 0）；4 个新增单测（`app_semantic_colors_test`、`app_common_components_test`、`app_header_layout_test`、`adaptive_top_bar_test`）已登记至 `scripts/check_plan.py`；`python -B scripts/check.py --changed --base a0de19c --dry-run` 退出 0（`unassigned 0` / `missing 0`）；`python -B scripts/check.py --module docs --module tooling` 通过（70/70 工具测试、1,282+ 本地路径、477+ 标题链接、图标与合成检查）；`git diff --check` 退出 0；`mobile/lib/ui/` 内 `Color(0x...)` 清零。
+- **主机 Flutter 合成回归**：使用锁定 Flutter 3.47.9 SDK 执行 18 组核心测试（326 通过、0 失败、2 跳过，为主机未开 `CAPTURE_PREVIEW` 与无 GPU Shader 滤镜）及 14 组受影响 UI/消费方测试（初跑定位并修复 `weekday_tabs_test`、`week_stack_test`、`campus_login_native_test` 后 79/79 全绿）；视觉审阅 4 项微调（`AppInfoDisclosure` 浅/深/高对比表面与描边、`AppToneColors.accent` 深色无容器成功绿 `#5EE0A8`、`AppHeaderLayout` 1.5× 4+2 均衡折行避孤字与折叠底距 12dp、`AppKeyValueGroup` 堆叠 4/12dp 层次）后复跑 7 组定向测试 172/172 全部通过。
+- **修改前后合成视觉对照（仓库外）**：以隔离分离 worktree 离线渲染 `a0de19c` 与当前实现同组合成数据（真实中文字体 `msyh.ttc`），完成 3 张高清对照图（320dp 顶栏、窄屏边距/连续圆角/深色语义色、浅深高对比公共组件全景）两轮目视复验通过，临时 worktree 与抓图脚本均已清理。
+- **范围边界与未验项**：保护待审项 `teaching_grade_skeleton.dart` / `teaching_grade_page.dart`、`app_icons.g.dart`、`liquid_glass.frag` 未改动；未构建 APK、未执行 Android 模拟器/真机 Impeller 与 TalkBack 实测，未访问真实学校，Stitch Loop 云端建议待复核。
+
 ## 课程成绩查询骨架屏
 
 2026-12-30，基于 `58083c0`。在 `mobile/` 使用 `flutter test --no-pub` 运行 `teaching_grade_page`、`teaching_grade_session`、`teaching_exam_page`、`teaching_fitness_page`、`teaching_recovery` 和 `school_loading_view` 六组测试，61 项全部通过。五个改动 Dart 文件的格式检查、教务界面目录及相关参数和测试的定向静态分析通过。覆盖准备学期、单学期与全部学期、取消、结果替换、底栏切走、读屏语义、触控尺寸和停用动画。

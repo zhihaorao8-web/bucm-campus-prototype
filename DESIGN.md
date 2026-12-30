@@ -14,7 +14,48 @@
 | 主题语义 | [app_theme.dart](mobile/lib/ui/common/app_theme.dart) | 正文、表面、主操作、异常优先使用Theme.colorScheme/textTheme；MIUIX经MiuixThemeBridge同步 |
 | 系统/偏好策略 | [visual_policy.dart](mobile/lib/ui/common/visual_policy.dart) | AppVisualPolicy统一高对比度、减少动画、透明材质与底栏模糊条件；不在页面重抄组合判断 |
 
-常用间距为4/8/12/16/24/32，保留已有6/10/20及具名18/22组件内边距；主内容左右24、设置子页16，底部32叠加安全区。字阶正文16、辅助14、标题17/22、普通页标题34/30、今日焦点时间38；窄周表9/10与B1展开标题40有独立用途。系统字号继续生效，不为塞入文字关闭缩放。
+常用间距为 4/8/12/16/20/24/32dp。主内容按安全可用宽度调用 `AppLayout.pageHorizontalInset`，≤360dp 左右 16，其余 24，设置子页固定 16，底部 32 叠加安全区。字阶正文16、辅助14、标题17/22、普通页标题34/30、今日焦点时间38；窄周表9/10与B1展开标题40有独立用途。系统字号继续生效，不为塞入文字关闭缩放。
+
+## 三层令牌与组件语义
+
+1. 基础层由 `AppPalette`、背景色板及 `AppSpace`、`AppRadius` 等尺度组成。固定色值只在 design 层定义，校方数据与用户动态色不硬编码。
+2. 语义层由 `appTheme` 注册 [AppSemanticColors](mobile/lib/design/app_semantic_colors.dart)。`info/warning/success/danger` 提供深浅两套容器、前景、描边、弱化文字。页面用 `appToneOf` 配合 `AppVisualPolicy` 取色。带语义容器用 `container` 和 `foreground`，直接绘在页面或抽屉底色上的状态文字与图标用 `accent`，高对比度回落到 `onSurface`。高对比度使用实底和清晰描边，状态同时有文字与语义，正文和次要文字对底目标至少 4.5:1，有意义的边界至少 3:1。
+3. 组件层使用 `AppControl`、`AppHeader`、`AppSheetHandle`、`AppSurface`、`AppLiquidGlass`。按钮和输入沿用 Material 与 MIUIX 共用主题，控件不自行推断认证、忙碌或请求状态。
+
+### 组件选型 Do / Don't
+
+| 场景 | Do | Don't |
+|---|---|---|
+| 按钮层级 | 每阶段至多一个可用的 `prominent` 主操作，`tonal` 给常规/恢复，`outlined` 给替代/取消，`destructive` 明示危险对象。宽度由 `expand` 单独决定 | 不让未来步骤的禁用按钮压在当前可用操作上，不把不可逆操作设为默认焦点 |
+| 核对与提交 | 「核对预约」→「提交预约」，「预览课表」→「确认导入」。真实写操作前展示对象、范围和后果 | 预览/核对步骤禁用「确认」字样，不在查看或重试时隐式提交 |
+| 当前图标语义 | 校园/直播登录复用 `AppIcons.globe`，退出用 `AppIcons.logOut`，图书馆用 `AppIcons.book`，考试用 `AppIcons.calendar`。操作保留可读名称 | 登录与退出不得共用离开箭头，不以图标或颜色单独表达状态 |
+| 后续图标补充 | 成绩、体测专属图标在后续第三批按 [ICON_SYSTEM](docs/ICON_SYSTEM.md) 补充并同步许可、生成与检查 | 不手改生成文件，不把现有临时复用图标登记为永久映射 |
+| 常驻数据 | `AppKeyValueRow` / `AppKeyValueGroup` 展示关键值，按组对齐，标签上限 40%，内宽不足 260 或 ≤320 且正文 16 放大到 ≥24 时自动上下排，长值换行 | 不用 0 代替缺失，不把数值 0 误标为「未提供」，不可用与缺失分开 |
+| 提示与披露 | `AppInlineAlert` 就近呈现需处理的信息，常规四边 12，单行紧凑态横 12 纵 8。术语用 `AppInfoDisclosure` 的可点 Tooltip 或轻弹层，长文用 `QuietSheet`，破坏性操作单独确认 | 重要条件不得依赖悬停、短暂通知、低频折叠或颜色 |
+| 结构化输入 | 日期用 Picker，少量互斥值用分段，学期与枚举用锚定菜单，线路用 `AppRouteSelector` 和 `showAppRouteMenu<T>` 任意项列表 | 不要求手填固定格式、枚举编码，不把空串学期当作取消 |
+| 数据状态 | 等待显示当前阶段，成绩手动查询使用原流光骨架，完成后区分空结果、单字段缺失、可确认范围内的部分失败与不可用原因 | 不把请求失败、分页不全显示为无结果，不将成绩骨架扩大到连接或认证阶段 |
+
+### 间距、等距内缩与连续圆角
+
+同一层只设置一次外边距。卡片、表单块和弹窗通常四边对称 16，宽松焦点块 20。相关元素间 4/8、行间 12、组间 16/24。紧凑间隔 8、控件内距 12、紧凑卡片 16、焦点内距 20、次要按钮内距 12。所有常规操作热区至少 48×48dp，周表密集网格按领域特例提供替代入口。底栏光学内距 `AppLiquidGlass.dockInnerInset` 保留 6，不影响弹簧、透镜和密集绘图几何。字阶、发丝线与绘图坐标不套用间距阶梯。
+
+- 圆角阶梯 xs 8、sm 12、md 16、lg 20、card 24、focus/sheet 28、pill 999。按钮和输入 16。相邻同心轮廓用 `AppRadius.concentric(outer, inset, min: 8)`，结果为 max(8, outer − inset)。卡片 24 减 16 得 8、减 12 得 12，焦点卡 28 减 16 得 12，分段 20 减 4 得 16。40 减 8 得 32 是通用示例，底栏实际使用独立光学参数。
+- [AppShape](mobile/lib/design/app_shape.dart) 共用原生 RoundedSuperellipseBorder 和 ClipRSuperellipse。QuietCard、普通 AcrylicSurface、AppActionButton、QuietSheet 和全局 BottomSheet 顶角、Dialog、AppInlineAlert 使用连续圆角。阴影、描边与必要裁剪保持同形，普通列表只装饰，不逐卡增加裁剪或模糊。
+- OutlineInputBorder 保留浮动标签缺口。周格、座位、绘图微几何和所有液态玻璃表面及回退态保留普通 RRect。液态玻璃的距离函数、法线、高光和折射都依赖普通圆角，不能仅换外层裁剪。
+- 新抽屉在 `showQuietSheet` 的 `headerBuilder` 使用 `AppSheetHeader`，关闭热区固定右上，正文独立滚动。默认唯一拖动条 36×4、半径 2，顶底各 8，标题区水平 16。已有拖动条的调用方迁移时移除旧绘制或指定 `showDragHandle: false`，不重复叠加。
+
+### 文案分级与合规
+
+先给出页面用途，常驻核心标题、当前状态和关键键值。短句写明对象、结果和下一步，避免口语、营销表达和重复摘要。低频原理、术语、补充规则可按需展开，以下信息在相应操作前常驻或使用就近提示。
+
+- 保存密码默认关闭。仅本人主动勾选、完成全部验证并匹配本次服务回跳后，才在本机加密保存一组账密，手机号登录不保存。默认仅供本人前台查看录播或图书馆座位时按需使用。
+- 教务须另行授权，默认关闭。仅本人前台主动直连考试、成绩、体测时按需尝试一次，额外验证由本人完成。登录后只准备学期，仍须手动查询。课表、通用登录、WebVPN 不适用。
+- 图书馆提交前展示日期、时段、座位、实际签到要求和违约后果；结果不明先核对记录，不自动重发。
+- 续播进度仅保存在本机，不代表学校观看记录。直播仅限本人前台观看有权限的当日场次，需要认证时由本人手动完成。
+
+### 320dp 自适应顶栏
+
+`AppAdaptiveTopBar` 在正常可容纳时沿用 MIUIX。字号、行高或可用宽度不满足单行条件时，`AppHeaderLayout` 按系统 TextScaler、语言、文字方向、安全区和两端操作测量，展开题可换行，折叠题必要时独占操作下方一行。保留返回、线路和固定图钉热区，单一标题语义、原滚动行为和雾化策略，减动画时直接交接。B1 按实际字形尺寸和操作分区判断，能完整显示即保留，裁切或重叠时才回退同名系统标题。课堂 `QuietSliverAppBar` 在 flexibleSpace 中绘制标题以保留完整系统字号、返回与完成。合成验收见 `app_header_layout`、`adaptive_top_bar`、`artistic_title`、`app_common_components` 与 `app_semantic_colors`。
 
 固定十六进制配色集中于design目录，UI读取语义颜色/色板；系统Monet、用户选择的颜色和算法扩展课程色可动态生成。绘图控制点、媒体视口比例、文字测量和密集周表几何留在对应实现；不得把这些不同用途的值机械合成全局常量。超时、存储路径、分页和账号状态属于D阶段业务配置，不放进视觉令牌。
 

@@ -109,13 +109,9 @@ class ClassroomNativeView extends StatelessWidget {
           slivers: [
             QuietSliverAppBar(
               scroll: scroll,
-              title: const Text('课程课堂'),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('完成'),
-                ),
-              ],
+              title: '课程课堂',
+              actionLabel: '完成',
+              action: () => Navigator.pop(context),
             ),
             SliverSafeArea(
               top: false,

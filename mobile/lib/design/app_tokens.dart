@@ -1,10 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart' hide SpringDescription;
 import 'package:flutter/physics.dart';
 
 /// Primitive scale. Use semantic/component aliases below where the role is known.
 abstract final class AppSpace {
   static const xs = 4.0, sm = 8.0, md = 12.0, lg = 16.0, xl = 24.0, xxl = 32.0;
-  static const control = 10.0, comfortable = 20.0, compact = 6.0;
+  static const control = md, comfortable = 20.0, compact = sm;
 }
 
 abstract final class AppLayout {
@@ -13,13 +15,25 @@ abstract final class AppLayout {
   static const settingsInset = AppSpace.lg;
   static const pageTop = AppSpace.md;
   static const pageBottom = AppSpace.xxl;
-  static const compactCardInset = 18.0, focusInset = 22.0;
+  static const compactCardInset = AppSpace.lg,
+      focusInset = AppSpace.comfortable;
+  static double pageHorizontalInset(double width) =>
+      width <= 360 ? AppSpace.lg : pageInset;
 }
 
 abstract final class AppRadius {
-  static const input = 16.0, button = 18.0, section = 20.0;
+  static const xs = 8.0, sm = 12.0, md = 16.0, lg = 20.0, pill = 999.0;
+  static const input = md, button = md, section = lg;
   static const card = 24.0, focus = 28.0, sheet = 28.0;
-  static const small = 12.0, inset = 16.0;
+  static const small = sm, inset = md;
+  static double concentric(double outer, double inset, {double min = xs}) {
+    assert(outer >= min && min >= 0 && inset >= 0);
+    return math.max(min, outer - inset);
+  }
+}
+
+abstract final class AppSheetHandle {
+  static const width = 36.0, height = 4.0, radius = 2.0;
 }
 
 abstract final class AppType {
@@ -32,10 +46,10 @@ abstract final class AppType {
 }
 
 abstract final class AppControl {
-  static const radius = 14.0;
+  static const radius = AppRadius.md;
   static const icon = 18.0;
   static const inset = AppSpace.lg;
-  static const secondaryInset = 14.0;
+  static const secondaryInset = AppSpace.md;
   static const verticalInset = AppSpace.control;
 }
 
@@ -114,6 +128,7 @@ abstract final class AppSurface {
 
 /// Static edge optics shared by the liquid glass consumers.
 abstract final class AppLiquidGlass {
+  static const dockInnerInset = 6.0;
   static const shaderAsset = 'shaders/liquid_glass.frag';
   static const blur = 10.0;
   static const radius = 28.0;

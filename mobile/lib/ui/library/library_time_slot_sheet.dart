@@ -2,7 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../design/app_palette.dart';
+import '../../design/app_semantic_colors.dart';
+import '../../application/appearance_controller.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../common/visual_policy.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/library_seats.dart';
 import '../../domain/schedule.dart';
@@ -37,7 +40,7 @@ Future<LibraryTimeSlotSelection?> showLibraryTimeSlotSheet(
   );
 }
 
-class _LibraryTimeSlotSheet extends StatefulWidget {
+class _LibraryTimeSlotSheet extends ConsumerStatefulWidget {
   const _LibraryTimeSlotSheet({
     required this.date,
     required this.currentSchoolNow,
@@ -55,10 +58,11 @@ class _LibraryTimeSlotSheet extends StatefulWidget {
   final LibrarySeat? focusSeat;
   final LibrarySeatRule? rule;
   @override
-  State<_LibraryTimeSlotSheet> createState() => _LibraryTimeSlotSheetState();
+  ConsumerState<_LibraryTimeSlotSheet> createState() =>
+      _LibraryTimeSlotSheetState();
 }
 
-class _LibraryTimeSlotSheetState extends State<_LibraryTimeSlotSheet> {
+class _LibraryTimeSlotSheetState extends ConsumerState<_LibraryTimeSlotSheet> {
   late final List<LibraryHours> normalizedHours;
   late final int windowStart;
   late final int windowEnd;
@@ -190,6 +194,11 @@ class _LibraryTimeSlotSheetState extends State<_LibraryTimeSlotSheet> {
     final focusSeat = widget.focusSeat;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final policy = AppVisualPolicy.of(
+      context,
+      ref.watch(currentAppearanceProvider),
+    );
+    final successInk = appToneOf(context, AppTone.success, policy).accent;
     final availableTone = LibrarySeatPalette.toneOf(
       context,
       LibrarySeatStatus.available,
@@ -276,7 +285,7 @@ class _LibraryTimeSlotSheetState extends State<_LibraryTimeSlotSheet> {
                   height: 4,
                   decoration: BoxDecoration(
                     color: colors.outlineVariant,
-                    borderRadius: BorderRadius.circular(2),
+                    borderRadius: BorderRadius.circular(AppSheetHandle.radius),
                   ),
                 ),
               ),
@@ -393,7 +402,7 @@ class _LibraryTimeSlotSheetState extends State<_LibraryTimeSlotSheet> {
                           }
 
                           return ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(AppRadius.xs),
                             child: SizedBox(
                               key: const ValueKey('library-timeline-track'),
                               height: 22,
@@ -404,7 +413,9 @@ class _LibraryTimeSlotSheetState extends State<_LibraryTimeSlotSheet> {
                                     child: DecoratedBox(
                                       decoration: BoxDecoration(
                                         color: availableTone.background,
-                                        borderRadius: BorderRadius.circular(8),
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.xs,
+                                        ),
                                         border: Border.all(
                                           width: 0.7,
                                           color: availableTone.border,
@@ -588,7 +599,7 @@ class _LibraryTimeSlotSheetState extends State<_LibraryTimeSlotSheet> {
                     AppIcon(
                       AppIcons.check,
                       size: AppControl.icon,
-                      color: AppPalette.success,
+                      color: successInk,
                     ),
                     const SizedBox(width: AppSpace.xs),
                   ],
@@ -597,9 +608,7 @@ class _LibraryTimeSlotSheetState extends State<_LibraryTimeSlotSheet> {
                       validationError ?? '时段可用 · 共 $durationText',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: validationError == null
-                            ? (theme.brightness == Brightness.dark
-                                  ? const Color(0xFF5EE0A8)
-                                  : AppPalette.success)
+                            ? successInk
                             : colors.error,
                         fontWeight: FontWeight.w500,
                         fontFeatures: tabularTime,

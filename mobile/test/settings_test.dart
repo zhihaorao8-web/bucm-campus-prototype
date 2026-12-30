@@ -1,3 +1,4 @@
+import 'package:campus_schedule/ui/common/app_adaptive_top_bar.dart';
 import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'dart:async';
 import 'dart:io';
@@ -582,7 +583,7 @@ void main() {
               'setting $i; focused: ${nodes.indexWhere((node) => node.hasFocus)}',
         );
         final tile = tester.getRect(find.byKey(ValueKey('focus-setting-$i')));
-        final header = tester.getRect(find.byType(MiuixTopAppBar));
+        final header = tester.getRect(find.byType(AppAdaptiveTopBar));
         expect(tile.top, greaterThanOrEqualTo(header.bottom - .5));
         expect(tile.bottom, lessThanOrEqualTo(700.5));
       }
@@ -618,7 +619,7 @@ void main() {
       final header = tester.getRect(
         find.descendant(
           of: find.byType(AppSettingsPage),
-          matching: find.byType(MiuixTopAppBar),
+          matching: find.byType(AppAdaptiveTopBar),
         ),
       );
       expect(
@@ -678,8 +679,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final header = find.byType(MiuixTopAppBar);
-      expect(tester.widget<MiuixTopAppBar>(header).blurred, mode == 'glass');
+      final header = find.byType(AppAdaptiveTopBar);
+      expect(tester.widget<AppAdaptiveTopBar>(header).blurred, mode == 'glass');
       final surface = find.byType(CourseSurface).first;
       final decoration =
           tester
@@ -692,31 +693,31 @@ void main() {
                         .first,
                   )
                   .decoration
-              as BoxDecoration;
+              as ShapeDecoration;
       expect(decoration.gradient != null, mode == 'glass');
       expect(
-        tester.widget<MiuixTopAppBar>(header).blurTintAlpha,
+        tester.widget<AppAdaptiveTopBar>(header).blurTintAlpha,
         closeTo(.04, .001),
       );
       scroll.jumpTo(40);
       await tester.pumpAndSettle();
-      final midpoint = tester.widget<MiuixTopAppBar>(header);
+      final midpoint = tester.widget<AppAdaptiveTopBar>(header);
       expect(midpoint.blurTintAlpha, closeTo(.42, .001));
       scroll.jumpTo(41);
       await tester.pumpAndSettle();
-      expect(tester.widget<MiuixTopAppBar>(header), same(midpoint));
+      expect(tester.widget<AppAdaptiveTopBar>(header), same(midpoint));
 
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
       await tester.pumpAndSettle();
-      final saturated = tester.widget<MiuixTopAppBar>(header);
+      final saturated = tester.widget<AppAdaptiveTopBar>(header);
       expect(saturated.blurTintAlpha, closeTo(.8, .001));
       scroll.jumpTo(100);
       await tester.pumpAndSettle();
-      expect(tester.widget<MiuixTopAppBar>(header), same(saturated));
+      expect(tester.widget<AppAdaptiveTopBar>(header), same(saturated));
       scroll.jumpTo(0);
       await tester.pumpAndSettle();
       expect(
-        tester.widget<MiuixTopAppBar>(header).blurTintAlpha,
+        tester.widget<AppAdaptiveTopBar>(header).blurTintAlpha,
         closeTo(.04, .001),
       );
       expect(tester.takeException(), isNull);
@@ -1801,8 +1802,11 @@ void main() {
         await tester.pumpAndSettle();
 
         final expectedTranslucent = scenario.blur && !scenario.hc;
-        final topBar = tester.widget<MiuixTopAppBar>(
-          find.byKey(const ValueKey('topbar-3')),
+        final topBar = tester.widget<AppAdaptiveTopBar>(
+          find.ancestor(
+            of: find.byKey(const ValueKey('topbar-3')),
+            matching: find.byType(AppAdaptiveTopBar),
+          ),
         );
         expect(topBar.blurred, expectedTranslucent);
 
@@ -1823,7 +1827,7 @@ void main() {
                           .first,
                     )
                     .decoration
-                as BoxDecoration;
+                as ShapeDecoration;
         expect(moreBox.gradient != null, expectedTranslucent);
         expect(moreBox.color != null, !expectedTranslucent);
 
@@ -1843,10 +1847,10 @@ void main() {
         await tester.pumpAndSettle();
         final settingsTopBar = find.descendant(
           of: find.byType(AppSettingsPage),
-          matching: find.byType(MiuixTopAppBar),
+          matching: find.byType(AppAdaptiveTopBar),
         );
         expect(
-          tester.widget<MiuixTopAppBar>(settingsTopBar).blurred,
+          tester.widget<AppAdaptiveTopBar>(settingsTopBar).blurred,
           expectedTranslucent,
         );
         final surface = find
@@ -1866,7 +1870,7 @@ void main() {
                           .first,
                     )
                     .decoration
-                as BoxDecoration;
+                as ShapeDecoration;
         expect(box.gradient != null, expectedTranslucent);
         expect(box.color != null, !expectedTranslucent);
 

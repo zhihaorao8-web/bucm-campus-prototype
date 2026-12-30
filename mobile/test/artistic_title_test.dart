@@ -1,3 +1,6 @@
+import 'package:campus_schedule/ui/common/app_adaptive_top_bar.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
+import 'package:flutter_miuix/miuix.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/ui/common/macintosh_hello_glyphs.g.dart';
 import 'package:campus_schedule/ui/common/macintosh_hello_title.dart';
@@ -11,6 +14,68 @@ import 'ui_test.dart' show app;
 import 'week_grid_test.dart' show weeklyPreviewData;
 
 void main() {
+  testWidgets(
+    'B1 only falls back when its measured glyphs exceed usable width at 320dp and 2x',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final behavior = miuixScrollBehavior(snapOnRelease: false);
+      addTearDown(behavior.state.dispose);
+      for (final side in [0.0, 16.0]) {
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: appTheme(Brightness.light),
+              home: MediaQuery(
+                data: MediaQueryData(
+                  size: const Size(320, 720),
+                  textScaler: const TextScaler.linear(2),
+                  padding: EdgeInsets.symmetric(horizontal: side),
+                  disableAnimations: true,
+                ),
+                child: MiuixThemeBridge(
+                  child: Scaffold(
+                    body: Align(
+                      alignment: Alignment.topCenter,
+                      child: AppAdaptiveTopBar(
+                        title: '图书馆',
+                        artistic: true,
+                        scrollBehavior: behavior,
+                        blurred: false,
+                        color: Colors.white,
+                        blurTintAlpha: 1,
+                        actions: [
+                          IconButton(
+                            onPressed: () {},
+                            icon: const Icon(Icons.push_pin),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final glyph = find.byKey(const ValueKey('hello-title-图书馆'));
+        expect(glyph, side == 0 ? findsOneWidget : findsNothing);
+        final title = side == 0 ? glyph : find.text('图书馆');
+        expect(tester.getRect(title).right, lessThanOrEqualTo(320 - side));
+        expect(
+          tester
+              .getRect(title)
+              .overlaps(tester.getRect(find.byType(IconButton))),
+          isFalse,
+        );
+        expect(find.bySemanticsLabel('图书馆'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
   testWidgets(
     'Today, Schedule, and Library headers render B1 Macintosh Hello vector titles at matched height while Settings stays clean',
     (tester) async {
@@ -47,7 +112,10 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(find.byKey(const ValueKey('hello-title-今日')), findsOneWidget);
-          expect(find.text('今日'), findsWidgets);
+          expect(
+            scale == 1 ? find.text('今日') : find.bySemanticsLabel('今日'),
+            findsWidgets,
+          );
           final todayHeaderHeight = tester
               .getSize(find.byKey(const ValueKey('topbar-0')))
               .height;
@@ -55,7 +123,10 @@ void main() {
           await tester.tap(find.byKey(const ValueKey('tab-1')));
           await tester.pumpAndSettle();
           expect(find.byKey(const ValueKey('hello-title-课表')), findsOneWidget);
-          expect(find.text('课表'), findsWidgets);
+          expect(
+            scale == 1 ? find.text('课表') : find.bySemanticsLabel('课表'),
+            findsWidgets,
+          );
           final scheduleHeaderHeight = tester
               .getSize(find.byKey(const ValueKey('topbar-1')))
               .height;
@@ -71,7 +142,9 @@ void main() {
             expect(
               find.descendant(
                 of: find.byKey(const ValueKey('topbar-2')),
-                matching: find.text('图书馆'),
+                matching: scale == 1
+                    ? find.text('图书馆')
+                    : find.bySemanticsLabel('图书馆'),
               ),
               findsWidgets,
             );

@@ -937,7 +937,9 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
                   SizedBox(
                     height: height,
                     child: Padding(
-                      padding: const EdgeInsets.all(AppSpace.compact),
+                      padding: const EdgeInsets.all(
+                        AppLiquidGlass.dockInnerInset,
+                      ),
                       child: _track(
                         count: count,
                         glass: glass,

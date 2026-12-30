@@ -1,3 +1,4 @@
+import 'app_header_layout.dart';
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import 'visual_policy.dart';
@@ -33,11 +34,13 @@ class QuietSliverAppBar extends ConsumerWidget {
     super.key,
     required this.title,
     required this.scroll,
-    this.actions,
+    this.action,
+    this.actionLabel,
   });
-  final Widget title;
+  final String title;
   final ScrollController scroll;
-  final List<Widget>? actions;
+  final VoidCallback? action;
+  final String? actionLabel;
   static final _blurFilter = ui.ImageFilter.blur(
     sigmaX: AppHeader.blur,
     sigmaY: AppHeader.blur,
@@ -48,30 +51,101 @@ class QuietSliverAppBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(currentAppearanceProvider);
     final opaque = AppVisualPolicy.of(context, settings).opaque;
+    final text = Theme.of(context).textTheme;
+    final bold = MediaQuery.boldTextOf(context);
+    final style = bold
+        ? text.titleLarge!.copyWith(fontWeight: FontWeight.bold)
+        : text.titleLarge!;
+    final hasBack = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
+    final size = actionLabel == null
+        ? Size.zero
+        : AppHeaderLayout.measureText(context, actionLabel!, text.labelLarge!);
+    final actionWidth = actionLabel == null
+        ? 0.0
+        : math.max(64.0, size.width + AppSpace.xl);
+    final layout = AppHeaderLayout.measure(
+      context,
+      width:
+          MediaQuery.sizeOf(context).width -
+          MediaQuery.paddingOf(context).horizontal,
+      title: title,
+      expandedStyle: style,
+      collapsedStyle: style,
+      leadingWidth: hasBack ? AppLayout.minTap : 0,
+      actionsWidth: actionWidth,
+      actionHeight: math.max(AppLayout.minTap, size.height + AppSpace.lg),
+    );
+    final header = Semantics(header: true, child: Text(title, style: style));
     return SliverAppBar(
       pinned: true,
-      title: title,
-      actions: actions,
+      automaticallyImplyLeading: false,
+      excludeHeaderSemantics: true,
+      toolbarHeight: layout.collapsedHeight,
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
-      flexibleSpace: HeaderTintBuilder(
-        scroll: scroll,
-        builder: (context, tint) => BackdropTransitionBuilder(
-          builder: (context, suspended) => ClipRect(
-            child: BackdropFilter(
-              enabled: !opaque && !suspended,
-              filter: _blurFilter,
-              child: ColoredBox(
-                key: const ValueKey('quiet-appbar-scrim'),
-                color: Theme.of(
-                  context,
-                ).colorScheme.surface.withValues(alpha: opaque ? 1 : tint),
+      flexibleSpace: Stack(
+        fit: StackFit.expand,
+        children: [
+          HeaderTintBuilder(
+            scroll: scroll,
+            builder: (context, tint) => BackdropTransitionBuilder(
+              builder: (context, suspended) => ClipRect(
+                child: BackdropFilter(
+                  enabled: !opaque && !suspended,
+                  filter: _blurFilter,
+                  child: ColoredBox(
+                    key: const ValueKey('quiet-appbar-scrim'),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.surface.withValues(alpha: opaque ? 1 : tint),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
+          SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    height: layout.rowHeight,
+                    child: Row(
+                      children: [
+                        if (hasBack) const BackButton(),
+                        if (layout.split)
+                          const Spacer()
+                        else
+                          Expanded(child: header),
+                        if (actionLabel != null)
+                          SizedBox(
+                            width: actionWidth,
+                            child: TextButton(
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size.square(
+                                  AppLayout.minTap,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpace.sm,
+                                ),
+                              ),
+                              onPressed: action,
+                              child: Text(actionLabel!),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (layout.split) header,
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

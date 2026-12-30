@@ -71,7 +71,7 @@ class SchoolPageLoadingView extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpace.sm,
-                  vertical: 3,
+                  vertical: AppSpace.xs,
                 ),
                 child: Text(
                   badgeText,

@@ -35,7 +35,7 @@ import '../settings/app_settings_page.dart';
 import 'dock_pin_button.dart';
 import '../classroom/classroom_import_page.dart';
 import '../common/quiet_backdrop.dart';
-import '../common/macintosh_hello_title.dart';
+import '../common/app_adaptive_top_bar.dart';
 import '../schedule/schedule_search_page.dart';
 import '../teaching/teaching_exam_page.dart';
 import '../teaching/teaching_fitness_page.dart';
@@ -920,7 +920,6 @@ class _AppShellState extends ConsumerState<AppShell>
         TeachingQueryRouteMenuAction(
           controller: _teachingTabControllers[destination]!,
           buttonKey: ValueKey('teaching-${destination.id}-route-menu'),
-          highContrast: highContrast,
           visible: canRunTeaching,
           enabled: isActive,
         ),
@@ -976,46 +975,22 @@ class _AppShellState extends ConsumerState<AppShell>
           final opaque = AppVisualPolicy.of(context, appearance).opaque;
           final surface = Theme.of(context).colorScheme.surface;
           final behavior = _scrollBehaviors[destination]!;
-          final topBar = MiuixTopAppBar(
-            key: ValueKey('topbar-${destination.backdropTab}'),
+          return AppAdaptiveTopBar(
+            barKey: ValueKey('topbar-${destination.backdropTab}'),
             title: destination.title,
-            largeTitleColor: destination.artisticTitle
-                ? Colors.transparent
-                : null,
+            artistic: destination.artisticTitle,
+            active: _currentDestination == destination,
+            routeAction:
+                !demo &&
+                destination.isTeachingQuery &&
+                _canRunTeachingDestination(destination),
             color: !opaque && suspended
                 ? surface.withValues(alpha: tint)
                 : surface,
             scrollBehavior: behavior,
             blurred: !opaque && !suspended,
-            blurRadius: AppHeader.blur,
             blurTintAlpha: tint,
             actions: actions,
-          );
-          if (!destination.artisticTitle) return topBar;
-          final miuixTheme = MiuixTheme.of(context);
-          return Stack(
-            fit: StackFit.passthrough,
-            children: [
-              MiuixTheme(
-                data: miuixTheme.copyWith(
-                  textStyles: miuixTheme.textStyles.copy(
-                    title1: miuixTheme.textStyles.title1.copyWith(
-                      fontSize: AppType.artisticHeader,
-                      height: 1.16,
-                      fontWeight: FontWeight.w400,
-                    ),
-                  ),
-                ),
-                child: topBar,
-              ),
-              Positioned.fill(
-                child: MacintoshHelloHeaderOverlay(
-                  text: destination.title,
-                  scrollBehavior: behavior,
-                  active: _currentDestination == destination,
-                ),
-              ),
-            ],
           );
         },
       ),
@@ -1160,7 +1135,7 @@ class _AppShellState extends ConsumerState<AppShell>
         ? ListView(
             key: PageStorageKey('empty-page-${destination.backdropTab}'),
             controller: _pageControllers[destination],
-            padding: shellPagePadding(insets),
+            padding: shellPagePadding(context, insets),
             children: [EmptySchedule(onImport: openImport, onDemo: startDemo)],
           )
         : destination == AppDestination.today

@@ -58,7 +58,7 @@ class MoreTabPage extends StatelessWidget {
           // The externally painted bar must count as viewport obstruction.
           PinnedHeaderSliver(child: SizedBox(height: insets.top)),
           SliverPadding(
-            padding: shellPagePadding(insets.copyWith(top: 0)),
+            padding: shellPagePadding(context, insets.copyWith(top: 0)),
             sliver: SliverList.list(
               children: [
                 QuietCard(

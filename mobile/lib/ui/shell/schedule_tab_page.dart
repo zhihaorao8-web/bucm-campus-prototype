@@ -156,7 +156,7 @@ class _ScheduleTabPageState extends ConsumerState<ScheduleTabPage> {
       return ListView(
         key: const PageStorageKey('timetable-day-page'),
         controller: dayController,
-        padding: shellPagePadding(insets),
+        padding: shellPagePadding(context, insets),
         children: [
           ...header,
           const SizedBox(height: 16),
@@ -187,7 +187,7 @@ class _ScheduleTabPageState extends ConsumerState<ScheduleTabPage> {
       );
     }
 
-    final padding = shellPagePadding(insets, horizontal: 8);
+    final padding = shellPagePadding(context, insets, horizontal: 8);
     final weeklyView = CustomScrollView(
       key: const PageStorageKey('timetable-page'),
       controller: weeklyController,

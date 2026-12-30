@@ -252,7 +252,12 @@ void main() {
               )
               .first,
         );
-        expect((surface.decoration as BoxDecoration).gradient == null, opaque);
+        final gradient = switch (surface.decoration) {
+          BoxDecoration(:final gradient) => gradient,
+          ShapeDecoration(:final gradient) => gradient,
+          _ => null,
+        };
+        expect(gradient == null, opaque);
         expect(find.text('设为优先显示'), findsOneWidget);
         expect(find.text('当前优先显示'), findsOneWidget);
         expect(find.text('查看课程与录播'), findsNWidgets(2));

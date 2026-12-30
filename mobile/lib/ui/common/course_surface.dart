@@ -1,3 +1,4 @@
+import '../../design/app_shape.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import 'visual_policy.dart';
 Future<T?> showQuietSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
+  WidgetBuilder? headerBuilder,
   String? barrierLabel,
   BoxConstraints? constraints,
 }) => showModalBottomSheet<T>(
@@ -32,11 +34,13 @@ Future<T?> showQuietSheet<T>(
           curve: navigationCurve,
           reverseCurve: FlippedCurve(navigationCurve),
         ),
-  builder: (context) => QuietSheet(child: builder(context)),
+  builder: (context) =>
+      QuietSheet(header: headerBuilder?.call(context), child: builder(context)),
 );
 
 class QuietSheet extends ConsumerWidget {
-  const QuietSheet({super.key, required this.child});
+  const QuietSheet({super.key, required this.child, this.header});
+  final Widget? header;
   final Widget child;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -44,10 +48,27 @@ class QuietSheet extends ConsumerWidget {
     final colors = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final opaque = AppVisualPolicy.of(context, settings).opaque;
-    const radius = BorderRadius.vertical(top: Radius.circular(AppRadius.sheet));
+    final content = header == null
+        ? child
+        : Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.viewInsetsOf(context).bottom,
+            ),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  header!,
+                  Flexible(child: child),
+                ],
+              ),
+            ),
+          );
     return BackdropTransitionBuilder(
-      builder: (context, suspended) => ClipRRect(
-        borderRadius: radius,
+      builder: (context, suspended) => AppShape.clip(
+        radius: AppRadius.sheet,
+        topOnly: true,
         child: BackdropFilter(
           enabled: !opaque && !suspended,
           filter: ui.ImageFilter.blur(
@@ -58,19 +79,22 @@ class QuietSheet extends ConsumerWidget {
           child: Material(
             color: Colors.transparent,
             child: DecoratedBox(
-              decoration: BoxDecoration(
+              decoration: ShapeDecoration(
                 color: colors.surface.withValues(
                   alpha: opaque ? 1 : AppSurface.sheetAlpha(dark),
                 ),
-                borderRadius: radius,
-                border: Border.all(
-                  width: .7,
-                  color: opaque
-                      ? colors.outlineVariant
-                      : Colors.white.withValues(alpha: dark ? .12 : .75),
+                shape: AppShape.rounded(
+                  AppRadius.sheet,
+                  topOnly: true,
+                  side: BorderSide(
+                    width: .7,
+                    color: opaque
+                        ? colors.outlineVariant
+                        : Colors.white.withValues(alpha: dark ? .12 : .75),
+                  ),
                 ),
               ),
-              child: child,
+              child: content,
             ),
           ),
         ),
@@ -98,6 +122,7 @@ class QuietCard extends StatelessWidget {
         : child;
     return CourseSurface(
       radius: cornerRadius,
+      continuous: true,
       child: DefaultTextStyle.merge(
         style: TextStyle(color: contentColor),
         child: IconTheme.merge(
@@ -155,11 +180,12 @@ class CourseSurface extends ConsumerWidget {
     this.dense = false,
     this.translucent = true,
     this.clip = false,
+    this.continuous = false,
   });
   final Widget child;
   final Color? color;
   final double radius;
-  final bool dense, translucent, clip;
+  final bool dense, translucent, clip, continuous;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(currentAppearanceProvider);
@@ -167,19 +193,26 @@ class CourseSurface extends ConsumerWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final glass =
         translucent && AppVisualPolicy.of(context, settings).translucent;
-    final shape = BorderRadius.circular(radius);
+    final box = courseSurfaceDecoration(
+      colors: colors,
+      dark: dark,
+      glass: glass,
+      color: color,
+      radius: radius,
+      dense: dense,
+    );
+    final smooth = continuous && !dense;
     final decorated = DecoratedBox(
-      decoration: courseSurfaceDecoration(
-        colors: colors,
-        dark: dark,
-        glass: glass,
-        color: color,
-        radius: radius,
-        dense: dense,
-      ),
+      decoration: smooth
+          ? ShapeDecoration(
+              color: box.color,
+              gradient: box.gradient,
+              shape: AppShape.rounded(radius, side: box.border!.top),
+            )
+          : box,
       child: child,
     );
     if (!clip) return decorated;
-    return ClipRRect(borderRadius: shape, child: decorated);
+    return AppShape.clip(radius: radius, continuous: smooth, child: decorated);
   }
 }

@@ -42,7 +42,7 @@ class TodayTabPage extends ConsumerWidget {
     return ListView(
       key: const PageStorageKey('today-page'),
       controller: scrollController,
-      padding: shellPagePadding(insets),
+      padding: shellPagePadding(context, insets),
       children: [
         if (demo) const ShellDemoNotice(),
         const TodayQuoteBanner(),

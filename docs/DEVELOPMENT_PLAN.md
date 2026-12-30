@@ -2,6 +2,10 @@
 
 更新：2026-12-30。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
+## UI 专项第一批次公共底座与 320dp 顶栏
+
+基于 `a0de19c`，按五大设计原则完成第一批次（`F1–F5` 公共底座 + 320dp 大字公共顶栏修复）：建立三层 `AppSemanticColors` 语义令牌与 5 个高频公共组件（`AppInlineAlert`、`AppKeyValueRow` / `AppKeyValueGroup`、`AppInfoDisclosure`、`AppSheetHeader`、`AppRouteSelector` + 通用 `showAppAnchoredMenu`），收敛 4 倍数间距与窄屏 `AppLayout.pageHorizontalInset`，基于 Flutter 3.47.9 原生 `RoundedSuperellipseBorder` / `ClipRSuperellipse` 建立 `AppShape` 连续圆角与 `AppRadius.concentric` 等距内缩并统一 28dp 抽屉顶角，新增 `AppHeaderLayout` + `AppAdaptiveTopBar` 与课堂 `QuietSliverAppBar` 2.0× 大字适配，同步写入[界面与交互开发规范](../DESIGN.md) Do / Don't 与合规文案红线。主机合成测试与修改前后高清视觉对比复验均已通过，详见[验证记录](STATUS.md#ui-专项第一批次公共底座与-320dp-顶栏)。已获用户批准提交推送并继续推进第二批次（优先项 `01–05`）；未合入主线、未发布，Android 设备与真机验收另行安排。
+
 ## 课程成绩查询骨架屏
 
 基于 `58083c0`，已在独立页和底栏入口接入本人手动查询时的流光骨架屏，保留取消和学校页面入口，减少动画时静态显示。连接、登录、其他教务查询和数据处理不变。见[合成验证与待验项](STATUS.md#课程成绩查询骨架屏)，待用户审核。

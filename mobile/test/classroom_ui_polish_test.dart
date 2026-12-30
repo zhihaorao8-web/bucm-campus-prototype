@@ -129,7 +129,8 @@ void main() {
         find.byKey(const ValueKey('classroom-section-blur')),
       );
       expect(filter.enabled, isFalse);
-      final box = (filter.child! as DecoratedBox).decoration as BoxDecoration;
+      final box = (filter.child! as DecoratedBox).decoration as ShapeDecoration;
+      expect(box.shape, isA<RoundedSuperellipseBorder>());
       expect(box.color!.a, 1);
       expect(box.gradient, isNull);
       expect(find.byType(LiquidGlassSurface), findsNothing);

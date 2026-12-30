@@ -1,3 +1,5 @@
+import 'package:campus_schedule/ui/common/app_adaptive_top_bar.dart';
+import 'package:campus_schedule/design/app_tokens.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
 
@@ -24,7 +26,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -369,7 +370,7 @@ void main() {
       final controlsFinder = find.byKey(
         const ValueKey('teaching-exam-controls'),
       );
-      final topBarRect = tester.getRect(find.byType(MiuixTopAppBar));
+      final topBarRect = tester.getRect(find.byType(AppAdaptiveTopBar));
       final controlsRect = tester.getRect(controlsFinder);
       expect(controlsRect.top, greaterThan(topBarRect.bottom + 80));
       expect(
@@ -2079,26 +2080,26 @@ void main() {
         await tester.pumpAndSettle();
 
         final expectedTranslucent = scenario.blur && !scenario.hc;
-        final topBar = tester.widget<MiuixTopAppBar>(
-          find.byType(MiuixTopAppBar),
+        final topBar = tester.widget<AppAdaptiveTopBar>(
+          find.byType(AppAdaptiveTopBar),
         );
         expect(topBar.blurred, expectedTranslucent);
 
         final surface = find.byType(CourseSurface).first;
-        final box =
-            tester
-                    .widget<DecoratedBox>(
-                      find
-                          .descendant(
-                            of: surface,
-                            matching: find.byType(DecoratedBox),
-                          )
-                          .first,
-                    )
-                    .decoration
-                as BoxDecoration;
-        expect(box.gradient != null, expectedTranslucent);
-        expect(box.color != null, !expectedTranslucent);
+        final box = tester
+            .widget<DecoratedBox>(
+              find
+                  .descendant(of: surface, matching: find.byType(DecoratedBox))
+                  .first,
+            )
+            .decoration;
+        final (gradient, color) = switch (box) {
+          ShapeDecoration d => (d.gradient, d.color),
+          BoxDecoration d => (d.gradient, d.color),
+          _ => throw StateError('Unexpected course surface'),
+        };
+        expect(gradient != null, expectedTranslucent);
+        expect(color != null, !expectedTranslucent);
 
         for (final key in const [
           ValueKey('teaching-exam-route-menu'),
@@ -2803,7 +2804,10 @@ void main() {
         final popup = find.byKey(
           const ValueKey('teaching-exam-route-menu-popup'),
         );
-        expect(tester.getRect(popup).top, closeTo(visualRect.bottom + 6, 1));
+        expect(
+          tester.getRect(popup).top,
+          closeTo(visualRect.bottom + AppSpace.sm, 1),
+        );
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         final connectBtn = find.byKey(
