@@ -1,6 +1,6 @@
 # 当前验证概览
 
-更新：2026-12-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。本页保留当前进行中工作与0.67 与 0.66 公开版本验证记录，更早历史见[历史验证归档索引](#历史验证归档索引)与[归档总索引](archive/INDEX.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2026-12-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。本页保留当前进行中工作、0.68 候选验证与 0.67、0.66 公开版本验证记录，更早历史见[历史验证归档索引](#历史验证归档索引)与[归档总索引](archive/INDEX.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
 ## 0.68 候选验证
 
@@ -13,7 +13,11 @@
 - 首次原生媒体测试中模拟器进程崩溃，ADB 中断，无有效结论。切换至宿主 GPU 并关闭模拟器 Vulkan 后，`check_native_media.py --offline` 复验 16/16 通过，报告 `build/native-media-summary.json`。重新生成 Release 配置，隔离 `connectedReleaseAndroidTest` 通过合成二进制 XLS 的教师、周次及节次断言（1/1）。均未使用真实学校数据。
 - 隔离测试后在干净候选提交执行 `build_flutter_previews.ps1 -Kind release`，顺序重建正常包名 `cn.bucm.campus_schedule` 的 Debug 和 Release。构建前后核对 CI。版本、源码标识、0.67 兼容证书、三种 ABI 引擎、正式更新配置、许可及公开资产、测试素材排除、ZIP 和 SHA-256 均通过。原件目录 `build/flutter-previews/aed895c2-630d4a8126084aa89ac48b4e6327ba40/`，见[附件摘要](releases/0.68.md#本地候选附件)。
 - 两次从空白安装状态分别安装经核验的 0.67 同类型原包，设置深色偏好，再用 `adb install -r` 原地升级到 0.68。两组安装前后均校验版本和设备 APK 摘要，首次安装时间与深色设置保留。项目信息显示 0.68，只有 Debug 显示测试诊断入口。模拟器已关闭。
-- 暂缓真机登录、短信切换、关闭重开及自然失效恢复。未访问学校，未验证物理设备或应用内在线下载升级。Stitch Loop 暂无只读查询工具，待复核。候选尚未合入或发布，未签发新清单。
+- 暂缓真机登录、短信切换、关闭重开及自然失效恢复。未访问学校，未验证物理设备或应用内在线下载升级。Stitch Loop 暂无只读查询工具，待复核。0.68 尚未公开发布，未签发新清单。
+
+### 0.68 项目文档与合入范围
+
+Antigravity 更新项目主页、开发进度、登录要求、验证概览和候选说明。Codex 对照登录指南、历史样本和候选证据复核，保留 0.67 公开下载与本轮未验范围。相对冻结提交 `aed895c` 仅有 Markdown 变更，文档链接及 `git diff --check` 通过。候选验证结果仅对应原件，合并后的集成检查另以主线 CI 为准。
 
 ## 文档管理与知识沉淀规范优化
 
@@ -106,6 +110,8 @@
 **现场未验。** 本轮没有设备或学校访问授权。未安装、未测试 Android Keystore、真实 WebView 会话、R8 下的 XLS 运行、媒体播放及实际网络耗时。单台物理手机正常包的首次登录、教务准备、图书馆免多点、课表导入后取得录播来源、关闭重开、短信切换、自然失效及独立环境退出清理均未覆盖。旧样本和合成测试不代替现场结论。
 
 建议日常使用 3–7 天，仅统计手输账密、短信验证、多余登录提示、长时间等待和恢复失败次数。五项均未观察，不能填零。不制造失效、不定时采样、不保留敏感数据。Stitch Loop 本次不可用，云端建议待复核。待用户统一审核，未转正常维护、未合入或发布。
+
+后续进展见 [PR #47](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/47) 和 [0.68 候选验证](#068-候选验证)。S1–S3 已于同日合入 `main@897a766`，现场与日常观察仍待验证。
 
 ## 当前总览
 
@@ -274,6 +280,7 @@
 | 维度 | 当前状态 |
 |---|---|
 | 最新公开发布 | Android 预发布 **小杏er `0.67 / code27`**（`v0.67@f202c87`）。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.67) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.67) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52253995630) |
+| 当前发布候选 | Android 候选 **小杏er `0.68 / code28`**（冻结源码 `aed895c`，基于 `main@a79be8f`，含 [PR #47](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/47) 校园登录优化 V2）。尚未公开发布。[候选说明](releases/0.68.md) · [候选验证](#068-候选验证) · [精确 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52701649752) |
 | 0.64 的主线起点 | `main@a44b0fc` 包含 Glisse 液态玻璃底栏和轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32) |
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |

@@ -4,21 +4,17 @@
 
 ## 0.68 发布候选
 
-基于 `main@a79be8f` 的 Android 0.68（28）候选 `aed895c` 已完成[候选验证](STATUS.md#068-候选验证)，停审。仅调整版本和发布文档，保留主线校园登录 V2 的业务与授权边界。全量宿主检查、隔离 Android 专项、精确候选 CI、正常包名本地双包核验和同类型 0.67 覆盖升级通过。真机登录、短信切换、关闭重开及自然失效恢复暂缓。未合入、打标签、发布或切换清单。
+Android 0.68（28）的[候选源码](releases/0.68.md)冻结在 `aed895c`，基于 `main@a79be8f`。本次仅调整版本和文档。全量宿主检查、[候选 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52701649752)、隔离 Android 专项、本地双包核验和 0.67 同类型覆盖升级均通过。详见[候选验证](STATUS.md#068-候选验证)。当前公开版仍为 0.67（27），未发布 0.68 或切换更新清单。
 
 ## 校园登录优化 V2
 
-**2026-12-30 用户授权连续推进 S2、S3，三阶段统一待审。** S1 已整合，S2 宿主验收与 S3 自动化、双包检查通过，现场未验。独立分支沿用 `codex/login-v2-s1`。设备与学校访问、合入和发布仍须另行授权。 以 `22f2ae9` 为计划基线。目标是少登录、少操作、少等待，正常关闭、切后台或认证后仍能继续使用。仅 S1、S2、S3 三阶段，按项验收和提交推送，本次在 S3 后统一停审。执行[问题准入与停止条件](PROJECT_MANAGEMENT.md#问题准入与停止条件)，已有能力达标就直接验收，不派生阶段。
-
-已整理[登录维护指南](CAMPUS_LOGIN.md)与[调研决策](research/CAMPUS_LOGIN_RESEARCH.md)。本次仅同步文档，不改变 S3 现场验收范围。
+S1–S3 已于 2026-12-30 随 [PR #47](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/47) 合入 `main@897a766`。本项以 `22f2ae9` 为计划基线，目标是减少重复登录和等待，并在重新打开应用、切换前后台或完成认证后继续原任务。仅设 S1–S3 三阶段，遵守[问题准入与停止条件](PROJECT_MANAGEMENT.md#问题准入与停止条件)。现行实现与排障见[登录维护指南](CAMPUS_LOGIN.md)，历史取舍见[调研决策](research/CAMPUS_LOGIN_RESEARCH.md)。
 
 ### S1 主线整合与能力确认
 
-- 独立分支 `codex/login-v2-s1` 起于远端 `main@9659179`（0.67），保留来源分支 `codex/architecture-optimization@4c1f82e`（0.64）。[差异与整合依据](STATUS.md#校园登录-v2-计划切换)。
-- 用户确认沿用主线的教务单独授权。默认关闭，仅限本人主动前台直连考试、成绩或体测，登录后只准备可选学期。其他授权冲突先报告。
-- 验收包括差异表、受影响的登录和凭据、课表、教务、录播、直播、图书馆及设置退出分层回归、无已知重复实现冲突、独立分支同步和剩余体验问题清单。禁止顺带重构、实验接入、新认证方式、合入 main、改版或发布。
-
-- 登录、凭据与教务单独授权已整合并完成[宿主回归](STATUS.md#s1-登录凭据与教务)。[图书馆复用与查单](STATUS.md#s1-图书馆复用与查单)通过宿主检查。[课堂整合与全阶段宿主回归](STATUS.md#s1-课堂整合与阶段复核)通过。未发现重复认证入口或重复轮询机制冲突。仅在独立分支交付，不合入或发布。
+- 独立分支 `codex/login-v2-s1` 起于远端 `main@9659179`（0.67），整合来源分支 `codex/architecture-optimization@4c1f82e`（0.64）。[差异与整合依据](STATUS.md#校园登录-v2-计划切换)。
+- 沿用主线的教务单独授权：默认关闭，仅限本人主动前台直连考试、成绩或体测，登录后只准备可选学期。
+- 登录、凭据与教务单独授权已完成[宿主回归](STATUS.md#s1-登录凭据与教务)，[图书馆复用与查单](STATUS.md#s1-图书馆复用与查单)与[课堂整合与全阶段宿主回归](STATUS.md#s1-课堂整合与阶段复核)通过，未发现重复认证入口或重复轮询冲突，已随 [PR #47](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/47) 合入 `main`。
 
 ### S2 日常登录体验优化
 
@@ -31,15 +27,15 @@
 | S2-3 P0 重复认证 | 正常关闭重开后有效会话可复用，重启后保存的凭据可按授权使用。一次恢复最多自动提交一次，短信由本人完成，成功不重复登录。仅处理正常操作可复现的本地丢失，不承诺免短信或固定有效期。 |
 | S2-4 P1 原任务恢复 | 录播继续目录或原课程，图书馆恢复原查询，教务准备查询，课表由本人再点刷新。切出去看短信后可继续，预约及取消只查单不重放。不新增全局任务恢复。 |
 
-逐项报告正常路径、必要安全回归和未覆盖项。[S2 宿主验收](STATUS.md#s2-日常登录体验)通过。已移除未保存密码时复用图书馆会话所需的额外点击，其他路径复用现有实现。本次按用户指示直接接续 S3。
+[S2 宿主验收](STATUS.md#s2-日常登录体验)通过，并已随 [PR #47](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/47) 合入 `main`。已移除未保存密码时复用图书馆会话所需的额外点击，其他路径复用现有实现。
 
 ### S3 日常使用验收与收尾
 
-[应用源码 70e7d53 的集成证据](STATUS.md#s3-集成检查与日常验收)已登记。本次只完成宿主检查和本地双包核验。以下真机路径和日常观察均未覆盖，不以历史样本推定通过。
+集成代码 `70e7d53` 已完成[宿主检查与本地双包核验](STATUS.md#s3-集成检查与日常验收)。[0.68 候选验证](STATUS.md#068-候选验证)补充了隔离 Android 方法通道、原生媒体、压缩 XLS 和同类型覆盖升级检查。本轮暂缓真机登录、短信切换、关闭重开及自然失效恢复，以下现场路径与日常观察仍待验证。
 
 - 原则上一台物理手机、一份正常包。本人授权并认证，检查首次登录、教务准备、图书馆免多点、课表导入后取得录播来源、关闭重开、切换短信、自然失效恢复、主动退出清理。退出可用独立环境，不破坏需保留的会话。
 - 建议随日常使用观察 3–7 天，只统计手输账密、短信验证、多余登录提示、长时间等待和恢复失败次数。不固定打点、不主动制造失效、不记录敏感数据、不阻塞其他开发。未发生记未覆盖。
-- 主要业务可用，无已确认的重复认证或无限加载缺陷，正常恢复及安全边界通过检查。按项目规范完成自动化、集成构建与双包检查，列明限制和未验项，经用户最终审核后转正常维护。合入和发布另行授权。
+- 后续真机与校方验收须另获授权。补齐日常观察或确认结项后转正常维护。
 
 ### 旧计划处置
 
@@ -48,7 +44,7 @@ P1、P2、P4.1 基础及 N/O、T5b、T9b 冻结，P3 仅补日常验收。P4.1-P
 ## 当前基线
 
 - **最新公开发布**为 Android 预发布 **小杏er `0.67 / code27`**（`v0.67@f202c87`，Flutter `0.67.0+27`，含直播会话恢复、四节点、双路校时、播放器适配，以及主线已合入的教务前台恢复、短信二次验证提示分类与录播读取优化）。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.67) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.67) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52253995630)
-- **0.67 后主线已合入**：[PR #47](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/47)（`main@897a766`，校园登录优化 V2 S1–S3 集成与[登录指南](CAMPUS_LOGIN.md)）、[PR #48](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/48)（`main@c34ce36`，[直播故障定位](CLASSROOM.md#直播故障定位)）。
+- **0.67 后主线已合入**：[PR #47](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/47)（`main@897a766`，校园登录优化 V2 S1–S3 集成与[登录指南](CAMPUS_LOGIN.md)）、[PR #48](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/48)（`main@c34ce36`，[直播故障定位](CLASSROOM.md#直播故障定位)）、[PR #49](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/49)（`main@b413998`，模块维护文档校准与[文档管理规范](DOCUMENTATION_STANDARDS.md)）、[PR #50](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/50)（`main@a79be8f`，[0.64 直播诊断包证据归档](archive/STATUS_0.64_live.md)）。
 - **课堂直播四阶段优化**已通过 [PR #38](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/38) 合入 `main@827c945`，随 [0.66 预发布](releases/0.66.md)交付。
 - **0.64 的主线起点**为 `main@a44b0fc`，已合入 Glisse 液态玻璃底栏及轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)
 - **0.63 的主线起点**为 `main@6f0451b`，已合入首轮及第二轮性能优化。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29)
@@ -91,7 +87,7 @@ P1、P2、P4.1 基础及 N/O、T5b、T9b 冻结，P3 仅补日常验收。P4.1-P
 |---|---|
 | 课表 | 修复版已通过本学期独立官方 XLS 对照和模拟器 DOM 切换保护测试。「无课表课程」独立列表待产品确认。[课表验收](archive/STATUS_0.41_0.42.md#2026-11-23-课表读取修复) |
 | 本科教务查询 | 三项查询已在模拟器与真机完成双线路验收并随 `0.6` 发布。剩余真实学校样本待验：期末考试非空记录、真实多页课程成绩分页、体测有值单项的单位/补测/免测标记。[教务验收汇总](archive/STATUS_0.5_0.6.md#2026-12-01-本科教务查询验收汇总) |
-| 学校认证与 WebVPN | 模拟器已有 WebVPN 课表回跳与录播原任务回跳样本；待补门户直连回跳、上游故障、录播自然失效恢复、直连 CAS 真机扫码/手机号，跨天按 S3 自然观察。[课表恢复](archive/STATUS_0.41_0.42.md#2026-11-23-课表完整学期与-webvpn-恢复验收) · [录播恢复](archive/STATUS_0.41_0.42.md#2026-11-23-录播-webvpn-回跳验收) · [会话采样](research/SESSION_LONGEVITY_TEST.md) |
+| 学校认证与 WebVPN | 模拟器已有 WebVPN 课表回跳与录播原任务回跳样本；本轮 0.68 候选暂缓真机登录、短信切换、关闭重开及自然失效恢复，另待补门户直连回跳、上游故障、录播自然失效恢复、直连 CAS 真机扫码/手机号，跨天按 [S3](#s3-日常使用验收与收尾) 自然观察。[课表恢复](archive/STATUS_0.41_0.42.md#2026-11-23-课表完整学期与-webvpn-恢复验收) · [录播恢复](archive/STATUS_0.41_0.42.md#2026-11-23-录播-webvpn-回跳验收) · [会话采样](research/SESSION_LONGEVITY_TEST.md) |
 | 录播 | 人工实际听音质量与完整课时播放已获用户真机验证通过（无需重验）。剩余待验：启用水印的画面组合、不同媒体节点/网络组合及真实中断后的同步恢复。[播放器验收表](research/PLAYER_ACCEPTANCE.md) |
 | 图书馆 | 物理真机上的真实提交、查单与取消，按学校回执核对（模拟器已有真实端到端样本）。[真实验收记录](archive/STATUS_0.1_0.4.md#2026-11-20-图书馆座位预约真实验收) |
 | Android 真机与无障碍 | 「更多」、「应用设置」及功能页固定入口真机目检、真机性能与功耗（`FrameTiming`）、完整 TalkBack、预测返回预览与取消、物理键盘反向遍历。[UI 验证记录](research/UI_VALIDATION.md) |

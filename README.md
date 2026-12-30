@@ -168,7 +168,7 @@
       <h4>原生校园认证与双源应用更新</h4>
       <ul>
         <li><strong>直连原生登录</strong>：提供账号密码、6 位短信二次验证、企业微信扫码（仅主动点击后导出相册）与手机号登录，保留官方 WebView 兜底及 WebVPN 扫码。</li>
-        <li><strong>Keystore 加密边界</strong>：默认不保存密码；仅主动勾选并完成全套验证与服务票据回跳后才本机 <code>AES/GCM</code> 加密保存一组账密，默认仅限前台查看录播或图书馆（以及经「隐私与数据」单独授权后的本人前台主动直连三项教务查询，登录后仅准备学期）在会话不可用时单次自动提交，详见 <a href="docs/CAMPUS_LOGIN.md">校园登录指南</a>。</li>
+        <li><strong>登录与会话复用</strong>：图书馆查询优先复用校园会话，无需先保存密码。预约或取消中断后只查结果，不重复提交。默认不保存密码。仅本人主动勾选并完成学校验证和票据回跳后，才用 Android Keystore 在本机加密保存一组账密。前台补登仅限录播、图书馆和另行授权的教务直连查询，详见<a href="docs/CAMPUS_LOGIN.md">校园登录指南</a>。</li>
         <li><strong>CNB + GitHub 双源更新</strong>：0.65 起正式双包启用 P-256 签名清单检测、前台断点续传（HTTP 206）、包身份复验与双确认系统安装。</li>
       </ul>
     </td>
@@ -187,15 +187,16 @@
 
 ## 开发进度与演进
 
-当前 `main` 分支最新公开基线为 **小杏er `0.67 / versionCode 27`**（`v0.67@f202c87`，Flutter `0.67.0+27`，2026-12-28 预发布），主线已启用 `quality` 必过分支保护。
+最新公开版为 **小杏er 0.67（版本码 27）**，于 2026-12-28 预发布。**0.68（版本码 28）是发布候选**，尚未公开下载。主线已启用 `quality` 必过保护。
 
 ### 版本与里程碑演进
 
 | 阶段 / 版本 | 主要交付与合入线索 | 验证与当前状态 |
 |---|---|---|
+| **0.68（候选）** | [校园登录优化 V2](docs/releases/0.68.md) 已随 [PR #47](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/47) 合入。改进图书馆会话复用、录播恢复和前台补登保护 | 冻结源码 `aed895c` 的[候选 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52701649752)、本地双包核验及离线模拟器同类型覆盖升级通过。详见[验证范围](docs/STATUS.md#068-候选验证) |
 | **v0.67（当前预发布）** | [直播会话恢复、四节点支持和播放器改进](docs/releases/0.67.md) | [PR #45](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/45) 已合入，GitHub 与 CNB 双源发布，双通道更新清单已验签 |
 | **v0.66** | 课堂直播四阶段优化（[PR #38](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/38) · [PR #39](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/39)）：窗口与录播分离、课程中心复用与失败分类、单路重试与小窗补位、Media3 事件驱动状态同步 | 已合入 `main` 并双源预发布；宿主全量、14 项模拟器 Media3 合成测试及 0.65→0.66 升级验证通过；物理真机实播待校方开播后验 |
-| **v0.65 & CNB 更新体系** | Android 应用内更新 U1–U5（[PR #36](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/36) · [PR #37](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/37)）：P-256 离线验签清单、前台检查、HTTP 206 断点续传与退后台恢复、授权后二次确认安装 | 已合入 `main`；GitHub 归档 + CNB 正式清单序号 3 线上可用；模拟器双通道升级与暂停恢复通过 |
+| **v0.65 & CNB 更新体系** | Android 应用内更新 U1–U5（[PR #36](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/36) · [PR #37](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/37)）：P-256 离线验签清单、前台检查、HTTP 206 断点续传与退后台恢复、授权后二次确认安装 | 已合入 `main`；GitHub 归档，CNB 正式清单随 0.65 启用序号 2；模拟器双通道升级与暂停恢复通过 |
 | **架构优化 AO-1–AO-7** | 会话代次与清理协调、部分退出重试提示、教务结果绑定、课堂点播/登录恢复/图书馆写后查单/课表导入隔离、原生通道拆分与资源清单校验（[PR #35](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/35)） | 已合入 `main@0b53669`；全量宿主回归、集成测试分析、4 项原生通道隔离测试与 R8 XLS 验证通过 |
 | **v0.64** | Glisse 双状态液态玻璃底栏 LG-1–LG-4（[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31)）+ 轻新课堂 HTTPS 直连直播首版（[PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)） | 已合入 `main@a44b0fc`；`25102RKBEC` 真机与 `Pixel_8_API_36` 底栏视觉评分 94–95/100 |
 | **v0.62–v0.63** | 性能优化首轮与第二轮（[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29)）：1/4 离屏动态背景与 33 ms 共享脉冲、Worker Isolate 大档案处理、成绩按需构建、WebView 延后初始化 | 已合入 `main@6f0451b`；Android 17 真机冷启动 PSS 223.54→171.39 MiB，稳态背景 GPU 192–196 MHz；切周 Raster 与 60/90 Hz 复测见进度文档 |
@@ -204,7 +205,7 @@
 
 > [!NOTE]
 > **持续待验与未开放范围**
-> - **独立待验**：原生校园登录阶段 5（随日常使用观察会话复用、直连扫码与手机号真机实测）、活跃校方直播物理真机整版实播、图书馆物理真机提交/取消、完整 TalkBack 与系统预测返回、以及正式生产签名建立（跟踪清单见 [DEVELOPMENT_PLAN](docs/DEVELOPMENT_PLAN.md#独立待验与待确认事项)）。
+> - **独立待验**：校园登录 V2 现场与日常观察（本轮 0.68 候选按用户要求暂缓真机登录、短信切换、关闭重开及自然失效恢复，另含直连扫码与手机号真机实测）、活跃校方直播物理真机整版实播、图书馆物理真机提交/取消、完整 TalkBack 与系统预测返回、以及正式生产签名建立（跟踪清单见 [DEVELOPMENT_PLAN](docs/DEVELOPMENT_PLAN.md#独立待验与待确认事项)）。
 > - **当前未开放**：WebVPN 直播、校方观看记录上报、线上互动、图书馆其他业务、课程提醒、社区、视频离线下载、后台播放及 iOS / Windows 交付。
 
 ---
@@ -218,7 +219,7 @@
 | **正常版（release）** | 日常使用，关闭测试诊断与测试入口 | ~68.0 MiB | [CNB 下载 0.67 正常版](https://cnb.cool/xiaoxinger/releases/-/releases/download/v0.67/campus-schedule-0.67-android-release.apk) | [GitHub 下载 0.67 正常版](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.67/campus-schedule-0.67-android-release.apk) |
 | **测试版（debug）** | 问题排查，内置可复制、可清空的白名单内存诊断 | ~176.4 MiB | [CNB 下载 0.67 测试版](https://cnb.cool/xiaoxinger/releases/-/releases/download/v0.67/campus-schedule-0.67-android-debug.apk) | [GitHub 下载 0.67 测试版](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.67/campus-schedule-0.67-android-debug.apk) |
 
-[CNB 发布页](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.67) · [GitHub 发布页与 SHA-256 校验文件](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.67) · [0.67 详细版本说明](docs/releases/0.67.md) · [完整变更记录](CHANGELOG.md)
+[CNB 发布页](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.67) · [GitHub 发布页与 SHA-256 校验文件](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.67) · [0.67 详细版本说明](docs/releases/0.67.md) · [0.68 候选说明（未公开发布）](docs/releases/0.68.md) · [完整变更记录](CHANGELOG.md)
 
 > [!TIP]
 > 两包均启用录播目录直取，包名（`cn.bucm.campus_schedule`）与兼容开发签名相同。手动安装可在同签名的两种构建间切换，应用内更新仅推荐同类型版本；早期 Java 原型使用不同包名。
@@ -257,7 +258,7 @@ flowchart LR
 | **录播直取与多画面播放** | 按服务可达性自动选择校园直连或官方 WebVPN（保留手动切换，不读取 Wi-Fi 名称）；`ClassroomImportCoordinator` 与 `ClassroomCourseController` 协调完整分页原子归档；点播时核验原学校课程 ID + 录播 ID 与当次权限，移交 Android 原生 Media3 `ClassroomPlayerGroup` 多路同步解码与单音频焦点管理。 |
 | **受控课堂直播（0.66–0.67 升级）** | `ClassroomLiveController` 与隔离受限 HTTPS 直连会话隔离录播 WebVPN 路径，支持会话失效重登续查、四节点（`qxkt1`–`qxkt4`）逐跳校验、分离直播窗口与录播进度、复用课程中心并细分失败类型；原生侧支持单路重试、小窗自动升为主画面、双路校时与退避、2 秒持续缓冲音频移交及 Media3 事件驱动状态通知。 |
 | **图书馆三级空间选座** | L1/L2 仅同源只读拉取 `/ic-web/seatMenu` 构建楼层与专绘示意图；进入 L3 后按需加载座位并按 `1.72:1` 校方画布比例映射（缺坐标自动回落可搜网格）；`LibrarySeatQueries` 将预约/取消确认绑定到当前会话与查询，中断后只读查单不自动重发写操作。 |
-| **本科教务与原生校园认证** | `TeachingQueryView` 复用双线路顶栏胶囊、结果请求绑定与按视口构建；直连原生登录支持密码、短信、扫码与手机号，`CampusLoginRecovery` 限制前台录播、图书馆及单独授权后主动直连教务的单次恢复，退出清理支持部分失败复核与重试。 |
+| **本科教务与原生校园认证** | `TeachingQueryView` 复用双线路顶栏胶囊、结果请求绑定与按视口构建；直连原生登录支持密码、短信、扫码与手机号，`CampusLoginCoordinator` 同时只允许一个登录流程。`CampusLoginRecovery` 限定前台补登范围。退出清理支持部分失败复核与重试。 |
 | **Glisse 底栏与两轮性能优化** | `GlassNavigation` 与 `AppLiquidGlass` 管理单 Pass 静止外壳、闭式阻尼弹簧 `liftedLens` 与 `BackdropSuspensionScope` 转场暂停；第二轮优化采用 1/4 离屏背景贴图与 33 ms 共享脉冲、Worker Isolate 大档案处理、角标内存索引及首用前主线程 WebView 守卫。 |
 | **CNB 双源更新与架构治理** | `UpdateManifestVerifier` 与客户端更新模块实现 P-256 离线签名校验、环境/构建隔离、HTTP 206 断点续传及安装前双重核验；AO-1–AO-7 拆解原生通道并建立 `flutter_sources.py` 资源一致性检验。 |
 
@@ -279,16 +280,16 @@ flowchart LR
 | 维度 | 已有验证证据 | 仍待独立验证 |
 |---|---|---|
 | **课表、导入与找课** | 官方 XLS 与稳定 DOM 各 31 条整学期逐项对照（0 差异）、单周切换保护、WebVPN 回跳后手动继续导入、隔离 R8 XLS 实测、学期内离线找课 | 「无课表课程」独立列表待产品确认 |
-| **校园认证与退出清理** | 真机原生密码与短信、本机加密保存、图书馆复用账密接续短信并恢复查询；AO-2/AO-4/AO-7 隔离清理与部分失败重试覆盖 | 直连 CAS 扫码与手机号真机实测、录播自然失效重登、跨天自然观察、设备端模拟清理失败 |
+| **校园认证与退出清理** | 历史真机样本覆盖密码、短信、本机加密保存、图书馆续查和 [0.66 教务自然失效恢复](docs/STATUS.md#2026-12-20-教务前台恢复-p3-24h-自然失效真机复测)。0.68 候选通过全量宿主回归及离线模拟器隔离方法通道测试（Keystore 跨业务占用/确认/撤销/清理、合成表单与隔离退出） | 本轮 0.68 候选暂缓真机登录、短信切换、关闭重开及自然失效恢复；另待补直连 CAS 扫码与手机号真机实测、录播自然失效重登、跨天自然观察、设备端模拟清理失败 |
 | **本科教务查询** | 模拟器与真机完成校园网直连及学校 WebVPN 双线验收，全部学期课程成绩 47 条与校方逐字段核对 | 非空期末考试、真实多页课程成绩分页、有值体测单项及补测/免测样本 |
 | **轻新课堂录播与直播** | 录播校园直连、WebVPN 回跳、真机听音与完整课时已通过；直播修复通过 16 项模拟器媒体测试，合入前有模拟器校方实播记录和用户真机测试反馈 | 0.67 发布包完整课时实播、断网恢复与自然下播；录播水印组合、门户直连回跳、自然失效恢复与跨天自然观察 |
 | **图书馆座位预约** | 模拟器真实校园会话下通过原生提交、非空查单、原生取消、L1–L3 三级空间示意图、双视图与退出会话清理 | 物理真机提交、查单与取消 |
-| **CNB 双源与应用内更新** | 0.67 双包分段回读、序号 4 清单验签通过。隔离模拟器验证双包同类型升级、同版检查及正常版 0.66→0.67 应用内暂停续传、授权与安装 | 物理真机线上应用内完整升级、弱网与多运营商长链实测 |
+| **CNB 双源与应用内更新** | 0.67 公开双包分段回读、序号 4 清单验签与模拟器应用内升级通过；0.68 候选本地双包静态核验及离线模拟器同类型 0.67→0.68 覆盖升级通过（未上传附件或切换清单） | 0.68 候选本轮未做线上应用内下载升级；物理真机线上应用内完整升级、弱网与多运营商长链实测 |
 | **两轮性能优化** | Android 17 真机 120 Hz 隔离 Release 合成对照：稳态背景 GPU 均频 827–1,004 → 192–196 MHz，冷启动总 PSS 223.54 → 171.39 MiB，固定底栏 400 条成绩滚动 Raster p95 8.80 → 7.32 ms | 60/90 Hz 同档切周与滚动复核、Phase 1C 动态背景视觉连续性目检、长时温升与首次打开真实学校页面 |
 | **Glisse 液态玻璃底栏** | LG-1–LG-4 均获审核通过；`25102RKBEC`（Android 17 / 120 Hz Impeller Vulkan）配对合成实测视觉评分 94/100，`Pixel_8_API_36` 上 LG-4 合成视觉评分 95/100 | 更多机型与刷新率组合独立验证 |
 | **界面与无障碍** | 柔光亚克力、B1 艺术标题、`28B-1` 图标、`0.41.1` 转场黑块修复及窄屏/2.0× 大字/高对比合成预览持续覆盖 | 更多真机 Vulkan 样本、完整 TalkBack 朗读、系统预测返回预览与取消 |
 
-精确源码 SHA、CI 运行记录、双包摘要与各阶段详细对照数据见 [STATUS](docs/STATUS.md)、[0.67 发布验证](docs/STATUS.md#067-发布验证)、[第二轮真机对照](docs/archive/STATUS_0.61_0.64.md#性能优化第二轮真机合并验收)、[0.67 发布说明](docs/releases/0.67.md) 与 [当前开发进度](docs/DEVELOPMENT_PLAN.md)。
+精确源码 SHA、CI 运行记录、双包摘要与各阶段详细对照数据见 [STATUS](docs/STATUS.md)、[0.68 候选验证](docs/STATUS.md#068-候选验证)、[0.68 候选说明](docs/releases/0.68.md)、[0.67 发布验证](docs/STATUS.md#067-发布验证)、[第二轮真机对照](docs/archive/STATUS_0.61_0.64.md#性能优化第二轮真机合并验收)、[0.67 发布说明](docs/releases/0.67.md) 与 [当前开发进度](docs/DEVELOPMENT_PLAN.md)。
 
 ---
 
