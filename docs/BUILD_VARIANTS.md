@@ -1,6 +1,6 @@
 # 两类Android安装包
 
-更新于 2026-12-12。2026-11-12 用户确认双包发布。本页说明两种模式的差异及构建方法，发布前检查与授权见[版本规范](VERSIONING.md)，各版实际产物见[发布记录](releases/)和[验证证据](STATUS.md)。不因此授权新发布。
+更新于 2026-12-30。2026-11-12 用户确认双包发布。本页说明两种模式的差异及构建方法，发布前检查与授权见[版本规范](VERSIONING.md)，各版实际产物见[发布记录](releases/)和[验证证据](STATUS.md)。不因此授权新发布。
 
 | 项目 | debug测试包 | 正常使用包 |
 |---|---|---|
@@ -15,7 +15,7 @@
 
 从 0.65 起，仅 `-Kind release` 在精确提交 CI、签名证书与公钥指纹核对后，把[正式公开配置](../config/update-production.json)同时传入两种 Flutter 模式。普通开发和 `-Kind preview` 不传入。成品检查在 Debug 内核和 Release 各 ABI 的 AOT 程序中查验公开参数，预览包包含正式公钥也会失败。此检查不能取代实际联网验签。APK 签名沿用兼容证书，构建无需接触清单私钥。
 
-[scripts/build_flutter_previews.ps1](../scripts/build_flutter_previews.ps1)在同一源码顺序构建debug/release，分别传入直取true及诊断true/false；保留成功/失败详细日志和退出码。不可并发刷新插件注册表。CI已分quality检查与受门禁控制的dual-preview任务；普通工作分支/PR不默认构建APK，main/发布候选或显式preview才顺序构建双包。构建后使用verify_apks.py核验，远端运行结果另记STATUS。
+[scripts/build_flutter_previews.ps1](../scripts/build_flutter_previews.ps1)在同一源码顺序构建debug/release，分别传入直取true及诊断true/false；保留成功/失败详细日志和退出码。不可并发刷新插件注册表。CI已分quality检查与受门禁控制的dual-preview任务；普通工作分支、PR 与 `main` push 不默认构建APK，仅发布候选（`codex/release/*`）或显式 `workflow_dispatch(preview)` 才顺序构建双包。日常功能阶段收尾除非明确需真机提前安装预览包，否则不额外构建预览双包，直接到发布候选一次性构建正式双包。构建后使用verify_apks.py核验，远端运行结果另记STATUS。
 
 当前发布入口生成通用 APK。Flutter 的 ABI 分包会给各架构添加 `versionCode` 偏移。启用分包分发前须确定后续通用包的覆盖升级版本号策略。[实包核验](archive/STATUS_0.61_0.64.md#phase-3b-android-release)
 

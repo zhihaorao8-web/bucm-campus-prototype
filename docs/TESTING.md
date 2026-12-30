@@ -1,6 +1,6 @@
 # 分层测试与排查入口
 
-更新：2026-12-22。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见[版本规范](VERSIONING.md#分支与ci分工)。
+更新：2026-12-30。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见[版本规范](VERSIONING.md#分支与ci分工)。
 
 ## 巡检建议与验证证据
 
@@ -118,8 +118,8 @@ if ($LASTEXITCODE) { throw '清单回读失败' }
 - [选测脚本](../scripts/check_plan.py) 在生成计划时检查 `mobile/lib` 和 `mobile/test`。同库 `part` 合并后检查导入环，改动分片仍选中所属库的消费者。领域层可使用纯配置，禁止经导入或转导出依赖 Flutter、`dart:ui` 或其他本地层。检查在 `--dry-run` 和 CI 生成计划时同样生效。
 - 跨 `ui/` 子目录引用（指向 `common/` 除外）和直接引用 `*_test.dart` 的存量文件对分别见 `_UI_IMPORTS` 与 `_TEST_IMPORTS`。删除旧引用时同步移除对应例外。新增引用优先提取共享组件或测试助手，不能用当前工作树自动覆盖基线。运行 `python scripts/check.py --module tooling` 验证规则，Flutter 分析另行检查 Dart 语法与类型。
 - [构建输入清单](../scripts/flutter_sources.py) 按用途登记 Flutter 脚本、Android 播放器脚本及共享 Java 核心。新增时同步配置和测试映射。选测前核对维护源，不依赖生成副本。Flutter 脚本在 `flutter.assets` 下逐行列出，并在 `mobile/lib/config/` 用静态常量声明。Java/JS 改动额外扩展到 Dart 接口消费者。
-- 未知文件、共享配置、工具链/依赖锁及原生宿主保守回退全部宿主检查，输出原因；不靠文件名猜测可以跳过。新增/删除测试若未登记则报错要求维护映射。
-- `--changed` 按整个比较范围选测。只有 Markdown 改动时仅选 `docs`，无改动时输出空计划，两者仍检查注册表。`codex/**` 普通分支推送从与 `origin/main` 的共同祖先比较，最后一次提交只改文档也可能触发应用回归。全量任务见[分支与 CI 分工](VERSIONING.md#分支与ci分工)。
+- 未知文件、共享配置、工具链/依赖锁及原生宿主保守回退全部宿主检查，输出原因；不靠文件名猜测可以跳过。新增/删除测试若未登记则报错要求维护映射。Android 宿主源码按方法通道、原生媒体、R8 解析与更新验签分别输出对应 L3 补验提示，共享构建/压缩/锁文件仍保守提示全部 L3。发布候选可执行 `python scripts/check.py --changed --base v<上一公开版> --dry-run` 确认本版实际需要重跑的 L3 项。
+- `--changed` 按整个比较范围选测。只有 Markdown 及 `docs/showcase/*.svg|.png` 改动时仅选 `docs`，经 Git diff 确认为纯版本号递增的 `AndroidManifest.xml` 与 `mobile/pubspec.yaml` 仅选 `tooling` 并保留 L4 提醒（其余变更保守全量），无改动时输出空计划，上述场景均仍检查注册表。`codex/**` 普通分支推送从与 `origin/main` 的共同祖先比较，最后一次提交只改文档也可能触发应用回归；`main` push 仅含文档与展示图时只跑 `docs` 且不构建 APK。全量与双包任务见[分支与 CI 分工](VERSIONING.md#分支与ci分工)。
 - `--module`是开发者明确选择的集合，不自动补齐所有消费者；公共接口或跨模块变更优先用`--changed`查看影响，也可组合模块。
 
 ## 分层与触发条件
@@ -164,4 +164,4 @@ java -cp build/p2-classes cn.bucm.campus_schedule.CredentialRecoveryTest
 
 按步骤顺序执行、遇错停止；子进程失败码传回调用方，后续步骤不继续执行，报告保持failed；人工中断返回130。控制台保留原测试输出，报告不收集通用logcat、认证数据或原始异常正文。测试报告与生成文件均不提交。
 
-Windows公共依赖与工程同盘；Flutter命令使用--no-pub，环境准备与检查分开。单次命令只调用一次静态分析，测试集合去重，默认/直取两种配置顺序执行；不要与构建或其他会刷新Flutter插件注册表的命令并发。CI工作分支/PR按变更，main/发布候选全量，双包预览独立受门禁控制；实际远端结果另记精确SHA。
+Windows公共依赖与工程同盘；Flutter命令使用--no-pub，环境准备与检查分开。单次命令只调用一次静态分析，测试集合去重，默认/直取两种配置顺序执行；不要与构建或其他会刷新Flutter插件注册表的命令并发。CI工作分支/PR按变更，`main` 纯文档跑 `docs`、代码改动跑全量且不默认编包，仅 `codex/release/*` 或显式 `preview` 跑双包预览；实际远端结果另记精确SHA。

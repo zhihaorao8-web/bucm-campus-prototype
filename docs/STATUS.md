@@ -2,6 +2,15 @@
 
 更新：2026-12-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。本页保留当前进行中工作、0.68 候选验证与 0.67、0.66 公开版本验证记录，更早历史见[历史验证归档索引](#历史验证归档索引)与[归档总索引](archive/INDEX.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 发布流程与 CI 分流精简
+
+2026-12-30，基于 `main@d15c914` 在独立分支 `codex/streamline-release-flow` 落实发布流程精简（方案 A + 全部四项改造）：
+
+- **CI 与选测去重**：[flutter.yml](../.github/workflows/flutter.yml) 取消 `main` push 的并发中断（防止纯文档合入取消在途代码检查）；[ci_plan.py](../scripts/ci_plan.py) 将常规双包预览收口到 `codex/release/*` 与显式 `workflow_dispatch(preview)`，`main` push 仅改 Markdown 及 `docs/showcase/*.svg|.png` 时只跑 `docs` 检查，代码改动跑全量 `quality` 且不默认编包。
+- **纯版本递增与细粒度 L3**：[check_plan.py](../scripts/check_plan.py) 与 [check.py](../scripts/check.py) 将 `docs/showcase/*.svg|.png` 归入 `docs`，对经 Git diff 确认为纯版本号递增的 `AndroidManifest.xml` / `mobile/pubspec.yaml` 仅选 `tooling` 并输出 L4 提醒（其余变更保持 fail-closed 全量回退），按方法通道、原生媒体、R8 解析与更新验签拆分 Android L3 提示。
+- **发布文档同步**：同步更新 [VERSIONING](VERSIONING.md)、[BUILD_VARIANTS](BUILD_VARIANTS.md)、[TESTING](TESTING.md) 与 [APP_UPDATE](APP_UPDATE.md)，明确功能阶段收尾默认不另打预览双包、候选期不提前改 `README` 公开徽标与展示图、发版收尾合并单 PR 回 `main`。保留 `verify_apks.py` 严禁跳过开关的安全边界。
+- **本地验证与范围边界**：`python scripts/check.py --module tooling --module docs` 通过（70 项工具单元测试、1,279 个本地路径、471 个标题链接、图标与示例检查）；`python scripts/check.py --changed --base v0.67 --dry-run` 确认仅输出对应 L3（方法通道、原生媒体）与 L4，不再误报未改动的 R8 XLS；`git diff --check` 通过。未改动应用业务源码或版本号，未执行 APK 构建、模拟器、真机或学校验证；远端 CI 以分支推送后的实际 SHA 运行结果为准。
+
 ## 0.68 候选验证
 
 2026-12-30。候选分支 `codex/release/0.68` 基于 [main@a79be8f](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52697987945)。根 Manifest 调整至 0.68（28），同步 Flutter 0.68.0+28。[候选说明](releases/0.68.md)。
