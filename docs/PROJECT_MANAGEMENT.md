@@ -188,7 +188,7 @@ Codex 在派单前核对当前会话的技能目录和可调用工具，Antigrav
 | 功能范围、认证和用户可见行为 | [生效需求](PROJECT_BRIEF.md) | 核对 [AGENTS](../AGENTS.md)、[README](../README.md)、[界面规范](../DESIGN.md)与相关专项，包含失败、取消和重试路径 |
 | 校园业务接入、认证链路与凭据 | [登录技术指南](CAMPUS_LOGIN.md)维护现行流程、入口权限、恢复、退出及排障 | 新增业务先核对权限。认证或授权变化同步生效需求，接口变化同步架构索引，同一分项更新指南与受影响测试入口 |
 | 登录调研与方案取舍 | [调研报告](research/CAMPUS_LOGIN_RESEARCH.md)保留样本条件、反例、结论边界与停止理由 | 重复登录排查和新提案先查已有决策。新实测记入 STATUS，仅结论或适用范围改变时更新报告并链接证据，保留原版本和日期。历史未覆盖项不自动重启 |
-| 模块职责、协议和公共接口 | [架构规范](ARCHITECTURE_STANDARDS.md#维护这份规范)与[实现索引](ARCHITECTURE.md) | 对照实际调用方和测试，协议细节归[课堂](CLASSROOM.md)与[播放器](PLAYER.md) |
+| 模块职责、协议和公共接口 | [架构规范](ARCHITECTURE_STANDARDS.md#维护这份规范)与[实现索引](ARCHITECTURE.md) | 对照实际调用方和测试，协议细节归[课堂](CLASSROOM.md)、[播放器](PLAYER.md)与[图书馆](LIBRARY.md) |
 | 工具、命令和 CI | [测试](TESTING.md)、[构建](FLUTTER.md)、[双包](BUILD_VARIANTS.md)和[版本规范](VERSIONING.md) | 对照脚本、开关默认值、隔离条件和工作流，核对 README 与开发入口的示例 |
 | 阶段、合入和发布 | [开发进度](DEVELOPMENT_PLAN.md)记当前基线、进行中阶段与独立待验，[验证记录](STATUS.md)存当前工作与最近公开版本证据 | 源码版本查根 Manifest，公开版本查发布页、标签和附件。发布后核对[更新日志](../CHANGELOG.md)、[版本说明](releases/)及下载入口 |
 | 历史进度与证据归档 | [归档总索引](archive/INDEX.md)导航已合入阶段（[DEVELOPMENT_PLAN_HISTORY](archive/DEVELOPMENT_PLAN_HISTORY.md)）与早期验证记录（`docs/archive/STATUS_*.md`） | 归档时原文保留日期、源码 SHA、APK 摘要、命令与缺口，仅修正相对路径；同步更新索引与引用，并运行 `python scripts/check.py --module docs` 校验 |

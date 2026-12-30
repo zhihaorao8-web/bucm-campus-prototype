@@ -29,7 +29,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/showcase/readme-highlights-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="docs/showcase/readme-highlights-light.svg" />
-  <img src="docs/showcase/readme-highlights-light.svg" width="100%" alt="小杏er v0.66 版本与性能实测指标摘要" />
+  <img src="docs/showcase/readme-highlights-light.svg" width="100%" alt="小杏er v0.67 版本与性能实测指标摘要" />
 </picture>
 
 <sub>指标源自隔离 Release 真机合成对照（Android 17 / 120 Hz）与 Android 16 模拟器合成双流媒体测试；完整对照条件与物理真机待验边界见<a href="#安全与验证边界">安全与验证边界</a>。</sub>
@@ -140,7 +140,7 @@
       <h4>轻新课堂录播与受控直播</h4>
       <ul>
         <li><strong>目录直取与离线浏览</strong>：支持批量导入或单课刷新，按同学期精确汇总全部同名课程来源；分页完整后原子入库，点播前再核验当次学校权限。</li>
-        <li><strong>0.66 四阶段受控直播</strong>：默认显示录播，切入「直播」按需走受限 HTTPS 直连查询；分离直播窗口与录播进度、复用课程中心并细分失败提示、支持单路重试与小窗自动补位及安全音频移交，稳定播放由 Media3 事件驱动同步。</li>
+        <li><strong>0.66–0.67 受控直连直播</strong>：默认显示录播，切入「直播」按需走受限 HTTPS 直连查询；支持会话失效重登续查、四直连节点（<code>qxkt1</code>–<code>qxkt4</code>）逐跳校验、双路直播校时与退避、单路重试与小窗自动补位及安全音频移交，稳定播放由 Media3 事件驱动同步。</li>
         <li><strong>原生多画面播放器</strong>：默认 PPT 主画面 + 教师小窗（可切学生画面），支持小窗拖放与双指缩放、主辅互换、横竖屏滑动/拖动居中预览时间、单音频焦点及本机续播。</li>
       </ul>
     </td>
@@ -168,7 +168,7 @@
       <h4>原生校园认证与双源应用更新</h4>
       <ul>
         <li><strong>直连原生登录</strong>：提供账号密码、6 位短信二次验证、企业微信扫码（仅主动点击后导出相册）与手机号登录，保留官方 WebView 兜底及 WebVPN 扫码。</li>
-        <li><strong>Keystore 加密边界</strong>：默认不保存密码；仅主动勾选并完成全套验证与服务票据回跳后才本机 <code>AES/GCM</code> 加密保存一组账密，且仅限前台查看录播或图书馆时单次自动提交。</li>
+        <li><strong>Keystore 加密边界</strong>：默认不保存密码；仅主动勾选并完成全套验证与服务票据回跳后才本机 <code>AES/GCM</code> 加密保存一组账密，默认仅限前台查看录播或图书馆（以及经「隐私与数据」单独授权后的本人前台主动直连三项教务查询，登录后仅准备学期）在会话不可用时单次自动提交，详见 <a href="docs/CAMPUS_LOGIN.md">校园登录指南</a>。</li>
         <li><strong>CNB + GitHub 双源更新</strong>：0.65 起正式双包启用 P-256 签名清单检测、前台断点续传（HTTP 206）、包身份复验与双确认系统安装。</li>
       </ul>
     </td>
@@ -255,13 +255,13 @@ flowchart LR
 |---|---|
 | **课表解析与离线找课** | 复用根目录 `src/` 下 7 个共享 Java 核心（基于 Apache POI HSSF 解析官方二进制 XLS、处理北京时间作息分段与周次），通过方法通道返回结构化结果；`ScheduleImportCoordinator` 管理 DOM 备用提取、轮询取消与学期起点，原子持久化并保留有效备份；`searchCourseOccurrences` 在本地完成当前学期检索。 |
 | **录播直取与多画面播放** | 按服务可达性自动选择校园直连或官方 WebVPN（保留手动切换，不读取 Wi-Fi 名称）；`ClassroomImportCoordinator` 与 `ClassroomCourseController` 协调完整分页原子归档；点播时核验原学校课程 ID + 录播 ID 与当次权限，移交 Android 原生 Media3 `ClassroomPlayerGroup` 多路同步解码与单音频焦点管理。 |
-| **受控课堂直播（0.66 升级）** | `ClassroomLiveController` 与隔离受限 HTTPS 直连会话隔离录播 WebVPN 路径，分离直播窗口与录播进度、复用课程中心并细分失败类型；原生侧支持单路重试、小窗自动升为主画面、2 秒持续缓冲音频移交及 Media3 事件驱动状态通知。 |
+| **受控课堂直播（0.66–0.67 升级）** | `ClassroomLiveController` 与隔离受限 HTTPS 直连会话隔离录播 WebVPN 路径，支持会话失效重登续查、四节点（`qxkt1`–`qxkt4`）逐跳校验、分离直播窗口与录播进度、复用课程中心并细分失败类型；原生侧支持单路重试、小窗自动升为主画面、双路校时与退避、2 秒持续缓冲音频移交及 Media3 事件驱动状态通知。 |
 | **图书馆三级空间选座** | L1/L2 仅同源只读拉取 `/ic-web/seatMenu` 构建楼层与专绘示意图；进入 L3 后按需加载座位并按 `1.72:1` 校方画布比例映射（缺坐标自动回落可搜网格）；`LibrarySeatQueries` 将预约/取消确认绑定到当前会话与查询，中断后只读查单不自动重发写操作。 |
 | **本科教务与原生校园认证** | `TeachingQueryView` 复用双线路顶栏胶囊、结果请求绑定与按视口构建；直连原生登录支持密码、短信、扫码与手机号，`CampusLoginRecovery` 限制前台录播、图书馆及单独授权后主动直连教务的单次恢复，退出清理支持部分失败复核与重试。 |
 | **Glisse 底栏与两轮性能优化** | `GlassNavigation` 与 `AppLiquidGlass` 管理单 Pass 静止外壳、闭式阻尼弹簧 `liftedLens` 与 `BackdropSuspensionScope` 转场暂停；第二轮优化采用 1/4 离屏背景贴图与 33 ms 共享脉冲、Worker Isolate 大档案处理、角标内存索引及首用前主线程 WebView 守卫。 |
 | **CNB 双源更新与架构治理** | `UpdateManifestVerifier` 与客户端更新模块实现 P-256 离线签名校验、环境/构建隔离、HTTP 206 断点续传及安装前双重核验；AO-1–AO-7 拆解原生通道并建立 `flutter_sources.py` 资源一致性检验。 |
 
-设计改动须先查[项目架构设计规范](docs/ARCHITECTURE_STANDARDS.md)与[架构与复用索引](docs/ARCHITECTURE.md)；专项协议见[课堂协议与恢复](docs/CLASSROOM.md)、[播放器与来源](docs/PLAYER.md)和[界面与交互规范](DESIGN.md)。
+设计改动须先查[项目架构设计规范](docs/ARCHITECTURE_STANDARDS.md)与[架构与复用索引](docs/ARCHITECTURE.md)；专项协议见[校园登录指南](docs/CAMPUS_LOGIN.md)、[课堂协议与恢复](docs/CLASSROOM.md)、[播放器与来源](docs/PLAYER.md)、[图书馆协议与维护](docs/LIBRARY.md)和[界面与交互规范](DESIGN.md)。
 
 ---
 
@@ -346,14 +346,14 @@ AndroidManifest.xml          应用唯一版本来源
 
 | 类别 | 文档入口 |
 |---|---|
-| **需求与进度** | [分支交接](docs/HANDOFF.md) · [生效需求与授权](docs/PROJECT_BRIEF.md) · [开发进度与公开版本](docs/DEVELOPMENT_PLAN.md) · [验证证据](docs/STATUS.md) · [架构优化任务单](docs/ARCHITECTURE_PLAN.md) |
+| **需求与进度** | [分支交接](docs/HANDOFF.md) · [生效需求与授权](docs/PROJECT_BRIEF.md) · [开发进度与公开版本](docs/DEVELOPMENT_PLAN.md) · [验证证据](docs/STATUS.md) |
 | **设计与架构** | [项目架构设计规范](docs/ARCHITECTURE_STANDARDS.md) · [架构与复用索引](docs/ARCHITECTURE.md) · [界面与交互规范](DESIGN.md) · [图标系统](docs/ICON_SYSTEM.md) · [品牌素材](design/branding/README.md) |
 | **校园登录** | [现行流程、权限矩阵与排障](docs/CAMPUS_LOGIN.md) · [调研证据与方案取舍](docs/research/CAMPUS_LOGIN_RESEARCH.md) |
-| **业务规则** | [课程时间](docs/COURSE_TIME_RULES.md) · [课堂协议与恢复](docs/CLASSROOM.md) · [播放器与来源](docs/PLAYER.md) |
+| **业务规则** | [课程时间](docs/COURSE_TIME_RULES.md) · [课堂协议与恢复](docs/CLASSROOM.md) · [播放器与来源](docs/PLAYER.md) · [图书馆座位协议与维护](docs/LIBRARY.md) |
 | **开发与协作** | [开发入口](docs/DEVELOPMENT.md) · [Flutter 工程](mobile/README.md) · [维护说明](AGENTS.md) · [项目管理与文档分工](docs/PROJECT_MANAGEMENT.md#文档与证据分工) · [DeepSeek 派单](docs/PROJECT_MANAGEMENT.md#deepseek-派单与复核) · [Stitch Loop 巡检](docs/STITCH_LOOP.md) · [首批 18 项审查](docs/research/STITCH_LOOP_REVIEW.md) · [PR 模板](.github/PULL_REQUEST_TEMPLATE.md) |
 | **构建与验证** | [Android 构建与专项验证](docs/FLUTTER.md) · [分层测试](docs/TESTING.md) · [测试版诊断](docs/TEST_DIAGNOSTICS.md) · [双包规范](docs/BUILD_VARIANTS.md) · [版本规范](docs/VERSIONING.md) · [应用更新协议](docs/APP_UPDATE.md) · [GitHub 与 CNB 发布流程](docs/APP_UPDATE.md#u5-正式镜像操作顺序) · [第三方许可](docs/THIRD_PARTY.md) |
 | **调研与验收方法** | [教务查询调研](docs/research/TEACHING_QUERIES.md) · [会话跨天验证](docs/research/SESSION_LONGEVITY_TEST.md) · [播放器验收](docs/research/PLAYER_ACCEPTANCE.md) |
-| **版本与历史资料** | [历史进度与证据归档](docs/archive/INDEX.md) · [更新日志](CHANGELOG.md) · [历版说明与复盘](docs/releases/) · [原始需求](docs/requirements/) · [A–F 优化台账](docs/MAINTENANCE_PLAN.md) · [早期 UI 验证](docs/research/UI_VALIDATION.md) |
+| **版本与历史资料** | [历史进度与证据归档](docs/archive/INDEX.md) · [更新日志](CHANGELOG.md) · [历版说明与复盘](docs/releases/) · [原始需求](docs/requirements/) · [架构优化历史任务单](docs/ARCHITECTURE_PLAN.md) · [A–F 优化台账](docs/MAINTENANCE_PLAN.md) · [早期 UI 验证](docs/research/UI_VALIDATION.md) |
 
 ---
 

@@ -41,45 +41,11 @@
 
 P1、P2、P4.1 基础及 N/O、T5b、T9b 冻结，P3 仅补日常验收。P4.1-P 归档，Q 按研究结论结束，不接入登录成功显式 flush。P4.2 结束，P4.3 只保留 S2 常用路径，P5 暂缓。取消极限并发、永久挂起与人工重复回调专项、跨业务全排列、多模拟器长期对照、精确寿命和固定 24/72 小时及 7 天采样、认证方式长期比较。不得改名重启或继续抽象登录架构。真实安全风险单独评估。[历史证据](STATUS.md#校园登录-v2-计划切换)保留。
 
-## 开发会话与上下文用量
-
-1. **阶段一，已审核通过（`08f6237`）。** 已落实[会话切换和按需读取](PROJECT_MANAGEMENT.md#短会话与按需读取)、[交接模板](PROJECT_MANAGEMENT.md#完成时的最小交接)和[当前摘要](HANDOFF.md)，验收见[阶段一证据](STATUS.md#开发会话交接阶段一)。
-2. **阶段二，已审核通过（`827e24b`）。** 已将 `STATUS.md`（0.66 发布前记录）与 `DEVELOPMENT_PLAN.md`（已合入历史阶段）原文归档至 `docs/archive/`，建立[归档总索引](archive/INDEX.md)并在[文档分工](PROJECT_MANAGEMENT.md#文档与证据分工)中明确归档边界，验收见[阶段二证据](STATUS.md#开发会话交接阶段二)。
-3. **阶段三，已审核通过（`2cc7134`）。** 已在[自动新开会话交接](PROJECT_MANAGEMENT.md#orca-自动新开会话交接)与[维护说明](../AGENTS.md)写入 Orca 自动新开会话规则（阶段收尾推送后自动打开只读待审新窗口 + 中途上下文过长或切模块时可自动换新窗），实测 `orca agent launch` 接续并整理前后文档与会话上下文对比口径，见[阶段三证据](STATUS.md#开发会话交接阶段三)。用户已审核通过并授权三阶段成果合入 `main`。
-
-## DeepSeek 与 Stitch Loop 协作接入
-
-阶段 1 [接入核查](STATUS.md#2026-12-22-协作接入阶段-1)与[本机适配器修复](STATUS.md#2026-12-22-dsh-适配器修复)均已审核通过。
-
-阶段 2 [协作规范](STATUS.md#2026-12-22-协作接入阶段-2)已审核通过。[共同分工和 DeepSeek 派单](PROJECT_MANAGEMENT.md#共同分工)、[Stitch Loop 巡检](STITCH_LOOP.md)及验收边界已写入长期规范。
-
-阶段 3 [六个专项配置](STITCH_LOOP.md#专项目标与定期汇总)已审核通过。配置回读与分析覆盖范围见[验证记录](STATUS.md#2026-12-22-协作接入阶段-3)。
-
-阶段 4 [首批 18 项审查与优化顺序](research/STITCH_LOOP_REVIEW.md)已审核通过。[源码与主机合成复核](STATUS.md#2026-12-22-协作接入阶段-4)发现高对比座位图状态难辨，另建议验证星期栏键盘操作。
-
-阶段 5 [单项协作试运行](research/STITCH_LOOP_REVIEW.md#后续顺序与阶段-5-提案)已审核通过。系统高对比或应用内中、高对比度均启用五种座位标记与文字图例。[主机回归与模拟器合成目检](STATUS.md#2026-12-22-协作接入阶段-5)通过，真机 TalkBack 和实际帧耗时待验。
-
-阶段 6 [定期巡检与效果评估](STITCH_LOOP.md#每周巡检)已审核通过。本机 Orca 每周五北京时间 18:00 在现有工作区运行只读周报。[首次汇总及核验](STATUS.md#2026-12-22-协作接入阶段-6)以 48 条建议为基准。首次定时触发和无人值守交付待验。后续修复由用户另行选择。
-
-## 短信二次验证提示分类（2026-12-20）
-
-已修复，待审核。账号密码登录后的短信挑战区分发送回执、输入提示、明确错误和提交前后的未知提示。主机合成 DOM、界面回归与认证专项通过，[检查记录](STATUS.md)。未触发真实短信，真机效果待后续自然验证。
-
-## 教务前台恢复（2026-12-18–2026-12-20）
-
-1. **P1 授权与校验，已审核通过（`db748a8`）。** 隐私与数据单独授权，默认关闭。授权仅对应本次保存的账密，限定三种直连查询。Flutter 恢复状态、平台通道和 Android 存储已增加校验。主机合成检查与 Android 编译通过，[验证边界见 STATUS](STATUS.md)。
-2. **P2 业务接入，已审核通过（`8d19f6a`）。** 三项教务查询已接入本人前台主动直连连接，优先复用会话，每次最多恢复一次，登录后仅准备学期且不自动查询。固定页预建、未授权状态、课表导入、通用登录和 WebVPN 均不触发。主机合成检查与远端 `quality` CI 通过，[验证边界见 STATUS](STATUS.md)。
-3. **P3 集成与真机对照，已审核通过（`9d713b3`）。** 基于精确提交 `8d19f6a`（`0.66 / code26` Release 预览，物理 Android 17 手机保留数据覆盖安装）已完成 Keystore 单独授权写入/回读/撤销验证，以及距起点约 31.9 小时（`2026-12-20 00:05–00:11` UTC+8）冷启动后的自然隔夜失效复测：进入「考试安排查询」自动单次提交已保存账密（手输账密 0 次）、本人完成 6 位短信验证后自动返回并仅准备 67 个可选学期（0 次自动查询），授权状态未失效。其余教务项自然失效未覆盖，后续按 V2 自然观察，详见 [STATUS](STATUS.md) 与 [会话采样](research/SESSION_LONGEVITY_TEST.md)。本阶段不合并、不改版本、不发布。
-
-## 录播读取卡顿专项（2026-12-18，已审核）
-
-已限制 WebView 脚本等待、合并同一文档的读取请求、保留阶段计数，失败停止轮询并保留原目录。目录直取期间仍可识别认证跳转。只在已有测试诊断中记录固定类别和数值。不改变认证策略、播放权限或界面。课堂模块合成检查、移动网络下真机单门目录更新、校园网下同门课程刷新及返回均通过。隔夜教务登录及验证边界见 [STATUS](STATUS.md)。本阶段不合并、不发布。
-
 ## 当前基线
 
+- **最新公开发布**为 Android 预发布 **小杏er `0.67 / code27`**（`v0.67@f202c87`，Flutter `0.67.0+27`，含直播会话恢复、四节点、双路校时、播放器适配，以及主线已合入的教务前台恢复、短信二次验证提示分类与录播读取优化）。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.67) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.67) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52253995630)
+- **0.67 后主线已合入**：[PR #47](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/47)（`main@897a766`，校园登录优化 V2 S1–S3 集成与[登录指南](CAMPUS_LOGIN.md)）、[PR #48](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/48)（`main@c34ce36`，[直播故障定位](CLASSROOM.md#直播故障定位)）。
 - **课堂直播四阶段优化**已通过 [PR #38](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/38) 合入 `main@827c945`，随 [0.66 预发布](releases/0.66.md)交付。
-
-- **最新公开发布**为 Android 预发布 **小杏er `0.67 / code27`**（`v0.67@f202c87`，Flutter `0.67.0+27`）。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.67) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.67) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52253995630)
 - **0.64 的主线起点**为 `main@a44b0fc`，已合入 Glisse 液态玻璃底栏及轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)
 - **0.63 的主线起点**为 `main@6f0451b`，已合入首轮及第二轮性能优化。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29)
 - **主线包含的既有改动**
@@ -134,6 +100,8 @@ P1、P2、P4.1 基础及 N/O、T5b、T9b 冻结，P3 仅补日常验收。P4.1-P
 
 | 历史主题 | 合入 / 发布基线 | 归档入口 |
 |---|---|---|
+| 开发会话交接（阶段 1–3）与 DeepSeek / Stitch Loop 协作接入（阶段 1–6） | `main@f409973` / [PR #44](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/44) | [开发会话与上下文用量](archive/DEVELOPMENT_PLAN_HISTORY.md#开发会话与上下文用量) · [DeepSeek 与 Stitch Loop 协作接入](archive/DEVELOPMENT_PLAN_HISTORY.md#deepseek-与-stitch-loop-协作接入) |
+| 教务前台恢复（P1–P3）、短信二次验证提示分类与录播读取卡顿专项 | `v0.67` / [PR #45](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/45) | [短信二次验证提示分类](archive/DEVELOPMENT_PLAN_HISTORY.md#短信二次验证提示分类2026-12-20) · [教务前台恢复](archive/DEVELOPMENT_PLAN_HISTORY.md#教务前台恢复2026-12-182026-12-20) · [录播读取卡顿专项](archive/DEVELOPMENT_PLAN_HISTORY.md#录播读取卡顿专项2026-12-18已审核) |
 | Android 应用更新（CNB U0–U5） | `v0.65` / [PR #36](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/36) | [Android 应用更新（CNB）](archive/DEVELOPMENT_PLAN_HISTORY.md#android-应用更新cnb) |
 | 架构优化 AO-1–AO-7 与文档治理 | `main@0b53669` / [PR #35](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/35) | [架构优化协作看板](archive/DEVELOPMENT_PLAN_HISTORY.md#架构优化协作看板) · [项目文档治理](archive/DEVELOPMENT_PLAN_HISTORY.md#项目文档治理) |
 | 0.64、Glisse 液态玻璃底栏（LG-1–LG-4）与直播首版 | `v0.64` / [PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32) | [底栏液态玻璃重构](archive/DEVELOPMENT_PLAN_HISTORY.md#底栏液态玻璃重构glisse-光学升级已合入-main14673cb) · [直播历史实施记录](archive/DEVELOPMENT_PLAN_HISTORY.md#轻新课堂直播历史实施记录) |

@@ -34,18 +34,19 @@
 | 入口 | 唯一职责 |
 |---|---|
 | [AGENTS](../AGENTS.md) | 协作、安全、阶段审核、Git同步规则 |
-| [PROJECT_MANAGEMENT](PROJECT_MANAGEMENT.md) | 长期工作顺序、阶段审核、复用/测试/证据/文档与交付门槛 |
-| [README](../README.md) | 产品、安装、开发导航 |
-| [PROJECT_BRIEF](PROJECT_BRIEF.md) | 生效需求与冲突决策 |
+| [PROJECT_MANAGEMENT](PROJECT_MANAGEMENT.md) / [STITCH_LOOP](STITCH_LOOP.md) | 长期工作顺序、多 Agent 分工、复用/测试/证据/文档与交付门槛 / Stitch Loop 巡检规则 |
+| [README](../README.md) | 产品、安装、开发与全量文档导航 |
+| [HANDOFF](HANDOFF.md) | 当前分支最小会话交接摘要 |
+| [PROJECT_BRIEF](PROJECT_BRIEF.md) / [COURSE_TIME_RULES](COURSE_TIME_RULES.md) | 生效需求与冲突决策 / 用户确认的作息与校历规则 |
 | [DEVELOPMENT_PLAN](DEVELOPMENT_PLAN.md) / [STATUS](STATUS.md) | 当前待办与基线 / 当前与最近公开版本验证证据 |
 | [归档索引](archive/INDEX.md) | 已合入历史阶段（`DEVELOPMENT_PLAN_HISTORY.md`）与早期验证证据（`STATUS_*.md`）的按版本/主题检索入口 |
-| [DESIGN](../DESIGN.md) | 交互、组件与视觉唯一规范（C阶段已落地） |
-| [ARCHITECTURE](ARCHITECTURE.md) | 模块职责、公共能力、数据所有权 |
-| [CLASSROOM](CLASSROOM.md) / [PLAYER](PLAYER.md) | 连接/目录协议与错误边界 / 播放所有权、媒体边界、交互与来源 |
+| [DESIGN](../DESIGN.md) / [ICON_SYSTEM](ICON_SYSTEM.md) | 交互、组件与视觉唯一规范 / IconMCP 离线图标体系 |
+| [ARCHITECTURE_STANDARDS](ARCHITECTURE_STANDARDS.md) / [ARCHITECTURE](ARCHITECTURE.md) | 跨模块职责与提交规范 / 公共能力、配置与大文件索引 |
+| [CAMPUS_LOGIN](CAMPUS_LOGIN.md) / [CLASSROOM](CLASSROOM.md) / [PLAYER](PLAYER.md) / [LIBRARY](LIBRARY.md) | 校园登录与凭据恢复 / 录播与直播协议及排障 / 播放所有权与媒体边界 / 图书馆读写契约与排障 |
 | [DEVELOPMENT](DEVELOPMENT.md) / [FLUTTER](FLUTTER.md) | 开发入口 / Android专项操作 |
-| [VERSIONING](VERSIONING.md) / [BUILD_VARIANTS](BUILD_VARIANTS.md) | 版本与同步 / 双包差异、构建与核验操作；发布顺序归VERSIONING |
-| [TESTING](TESTING.md) | 分层测试、改动映射、调试入口 |
-| [播放器验收](research/PLAYER_ACCEPTANCE.md) / [会话测试](research/SESSION_LONGEVITY_TEST.md) / [教务调研](research/TEACHING_QUERIES.md) / [UI验证](research/UI_VALIDATION.md) | 听音与完整课时方法 / 自然跨天采样方法 / 本科教务查询协议记录 / 0.3 前模拟器 UI 采样证据 |
+| [VERSIONING](VERSIONING.md) / [BUILD_VARIANTS](BUILD_VARIANTS.md) / [APP_UPDATE](APP_UPDATE.md) / [THIRD_PARTY](THIRD_PARTY.md) | 版本与同步 / 双包差异与核验 / CNB 应用更新协议与发布流程 / 第三方依赖与许可 |
+| [TESTING](TESTING.md) / [TEST_DIAGNOSTICS](TEST_DIAGNOSTICS.md) | 分层测试、改动映射、调试入口 / 测试版白名单诊断事件解读 |
+| [播放器验收](research/PLAYER_ACCEPTANCE.md) / [会话测试](research/SESSION_LONGEVITY_TEST.md) / [教务调研](research/TEACHING_QUERIES.md) / [登录调研](research/CAMPUS_LOGIN_RESEARCH.md) / [UI验证](research/UI_VALIDATION.md) | 听音与完整课时方法 / 自然观察方法 / 本科教务查询协议记录 / 登录方案调研与决策 / 0.3 前模拟器 UI 采样证据 |
 
 当前规则不追加阶段流水账。历史证据保持日期、构建身份、验证对象和缺口；旧“当前/下一步”不能重新授权开发。原始提示词、第三方许可、发布说明及关键复盘继续保留；失效过程可查Git历史，不另复制整套归档。
 
