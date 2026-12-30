@@ -2,9 +2,9 @@
 
 更新：2026-12-30。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
-## 0.68 发布候选
+## 0.68 发布
 
-Android 0.68（28）的[候选源码](releases/0.68.md)冻结在 `aed895c`，基于 `main@a79be8f`。本次仅调整版本和文档。全量宿主检查、[候选 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52701649752)、隔离 Android 专项、本地双包核验和 0.67 同类型覆盖升级均通过。详见[候选验证](STATUS.md#068-候选验证)。当前公开版仍为 0.67（27），未发布 0.68 或切换更新清单。
+[小杏er 0.68](releases/0.68.md) 已公开预发布。双包和序号 5 清单已上线，正常版完成模拟器应用内升级。详见[发布验证](STATUS.md#068-发布验证)。
 
 ## 校园登录优化 V2
 
@@ -43,7 +43,7 @@ P1、P2、P4.1 基础及 N/O、T5b、T9b 冻结，P3 仅补日常验收。P4.1-P
 
 ## 当前基线
 
-- **最新公开发布**为 Android 预发布 **小杏er `0.67 / code27`**（`v0.67@f202c87`，Flutter `0.67.0+27`，含直播会话恢复、四节点、双路校时、播放器适配，以及主线已合入的教务前台恢复、短信二次验证提示分类与录播读取优化）。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.67) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.67) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52253995630)
+- **最新公开发布**为 Android 预发布 **小杏er `0.68 / code28`**（`v0.68@aed895c`，Flutter `0.68.0+28`）。本版改进图书馆会话复用、录播恢复和前台补登保护。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.68) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.68) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52701649752)
 - **0.67 后主线已合入**：[PR #47](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/47)（`main@897a766`，校园登录优化 V2 S1–S3 集成与[登录指南](CAMPUS_LOGIN.md)）、[PR #48](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/48)（`main@c34ce36`，[直播故障定位](CLASSROOM.md#直播故障定位)）、[PR #49](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/49)（`main@b413998`，模块维护文档校准与[文档管理规范](DOCUMENTATION_STANDARDS.md)）、[PR #50](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/50)（`main@a79be8f`，[0.64 直播诊断包证据归档](archive/STATUS_0.64_live.md)）。
 - **课堂直播四阶段优化**已通过 [PR #38](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/38) 合入 `main@827c945`，随 [0.66 预发布](releases/0.66.md)交付。
 - **0.64 的主线起点**为 `main@a44b0fc`，已合入 Glisse 液态玻璃底栏及轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)
@@ -87,7 +87,7 @@ P1、P2、P4.1 基础及 N/O、T5b、T9b 冻结，P3 仅补日常验收。P4.1-P
 |---|---|
 | 课表 | 修复版已通过本学期独立官方 XLS 对照和模拟器 DOM 切换保护测试。「无课表课程」独立列表待产品确认。[课表验收](archive/STATUS_0.41_0.42.md#2026-11-23-课表读取修复) |
 | 本科教务查询 | 三项查询已在模拟器与真机完成双线路验收并随 `0.6` 发布。剩余真实学校样本待验：期末考试非空记录、真实多页课程成绩分页、体测有值单项的单位/补测/免测标记。[教务验收汇总](archive/STATUS_0.5_0.6.md#2026-12-01-本科教务查询验收汇总) |
-| 学校认证与 WebVPN | 模拟器已有 WebVPN 课表回跳与录播原任务回跳样本；本轮 0.68 候选暂缓真机登录、短信切换、关闭重开及自然失效恢复，另待补门户直连回跳、上游故障、录播自然失效恢复、直连 CAS 真机扫码/手机号，跨天按 [S3](#s3-日常使用验收与收尾) 自然观察。[课表恢复](archive/STATUS_0.41_0.42.md#2026-11-23-课表完整学期与-webvpn-恢复验收) · [录播恢复](archive/STATUS_0.41_0.42.md#2026-11-23-录播-webvpn-回跳验收) · [会话采样](research/SESSION_LONGEVITY_TEST.md) |
+| 学校认证与 WebVPN | 模拟器已有 WebVPN 课表回跳与录播原任务回跳样本；本轮 0.68 暂缓真机登录、短信切换、关闭重开及自然失效恢复，另待补门户直连回跳、上游故障、录播自然失效恢复、直连 CAS 真机扫码/手机号，跨天按 [S3](#s3-日常使用验收与收尾) 自然观察。[课表恢复](archive/STATUS_0.41_0.42.md#2026-11-23-课表完整学期与-webvpn-恢复验收) · [录播恢复](archive/STATUS_0.41_0.42.md#2026-11-23-录播-webvpn-回跳验收) · [会话采样](research/SESSION_LONGEVITY_TEST.md) |
 | 录播 | 人工实际听音质量与完整课时播放已获用户真机验证通过（无需重验）。剩余待验：启用水印的画面组合、不同媒体节点/网络组合及真实中断后的同步恢复。[播放器验收表](research/PLAYER_ACCEPTANCE.md) |
 | 图书馆 | 物理真机上的真实提交、查单与取消，按学校回执核对（模拟器已有真实端到端样本）。[真实验收记录](archive/STATUS_0.1_0.4.md#2026-11-20-图书馆座位预约真实验收) |
 | Android 真机与无障碍 | 「更多」、「应用设置」及功能页固定入口真机目检、真机性能与功耗（`FrameTiming`）、完整 TalkBack、预测返回预览与取消、物理键盘反向遍历。[UI 验证记录](research/UI_VALIDATION.md) |

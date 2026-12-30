@@ -1,6 +1,6 @@
 # 当前验证概览
 
-更新：2026-12-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。本页保留当前进行中工作、0.68 候选验证与 0.67、0.66 公开版本验证记录，更早历史见[历史验证归档索引](#历史验证归档索引)与[归档总索引](archive/INDEX.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2026-12-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。本页保留当前进行中工作、0.68、0.67 和 0.66 发布验证记录，更早历史见[历史验证归档索引](#历史验证归档索引)与[归档总索引](archive/INDEX.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
 ## 发布流程与 CI 分流精简
 
@@ -9,20 +9,29 @@
 - **CI 与选测去重**：[flutter.yml](../.github/workflows/flutter.yml) 取消 `main` push 的并发中断（防止纯文档合入取消在途代码检查）；[ci_plan.py](../scripts/ci_plan.py) 将常规双包预览收口到 `codex/release/*` 与显式 `workflow_dispatch(preview)`，`main` push 仅改 Markdown 及 `docs/showcase/*.svg|.png` 时只跑 `docs` 检查，代码改动跑全量 `quality` 且不默认编包。
 - **纯版本递增与细粒度 L3**：[check_plan.py](../scripts/check_plan.py) 与 [check.py](../scripts/check.py) 将 `docs/showcase/*.svg|.png` 归入 `docs`，对经 Git diff 确认为纯版本号递增的 `AndroidManifest.xml` / `mobile/pubspec.yaml` 仅选 `tooling` 并输出 L4 提醒（其余变更保持 fail-closed 全量回退），按方法通道、原生媒体、R8 解析与更新验签拆分 Android L3 提示。
 - **发布文档同步**：同步更新 [VERSIONING](VERSIONING.md)、[BUILD_VARIANTS](BUILD_VARIANTS.md)、[TESTING](TESTING.md) 与 [APP_UPDATE](APP_UPDATE.md)，明确功能阶段收尾默认不另打预览双包、候选期不提前改 `README` 公开徽标与展示图、发版收尾合并单 PR 回 `main`。保留 `verify_apks.py` 严禁跳过开关的安全边界。
-- **本地验证与范围边界**：`python scripts/check.py --module tooling --module docs` 通过（70 项工具单元测试、1,279 个本地路径、471 个标题链接、图标与示例检查）；`python scripts/check.py --changed --base v0.67 --dry-run` 确认仅输出对应 L3（方法通道、原生媒体）与 L4，不再误报未改动的 R8 XLS；`git diff --check` 通过。未改动应用业务源码或版本号，未执行 APK 构建、模拟器、真机或学校验证；远端 CI 以分支推送后的实际 SHA 运行结果为准。
+- **本地验证与范围边界**：`python scripts/check.py --module tooling --module docs` 通过（70 项工具单元测试、1,279 个本地路径、471 个标题链接、图标与示例检查）；`python scripts/check.py --changed --base v0.67 --dry-run` 确认仅输出对应 L3（方法通道、原生媒体）与 L4，不再误报未改动的 R8 XLS；`git diff --check` 通过。未改动应用业务源码或版本号，未执行 APK 构建、模拟器、真机或学校验证；已合入 [main@7f16ebb](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52715586366)，主线检查通过。
+
+## 0.68 发布验证
+
+2026-12-30。按 [PR #52](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/52) 合入的发布流程复用[候选验证](#068-候选验证)中的原件。发布时没有重新构建双包。两份 APK 的最低系统均为 API 26，沿用兼容开发签名。
+
+- GitHub 预发布 `v0.68` 指向 `aed895c24d9e3aaefa498e25e43cff765493bb87`。精确提交的 [quality 与 dual-preview](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52701649752) 成功。`verify_apks.py --kind release` 复核报告与归档逐字节相同，公开前后四份附件的大小和 SHA-256 均与[原件](releases/0.68.md#发布附件)一致。GitHub 发布时间为 `2026-12-30T09:07:51Z`。
+- CNB 下载仓库 `v0.68` 指向该仓库的 `d0dbd03`。正常版、调试版匿名分段回读均为 206 + 206，完整摘要与原件相同。旧版两条清单验签序号均为 4。提交 `5c739ad` 同步切换两条清单至序号 5，匿名回读与本机签发文件逐字节一致，验签通过。
+- 隔离 Android 模拟器从 0.67 正常版应用内发现 0.68，退后台暂停并保留 8% 进度，继续下载后校验通过。系统授权后再次确认安装，升级后首次安装时间不变，版本码 28，设备 APK 摘要和发布原件一致。0.68 正常版、调试版分别手动检查均显示「当前已是最新版本」。调试版未单独做线上跨版下载升级。
+- 仅覆盖发布机当前网络和隔离模拟器，未测多运营商、物理设备或真实学校。真机登录、短信切换、关闭重开及自然失效恢复暂缓。Stitch Loop 云端建议待复核。
 
 ## 0.68 候选验证
 
-2026-12-30。候选分支 `codex/release/0.68` 基于 [main@a79be8f](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52697987945)。根 Manifest 调整至 0.68（28），同步 Flutter 0.68.0+28。[候选说明](releases/0.68.md)。
+2026-12-30。候选分支 `codex/release/0.68` 基于 [main@a79be8f](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52697987945)。根 Manifest 调整至 0.68（28），同步 Flutter 0.68.0+28。[发布说明](releases/0.68.md)。
 
 - 基线全量宿主检查、quality 和 dual-preview 通过。已核对 0.67 四份附件的大小和摘要，CNB 两条线上清单均与留存文件一致，验签通过，序号均为 4。未改动公开附件或清单。
 - 调整版本后本地 `scripts/check.py --all` 通过。静态分析无问题，工具测试 63 项、Java 5 组、Node 16 组通过。Flutter 默认 1,017 项通过、16 项跳过，直取专项 25 项通过，分组不累加。报告 `report-99b59f46fb5745fda2f928b736c6d89d.json`。
 - 冻结提交 `aed895c24d9e3aaefa498e25e43cff765493bb87` 已推送，[精确 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52701649752) 的 quality 和 dual-preview 均通过。CI 预览包未用作候选附件。
 - 全新离线 Android 16 x86_64 模拟器执行 `school_adapter_test.dart`，开启隔离退出用例，4 项通过。覆盖方法通道、Keystore 跨业务占用与确认、撤销和清理、合成 WebView 表单以及课表解析。首次启动 Gradle 时临时代理参数中的竖线被 Windows 批处理解释为管道，移除该参数后通过，未修改构建配置。
 - 首次原生媒体测试中模拟器进程崩溃，ADB 中断，无有效结论。切换至宿主 GPU 并关闭模拟器 Vulkan 后，`check_native_media.py --offline` 复验 16/16 通过，报告 `build/native-media-summary.json`。重新生成 Release 配置，隔离 `connectedReleaseAndroidTest` 通过合成二进制 XLS 的教师、周次及节次断言（1/1）。均未使用真实学校数据。
-- 隔离测试后在干净候选提交执行 `build_flutter_previews.ps1 -Kind release`，顺序重建正常包名 `cn.bucm.campus_schedule` 的 Debug 和 Release。构建前后核对 CI。版本、源码标识、0.67 兼容证书、三种 ABI 引擎、正式更新配置、许可及公开资产、测试素材排除、ZIP 和 SHA-256 均通过。原件目录 `build/flutter-previews/aed895c2-630d4a8126084aa89ac48b4e6327ba40/`，见[附件摘要](releases/0.68.md#本地候选附件)。
+- 隔离测试后在干净候选提交执行 `build_flutter_previews.ps1 -Kind release`，顺序重建正常包名 `cn.bucm.campus_schedule` 的 Debug 和 Release。构建前后核对 CI。版本、源码标识、0.67 兼容证书、三种 ABI 引擎、正式更新配置、许可及公开资产、测试素材排除、ZIP 和 SHA-256 均通过。原件目录 `build/flutter-previews/aed895c2-630d4a8126084aa89ac48b4e6327ba40/`，见[附件摘要](releases/0.68.md#发布附件)。
 - 两次从空白安装状态分别安装经核验的 0.67 同类型原包，设置深色偏好，再用 `adb install -r` 原地升级到 0.68。两组安装前后均校验版本和设备 APK 摘要，首次安装时间与深色设置保留。项目信息显示 0.68，只有 Debug 显示测试诊断入口。模拟器已关闭。
-- 暂缓真机登录、短信切换、关闭重开及自然失效恢复。未访问学校，未验证物理设备或应用内在线下载升级。Stitch Loop 暂无只读查询工具，待复核。0.68 尚未公开发布，未签发新清单。
+- 候选期未访问学校，未验证物理设备。后续线上应用内升级与清单切换结果见[发布验证](#068-发布验证)。
 
 ### 0.68 项目文档与合入范围
 
@@ -290,8 +299,8 @@
 
 | 维度 | 当前状态 |
 |---|---|
-| 最新公开发布 | Android 预发布 **小杏er `0.67 / code27`**（`v0.67@f202c87`）。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.67) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.67) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52253995630) |
-| 当前发布候选 | Android 候选 **小杏er `0.68 / code28`**（冻结源码 `aed895c`，基于 `main@a79be8f`，含 [PR #47](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/47) 校园登录优化 V2）。尚未公开发布。[候选说明](releases/0.68.md) · [候选验证](#068-候选验证) · [精确 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52701649752) |
+| 最新公开发布 | Android 预发布 **小杏er `0.68 / code28`**（`v0.68@aed895c`）。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.68) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.68) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52701649752) · [发布验证](#068-发布验证) |
+| 上一公开发布 | [小杏er 0.67（27）](releases/0.67.md) · [发布验证](#067-发布验证) |
 | 0.64 的主线起点 | `main@a44b0fc` 包含 Glisse 液态玻璃底栏和轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32) |
 | 0.63 的主线起点 | `main@6f0451b` 已合入首轮及第二轮性能优化，包含既有的自选底栏、代码结构整理及教务顶栏调整。[PR #28](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/28) · [PR #29](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/29) |
 | 分支保护与签发 | GitHub `main` 已启用分支保护（`protected=true`，强制 `quality` 检查通过）；正式生产签名与后续发布待用户对应授权 |
