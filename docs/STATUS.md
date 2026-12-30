@@ -2,6 +2,10 @@
 
 更新：2026-12-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。本页保留当前进行中工作与0.67 与 0.66 公开版本验证记录，更早历史见[历史验证归档索引](#历史验证归档索引)与[归档总索引](archive/INDEX.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 直播维护文档核对
+
+2026-12-30，对照 `f202c87` 和 `897a766` 整理[直播故障定位](CLASSROOM.md#直播故障定位)。`node tests/classroom-live-test.cjs`、`python scripts/check.py --module docs` 和 `git diff --check` 通过。仅复核既有实播记录，本次未访问学校、运行设备或重测 Flutter。当前会话未提供 Stitch Loop 查询工具，相关建议待复核。
+
 ## 校园登录专项文档
 
 2026-12-30。以 `70e7d53` 的集成实现为依据，核对登录协调、前台补登、教务授权、原业务恢复与退出清理，整理[技术指南](CAMPUS_LOGIN.md)。将 R0–R7、同类项目对照、历史会话样本和离线实验汇入[调研与技术决策](research/CAMPUS_LOGIN_RESEARCH.md)。仅维护文档，未重新运行应用、访问设备或学校。既有 S3 现场未验项保持不变。
