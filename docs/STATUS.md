@@ -2,6 +2,20 @@
 
 更新：2026-12-30。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。本页保留当前进行中工作与0.67 与 0.66 公开版本验证记录，更早历史见[历史验证归档索引](#历史验证归档索引)与[归档总索引](archive/INDEX.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
 
+## 文档管理与知识沉淀规范优化
+
+2026-12-30，基于 `8759a91` 建立 [DOCUMENTATION_STANDARDS](DOCUMENTATION_STANDARDS.md) 作为文档治理与知识沉淀的单一规范，明确单一真相源（SSOT）+ 链接引用、新功能 5 阶段文档同步门禁、模块维护指南（`docs/<MODULE>.md`）与调研决策报告（`docs/research/<TOPIC>.md`）精简模板，以及按经验性质分流沉淀的去向表，同步接入 [AGENTS](../AGENTS.md)、[PROJECT_MANAGEMENT](PROJECT_MANAGEMENT.md)、[PR 模板](../.github/PULL_REQUEST_TEMPLATE.md)、[README](../README.md#文档索引) 与 [MAINTENANCE_PLAN](MAINTENANCE_PLAN.md)。
+
+- **本地验证与范围边界**：`python scripts/check.py --module docs`（1,246 个本地路径、456 个标题链接）与 `git diff --check` 通过。仅文档与 PR 模板修改，未改动应用代码、构建配置或版本，未执行 Flutter/Android 构建、模拟器、真机或学校验证。当前会话未提供 Stitch Loop 查询工具，云端建议待复核。
+
+## 模块维护文档审查与校准
+
+2026-12-30，以主线 `c34ce36` 为基线对照全仓模块（161 个 Dart 文件、17 个 Android 宿主 Java 类、7 个共享 Java 核心、16 份网页脚本、8 个着色器与测试清单）完成文档校准，未修改应用代码、认证策略或版本。
+
+- **规则对齐与模块协议补齐**：对齐 [ARCHITECTURE_STANDARDS](ARCHITECTURE_STANDARDS.md)、[FLUTTER](FLUTTER.md) 与 [README](../README.md) 中关于教务前台恢复单独授权的边界；新增 [LIBRARY](LIBRARY.md) 集中记录图书馆 `/ic-web/*` 读写脚本契约、无头 WebView 生命周期与写后查单回归；补全 [ARCHITECTURE](ARCHITECTURE.md) 的配置表（`update_config.dart` 与 `network_policy.dart` 范围）、缺失脚本/文件索引、Android 五通道方法职责、正确集成测试路径与 `c34ce36` 超千行文件清单；补录 [TEST_DIAGNOSTICS](TEST_DIAGNOSTICS.md) 缺失的 3 项录播读取诊断事件，更新 [TEACHING_QUERIES](research/TEACHING_QUERIES.md) 现行入口注记。
+- **基线同步与归档整理**：同步 [PROJECT_BRIEF](PROJECT_BRIEF.md)、[README](../README.md) 及 4 份 Showcase SVG 至 `v0.67 / code27`，修正 [APP_UPDATE](APP_UPDATE.md)、[PLAYER](PLAYER.md)、[THIRD_PARTY](THIRD_PARTY.md)、[MAINTENANCE_PLAN](MAINTENANCE_PLAN.md) 与 [ARCHITECTURE_PLAN](ARCHITECTURE_PLAN.md) 中的过时指向；将已合入发布的 5 项阶段从 [DEVELOPMENT_PLAN](DEVELOPMENT_PLAN.md) 原文归档至 [DEVELOPMENT_PLAN_HISTORY](archive/DEVELOPMENT_PLAN_HISTORY.md) 并更新 [归档索引](archive/INDEX.md) 与 [STITCH_LOOP](STITCH_LOOP.md) 链接。
+- **本地验证与范围边界**：`python scripts/check.py --module docs`（1,176 个本地路径、449 个标题链接）与 `git diff --check` 通过；`python scripts/check.py --changed --base origin/main --dry-run` 因包含 4 份 `docs/showcase/*.svg` 展示图按规则保守回退至全量宿主计划（应用源码、配置与测试均零改动）。仅执行文档链接与差异核对，未运行 Flutter/Android 构建、模拟器、真机或学校验证。当前会话未提供 Stitch Loop 查询工具，云端建议待复核。
+
 ## 直播维护文档核对
 
 2026-12-30，对照 `f202c87` 和 `897a766` 整理[直播故障定位](CLASSROOM.md#直播故障定位)。`node tests/classroom-live-test.cjs`、`python scripts/check.py --module docs` 和 `git diff --check` 通过。仅复核既有实播记录，本次未访问学校、运行设备或重测 Flutter。当前会话未提供 Stitch Loop 查询工具，相关建议待复核。
@@ -84,7 +98,7 @@
 
 ### 开发会话交接阶段三
 
-2026-12-27，起点 `827e24b`（阶段一 `08f6237` 与阶段二 `827e24b` 均已审核通过）。本次落实用户确认的[Orca 自动新开会话交接](PROJECT_MANAGEMENT.md#orca-自动新开会话交接)规范（覆盖阶段收尾推送后自动打开只读待审新窗口，以及中途上下文过长或切模块时先停写落盘交接再自动换新窗），同步更新 [AGENTS](../AGENTS.md)、[DEVELOPMENT_PLAN](DEVELOPMENT_PLAN.md#开发会话与上下文用量) 与 [HANDOFF](HANDOFF.md)，不改应用代码或认证策略。开工时会话未提供 Stitch Loop 查询工具，云端建议与分析基线待复核。阶段三交付 `2cc7134` 已审核通过，用户已授权三阶段成果合入 `main`。
+2026-12-27，起点 `827e24b`（阶段一 `08f6237` 与阶段二 `827e24b` 均已审核通过）。本次落实用户确认的[Orca 自动新开会话交接](PROJECT_MANAGEMENT.md#orca-自动新开会话交接)规范（覆盖阶段收尾推送后自动打开只读待审新窗口，以及中途上下文过长或切模块时先停写落盘交接再自动换新窗），同步更新 [AGENTS](../AGENTS.md)、[DEVELOPMENT_PLAN_HISTORY](archive/DEVELOPMENT_PLAN_HISTORY.md#开发会话与上下文用量) 与 [HANDOFF](HANDOFF.md)，不改应用代码或认证策略。开工时会话未提供 Stitch Loop 查询工具，云端建议与分析基线待复核。阶段三交付 `2cc7134` 已审核通过，用户已授权三阶段成果合入 `main`。
 
 - **Orca 真实接续实测。** 本机 Orca `1.4.323`（工作区 `9e7d8f10-bb83-41e8-b8de-5948fb776990::C:/Users/muzhi/orca/workspaces/studentsAPP/jawfish`，已安装默认代理 `codex`）实测执行 `orca agent launch --agent codex --worktree current --surface chat --prompt '<只读接续实测>' --json`：回执 `ok=true`、`outcome.kind=structured`、`sessionId=088efa32-57f2-4d1f-8aaf-3836a997ac6d`、`prompt.outcome=journaled`。通过 `orca agent read` 回读确认新会话单轮结束（`state=done`），在不带原会话历史的前提下准确识别分支、`HEAD=827e24b`、工作区 5 份未提交改动、阶段一/二已审与阶段三待审状态，明确拒绝仅凭“继续”合入 `main` 或在只读待审模式下再次调用 `orca agent launch`，未修改任何文件。
 - **上下文与用量对照口径。** 经三阶段整理后，四份核心活跃文档合计 UTF-8 体积由 529,539 B 降至约 104 KB（约 -80%），其中 `STATUS.md` 约 38 KB、`DEVELOPMENT_PLAN.md` 15.8 KB；只读接手最小样本（`HANDOFF.md` + `DEVELOPMENT_PLAN.md` 前 15 行 + `STATUS.md` 前 30 行）约 9.2 KB，新开 Orca 会话从 0 历史对话启动，避免长会话逐轮重传旧历史。已核对 `orca --help`，本机与 Orca CLI 不提供账户级剩余额度、计费或跨会话总消耗接口，实际账户额度节省比例需由用户结合后续多阶段开发与账户账单自行观察。

@@ -22,8 +22,8 @@
     <rect x="8" y="8" width="287" height="116" rx="20" fill="url(#cardBg1)" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="1" />
     <rect x="30" y="24" width="22" height="4" rx="2" fill="#E08663" />
     <text x="60" y="29.5" font-size="10.5" font-weight="600" letter-spacing="1.0" fill="#B8988C">RELEASE</text>
-    <text x="30" y="68" font-size="30" font-weight="700" fill="#F4F6FA">v0.66</text>
-    <text x="30" y="92" font-size="12.5" font-weight="600" fill="#DCE2EC">最新公开预发布 · code 26</text>
+    <text x="30" y="68" font-size="30" font-weight="700" fill="#F4F6FA">v0.67</text>
+    <text x="30" y="92" font-size="12.5" font-weight="600" fill="#DCE2EC">最新公开预发布 · code 27</text>
     <text x="30" y="110" font-size="11" font-weight="400" fill="#95A0B0">CNB + GitHub 双源 · P-256 签名更新</text>
 
     <rect x="307" y="8" width="287" height="116" rx="20" fill="url(#cardBg2)" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="1" />

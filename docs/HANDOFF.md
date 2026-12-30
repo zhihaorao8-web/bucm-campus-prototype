@@ -2,11 +2,11 @@
 
 ## 任务与授权
 
-用户授权补录直播历史验证，创建归档标签后删除旧分支。未授权合入本次文档或发布。
+用户授权补录直播历史验证，创建归档标签后删除旧分支。补录提交 `e8b20f0` 已获审核通过并授权合入 `main`，未授权发布。
 
 ## Git 与现场
 
-`codex/archive-live-playback-evidence` 从 `origin/main@c34ce36` 建立。旧分支 `codex/live-playback-fixes` 的归档目标是 `a4de685`，包含 `18cc66e` 和 `d1ef88e`。
+`codex/archive-live-playback-evidence` 从 `origin/main@c34ce36` 建立，已同步主线 `b413998` 的[文档管理规范](DOCUMENTATION_STANDARDS.md)。旧分支 `codex/live-playback-fixes` 已删除，归档标签指向 `a4de685`，包含 `18cc66e` 和 `d1ef88e`。
 
 ## 成果与决策
 
@@ -18,4 +18,4 @@
 
 ## 下一步与停止点
 
-只读待审，不自行合并、发布、派单或新开窗口。
+完成本次文档合入后停止，不推进新阶段或发布。
