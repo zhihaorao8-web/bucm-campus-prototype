@@ -1,6 +1,10 @@
 # 当前开发进度与下一步
 
-更新：2026-12-30。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+更新：2026-12-31。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+
+## 今日首页方案 B
+
+以 `4db420f` 为基线，按已确认的 Pen 方案 B 调整今日顶栏、日期与教学周、引文、焦点卡和时间线。保留切换学期、课表导入、详情和录播入口。已用合成课表核对普通宽度、窄屏大字、深色和高对比度，相关主机检查通过，详见[验证记录](STATUS.md#今日首页方案-b)。仅交付今日页，止于当前工作分支待审，不启动第三批次。
 
 ## UI 专项第二批次（01–05）与零解释文案原则
 

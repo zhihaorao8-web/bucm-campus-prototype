@@ -4,6 +4,7 @@ import 'package:campus_schedule/application/quote_service.dart';
 import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
+import 'package:campus_schedule/ui/shell/school_clock.dart';
 import 'package:campus_schedule/ui/settings/appearance_page.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
@@ -24,9 +25,11 @@ Future<ProviderContainer> _pumpQuoteHarness(
   bool dark = false,
   double scale = 1.0,
   bool highContrast = false,
+  DateTime? now,
 }) async {
   final container = ProviderContainer(
     overrides: [
+      if (now != null) schoolTimeSourceProvider.overrideWithValue(() => now),
       ambientMotionEnabledProvider.overrideWithValue(false),
       quoteServiceProvider.overrideWithValue(service),
       appearanceRepositoryProvider.overrideWithValue(appearanceRepo),
@@ -147,7 +150,7 @@ void main() {
   );
 
   testWidgets(
-    'Today shows a refreshable quote after the course summary at all scales',
+    'Today places the refreshable quote below the date and prioritizes the course on compact screens',
     (tester) async {
       var hits = 0;
       final service = QuoteService(
@@ -161,7 +164,8 @@ void main() {
           );
         },
       );
-      final schedule = weeklyPreviewData(DateTime.now());
+      final now = DateTime(2026, 10, 14, 9);
+      final schedule = weeklyPreviewData(now);
 
       for (final (width, dark, scale, highContrast) in [
         (390.0, false, 1.0, false),
@@ -177,6 +181,7 @@ void main() {
           tester,
           service: service,
           appearanceRepo: MemoryAppearanceRepository(),
+          now: now,
           schedule: schedule,
           dark: dark,
           scale: scale,
@@ -191,9 +196,35 @@ void main() {
               matching: find.byType(Scrollable),
             )
             .first;
+        final focus = find.byKey(const ValueKey('today-focus'));
+        expect(focus, findsOneWidget);
+        final focusTop = tester.getTopLeft(focus).dy;
+        final scroll = tester.state<ScrollableState>(list).position;
+        if (width == 390) {
+          expect(
+            tester.getBottomLeft(strip).dy,
+            lessThan(tester.getTopLeft(focus).dy),
+          );
+          expect(
+            tester.getBottomLeft(find.text('第 10 教学周')).dy,
+            lessThan(tester.getTopLeft(strip).dy),
+          );
+        }
         await tester.scrollUntilVisible(strip, 160, scrollable: list);
         await tester.pumpAndSettle();
         expect(strip, findsOneWidget);
+        if (width == 320) {
+          // Large text can put the quote outside the initial list cache.
+          expect(
+            tester.getTopLeft(strip).dy + scroll.pixels,
+            greaterThan(focusTop),
+          );
+        }
+        final surface = tester.widget<Material>(strip);
+        expect(
+          surface.color,
+          highContrast ? isNot(Colors.transparent) : Colors.transparent,
+        );
         expect(hits, 0);
 
         final beforeText = tester

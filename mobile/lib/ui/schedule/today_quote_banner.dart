@@ -1,13 +1,15 @@
-import '../../design/app_shape.dart';
-import '../../design/app_tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/appearance_controller.dart';
 import '../../application/quote_service.dart';
+import '../../design/app_palette.dart';
+import '../../design/app_shape.dart';
+import '../../design/app_tokens.dart';
 import '../common/app_icons.dart';
+import '../common/visual_policy.dart';
 
-/// Secondary reading below the Today course summary.
+/// Inline quotation for the Today page.
 class TodayQuoteBanner extends ConsumerStatefulWidget {
   const TodayQuoteBanner({super.key});
 
@@ -77,134 +79,138 @@ class _TodayQuoteBannerState extends ConsumerState<TodayQuoteBanner> {
       }
     });
     final colors = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final opaque =
-        MediaQuery.highContrastOf(context) ||
-        appearance.contrast > 0 ||
-        !appearance.blur ||
-        !appearance.glass;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final background = opaque
-        ? colors.surfaceContainer
-        : dark
-        ? Colors.white.withValues(alpha: .07)
-        : Colors.white.withValues(alpha: .54);
-    final border = opaque
-        ? colors.outlineVariant
-        : dark
-        ? Colors.white.withValues(alpha: .11)
-        : Colors.white.withValues(alpha: .72);
+    final policy = AppVisualPolicy.of(context, appearance);
+    final highContrast = policy.highContrast;
+    final shape = AppShape.rounded(
+      AppRadius.inset,
+      side: highContrast
+          ? BorderSide(color: colors.onSurface)
+          : BorderSide.none,
+    );
+    void refresh() =>
+        _refresh(allowOnline: appearance.onlineQuotes, userTriggered: true);
 
     return Semantics(
       container: true,
       label: '今日语录：${quote.text}，${quote.attribution}',
       child: Material(
         key: const ValueKey('today-quote-strip'),
-        color: background,
-        shape: AppShape.rounded(
-          AppRadius.section,
-          side: BorderSide(color: border),
-        ),
-        clipBehavior: Clip.antiAlias,
+        color: highContrast
+            ? (colors.brightness == Brightness.dark
+                  ? AppPalette.night
+                  : AppPalette.paper)
+            : Colors.transparent,
+        shape: shape,
+        clipBehavior: highContrast ? Clip.antiAlias : Clip.none,
         child: InkWell(
-          onTap: () => _refresh(
-            allowOnline: appearance.onlineQuotes,
-            userTriggered: true,
-          ),
-          customBorder: AppShape.rounded(AppRadius.section),
+          onTap: refresh,
+          customBorder: shape,
           child: Padding(
-            padding: const EdgeInsets.all(AppSpace.lg),
+            padding: highContrast
+                ? const EdgeInsets.symmetric(
+                    horizontal: AppSpace.md,
+                    vertical: AppSpace.sm,
+                  )
+                : const EdgeInsetsDirectional.only(start: 2, top: 2, bottom: 2),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Container(
-                  width: 3,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    color: colors.primary.withValues(alpha: opaque ? 1 : .68),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(width: 12),
                 Expanded(
-                  child: AnimatedSwitcher(
-                    duration: reduceMotion
-                        ? Duration.zero
-                        : const Duration(milliseconds: 220),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeOutCubic,
-                    transitionBuilder: (child, animation) =>
-                        FadeTransition(opacity: animation, child: child),
-                    child: Column(
-                      key: ValueKey('${quote.text}|${quote.source}'),
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          quote.text,
-                          style: TextStyle(
-                            fontSize: AppType.label,
-                            height: 1.48,
-                            fontWeight: FontWeight.w500,
-                            color: colors.onSurface,
-                          ),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    alignment: AlignmentDirectional.centerStart,
+                    padding: const EdgeInsetsDirectional.only(start: 14),
+                    decoration: BoxDecoration(
+                      border: BorderDirectional(
+                        start: BorderSide(
+                          width: 2,
+                          color: highContrast
+                              ? colors.onSurface
+                              : colors.primary.withValues(alpha: .5),
                         ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                '—— ${quote.attribution}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: AppType.smallLabel,
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
+                      ),
+                    ),
+                    child: AnimatedSwitcher(
+                      duration: policy.reducedMotion
+                          ? Duration.zero
+                          : AppMotion.segment,
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeOutCubic,
+                      transitionBuilder: (child, animation) =>
+                          FadeTransition(opacity: animation, child: child),
+                      child: Column(
+                        key: ValueKey('${quote.text}|${quote.source}'),
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            quote.text,
+                            style: TextStyle(
+                              fontSize: AppType.label,
+                              height: 1.48,
+                              fontWeight: FontWeight.w500,
+                              color: colors.onSurface,
                             ),
-                            if (quote.isOnline) ...[
-                              const SizedBox(width: AppSpace.sm),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpace.sm,
-                                  vertical: AppSpace.xs,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: colors.primaryContainer,
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.xs,
-                                  ),
-                                ),
+                          ),
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              Flexible(
                                 child: Text(
-                                  '一言',
+                                  quote.attribution,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: AppType.micro,
-                                    fontWeight: FontWeight.w600,
-                                    color: colors.onPrimaryContainer,
+                                    fontSize: AppType.smallLabel,
+                                    color: colors.onSurface,
                                   ),
                                 ),
                               ),
+                              if (quote.isOnline) ...[
+                                const SizedBox(width: AppSpace.sm),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpace.sm,
+                                    vertical: AppSpace.xs,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colors.primaryContainer,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.xs,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '一言',
+                                    style: TextStyle(
+                                      fontSize: AppType.micro,
+                                      fontWeight: FontWeight.w600,
+                                      color: colors.onPrimaryContainer,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ],
-                          ],
-                        ),
-                      ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
+                const SizedBox(width: AppSpace.md),
                 Tooltip(
                   message: '换一句语录',
                   child: MiuixIconButton(
                     key: const ValueKey('today-quote-refresh'),
                     minWidth: AppLayout.minTap,
                     minHeight: AppLayout.minTap,
-                    onPressed: () => _refresh(
-                      allowOnline: appearance.onlineQuotes,
-                      userTriggered: true,
-                    ),
-                    child: Opacity(
-                      opacity: loading ? .45 : .78,
-                      child: const AppIcon(AppIcons.refresh, size: 17),
+                    onPressed: refresh,
+                    child: AppIcon(
+                      AppIcons.refresh,
+                      size: 17,
+                      color: highContrast
+                          ? colors.onSurface
+                          : loading
+                          ? colors.onSurfaceVariant.withValues(alpha: .55)
+                          : colors.onSurfaceVariant,
                     ),
                   ),
                 ),

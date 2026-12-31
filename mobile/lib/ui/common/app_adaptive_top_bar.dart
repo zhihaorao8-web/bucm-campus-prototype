@@ -18,13 +18,14 @@ class AppAdaptiveTopBar extends StatelessWidget {
     this.actions,
     this.barKey,
     this.artistic = false,
+    this.inlineArtisticTitle = false,
     this.active = true,
     this.routeAction = false,
   });
   final String title;
   final MiuixScrollBehavior scrollBehavior;
   final Color color;
-  final bool blurred, artistic, active, routeAction;
+  final bool blurred, artistic, active, routeAction, inlineArtisticTitle;
   final double blurTintAlpha;
   final Widget? navigationIcon;
   final List<Widget>? actions;
@@ -90,6 +91,12 @@ class AppAdaptiveTopBar extends StatelessWidget {
         small: small,
       );
     }
+    // Only use the action row when both the lettering and the actions fit.
+    final inline =
+        inlineArtisticTitle &&
+        artistic &&
+        navigationIcon == null &&
+        title.length * layout.glyphSize + trailing + AppSpace.xl * 2 <= width;
     final native = MiuixTopAppBar(
       key: barKey,
       title: title,
@@ -110,8 +117,10 @@ class AppAdaptiveTopBar extends StatelessWidget {
           data: theme.copyWith(
             textStyles: theme.textStyles.copy(
               title1: theme.textStyles.title1.copyWith(
-                fontSize: AppType.artisticHeader,
-                height: 1.16,
+                // The transparent title band doubles as the native collapse
+                // distance. Inline lettering needs only the bottom spacing.
+                fontSize: inline ? AppSpace.sm : AppType.artisticHeader,
+                height: inline ? 1 : 1.16,
                 fontWeight: FontWeight.w400,
               ),
             ),
@@ -121,6 +130,10 @@ class AppAdaptiveTopBar extends StatelessWidget {
         Positioned.fill(
           child: MacintoshHelloHeaderOverlay(
             text: title,
+            inline: inline,
+            titlePadding: inline
+                ? layout.inset
+                : MiuixTopAppBarDefaults.titlePadding,
             scrollBehavior: scrollBehavior,
             active: active,
           ),

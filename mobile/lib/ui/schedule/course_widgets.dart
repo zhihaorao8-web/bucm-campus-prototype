@@ -83,11 +83,15 @@ class CourseRow extends ConsumerWidget {
     this.hasRecordings = false,
     this.showRecordingBadge = false,
     this.translucent = true,
+    this.timeline = false,
   });
   final Occurrence event;
   final bool conflict;
   final bool hasRecordings, showRecordingBadge;
   final bool translucent;
+
+  /// The timeline supplies spacing and its own accessible course status.
+  final bool timeline;
   final DateTime? now;
   final int colorIndex;
   @override
@@ -98,26 +102,33 @@ class CourseRow extends ConsumerWidget {
     final surface = soft
         ? AppColors.courseAt(context, colorIndex)
         : colors.surfaceContainer;
-    final ink = AppColors.courseInk(context, colorIndex);
     final active = now != null && event.activeAt(now!);
+    final ink = timeline && active
+        ? colors.primary
+        : AppColors.courseInk(context, colorIndex);
     final stacked = MediaQuery.textScalerOf(context).scale(AppType.body) >= 24;
+    final title = Theme.of(context).textTheme.titleMedium!;
+    final courseTitle = timeline ? title.copyWith(height: 1.3) : title;
+    final detail = timeline
+        ? const TextStyle(fontSize: AppType.label, height: 1.3)
+        : const TextStyle();
     final times = [
       Text(
         event.segment.start,
-        style: Theme.of(
-          context,
-        ).textTheme.titleMedium!.copyWith(fontFeatures: tabularTime),
+        style: courseTitle.copyWith(fontFeatures: tabularTime),
       ),
       Text(
         event.segment.end,
-        style: TextStyle(
+        style: detail.copyWith(
           color: colors.onSurfaceVariant,
           fontFeatures: tabularTime,
         ),
       ),
     ];
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpace.md),
+      padding: timeline
+          ? EdgeInsets.zero
+          : const EdgeInsets.only(bottom: AppSpace.md),
       child: CourseCardLink(
         onOpen: (tag) => showCourseDetails(
           context,
@@ -133,15 +144,19 @@ class CourseRow extends ConsumerWidget {
             child: IconTheme.merge(
               data: IconThemeData(color: colors.onSurface),
               child: Padding(
-                padding: const EdgeInsets.all(AppSpace.comfortable),
+                padding: EdgeInsets.all(
+                  timeline ? AppLayout.compactCardInset : AppSpace.comfortable,
+                ),
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: timeline
+                      ? CrossAxisAlignment.center
+                      : CrossAxisAlignment.start,
                   children: [
                     if (!soft) ...[
                       Container(
                         key: const ValueKey('course-color-rail'),
                         width: 3,
-                        height: 42,
+                        height: timeline ? 40 : 42,
                         decoration: BoxDecoration(
                           color: ink,
                           borderRadius: BorderRadius.circular(2),
@@ -151,13 +166,16 @@ class CourseRow extends ConsumerWidget {
                     ],
                     if (!stacked) ...[
                       ConstrainedBox(
-                        constraints: const BoxConstraints(minWidth: 64),
+                        constraints: BoxConstraints(
+                          minWidth: timeline ? 52 : 64,
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: timeline ? 2 : 0,
                           children: times,
                         ),
                       ),
-                      const SizedBox(width: AppSpace.lg),
+                      SizedBox(width: timeline ? AppSpace.md : AppSpace.lg),
                     ],
                     Expanded(
                       child: Column(
@@ -171,13 +189,13 @@ class CourseRow extends ConsumerWidget {
                             ),
                             const SizedBox(height: AppSpace.sm),
                           ],
+                          Text(event.course.name, style: courseTitle),
+                          SizedBox(height: timeline ? 2 : AppSpace.sm),
                           Text(
-                            event.course.name,
-                            style: Theme.of(context).textTheme.titleMedium,
+                            courseLocation(event.course),
+                            style: timeline ? detail : null,
                           ),
-                          const SizedBox(height: AppSpace.sm),
-                          Text(courseLocation(event.course)),
-                          if (active || conflict)
+                          if (conflict || (active && !timeline))
                             Padding(
                               padding: const EdgeInsets.only(top: AppSpace.sm),
                               child: Text(
@@ -205,7 +223,14 @@ class CourseRow extends ConsumerWidget {
                             ? _recordingBadge
                             : const SizedBox.shrink(),
                       ),
-                    const AppIcon(AppIcons.chevronRight, size: 20),
+                    if (timeline)
+                      AppIcon(
+                        AppIcons.chevronRight,
+                        size: AppControl.icon,
+                        color: colors.onSurfaceVariant,
+                      )
+                    else
+                      const AppIcon(AppIcons.chevronRight, size: 20),
                   ],
                 ),
               ),

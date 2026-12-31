@@ -69,6 +69,46 @@ Widget app(
 );
 
 void main() {
+  testWidgets('Today switches the active term through the week chip', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 880);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      app(
+        MemoryRepository(
+          ScheduleData(
+            courses: [
+              sample(name: '合成甲课'),
+              sample(id: 'second', name: '合成乙课', term: '2025-2026-2'),
+            ],
+          ),
+        ),
+        now: DateTime(2026, 9, 7, 9),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final focus = find.byKey(const ValueKey('today-focus'));
+    final chip = find.byKey(const ValueKey('today-select-term'));
+    expect(tester.getSize(chip).height, greaterThanOrEqualTo(48));
+    expect(
+      find.descendant(of: focus, matching: find.text('合成甲课')),
+      findsOneWidget,
+    );
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2025-2026-2 学期').hitTestable());
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: focus, matching: find.text('合成乙课')),
+      findsOneWidget,
+    );
+    expect(find.text('合成甲课'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final pinned in [PinnedDockFeature.none, PinnedDockFeature.library]) {
     testWidgets(
       '320dp demo shows the next day, time, entire name and location before scrolling ($pinned)',

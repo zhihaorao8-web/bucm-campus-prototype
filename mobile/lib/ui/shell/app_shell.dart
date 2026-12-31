@@ -979,6 +979,7 @@ class _AppShellState extends ConsumerState<AppShell>
             barKey: ValueKey('topbar-${destination.backdropTab}'),
             title: destination.title,
             artistic: destination.artisticTitle,
+            inlineArtisticTitle: destination == AppDestination.today,
             active: _currentDestination == destination,
             routeAction:
                 !demo &&

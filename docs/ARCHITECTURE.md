@@ -1,6 +1,6 @@
 # 架构与公共能力索引
 
-更新于 2026-12-30。本页索引当前分支的业务链路、公共能力与测试入口。决定代码归属、依赖方向和失败处理时，先读[项目架构设计规范](ARCHITECTURE_STANDARDS.md)。需求见[生效需求](PROJECT_BRIEF.md)，交互见[界面规范](../DESIGN.md)，当前进度和验收分别见[开发进度](DEVELOPMENT_PLAN.md)与[验证记录](STATUS.md)。
+更新于 2026-12-31。本页索引当前分支的业务链路、公共能力与测试入口。决定代码归属、依赖方向和失败处理时，先读[项目架构设计规范](ARCHITECTURE_STANDARDS.md)。需求见[生效需求](PROJECT_BRIEF.md)，交互见[界面规范](../DESIGN.md)，当前进度和验收分别见[开发进度](DEVELOPMENT_PLAN.md)与[验证记录](STATUS.md)。
 
 专项协议与排查入口：校园登录见[CAMPUS_LOGIN](CAMPUS_LOGIN.md)，课堂连接/目录与直播见[CLASSROOM](CLASSROOM.md)，播放器与媒体边界见[PLAYER](PLAYER.md)，图书馆读写契约见[LIBRARY](LIBRARY.md)，应用内更新见[APP_UPDATE](APP_UPDATE.md)；不要从已删除的旧专项计划重新实现功能。
 
@@ -66,6 +66,7 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 | 校园登录单次恢复 | [CampusLoginRecovery](../mobile/lib/application/campus_login_recovery.dart) 按登录路由保存不可变状态。`CampusRecoveryCheck` 核对文档、前台、登录方式、用途与表单。`canSubmit` 复核同一读取请求、目标、用途、凭据代次和当前页面条件。中断读取、转手动或提交后不再自动尝试。实际恢复入口为录播、图书馆及已单独授权的三项直连教务查询（`TeachingQueryView` 优先复用会话，仅在本人前台主动直连遇到登录时最多触发一次，登录后仅准备学期）。 | `campus_login_contract_test.dart`、`campus_login_native_test.dart`、`campus_login_forms_test.dart`、`teaching_recovery_test.dart` |
 | 教务查询单独授权 | `CampusNativeLogin.teachingConsent` 仅读元数据，`teachingConsentForRecovery` 提供非阻塞有界授权读取，`setTeachingConsent` 核对旧快照。Android 的 [TeachingConsent](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/TeachingConsent.java) 用独立用途标记和完整账密密文作为 AES-GCM 附加认证数据，授权文件与账密同处不备份目录。换密文、换密钥或撤销后无法沿用。恢复需显式传入 `TeachingQueryRecovery`，平台单独核对教务 CAS 入口、三种用途、授权与前台代次，通用 teaching 目标、课表导入、WebVPN 及嵌入预建始终不能单独取密。 | `teaching_consent_settings_test.dart`、`teaching_recovery_test.dart`、`campus_login_native_test.dart`、`tests/test_teaching_consent.py` |
 | 北京时间/日历天 | `domain/schedule.dart`：`schoolNow`、`dateOnly`、`calendarAdd`、`calendarDays`、`isoDate`、`schoolTimestamp` | `schedule_test.dart`、`schedule_freshness_test.dart` |
+| 今日页 | `TodayTabPage` 使用 `AppShell` 的学期与选择回调，教学周胶囊复用 `showAppAnchoredMenu`。`AppAdaptiveTopBar.inlineArtisticTitle` 仅今日启用，同排容不下时走原有标题布局。`FocusCourseCard` 和 `TodayCourseTimeline` 复用课程详情入口，`CourseRow.timeline` 不改变课表和找课的默认行样式。覆盖 `ui_test`、`artistic_title_test`、`quote_service_test`、`today_focus_test` |
 | 课表前台时钟 | `ui/shell/school_clock.dart` 的 `schoolClockProvider` 由今日和日课表读 30 秒刻度，周课表和合成课表按北京时间日历天订阅。无活跃订阅或应用不可见时停表，回前台即时读时钟 | `recording_badge_test.dart`、`navigation_motion_test.dart` |
 | 课表日期选择 | `AppShell` 保存周次与星期，只有 `ScheduleTabPage` 订阅日期变动。选学期、导入完成或进入及退出合成示例时重置周次，点击「本周」同时恢复学校时钟的星期。周/日模式仍由主壳协调顶栏与对应滚动控制器 | `schedule_motion_test.dart`、`atmosphere_test.dart` |
 | 周次/课程展开 | 同文件：`parseWeeks`、`Course.weekAt/occursOn`、`occurrencesOn`、`nextOccurrences` | `schedule_test.dart` |

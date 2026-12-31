@@ -77,7 +77,7 @@ void main() {
     },
   );
   testWidgets(
-    'Today, Schedule, and Library headers render B1 Macintosh Hello vector titles at matched height while Settings stays clean',
+    'Today, Schedule, and Library headers render B1 Macintosh Hello vector titles with an inline Today header when it fits',
     (tester) async {
       expect(
         macintoshHelloB1Glyphs.keys,
@@ -116,6 +116,16 @@ void main() {
             scale == 1 ? find.text('今日') : find.bySemanticsLabel('今日'),
             findsWidgets,
           );
+          if (scale == 1) {
+            final title = tester.getRect(
+              find.byKey(const ValueKey('hello-title-今日')),
+            );
+            final action = tester.getRect(
+              find.byKey(const ValueKey('today-settings-button')),
+            );
+            expect(title.center.dy, closeTo(action.center.dy, 2));
+            expect(title.right, lessThan(action.left));
+          }
           final todayHeaderHeight = tester
               .getSize(find.byKey(const ValueKey('topbar-0')))
               .height;
@@ -130,7 +140,11 @@ void main() {
           final scheduleHeaderHeight = tester
               .getSize(find.byKey(const ValueKey('topbar-1')))
               .height;
-          expect(scheduleHeaderHeight, closeTo(todayHeaderHeight, 0.5));
+          if (scale == 1) {
+            expect(todayHeaderHeight, lessThan(scheduleHeaderHeight));
+          } else {
+            expect(scheduleHeaderHeight, closeTo(todayHeaderHeight, 0.5));
+          }
 
           if (pinned == PinnedDockFeature.library) {
             await tester.tap(find.byKey(const ValueKey('tab-2')));
@@ -151,7 +165,7 @@ void main() {
             final libraryHeaderHeight = tester
                 .getSize(find.byKey(const ValueKey('topbar-2')))
                 .height;
-            expect(libraryHeaderHeight, closeTo(todayHeaderHeight, 0.5));
+            expect(libraryHeaderHeight, closeTo(scheduleHeaderHeight, 0.5));
           } else {
             expect(find.byKey(const ValueKey('tab-3')), findsNothing);
           }

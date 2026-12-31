@@ -132,6 +132,7 @@ class MacintoshHelloHeaderOverlay extends StatelessWidget {
     required this.scrollBehavior,
     required this.active,
     this.glyphSize = 46.0,
+    this.inline = false,
     this.titlePadding = MiuixTopAppBarDefaults.titlePadding,
   });
 
@@ -140,13 +141,18 @@ class MacintoshHelloHeaderOverlay extends StatelessWidget {
   final bool active;
   final double glyphSize;
   final double titlePadding;
+  final bool inline;
 
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
     final leftInset = MediaQuery.paddingOf(context).left;
     final color = MiuixTheme.of(context).colors.onSurface;
-    final bandTop = topInset + MiuixTopAppBarDefaults.collapsedHeight;
+    final bandTop =
+        topInset +
+        (inline
+            ? (MiuixTopAppBarDefaults.collapsedHeight - glyphSize) / 2
+            : MiuixTopAppBarDefaults.collapsedHeight);
     final bandHeight = glyphSize + 8.0;
 
     return IgnorePointer(
@@ -172,7 +178,10 @@ class MacintoshHelloHeaderOverlay extends StatelessWidget {
                     child: Stack(
                       children: [
                         Positioned(
-                          left: leftInset + titlePadding - 4.0,
+                          left:
+                              leftInset +
+                              titlePadding -
+                              (inline ? 0 : AppSpace.xs),
                           top: effectiveOffset + 1.0,
                           child: Opacity(opacity: opacity, child: child),
                         ),
