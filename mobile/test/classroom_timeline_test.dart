@@ -41,6 +41,66 @@ void main() {
     source('b'),
     source('a'),
   ], DateTime.utc(2030, 9, 10));
+
+  for (final lesson in [true, false]) {
+    final previous = lesson ? '本次上页' : '上一页';
+    final next = lesson ? '本次下页' : '下一页';
+    testWidgets('$previous 和 $next 在窄屏大字下完整可点，宽度充足时并排', (tester) async {
+      final turns = <int>[];
+      Future<void> render(double width, double scale) async {
+        await tester.pumpWidget(
+          appearanceScope(
+            MaterialApp(
+              theme: appTheme(Brightness.light),
+              builder: (context, child) => MiuixThemeBridge(child: child!),
+              home: Scaffold(
+                body: MediaQuery(
+                  data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+                  child: SizedBox(
+                    width: width,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: ClassroomPaginationBar(
+                        currentPage: 2,
+                        totalItems: 32,
+                        previousLabel: previous,
+                        nextLabel: next,
+                        onPrevious: () => turns.add(-1),
+                        onNext: () => turns.add(1),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+
+      final back = find.text(previous);
+      final forward = find.text(next);
+      await render(320, 2);
+      final bounds = tester.getRect(find.byType(ClassroomPaginationBar));
+      for (final label in [back, forward]) {
+        final rect = tester.getRect(label);
+        expect(bounds.contains(rect.topLeft), isTrue);
+        expect(bounds.contains(rect.bottomRight), isTrue);
+        await tester.tap(label);
+      }
+      expect(turns, [-1, 1]);
+      if (lesson) {
+        expect(
+          tester.getBottomLeft(back).dy,
+          lessThan(tester.getTopLeft(forward).dy),
+        );
+      }
+      await render(390, 1);
+      expect(tester.getCenter(back).dy, tester.getCenter(forward).dy);
+    });
+  }
+
   testWidgets('optional synthetic timeline previews', (tester) async {
     await tester.runAsync(() async {
       final bytes = await File('C:/Windows/Fonts/msyh.ttc').readAsBytes();

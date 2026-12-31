@@ -247,7 +247,7 @@ class ClassroomPaginationBar extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(nextLabel),
+                    Flexible(child: Text(nextLabel)),
                     const SizedBox(width: 4),
                     const AppIcon(AppIcons.chevronRight, size: 16),
                   ],
@@ -267,8 +267,10 @@ class ClassroomPaginationBar extends StatelessWidget {
                   children: [
                     counter,
                     const SizedBox(height: 2),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    OverflowBar(
+                      alignment: MainAxisAlignment.spaceBetween,
+                      overflowAlignment: OverflowBarAlignment.center,
+                      overflowSpacing: AppSpace.xs,
                       children: [prev, next],
                     ),
                   ],
