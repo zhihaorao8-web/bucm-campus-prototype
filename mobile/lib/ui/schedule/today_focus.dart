@@ -274,42 +274,65 @@ class TodayCourseTimeline extends ConsumerWidget {
       ref.watch(currentAppearanceProvider),
     ).highContrast;
     final gaps = {for (final gap in lessonGaps(events)) gap.$2: gap.$1};
+    final lineColor = highContrast ? colors.outline : colors.outlineVariant;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, event) in events.indexed) ...[
+          if (index > 0)
+            _segment(
+              lineColor,
+              child: switch (gaps.remove(event.start)) {
+                final start? => _breakRow(colors, start, event.start),
+                null => const SizedBox(height: AppSpace.md),
+              },
+            ),
+          _segment(
+            lineColor,
+            first: index == 0,
+            last: index == events.length - 1,
+            child: _TimelineEvent(
+              event: event,
+              now: now,
+              highContrast: highContrast,
+              colorIndex: index % 5,
+              hasRecordings: hasRecordings?.call(event.course) ?? false,
+              showRecordingBadge: showRecordingBadges,
+              conflict: events.any(
+                (other) =>
+                    other != event &&
+                    other.course.id != event.course.id &&
+                    event.overlaps(other),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  // Each row sizes its own connector, including wrapped breaks and tall cards.
+  Widget _segment(
+    Color color, {
+    required Widget child,
+    bool first = false,
+    bool last = false,
+  }) {
+    if (first && last) return child;
     return Stack(
       children: [
         Positioned(
           left: 9,
-          top: 27,
+          top: 0,
           bottom: 0,
           width: 2,
-          child: ColoredBox(
-            color: highContrast ? colors.outline : colors.outlineVariant,
+          child: FractionallySizedBox(
+            heightFactor: first || last ? .5 : 1,
+            alignment: first ? Alignment.bottomCenter : Alignment.topCenter,
+            child: ColoredBox(color: color),
           ),
         ),
-        Column(
-          children: [
-            for (final (index, event) in events.indexed) ...[
-              if (index > 0)
-                if (gaps.remove(event.start) case final start?)
-                  _breakRow(colors, start, event.start)
-                else
-                  const SizedBox(height: AppSpace.md),
-              _TimelineEvent(
-                event: event,
-                now: now,
-                highContrast: highContrast,
-                colorIndex: index % 5,
-                hasRecordings: hasRecordings?.call(event.course) ?? false,
-                showRecordingBadge: showRecordingBadges,
-                conflict: events.any(
-                  (other) =>
-                      other != event &&
-                      other.course.id != event.course.id &&
-                      event.overlaps(other),
-                ),
-              ),
-            ],
-          ],
-        ),
+        child,
       ],
     );
   }
@@ -609,37 +632,34 @@ class _TimelineEvent extends StatelessWidget {
     return Semantics(
       label: status,
       child: Stack(
+        alignment: Alignment.centerLeft,
         children: [
-          Positioned(
-            left: 0,
-            top: 17,
-            child: Container(
-              key: ValueKey(
-                'timeline-${event.course.id}-${event.segment.start}-$status',
-              ),
-              width: 20,
-              height: 20,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: ended ? colors.primary : colors.surface,
-                border: ended
-                    ? null
-                    : Border.all(color: colors.outline, width: 1.5),
-              ),
-              alignment: Alignment.center,
-              child: ended
-                  ? AppIcon(AppIcons.check, size: 12, color: colors.onPrimary)
-                  : active
-                  ? Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: colors.primary,
-                      ),
-                    )
-                  : null,
+          Container(
+            key: ValueKey(
+              'timeline-${event.course.id}-${event.segment.start}-$status',
             ),
+            width: 20,
+            height: 20,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: ended ? colors.primary : colors.surface,
+              border: ended
+                  ? null
+                  : Border.all(color: colors.outline, width: 1.5),
+            ),
+            alignment: Alignment.center,
+            child: ended
+                ? AppIcon(AppIcons.check, size: 12, color: colors.onPrimary)
+                : active
+                ? Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: colors.primary,
+                    ),
+                  )
+                : null,
           ),
           Padding(
             padding: const EdgeInsets.only(left: AppSpace.xxl),

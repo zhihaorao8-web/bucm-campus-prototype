@@ -6,7 +6,7 @@
 
 ## Git 与现场
 
-分支 `zhihaorao8-web/audit-app-wide-ui`，本项起点 `4db420f`。本次只涉及今日页、相关组件的可选变体、合成测试和文档。接手时核对 Git、远端和实际提交，预览及临时合成数据均在仓库外。此前 UI 专项和成绩骨架屏的审核状态不因本项而改变。
+分支 `zhihaorao8-web/audit-app-wide-ui`，本项起点 `4db420f`。在方案 B 交付 `32d040f` 后，根据反馈修正时间线圆点与卡片的垂直对齐，四组 40 项主机测试通过。本次只涉及今日页、相关组件的可选变体、合成测试和文档。接手时核对 Git、远端和实际提交，预览及临时合成数据均在仓库外。此前 UI 专项和成绩骨架屏的审核状态不因本项而改变。
 
 ## 成果与决策
 
@@ -14,7 +14,7 @@
 
 ## 验证与缺口
 
-见[验证记录](STATUS.md#今日首页方案-b)。对照页保存在本机文档目录 `XiaoXing-Pen/Today/compare-today-B.html`。未构建安装包，Android 设备、TalkBack、真实学校验证及 Stitch Loop 复核待验。
+见[验证记录](STATUS.md#今日首页方案-b)。首版对照页保存在本机文档目录 `XiaoXing-Pen/Today/compare-today-B.html`。同目录的 `timeline-before.png` 与 `timeline-aligned.png` 为本次修正前后预览。未构建安装包，Android 设备、TalkBack、真实学校验证及 Stitch Loop 复核待验。
 
 ## 下一步与停止点
 
