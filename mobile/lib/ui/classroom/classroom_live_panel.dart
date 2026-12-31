@@ -7,6 +7,7 @@ import '../../domain/classroom_live.dart';
 import '../common/app_controls.dart';
 import '../common/app_icons.dart';
 import '../common/app_info_disclosure.dart';
+import '../common/app_skeleton.dart';
 import '../common/app_theme.dart';
 import '../common/course_surface.dart';
 import '../common/school_loading_view.dart';
@@ -77,17 +78,9 @@ class ClassroomLivePanel extends ConsumerWidget {
     }
 
     return switch (phase) {
-      ClassroomLivePhase.loading => _buildLoading(
-        policy: policy,
-        title: '正在查询今日直播',
-        subtitle: '正在连接轻新课堂课程中心核对当日场次，仅支持 HTTPS 直连。',
-      ),
-      ClassroomLivePhase.preparing => _buildLoading(
-        policy: policy,
-        title: '正在核对直播权限并准备画面',
-        subtitle: '正在复核本场直播权限与媒体流，请稍候。',
-      ),
-      ClassroomLivePhase.ready => _buildReady(context, policy: policy),
+      ClassroomLivePhase.loading ||
+      ClassroomLivePhase.ready => _buildSlotPanel(context, policy),
+      ClassroomLivePhase.preparing => _buildPreparing(policy),
       ClassroomLivePhase.authentication => _buildAuthentication(
         context,
         policy: policy,
@@ -245,77 +238,89 @@ class ClassroomLivePanel extends ConsumerWidget {
     _openCourseCenterButton(context),
   ];
 
-  Widget _buildLoading({
-    required AppVisualPolicy policy,
-    required String title,
-    required String subtitle,
-  }) => QuietCard(
+  Widget _cancelButton() => AppActionButton(
+    key: _cancelKey,
+    label: '取消',
+    icon: AppIcons.close,
+    outlined: true,
+    onPressed: onCancel,
+  );
+
+  Widget _buildPreparing(AppVisualPolicy policy) => QuietCard(
     child: SchoolPageLoadingView(
       compact: true,
       icon: AppIcons.mediaLibrary,
       animate: !policy.reducedMotion,
-      title: title,
-      subtitle: subtitle,
+      title: '正在核对直播权限并准备画面',
+      subtitle: '正在复核本场直播权限与媒体流，请稍候。',
       openSchoolButtonKey: _openCenterKey,
       openSchoolLabel: '打开官方课程中心',
       onOpenSchoolPage: onOpenCourseCenter,
-      secondaryAction: AppActionButton(
-        key: _cancelKey,
-        label: '取消',
-        icon: AppIcons.close,
-        outlined: true,
-        onPressed: onCancel,
-      ),
+      secondaryAction: _cancelButton(),
     ),
   );
 
-  Widget _buildReady(BuildContext context, {required AppVisualPolicy policy}) {
+  Widget _buildSlotPanel(BuildContext context, AppVisualPolicy policy) {
+    final querying = phase == ClassroomLivePhase.loading;
     final currentSlot = slot;
+    final metadata = querying
+        ? _SlotSkeleton(policy: policy)
+        : currentSlot == null
+        ? null
+        : _SlotMeta(slot: currentSlot, highContrast: policy.highContrast);
+    final header = _PanelHeader(
+      icon: querying ? AppIcons.calendar : AppIcons.play,
+      title: querying ? '今日直播' : '可进入直播',
+      highContrast: policy.highContrast,
+      disclosure: const AppInfoDisclosure(
+        label: '直播权限与观看范围',
+        content: '仅限本人前台观看当日有权限的 HTTPS 直连直播。进入前会复核场次权限与学校水印配置，退到后台停止直播。',
+      ),
+    );
     return QuietCard(
       child: Padding(
         padding: const EdgeInsets.all(AppLayout.compactCardInset),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Semantics(
-              liveRegion: true,
-              container: true,
-              explicitChildNodes: true,
-              child: _PanelHeader(
-                icon: AppIcons.play,
-                title: '可进入直播',
-                highContrast: policy.highContrast,
-                disclosure: const AppInfoDisclosure(
-                  label: '直播权限与观看范围',
-                  content:
-                      '仅限本人前台观看当日有权限的 HTTPS 直连直播。进入前会复核场次权限与学校水印配置，退到后台停止直播。',
-                ),
+            if (querying)
+              header
+            else
+              Semantics(
+                liveRegion: true,
+                container: true,
+                explicitChildNodes: true,
+                child: header,
               ),
-            ),
-            if (currentSlot != null) ...[
+            if (metadata != null) ...[
               const SizedBox(height: AppSpace.md),
-              _SlotMeta(slot: currentSlot, highContrast: policy.highContrast),
+              _SlotSurface(child: metadata),
             ],
             const SizedBox(height: AppSpace.lg),
             Wrap(
               spacing: AppSpace.sm,
               runSpacing: AppSpace.sm,
               children: [
-                AppActionButton(
-                  key: watchButtonKey ?? _watchKey,
-                  label: '进入直播',
-                  icon: AppIcons.play,
-                  prominent: true,
-                  onPressed: onWatch,
-                ),
-                AppActionButton(
-                  key: _refreshKey,
-                  label: '重新查询',
-                  icon: AppIcons.refresh,
-                  outlined: true,
-                  onPressed: onRefresh,
-                ),
-                _openCourseCenterButton(context),
+                if (querying) ...[
+                  _openCourseCenterButton(context),
+                  _cancelButton(),
+                ] else ...[
+                  AppActionButton(
+                    key: watchButtonKey ?? _watchKey,
+                    label: '进入直播',
+                    icon: AppIcons.play,
+                    prominent: true,
+                    onPressed: onWatch,
+                  ),
+                  AppActionButton(
+                    key: _refreshKey,
+                    label: '重新查询',
+                    icon: AppIcons.refresh,
+                    outlined: true,
+                    onPressed: onRefresh,
+                  ),
+                  _openCourseCenterButton(context),
+                ],
               ],
             ),
           ],
@@ -409,7 +414,7 @@ Color _liveAccent(ThemeData theme, {required bool highContrast}) {
   return colors.primary;
 }
 
-/// Header row shared by every non-loading card: a rounded icon badge plus a
+/// Header row shared by the query and status cards: a rounded icon badge plus a
 /// weight-600 title, matching [ClassroomConnectionCard]'s directory header.
 class _PanelHeader extends StatelessWidget {
   const _PanelHeader({
@@ -481,6 +486,76 @@ class _PanelSubtitle extends StatelessWidget {
   }
 }
 
+class _SlotSurface extends StatelessWidget {
+  const _SlotSurface({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .04),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.md,
+        vertical: AppSpace.control,
+      ),
+      child: child,
+    ),
+  );
+}
+
+class _SlotSkeleton extends StatelessWidget {
+  const _SlotSkeleton({required this.policy});
+
+  final AppVisualPolicy policy;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: '正在查询今日直播',
+    liveRegion: true,
+    container: true,
+    excludeSemantics: true,
+    child: IgnorePointer(
+      child: AppSkeletonScope(
+        reducedMotion: policy.reducedMotion,
+        child: Builder(
+          builder: (context) {
+            final tint = appSkeletonTint(
+              context,
+              highContrast: policy.highContrast,
+            );
+            final small = Theme.of(context).textTheme.bodySmall;
+            final scaled =
+                MediaQuery.textScalerOf(context).scale(AppType.smallLabel) > 17;
+            return AppSkeletonMask(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AppSkeletonLine(
+                    fraction: scaled ? .58 : .31,
+                    style: small,
+                    tint: tint,
+                  ),
+                  const SizedBox(height: 4),
+                  AppSkeletonText(
+                    fraction: scaled ? .8 : .49,
+                    expectedEm: 9.5,
+                    style: small,
+                    tint: tint,
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    ),
+  );
+}
+
 /// Read-only matched-session metadata for the ready state: the time window and,
 /// when present, the teacher and room joined with a middle dot.
 class _SlotMeta extends StatelessWidget {
@@ -497,39 +572,27 @@ class _SlotMeta extends StatelessWidget {
       if (slot.teacher.trim().isNotEmpty) slot.teacher.trim(),
       if (slot.room.trim().isNotEmpty) slot.room.trim(),
     ].join(' · ');
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.onSurface.withValues(alpha: .04),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.md,
-          vertical: AppSpace.control,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${slot.begin}–${slot.end}',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: _liveAccent(theme, highContrast: highContrast),
+            fontWeight: FontWeight.w600,
+            fontFeatures: tabularTime,
+          ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${slot.begin}–${slot.end}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: _liveAccent(theme, highContrast: highContrast),
-                fontWeight: FontWeight.w600,
-                fontFeatures: tabularTime,
-              ),
+        if (people.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            people,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
             ),
-            if (people.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                people,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
+          ),
+        ],
+      ],
     );
   }
 }

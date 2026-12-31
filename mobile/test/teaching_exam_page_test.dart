@@ -15,6 +15,7 @@ import 'package:campus_schedule/platform/session_epoch_guard.dart';
 import 'package:campus_schedule/platform/teaching_exam_session.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
 import 'package:campus_schedule/ui/common/app_info_disclosure.dart';
+import 'package:campus_schedule/ui/common/app_skeleton.dart';
 import 'package:campus_schedule/ui/common/app_icon_controls.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
@@ -530,6 +531,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(SchoolPageLoadingView), findsOneWidget);
+      expect(find.byType(AppSkeletonScope), findsNothing);
       expect(find.text('获取可选学期'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('teaching-exam-open-official')),
@@ -588,8 +590,22 @@ void main() {
       await tester.pump();
 
       expect(session.queryCalls, ['2026-2027-1']);
-      expect(find.text('正在查询 2026-2027-1 考试安排'), findsOneWidget);
-      expect(find.text('读取官方记录'), findsOneWidget);
+      expect(find.byType(SchoolPageLoadingView), findsNothing);
+      expect(find.byType(AppSkeletonScope), findsOneWidget);
+      expect(find.bySemanticsLabel('正在查询 2026-2027-1 考试安排'), findsOneWidget);
+      expect(find.text('正在读取…'), findsNothing);
+      expect(find.text('共 2 条安排'), findsNothing);
+      expect(find.text('提前考试'), findsNothing);
+      expect(find.text('期末考试'), findsNothing);
+      final placeholder = find.byKey(
+        const ValueKey('teaching-exam-skeleton-0'),
+      );
+      expect(placeholder, findsOneWidget);
+      for (final name in ['cancel', 'open-official']) {
+        final action = find.byKey(ValueKey('teaching-exam-$name'));
+        expect(action.hitTestable(), findsOneWidget);
+        expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+      }
       expect(tester.widget<AppActionButton>(queryButton).onPressed, isNull);
       final routeMenu = find.byKey(const ValueKey('teaching-exam-route-menu'));
       expect(tester.widget<InkWell>(routeMenu).onTap, isNull);
@@ -612,6 +628,9 @@ void main() {
       );
       expect(session.queryCalls, ['2026-2027-1']);
 
+      // Advance the compact header while the shimmer keeps scheduling frames.
+      await tester.pump(const Duration(milliseconds: 400));
+      final slot = tester.getRect(placeholder);
       session.emit(
         status: TeachingExamStatus.results,
         selectedTerm: '2026-2027-1',
@@ -658,6 +677,9 @@ void main() {
       final card1 = find.byKey(const ValueKey('teaching-exam-card-1'));
       expect(card0, findsOneWidget);
       expect(card1, findsOneWidget);
+      expect(find.byType(AppSkeletonScope), findsNothing);
+      expect(tester.getRect(card0).top, closeTo(slot.top, 2));
+      expect(tester.getRect(card0).width, slot.width);
       expect(
         tester.getTopLeft(card0).dy,
         lessThan(tester.getTopLeft(card1).dy),
@@ -709,6 +731,18 @@ void main() {
       // Stays in compact top layout after term switch once a query has occurred.
       expect(tester.getRect(controlsFinder).top, closeTo(compactRect.top, 2));
       expect(session.queryCalls, ['2026-2027-1']);
+
+      queryGate = Completer<void>();
+      await tester.tap(queryButton);
+      await tester.pump();
+      expect(placeholder, findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('teaching-exam-cancel')));
+      queryGate.complete();
+      await tester.pumpAndSettle();
+      expect(session.cancelCalls, 2);
+      expect(session.queryCalls, ['2026-2027-1', '2025-2026-2']);
+      expect(find.byType(AppSkeletonScope), findsNothing);
+      expect(card0, findsNothing);
 
       // Leaving the page and re-entering resets to centered pre-query stage.
       await tester.binding.handlePopRoute();
@@ -2142,6 +2176,7 @@ void main() {
         );
         late _FakeTeachingExamSession session;
         final gate = Completer<void>();
+        final queryGate = Completer<void>();
 
         await tester.pumpWidget(
           _wrapPage(
@@ -2152,6 +2187,7 @@ void main() {
                     await gate.future;
                   }
                   ..onQuery = (term) async {
+                    await queryGate.future;
                     session.emit(
                       status: TeachingExamStatus.results,
                       selectedTerm: term,
@@ -2343,7 +2379,16 @@ void main() {
         );
         await tester.pumpAndSettle();
         await tester.tap(queryButton);
+        await tester.pump();
+        final skeleton = find.byKey(const ValueKey('teaching-exam-skeleton-0'));
+        expect(skeleton, findsOneWidget);
+        expect(
+          find.descendant(of: skeleton, matching: find.byType(ShaderMask)),
+          scenario.reduced ? findsNothing : findsWidgets,
+        );
+        queryGate.complete();
         await tester.pumpAndSettle();
+        expect(find.byType(AppSkeletonScope), findsNothing);
 
         final card = find.byKey(const ValueKey('teaching-exam-card-0'));
         await tester.scrollUntilVisible(
@@ -2699,10 +2744,12 @@ void main() {
         find.byKey(const ValueKey('teaching-exam-query-button')),
       );
       await tester.pump();
+      expect(find.byType(AppSkeletonScope), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('tab-3')));
       await tester.pumpAndSettle();
       expect(sessions[0].disposed, isTrue);
+      expect(find.byType(AppSkeletonScope, skipOffstage: false), findsNothing);
 
       sessions[0].emit(
         status: TeachingExamStatus.results,

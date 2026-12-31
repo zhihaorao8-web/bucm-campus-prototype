@@ -8,6 +8,7 @@ import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/config/network_policy.dart';
 import 'package:campus_schedule/data/classroom_library.dart';
 import 'package:campus_schedule/data/classroom_playback_progress.dart';
+import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/domain/teaching_grade.dart';
 import 'package:campus_schedule/platform/app_platform.dart';
@@ -17,6 +18,7 @@ import 'package:campus_schedule/platform/session_epoch_guard.dart';
 import 'package:campus_schedule/application/school_session_controller.dart';
 import 'package:campus_schedule/platform/teaching_grade_session.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
+import 'package:campus_schedule/ui/common/app_skeleton.dart';
 import 'package:campus_schedule/ui/common/app_icon_controls.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
@@ -614,7 +616,7 @@ void main() {
       expect(session.queryCalls, ['']);
       expect(find.byType(SchoolPageLoadingView), findsNothing);
       expect(find.text('全部学期课程成绩'), findsOneWidget);
-      expect(find.text('正在读取…'), findsOneWidget);
+      expect(find.text('正在读取…'), findsNothing);
       expect(find.text('本次筛选：全部学期'), findsNothing);
       expect(find.bySemanticsLabel('正在查询全部学期课程成绩'), findsOneWidget);
       expect(
@@ -671,6 +673,23 @@ void main() {
       );
 
       expect(find.text('全部学期课程成绩'), findsOneWidget);
+      final countRect = tester.getRect(find.text('共 4 条记录'));
+      final heading = tester.getRect(find.text('全部学期课程成绩'));
+      final firstCard = tester.getRect(
+        find.byKey(const ValueKey('teaching-grade-card-0')),
+      );
+      double baseline(String label) {
+        final box = tester.renderObject<RenderBox>(find.text(label));
+        final offset = box.getDryBaseline(
+          box.constraints,
+          TextBaseline.alphabetic,
+        )!;
+        return box.localToGlobal(Offset(0, offset)).dy;
+      }
+
+      expect(baseline('共 4 条记录'), closeTo(baseline('全部学期课程成绩'), 0.01));
+      expect(countRect.right, closeTo(firstCard.right - AppSpace.xs, 0.01));
+      expect(countRect.left - heading.right, greaterThanOrEqualTo(AppSpace.sm));
       expect(find.text('共 4 条记录'), findsOneWidget);
       expect(find.text('本次筛选：全部学期'), findsNothing);
 
@@ -2010,7 +2029,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
 
       expect(find.byType(SchoolPageLoadingView), findsNothing);
-      expect(find.byType(TeachingGradeSkeletonScope), findsOneWidget);
+      expect(find.byType(AppSkeletonScope), findsOneWidget);
       final skeleton0 = find.byKey(const ValueKey('teaching-grade-skeleton-0'));
       expect(skeleton0, findsOneWidget);
       final slotRect = tester.getRect(skeleton0);
@@ -2062,7 +2081,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(skeleton0, findsNothing);
-      expect(find.byType(TeachingGradeSkeletonScope), findsNothing);
+      expect(find.byType(AppSkeletonScope), findsNothing);
       final card0 = find.byKey(const ValueKey('teaching-grade-card-0'));
       expect(card0, findsOneWidget);
       final cardRect = tester.getRect(card0);
@@ -2242,6 +2261,7 @@ void main() {
       );
       expect(skeletonWidget.stacked, isTrue);
       expect(skeletonWidget.highContrast, isTrue);
+      expect(find.text('正在读取…'), findsNothing);
 
       final darkMasks = find.descendant(
         of: skeleton0,
@@ -2298,6 +2318,17 @@ void main() {
       final card0 = find.byKey(const ValueKey('teaching-grade-card-0'));
       final cardRect = tester.getRect(card0);
       expect((slotRect.top - cardRect.top).abs(), lessThan(2));
+      final status = find.text('共 1 条记录');
+      expect(tester.widget<Text>(status).textAlign, TextAlign.end);
+      expect(
+        tester.getTopLeft(status).dy,
+        greaterThan(tester.getBottomLeft(find.text('全部学期课程成绩')).dy),
+      );
+      expect(
+        tester.getTopRight(status).dx,
+        closeTo(tester.getTopRight(card0).dx - AppSpace.xs, 0.01),
+      );
+
       expect(slotRect.width, cardRect.width);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
@@ -2444,7 +2475,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('tab-3')));
       await tester.pumpAndSettle();
       expect(sessions.single.disposed, isTrue);
-      expect(find.byType(TeachingGradeSkeletonScope), findsNothing);
+      expect(find.byType(AppSkeletonScope), findsNothing);
       queryGate.complete();
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);

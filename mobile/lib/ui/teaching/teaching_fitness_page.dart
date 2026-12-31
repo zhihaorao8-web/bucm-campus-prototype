@@ -8,6 +8,7 @@ import '../../platform/campus_native_login.dart';
 import '../../platform/teaching_fitness_session.dart';
 import '../common/app_icons.dart';
 import '../common/app_key_value_row.dart';
+import '../common/app_skeleton.dart';
 import '../common/app_theme.dart';
 import '../common/course_surface.dart';
 import 'teaching_query_view.dart';
@@ -97,81 +98,90 @@ class TeachingFitnessPage extends StatelessWidget {
       loginOpener: loginOpener,
       officialPageBuilder: officialPageBuilder,
       sliverResultsBuilder: _buildFitnessResults,
+      sliverQueryLoadingBuilder: _buildFitnessLoading,
     );
   }
+
+  TeachingQuerySliverResults _buildFitnessLoading(
+    BuildContext context, {
+    required String selectedTerm,
+    required AppVisualPolicy policy,
+  }) => _fitnessSection(context, term: selectedTerm, policy: policy);
 
   TeachingQuerySliverResults _buildFitnessResults(
     BuildContext context, {
     required TeachingQueryResult<TeachingFitnessResult> result,
     required AppVisualPolicy policy,
     required VoidCallback? onOpenOfficial,
+  }) => _fitnessSection(
+    context,
+    term: result.term,
+    records: result.records,
+    policy: policy,
+  );
+
+  TeachingQuerySliverResults _fitnessSection(
+    BuildContext context, {
+    required String term,
+    required AppVisualPolicy policy,
+    List<TeachingFitnessResult>? records,
   }) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final records = result.records;
+    final loading = records == null;
+    final count = records?.length ?? appSkeletonCount(context);
+    final header = TeachingQuerySectionHeader(
+      title: '$term 体测成绩',
+      countLabel: loading ? null : '共 $count 条记录',
+    );
 
     SliverList buildList({required bool stacked}) => SliverList.builder(
-      itemCount: records.length,
-      itemBuilder: (context, i) => Padding(
-        padding: EdgeInsets.only(
-          bottom: i < records.length - 1 ? AppSpace.md : 0,
-        ),
-        child: _FitnessResultCard(
-          key: ValueKey('teaching-fitness-card-$i'),
-          result: records[i],
+      itemCount: count,
+      addSemanticIndexes: !loading,
+      itemBuilder: (context, i) {
+        final card = _FitnessResultCard(
+          key: loading
+              ? ValueKey('teaching-fitness-skeleton-$i')
+              : ValueKey('teaching-fitness-card-$i'),
+          result: records?[i],
           highContrast: policy.highContrast,
           stacked: stacked,
-        ),
-      ),
+        );
+        return Padding(
+          padding: EdgeInsets.only(bottom: i < count - 1 ? AppSpace.md : 0),
+          child: loading
+              ? ExcludeSemantics(child: IgnorePointer(child: card))
+              : card,
+        );
+      },
     );
     // Scrolling changes sliver constraints even on the same layout branch.
     late final stackedList = buildList(stacked: true);
     late final inlineList = buildList(stacked: false);
-
+    final list = SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final scale = MediaQuery.textScalerOf(context).scale(1.0);
+        final innerWidth =
+            constraints.crossAxisExtent - AppLayout.compactCardInset * 2;
+        return innerWidth < 260 || scale > 1.4 ? stackedList : inlineList;
+      },
+    );
     return (
-      semanticChildCount: records.length,
+      semanticChildCount: records?.length ?? 0,
       slivers: [
         SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.xs,
-              0,
-              AppSpace.xs,
-              AppSpace.md,
-            ),
-            child: Wrap(
-              spacing: AppSpace.sm,
-              runSpacing: AppSpace.xs,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    '${result.term} 体测成绩',
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                Text(
-                  '共 ${records.length} 条记录',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.primary,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: tabularTime,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          child: loading
+              ? Semantics(
+                  container: true,
+                  liveRegion: true,
+                  excludeSemantics: true,
+                  label: _fitnessCopy.loadingQueryTitle(term),
+                  child: header,
+                )
+              : header,
         ),
-        SliverLayoutBuilder(
-          builder: (context, constraints) {
-            final scale = MediaQuery.textScalerOf(context).scale(1.0);
-            final innerWidth =
-                constraints.crossAxisExtent - AppLayout.compactCardInset * 2;
-            final stacked = innerWidth < 260 || scale > 1.4;
-            return stacked ? stackedList : inlineList;
-          },
-        ),
+        if (loading)
+          AppSkeletonScope(reducedMotion: policy.reducedMotion, child: list)
+        else
+          list,
       ],
     );
   }
@@ -185,9 +195,7 @@ class _FitnessResultCard extends StatelessWidget {
     required this.stacked,
   });
 
-  static const _emptySchoolValue = '未填写';
-
-  final TeachingFitnessResult result;
+  final TeachingFitnessResult? result;
   final bool highContrast;
   final bool stacked;
 
@@ -195,27 +203,80 @@ class _FitnessResultCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final hasScore = result.score.trim().isNotEmpty;
-    final hasLevel = result.level.trim().isNotEmpty;
-    final scoreText = hasScore ? result.score : _emptySchoolValue;
-    final levelText = hasLevel ? result.level : _emptySchoolValue;
-    final visibleItems = result.items.entries
+    final record = result;
+    final tint = record == null
+        ? appSkeletonTint(context, highContrast: highContrast)
+        : null;
+    final visibleItems = record?.items.entries
         .where((e) => e.key.trim().isNotEmpty && e.value.trim().isNotEmpty)
         .toList(growable: false);
 
     final scoreTile = _FitnessSummaryTile(
       label: '总成绩',
-      value: scoreText,
-      hasValue: hasScore,
+      value: record?.score,
       emphasize: true,
       highContrast: highContrast,
+      tint: tint,
     );
     final levelTile = _FitnessSummaryTile(
       label: '等级',
-      value: levelText,
-      hasValue: hasLevel,
+      value: record?.level,
       emphasize: false,
       highContrast: highContrast,
+      tint: tint,
+    );
+
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (record != null)
+          Text(record.plan, style: theme.textTheme.titleMedium)
+        else
+          AppSkeletonText(
+            expectedEm: 8,
+            fraction: .62,
+            style: theme.textTheme.titleMedium,
+            tint: tint!,
+          ),
+        const SizedBox(height: AppSpace.xs),
+        Row(
+          children: [
+            if (tint == null)
+              AppIcon(
+                AppIcons.calendar,
+                size: 14,
+                color: colors.onSurfaceVariant,
+              )
+            else
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: tint,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: const SizedBox.square(dimension: 14),
+              ),
+            const SizedBox(width: AppSpace.xs),
+            if (record != null)
+              Flexible(
+                child: Text(
+                  record.term,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontFeatures: tabularTime,
+                  ),
+                ),
+              )
+            else
+              Expanded(
+                child: AppSkeletonLine(
+                  fraction: .38,
+                  style: theme.textTheme.bodySmall,
+                  tint: tint!,
+                ),
+              ),
+          ],
+        ),
+      ],
     );
 
     return QuietCard(
@@ -226,27 +287,7 @@ class _FitnessResultCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(result.plan, style: theme.textTheme.titleMedium),
-            const SizedBox(height: AppSpace.xs),
-            Row(
-              children: [
-                AppIcon(
-                  AppIcons.calendar,
-                  size: 14,
-                  color: colors.onSurfaceVariant,
-                ),
-                const SizedBox(width: AppSpace.xs),
-                Flexible(
-                  child: Text(
-                    result.term,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                      fontFeatures: tabularTime,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            if (record != null) heading else AppSkeletonMask(child: heading),
             const SizedBox(height: AppSpace.md),
             if (stacked) ...[
               scoreTile,
@@ -262,11 +303,12 @@ class _FitnessResultCard extends StatelessWidget {
                 ],
               ),
             const SizedBox(height: AppSpace.md),
-            if (visibleItems.isEmpty)
+            if (visibleItems != null && visibleItems.isEmpty)
               _FitnessEmptyItemsNotice(highContrast: highContrast)
             else
               _FitnessItemsList(
                 items: visibleItems,
+                tint: tint,
                 highContrast: highContrast,
               ),
           ],
@@ -280,14 +322,14 @@ class _FitnessSummaryTile extends StatelessWidget {
   const _FitnessSummaryTile({
     required this.label,
     required this.value,
-    required this.hasValue,
+    required this.tint,
     required this.emphasize,
     required this.highContrast,
   });
 
   final String label;
-  final String value;
-  final bool hasValue;
+  final String? value;
+  final Color? tint;
   final bool emphasize;
   final bool highContrast;
 
@@ -295,6 +337,9 @@ class _FitnessSummaryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final placeholder = tint;
+    final hasValue = value?.trim().isNotEmpty == true;
+    final displayValue = hasValue ? value! : '未填写';
     final usePrimaryTint = emphasize && hasValue;
     final bg = usePrimaryTint
         ? (highContrast
@@ -313,7 +358,7 @@ class _FitnessSummaryTile extends StatelessWidget {
         : (hasValue ? colors.onSurface : colors.onSurfaceVariant);
 
     return Semantics(
-      label: '$label：$value',
+      label: placeholder == null ? '$label：$displayValue' : null,
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: bg,
@@ -325,32 +370,53 @@ class _FitnessSummaryTile extends StatelessWidget {
             horizontal: AppSpace.md,
             vertical: AppSpace.sm,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: usePrimaryTint ? fg : colors.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                value,
-                style:
-                    (hasValue
-                            ? theme.textTheme.titleLarge
-                            : theme.textTheme.bodyMedium)
-                        ?.copyWith(
-                          color: fg,
-                          fontWeight: hasValue
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          fontFeatures: tabularTime,
+          child: placeholder != null
+              ? AppSkeletonMask(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AppSkeletonLine(
+                        fraction: emphasize ? .38 : .28,
+                        style: theme.textTheme.labelSmall,
+                        tint: placeholder,
+                      ),
+                      const SizedBox(height: 2),
+                      AppSkeletonLine(
+                        fraction: emphasize ? .52 : .40,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
-              ),
-            ],
-          ),
+                        tint: placeholder,
+                      ),
+                    ],
+                  ),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: usePrimaryTint ? fg : colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      displayValue,
+                      style:
+                          (hasValue
+                                  ? theme.textTheme.titleLarge
+                                  : theme.textTheme.bodyMedium)
+                              ?.copyWith(
+                                color: fg,
+                                fontWeight: hasValue
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                fontFeatures: tabularTime,
+                              ),
+                    ),
+                  ],
+                ),
         ),
       ),
     );
@@ -402,9 +468,14 @@ class _FitnessEmptyItemsNotice extends StatelessWidget {
 }
 
 class _FitnessItemsList extends StatelessWidget {
-  const _FitnessItemsList({required this.items, required this.highContrast});
+  const _FitnessItemsList({
+    required this.items,
+    required this.highContrast,
+    required this.tint,
+  });
 
-  final List<MapEntry<String, String>> items;
+  final List<MapEntry<String, String>>? items;
+  final Color? tint;
   final bool highContrast;
 
   @override
@@ -419,12 +490,21 @@ class _FitnessItemsList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          '单项成绩',
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: colors.onSurfaceVariant,
+        if (tint != null)
+          AppSkeletonMask(
+            child: AppSkeletonLine(
+              fraction: .23,
+              style: theme.textTheme.labelMedium,
+              tint: tint!,
+            ),
+          )
+        else
+          Text(
+            '单项成绩',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
           ),
-        ),
         const SizedBox(height: AppSpace.xs),
         DecoratedBox(
           decoration: BoxDecoration(
@@ -437,19 +517,84 @@ class _FitnessItemsList extends StatelessWidget {
               horizontal: AppSpace.md,
               vertical: AppSpace.sm,
             ),
-            child: AppKeyValueGroup(
-              rows: [
-                for (final item in items)
-                  AppKeyValueRow(
-                    label: item.key,
-                    value: item.value,
-                    tabular: true,
+            child: items == null
+                ? AppSkeletonMask(child: _FitnessItemPlaceholders(tint: tint!))
+                : AppKeyValueGroup(
+                    rows: [
+                      for (final item in items!)
+                        AppKeyValueRow(
+                          label: item.key,
+                          value: item.value,
+                          tabular: true,
+                        ),
+                    ],
                   ),
-              ],
-            ),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// A neutral detail area, with room for a few label/value pairs. Avoid
+/// inferring test types, units, or quantities from any previous result.
+class _FitnessItemPlaceholders extends StatelessWidget {
+  const _FitnessItemPlaceholders({required this.tint});
+
+  final Color tint;
+
+  @override
+  Widget build(BuildContext context) {
+    final styles = Theme.of(context).textTheme;
+    final em = MediaQuery.textScalerOf(context).scale(AppType.body);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final stacked = width < 260 || (width <= 320 && em >= 24);
+        const widths = [(.71, .41), (.57, .32), (.90, .39)];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, pair) in widths.indexed) ...[
+              if (i > 0) SizedBox(height: stacked ? AppSpace.md : AppSpace.sm),
+              if (stacked) ...[
+                AppSkeletonLine(
+                  fraction: pair.$1 * .55,
+                  style: styles.bodyMedium,
+                  tint: tint,
+                ),
+                const SizedBox(height: AppSpace.xs),
+                AppSkeletonLine(
+                  fraction: pair.$2 * .78,
+                  style: styles.bodyLarge,
+                  tint: tint,
+                ),
+              ] else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: em * 4.5,
+                      child: AppSkeletonLine(
+                        fraction: pair.$1,
+                        style: styles.bodyMedium,
+                        tint: tint,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.md),
+                    Expanded(
+                      child: AppSkeletonLine(
+                        fraction: pair.$2,
+                        style: styles.bodyLarge,
+                        tint: tint,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ],
+        );
+      },
     );
   }
 }

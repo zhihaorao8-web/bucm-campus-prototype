@@ -7,6 +7,7 @@ import '../../domain/teaching_grade.dart';
 import '../../platform/campus_native_login.dart';
 import '../../platform/teaching_grade_session.dart';
 import '../common/app_icons.dart';
+import '../common/app_skeleton.dart';
 import '../common/app_theme.dart';
 import '../common/visual_policy.dart';
 import 'teaching_grade_skeleton.dart';
@@ -116,7 +117,7 @@ class TeachingGradePage extends StatelessWidget {
     final headerTitle = selectedTerm.isEmpty
         ? '全部学期课程成绩'
         : '$selectedTerm 课程成绩';
-    final count = gradeSkeletonCount(context);
+    final count = appSkeletonCount(context);
 
     SliverList buildList({required bool stacked}) => SliverList.builder(
       itemCount: count,
@@ -142,13 +143,10 @@ class TeachingGradePage extends StatelessWidget {
             excludeSemantics: true,
             liveRegion: true,
             label: _gradeCopy.loadingQueryTitle(filterLabel),
-            child: _GradeSectionHeader(
-              title: headerTitle,
-              statusLabel: '正在读取…',
-            ),
+            child: TeachingQuerySectionHeader(title: headerTitle),
           ),
         ),
-        TeachingGradeSkeletonScope(
+        AppSkeletonScope(
           reducedMotion: policy.reducedMotion,
           child: SliverLayoutBuilder(
             builder: (context, constraints) =>
@@ -195,9 +193,9 @@ class TeachingGradePage extends StatelessWidget {
       semanticChildCount: records.length,
       slivers: [
         SliverToBoxAdapter(
-          child: _GradeSectionHeader(
+          child: TeachingQuerySectionHeader(
             title: headerTitle,
-            statusLabel: '共 ${records.length} 条记录',
+            countLabel: '共 ${records.length} 条记录',
           ),
         ),
         SliverLayoutBuilder(
@@ -311,46 +309,6 @@ class _GradeRecordCard extends StatelessWidget {
       retakeRow: hasRetake
           ? _GradeRetakeRow(retakeTerm: grade.retakeTerm, stacked: stacked)
           : null,
-    );
-  }
-}
-
-class _GradeSectionHeader extends StatelessWidget {
-  const _GradeSectionHeader({required this.title, required this.statusLabel});
-
-  final String title;
-  final String statusLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.xs,
-        0,
-        AppSpace.xs,
-        AppSpace.md,
-      ),
-      child: Wrap(
-        spacing: AppSpace.sm,
-        runSpacing: AppSpace.xs,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(title, style: theme.textTheme.titleMedium),
-          ),
-          Text(
-            statusLabel,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colors.primary,
-              fontWeight: FontWeight.w600,
-              fontFeatures: tabularTime,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

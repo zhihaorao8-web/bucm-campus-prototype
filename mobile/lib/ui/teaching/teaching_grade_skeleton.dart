@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../design/app_tokens.dart';
+import '../common/app_skeleton.dart';
 import '../common/course_surface.dart';
 
 /// Shared breakpoint for course-grade cards and their loading placeholders.
@@ -10,14 +11,6 @@ bool gradeCardStacked(BuildContext context, double cardWidth) {
   final scale = MediaQuery.textScalerOf(context).scale(1.0);
   final innerWidth = cardWidth - AppLayout.compactCardInset * 2;
   return innerWidth < 260 || scale > 1.4;
-}
-
-/// Derives placeholder card count from viewport height and text scale without
-/// relying on sample counts or previous query results.
-int gradeSkeletonCount(BuildContext context) {
-  final stacked = MediaQuery.textScalerOf(context).scale(1.0) > 1.4;
-  final height = MediaQuery.sizeOf(context).height;
-  return (height / (stacked ? 310 : 180)).ceil().clamp(2, 8);
 }
 
 /// Shared card layout for both real course-grade cards and loading placeholders.
@@ -138,87 +131,6 @@ class GradeMetricsSurface extends StatelessWidget {
   }
 }
 
-/// Hosts a single shimmer animation controller for all descendant grade
-/// placeholder shapes and stops cleanly under reduced motion, disabled
-/// [TickerMode], or disposal.
-class TeachingGradeSkeletonScope extends StatefulWidget {
-  const TeachingGradeSkeletonScope({
-    super.key,
-    required this.reducedMotion,
-    required this.child,
-  });
-
-  final bool reducedMotion;
-  final Widget child;
-
-  @override
-  State<TeachingGradeSkeletonScope> createState() =>
-      _TeachingGradeSkeletonScopeState();
-}
-
-class _TeachingGradeSkeletonScopeState extends State<TeachingGradeSkeletonScope>
-    with SingleTickerProviderStateMixin {
-  AnimationController? _controller;
-  bool _animate = false;
-
-  void _syncMotion() {
-    final nextAnimate =
-        !widget.reducedMotion && TickerMode.valuesOf(context).enabled;
-    _animate = nextAnimate;
-    if (nextAnimate) {
-      final controller = _controller ??= AnimationController(
-        vsync: this,
-        duration: AppMotion.shimmer,
-      );
-      if (!controller.isAnimating) {
-        controller.repeat();
-      }
-    } else {
-      _controller?.stop();
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _syncMotion();
-  }
-
-  @override
-  void didUpdateWidget(covariant TeachingGradeSkeletonScope oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.reducedMotion != widget.reducedMotion) {
-      _syncMotion();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => _GradeShimmerMotion(
-    animation: _animate ? _controller : null,
-    child: widget.child,
-  );
-}
-
-class _GradeShimmerMotion extends InheritedWidget {
-  const _GradeShimmerMotion({required this.animation, required super.child});
-
-  final Animation<double>? animation;
-
-  static Animation<double>? maybeOf(BuildContext context) => context
-      .dependOnInheritedWidgetOfExactType<_GradeShimmerMotion>()
-      ?.animation;
-
-  @override
-  bool updateShouldNotify(covariant _GradeShimmerMotion oldWidget) =>
-      animation != oldWidget.animation;
-}
-
 /// Passive loading placeholder card matching guaranteed slots of a grade record.
 ///
 /// Decorative shapes are excluded from semantics; the caller provides one
@@ -236,25 +148,14 @@ class TeachingGradeSkeletonCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final animation = _GradeShimmerMotion.maybeOf(context);
-    final animate = animation != null;
-    final tint = highContrast
-        ? colors.onSurface.withValues(alpha: dark ? .30 : .22)
-        : dark
-        ? (animate
-              ? colors.onSurface.withValues(alpha: .26)
-              : AppSurface.skeletonDark)
-        : AppSurface.skeletonLight;
+    final tint = appSkeletonTint(context, highContrast: highContrast);
 
-    final header = _GradeShimmerMask(
-      animation: animation,
+    final header = AppSkeletonMask(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          _GradeSkeletonLine(
+          AppSkeletonLine(
             fraction: .62,
             style: theme.textTheme.titleMedium,
             tint: tint,
@@ -271,7 +172,7 @@ class TeachingGradeSkeletonCard extends StatelessWidget {
               ),
               const SizedBox(width: AppSpace.xs),
               Expanded(
-                child: _GradeSkeletonLine(
+                child: AppSkeletonLine(
                   fraction: .42,
                   style: theme.textTheme.bodySmall,
                   tint: tint,
@@ -284,14 +185,12 @@ class TeachingGradeSkeletonCard extends StatelessWidget {
     );
 
     final scoreBox = _GradeSkeletonScoreBox(
-      animation: animation,
       tint: tint,
       highContrast: highContrast,
       fullWidth: stacked,
     );
 
     final metricsStrip = _GradeSkeletonMetricsStrip(
-      animation: animation,
       tint: tint,
       highContrast: highContrast,
       stacked: stacked,
@@ -310,89 +209,13 @@ class TeachingGradeSkeletonCard extends StatelessWidget {
   }
 }
 
-class _GradeShimmerMask extends StatelessWidget {
-  const _GradeShimmerMask({required this.animation, required this.child});
-
-  final Animation<double>? animation;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final active = animation;
-    if (active == null) return child;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
-    return AnimatedBuilder(
-      animation: active,
-      child: child,
-      builder: (context, child) {
-        final center = (active.value * 3.2 - 1.6) * direction;
-        return ShaderMask(
-          blendMode: dark ? BlendMode.dstIn : BlendMode.srcATop,
-          shaderCallback: (bounds) => LinearGradient(
-            begin: Alignment(center - .6, 0),
-            end: Alignment(center + .6, 0),
-            colors: dark
-                ? AppSurface.skeletonShimmerDark
-                : AppSurface.skeletonShimmerLight,
-          ).createShader(bounds),
-          child: child,
-        );
-      },
-    );
-  }
-}
-
-class _GradeSkeletonLine extends StatelessWidget {
-  const _GradeSkeletonLine({
-    required this.fraction,
-    this.style,
-    required this.tint,
-    this.alignment = AlignmentDirectional.centerStart,
-  }) : assert(fraction >= 0 && fraction <= 1);
-
-  final double fraction;
-  final TextStyle? style;
-  final Color tint;
-  final AlignmentGeometry alignment;
-
-  @override
-  Widget build(BuildContext context) {
-    final painter = TextPainter(
-      text: TextSpan(style: DefaultTextStyle.of(context).style.merge(style)),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      locale: Localizations.maybeLocaleOf(context),
-    );
-    final height = painter.preferredLineHeight;
-    painter.dispose();
-    return SizedBox(
-      width: double.infinity,
-      height: height,
-      child: FractionallySizedBox(
-        alignment: alignment,
-        widthFactor: fraction,
-        heightFactor: .72,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: tint,
-            borderRadius: BorderRadius.circular(height * .18),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _GradeSkeletonScoreBox extends StatelessWidget {
   const _GradeSkeletonScoreBox({
-    required this.animation,
     required this.tint,
     required this.highContrast,
     required this.fullWidth,
   });
 
-  final Animation<double>? animation;
   final Color tint;
   final bool highContrast;
   final bool fullWidth;
@@ -416,7 +239,7 @@ class _GradeSkeletonScoreBox extends StatelessWidget {
         children: [
           Expanded(
             flex: 3,
-            child: _GradeSkeletonLine(
+            child: AppSkeletonLine(
               fraction: .45,
               style: theme.textTheme.labelMedium,
               tint: tint,
@@ -425,7 +248,7 @@ class _GradeSkeletonScoreBox extends StatelessWidget {
           const SizedBox(width: AppSpace.sm),
           Expanded(
             flex: 2,
-            child: _GradeSkeletonLine(
+            child: AppSkeletonLine(
               fraction: .62,
               style: scoreStyle,
               tint: tint,
@@ -445,14 +268,14 @@ class _GradeSkeletonScoreBox extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            _GradeSkeletonLine(
+            AppSkeletonLine(
               fraction: .68,
               style: theme.textTheme.labelSmall,
               tint: tint,
               alignment: AlignmentDirectional.centerEnd,
             ),
             const SizedBox(height: 2),
-            _GradeSkeletonLine(
+            AppSkeletonLine(
               fraction: .56,
               style: scoreStyle,
               tint: tint,
@@ -467,14 +290,13 @@ class _GradeSkeletonScoreBox extends StatelessWidget {
       background: bg,
       border: border,
       highContrast: highContrast,
-      child: _GradeShimmerMask(animation: animation, child: inner),
+      child: AppSkeletonMask(child: inner),
     );
   }
 }
 
 class _GradeSkeletonMetricsStrip extends StatelessWidget {
   const _GradeSkeletonMetricsStrip({
-    required this.animation,
     required this.tint,
     required this.highContrast,
     required this.stacked,
@@ -491,7 +313,6 @@ class _GradeSkeletonMetricsStrip extends StatelessWidget {
     (.42, .28),
   ];
 
-  final Animation<double>? animation;
   final Color tint;
   final bool highContrast;
   final bool stacked;
@@ -514,7 +335,7 @@ class _GradeSkeletonMetricsStrip extends StatelessWidget {
                   children: [
                     Expanded(
                       flex: 2,
-                      child: _GradeSkeletonLine(
+                      child: AppSkeletonLine(
                         fraction: _stackedSpec[i].$1,
                         style: theme.textTheme.bodySmall,
                         tint: tint,
@@ -523,7 +344,7 @@ class _GradeSkeletonMetricsStrip extends StatelessWidget {
                     const SizedBox(width: AppSpace.sm),
                     Expanded(
                       flex: 3,
-                      child: _GradeSkeletonLine(
+                      child: AppSkeletonLine(
                         fraction: _stackedSpec[i].$2,
                         style: valueStyle,
                         tint: tint,
@@ -546,13 +367,13 @@ class _GradeSkeletonMetricsStrip extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _GradeSkeletonLine(
+                      AppSkeletonLine(
                         fraction: _inlineSpec[i].$1,
                         style: theme.textTheme.labelSmall,
                         tint: tint,
                       ),
                       const SizedBox(height: 2),
-                      _GradeSkeletonLine(
+                      AppSkeletonLine(
                         fraction: _inlineSpec[i].$2,
                         style: valueStyle,
                         tint: tint,
@@ -568,7 +389,7 @@ class _GradeSkeletonMetricsStrip extends StatelessWidget {
 
     return GradeMetricsSurface(
       highContrast: highContrast,
-      child: _GradeShimmerMask(animation: animation, child: content),
+      child: AppSkeletonMask(child: content),
     );
   }
 }

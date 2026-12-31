@@ -28,6 +28,7 @@ import 'package:campus_schedule/ui/common/course_surface.dart';
 import 'package:campus_schedule/ui/shell/glass_navigation.dart';
 import 'package:campus_schedule/ui/library/library_floor_overview.dart';
 import 'package:campus_schedule/ui/library/library_reservation_sheets.dart';
+import 'package:campus_schedule/ui/library/library_query_skeleton.dart';
 import 'package:campus_schedule/ui/library/library_seat_bookings.dart';
 import 'package:campus_schedule/ui/library/library_seat_map.dart';
 import 'package:campus_schedule/ui/library/library_seat_query_page.dart';
@@ -1145,6 +1146,94 @@ void main() {
   tearDown(() {
     messenger.setMockMethodCallHandler(CampusNativeLogin.channel, null);
   });
+
+  for (final reduced in [false, true]) {
+    testWidgets(
+      'library skeletons announce once, preserve refresh and stop on results (reduced=$reduced)',
+      variant: androidOnly,
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final areas = Completer<List<LibraryArea>>();
+        final refresh = Completer<List<LibraryArea>>();
+        final bookings = Completer<LibraryBookingPage>();
+        var areaReads = 0;
+        final reader = FakeLibrarySeatReader()
+          ..onAreas = (() => ++areaReads == 1 ? areas.future : refresh.future)
+          ..onBookings = (_, _, _) => bookings.future;
+        final skeleton = find.byType(LibraryQuerySkeleton);
+        final summary = find.byType(LibrarySkeletonSummary);
+        final progress = find.byType(LinearProgressIndicator);
+
+        Future<void> checkLoading(
+          String label, {
+          required bool withSummary,
+        }) async {
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(skeleton, findsOneWidget);
+          expect(summary, withSummary ? findsOneWidget : findsNothing);
+          expect(progress, findsNothing);
+          expect(find.bySemanticsLabel(label), findsOneWidget);
+          expect(find.textContaining('正在读取'), findsNothing);
+          for (final region in [skeleton, if (withSummary) summary]) {
+            expect(
+              find.descendant(of: region, matching: find.byType(ShaderMask)),
+              reduced ? findsNothing : findsWidgets,
+            );
+          }
+          expect(tester.takeException(), isNull);
+        }
+
+        await tester.pumpWidget(
+          wrapLibraryPage(
+            reader,
+            now: () => DateTime(2026, 10, 10, 8),
+            disableAnimations: reduced,
+            highContrast: reduced,
+            dark: reduced,
+          ),
+        );
+        await checkLoading('正在加载楼层', withSummary: false);
+        areas.complete(reader.areaList);
+        await tester.pumpAndSettle();
+        final floor = find.byKey(const ValueKey('library-floor-card-二层'));
+        expect(skeleton, findsNothing);
+        await tester.tap(find.byKey(const ValueKey('library-refresh-button')));
+        await tester.pump();
+        expect(floor, findsOneWidget);
+        expect(progress, findsOneWidget);
+        expect(skeleton, findsNothing);
+        refresh.complete(reader.areaList);
+        await tester.pumpAndSettle();
+
+        await tester.tap(floor);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('library-zone-north')));
+        await checkLoading('正在加载座位', withSummary: true);
+        reader.pending.single.complete([seat(label: '2N018')]);
+        await tester.pumpAndSettle();
+        expect(skeleton, findsNothing);
+        expect(summary, findsNothing);
+        expect(find.text('2N018'), findsOneWidget);
+
+        await tester.tap(find.text('我的预约'));
+        await checkLoading('正在加载我的预约', withSummary: true);
+        bookings.complete(const LibraryBookingPage([], false, page: 1));
+        await tester.pumpAndSettle();
+        expect(find.byType(LibraryBookingsEmptyCard), findsOneWidget);
+        expect(skeleton, findsNothing);
+        expect(summary, findsNothing);
+        expect(reader.seatReads, 1);
+        expect(reader.bookingReads, 1);
+        expect(reader.reserveCalls + reader.cancelCalls, 0);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   test(
     'one pending cancellation refreshes the same page and blocks a repeated tap',
