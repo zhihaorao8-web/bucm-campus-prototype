@@ -125,7 +125,9 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
   bool automaticEntry = true, automaticPath = false;
   int timelinePage = 1, lessonPage = 1;
   late final readProgress = connection.readProgress;
-  bool foreground = true;
+  bool _resumed = true;
+  bool _popped = false;
+  bool get foreground => _resumed && !_popped;
   final cache = ClassroomSessionCache.shared;
   late int cacheRevision;
   late final ClassroomLibrary library =
@@ -177,7 +179,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    foreground =
+    _resumed =
         WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     scroll.addListener(() {
@@ -1075,7 +1077,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final wasForeground = foreground;
-    foreground = state == AppLifecycleState.resumed;
+    _resumed = state == AppLifecycleState.resumed;
     if (!foreground) {
       _liveEntryRevision++;
       if (_accessProbeTicket case final ticket?) _pauseProbe(ticket);
@@ -1794,8 +1796,17 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
   Widget build(BuildContext context) => PopScope(
     canPop: !browserVisible,
     onPopInvokedWithResult: (didPop, _) {
-      if (didPop) reportImportResult();
-      if (!didPop) unawaited(webBack());
+      if (!didPop) {
+        unawaited(webBack());
+        return;
+      }
+      // The route stays mounted during the reverse transition. Reject late
+      // document and player results now, retaining the tabs for normal disposal.
+      _popped = true;
+      connection.advance();
+      courseController.cancelPlayback();
+      _cancelLive();
+      reportImportResult();
     },
     child: Stack(
       children: [

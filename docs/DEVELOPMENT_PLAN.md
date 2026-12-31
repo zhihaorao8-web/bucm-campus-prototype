@@ -1,6 +1,10 @@
 # 当前开发进度与下一步
 
-更新：2026-12-30。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+更新：2026-12-31。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+
+## 学校网页退场闪现
+
+2026-12-31，用户反馈修复版真机测试未再发现闪现，已同意合入主线。共用网页层保留实例、隐藏时不绘制，直播登录中转保持遮挡，教务、图书馆、课表和录播在退出后拦截迟到的网页显示请求。保留主动查看、网页历史返回、必要认证与既有会话策略。详见[回归、模拟器检查和真机反馈](STATUS.md#学校网页退场闪现)。
 
 ## 0.68 发布
 

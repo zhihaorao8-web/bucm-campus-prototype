@@ -128,6 +128,59 @@ class _Fixture {
 }
 
 void main() {
+  testWidgets('import keeps a single hidden web view through route exit', (
+    tester,
+  ) async {
+    final platform = CampusLoginTestPlatform();
+    final previous = InAppWebViewPlatform.instance;
+    InAppWebViewPlatform.instance = platform;
+    if (previous != null) {
+      addTearDown(() => InAppWebViewPlatform.instance = previous);
+    }
+    final nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(navigatorKey: nav, home: const Scaffold()),
+      ),
+    );
+    nav.currentState!.push(
+      MaterialPageRoute<String>(builder: (_) => const ImportPage()),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    final view = platform.views.single;
+    final visible = find.byType(InAppWebView);
+    final mounted = find.byType(InAppWebView, skipOffstage: false);
+    expect(visible, findsNothing);
+    expect(mounted, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('import-open-school-page')));
+    await tester.pump();
+    expect(visible, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('import-hide-school-page')));
+    await tester.pump();
+    expect(visible, findsNothing);
+    expect(platform.views.single, same(view));
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    view.visit(_school);
+    final accepted = await view.params.onCreateWindow!(
+      view.web,
+      CreateWindowAction(
+        request: URLRequest(url: WebUri(_school)),
+        isForMainFrame: true,
+        hasGesture: true,
+        windowId: 1,
+      ),
+    );
+    expect(accepted, isFalse);
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(mounted, findsOneWidget);
+    expect(visible, findsNothing);
+    await tester.pumpAndSettle();
+    expect(mounted, findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   test(
     'only the exact saved semester or confirmed school date supplies a Monday',
     () {

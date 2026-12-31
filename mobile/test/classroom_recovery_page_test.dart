@@ -166,6 +166,7 @@ void main() {
     bool direct = false,
     ProbeEndpoint? probe,
     bool bulk = true,
+    bool withBackRoute = false,
     double textScale = 1,
     bool autoCreate = true,
     bool autoFireLoad = true,
@@ -182,6 +183,20 @@ void main() {
     final course = Course.fromJson(
       sample().toJson()..['dataSource'] = 'school',
     );
+    final page = ClassroomCoursePage(
+      course: course,
+      importCourses: bulk ? [course] : null,
+      library: library ?? MemoryClassroomLibrary(),
+      onDetails: (_) {},
+      probe:
+          probe ??
+          (url) async => AccessProbe(
+            failure ??
+                (direct || url == vpnEntry
+                    ? ProbeState.available
+                    : ProbeState.unavailable),
+          ),
+    );
     await tester.pumpWidget(
       appearanceScope(
         MaterialApp(
@@ -191,20 +206,9 @@ void main() {
             ).copyWith(textScaler: TextScaler.linear(textScale)),
             child: child!,
           ),
-          home: ClassroomCoursePage(
-            course: course,
-            importCourses: bulk ? [course] : null,
-            library: library ?? MemoryClassroomLibrary(),
-            onDetails: (_) {},
-            probe:
-                probe ??
-                (url) async => AccessProbe(
-                  failure ??
-                      (direct || url == vpnEntry
-                          ? ProbeState.available
-                          : ProbeState.unavailable),
-                ),
-          ),
+          home: withBackRoute ? const Scaffold() : page,
+          initialRoute: withBackRoute ? '/course' : null,
+          routes: {if (withBackRoute) '/course': (_) => page},
         ),
       ),
     );
@@ -405,6 +409,49 @@ void main() {
       expect(find.text('合成学校页面'), findsNothing);
       expect(find.textContaining('请在学校官方页面完成认证'), findsOneWidget);
       expect(find.textContaining('已选择学校 WebVPN'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+  }
+
+  for (final exiting in [false, true]) {
+    testWidgets('WebVPN service authentication during exit=$exiting', (
+      tester,
+    ) async {
+      final entry = Completer<dynamic>();
+      final controller = await open(
+        tester,
+        bulk: false,
+        withBackRoute: true,
+        configure: (web) => web.entryPending = entry,
+      );
+      // The snapshot and the subsequent entry probe load separate assets.
+      // Wait for the pending call without advancing past its timeout.
+      for (var i = 0; i < 20 && controller.entryCalls == 0; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+        await finishAssetRead(tester);
+      }
+      expect(controller.entryCalls, 1);
+      expect(find.text('合成学校页面'), findsNothing);
+      expect(find.text('合成学校页面', skipOffstage: false), findsOneWidget);
+      if (exiting) {
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+      }
+      entry.complete(jsonEncode({'state': 'serviceAuthentication'}));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.byType(ClassroomCoursePage), findsOneWidget);
+      expect(find.text('合成学校页面'), exiting ? findsNothing : findsOneWidget);
+      if (exiting) {
+        await tester.pump(const Duration(milliseconds: 650));
+        expect(find.byType(ClassroomCoursePage), findsNothing);
+      } else {
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        expect(find.byType(ClassroomCoursePage), findsOneWidget);
+        expect(find.text('合成学校页面'), findsNothing);
+      }
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
     });
