@@ -126,35 +126,11 @@ class TeachingFitnessPage extends StatelessWidget {
     required AppVisualPolicy policy,
     List<TeachingFitnessResult>? records,
   }) {
-    final theme = Theme.of(context);
     final loading = records == null;
     final count = records?.length ?? appSkeletonCount(context);
-    final header = Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.xs,
-        0,
-        AppSpace.xs,
-        AppSpace.md,
-      ),
-      child: Wrap(
-        spacing: AppSpace.sm,
-        runSpacing: AppSpace.xs,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Semantics(
-            header: true,
-            child: Text('$term 体测成绩', style: theme.textTheme.titleMedium),
-          ),
-          Text(
-            loading ? '正在读取…' : '共 $count 条记录',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.primary,
-              fontWeight: FontWeight.w600,
-              fontFeatures: tabularTime,
-            ),
-          ),
-        ],
-      ),
+    final header = TeachingQuerySectionHeader(
+      title: '$term 体测成绩',
+      statusLabel: loading ? '正在读取…' : '共 $count 条记录',
     );
 
     SliverList buildList({required bool stacked}) => SliverList.builder(

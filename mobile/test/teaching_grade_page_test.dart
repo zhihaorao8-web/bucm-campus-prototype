@@ -8,6 +8,7 @@ import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/config/network_policy.dart';
 import 'package:campus_schedule/data/classroom_library.dart';
 import 'package:campus_schedule/data/classroom_playback_progress.dart';
+import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/domain/teaching_grade.dart';
 import 'package:campus_schedule/platform/app_platform.dart';
@@ -615,7 +616,23 @@ void main() {
       expect(session.queryCalls, ['']);
       expect(find.byType(SchoolPageLoadingView), findsNothing);
       expect(find.text('全部学期课程成绩'), findsOneWidget);
-      expect(find.text('正在读取…'), findsOneWidget);
+      final reading = tester.getRect(find.text('正在读取…'));
+      final heading = tester.getRect(find.text('全部学期课程成绩'));
+      final firstCard = tester.getRect(
+        find.byKey(const ValueKey('teaching-grade-skeleton-0')),
+      );
+      double baseline(String label) {
+        final box = tester.renderObject<RenderBox>(find.text(label));
+        final offset = box.getDryBaseline(
+          box.constraints,
+          TextBaseline.alphabetic,
+        )!;
+        return box.localToGlobal(Offset(0, offset)).dy;
+      }
+
+      expect(baseline('正在读取…'), closeTo(baseline('全部学期课程成绩'), 0.01));
+      expect(reading.right, closeTo(firstCard.right - AppSpace.xs, 0.01));
+      expect(reading.left - heading.right, greaterThanOrEqualTo(AppSpace.sm));
       expect(find.text('本次筛选：全部学期'), findsNothing);
       expect(find.bySemanticsLabel('正在查询全部学期课程成绩'), findsOneWidget);
       expect(
@@ -2243,6 +2260,16 @@ void main() {
       );
       expect(skeletonWidget.stacked, isTrue);
       expect(skeletonWidget.highContrast, isTrue);
+      final status = find.text('正在读取…');
+      expect(tester.widget<Text>(status).textAlign, TextAlign.end);
+      expect(
+        tester.getTopLeft(status).dy,
+        greaterThan(tester.getBottomLeft(find.text('全部学期课程成绩')).dy),
+      );
+      expect(
+        tester.getTopRight(status).dx,
+        closeTo(tester.getTopRight(skeleton0).dx - AppSpace.xs, 0.01),
+      );
 
       final darkMasks = find.descendant(
         of: skeleton0,

@@ -143,7 +143,7 @@ class TeachingGradePage extends StatelessWidget {
             excludeSemantics: true,
             liveRegion: true,
             label: _gradeCopy.loadingQueryTitle(filterLabel),
-            child: _GradeSectionHeader(
+            child: TeachingQuerySectionHeader(
               title: headerTitle,
               statusLabel: '正在读取…',
             ),
@@ -196,7 +196,7 @@ class TeachingGradePage extends StatelessWidget {
       semanticChildCount: records.length,
       slivers: [
         SliverToBoxAdapter(
-          child: _GradeSectionHeader(
+          child: TeachingQuerySectionHeader(
             title: headerTitle,
             statusLabel: '共 ${records.length} 条记录',
           ),
@@ -312,46 +312,6 @@ class _GradeRecordCard extends StatelessWidget {
       retakeRow: hasRetake
           ? _GradeRetakeRow(retakeTerm: grade.retakeTerm, stacked: stacked)
           : null,
-    );
-  }
-}
-
-class _GradeSectionHeader extends StatelessWidget {
-  const _GradeSectionHeader({required this.title, required this.statusLabel});
-
-  final String title;
-  final String statusLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.xs,
-        0,
-        AppSpace.xs,
-        AppSpace.md,
-      ),
-      child: Wrap(
-        spacing: AppSpace.sm,
-        runSpacing: AppSpace.xs,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(title, style: theme.textTheme.titleMedium),
-          ),
-          Text(
-            statusLabel,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colors.primary,
-              fontWeight: FontWeight.w600,
-              fontFeatures: tabularTime,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -437,24 +437,10 @@ class TeachingExamPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: AppSpace.sm,
-            runSpacing: AppSpace.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Semantics(
-                header: true,
-                child: Text('$term 考试安排', style: theme.textTheme.titleMedium),
-              ),
-              Text(
-                count == null ? '正在读取…' : '共 $count 条安排',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: tabularTime,
-                ),
-              ),
-            ],
+          TeachingQuerySectionHeader(
+            title: '$term 考试安排',
+            statusLabel: count == null ? '正在读取…' : '共 $count 条安排',
+            padding: EdgeInsets.zero,
           ),
           if (emptySources.isNotEmpty &&
               emptySources.length < TeachingExamCategory.values.length) ...[

@@ -20,6 +20,7 @@ import '../../platform/session_epoch_guard.dart';
 import '../../platform/teaching_query_session.dart';
 import '../../platform/webview_identity.dart';
 import '../common/app_controls.dart';
+import '../common/app_header_layout.dart';
 import '../common/app_icons.dart';
 import '../common/app_info_disclosure.dart';
 import '../common/app_theme.dart';
@@ -1835,6 +1836,75 @@ class TeachingTermSelector extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Shares the trailing edge between the loading label and the result count.
+class TeachingQuerySectionHeader extends StatelessWidget {
+  const TeachingQuerySectionHeader({
+    super.key,
+    required this.title,
+    required this.statusLabel,
+    this.padding = const EdgeInsets.fromLTRB(
+      AppSpace.xs,
+      0,
+      AppSpace.xs,
+      AppSpace.md,
+    ),
+  });
+
+  final String title;
+  final String statusLabel;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final titleStyle = theme.textTheme.titleMedium!;
+    final statusStyle = theme.textTheme.bodyMedium!.copyWith(
+      color: theme.colorScheme.primary,
+      fontWeight: FontWeight.w600,
+      fontFeatures: tabularTime,
+    );
+    final heading = Semantics(
+      header: true,
+      child: Text(title, style: titleStyle),
+    );
+    final status = Text(
+      statusLabel,
+      textAlign: TextAlign.end,
+      style: statusStyle,
+    );
+    final inlineWidth =
+        AppHeaderLayout.measureText(context, title, titleStyle).width +
+        AppSpace.sm +
+        AppHeaderLayout.measureText(context, statusLabel, statusStyle).width;
+    return Padding(
+      padding: padding,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (inlineWidth > constraints.maxWidth) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                heading,
+                const SizedBox(height: AppSpace.xs),
+                status,
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Expanded(child: heading),
+              const SizedBox(width: AppSpace.sm),
+              status,
+            ],
+          );
+        },
       ),
     );
   }
