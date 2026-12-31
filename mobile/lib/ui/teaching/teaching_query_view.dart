@@ -4,7 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
+import '../common/app_anchored_menu.dart';
+import '../common/app_route_selector.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -20,10 +21,12 @@ import '../../platform/teaching_query_session.dart';
 import '../../platform/webview_identity.dart';
 import '../common/app_controls.dart';
 import '../common/app_icons.dart';
+import '../common/app_info_disclosure.dart';
 import '../common/app_theme.dart';
 import '../auth/campus_login_page.dart';
 import '../common/course_surface.dart';
 import '../common/school_loading_view.dart';
+import '../common/school_webview_layer.dart';
 import '../settings/settings_scaffold.dart';
 import '../shell/dock_pin_button.dart';
 import '../common/visual_policy.dart';
@@ -65,6 +68,14 @@ typedef TeachingQuerySliverResultsBuilder<T> =
       BuildContext context, {
       required TeachingQueryResult<T> result,
       required AppVisualPolicy policy,
+      required VoidCallback? onOpenOfficial,
+    });
+
+typedef TeachingQuerySliverLoadingBuilder =
+    TeachingQuerySliverResults Function(
+      BuildContext context, {
+      required String selectedTerm,
+      required AppVisualPolicy policy,
     });
 
 /// Custom status notice returned by [TeachingQueryStatusNoticeBuilder].
@@ -72,10 +83,12 @@ class TeachingQueryCustomNotice {
   const TeachingQueryCustomNotice({
     required this.child,
     this.includesOfficialAction = false,
+    this.requiresLogin = false,
   });
 
   final Widget child;
   final bool includesOfficialAction;
+  final bool requiresLogin;
 }
 
 typedef TeachingQueryStatusNoticeBuilder<T> =
@@ -143,19 +156,12 @@ class TeachingQueryCopy {
     required this.loginReason,
     required this.loginCancelledNotice,
     required this.loginSuccessNotice,
-    required this.loadingConnectSubtitle,
-    required this.loadingQuerySubtitle,
     required this.loadingQueryTitle,
     required this.idleTitle,
     required this.idleDetail,
     required this.readyTitle,
-    required this.readyDetail,
     required this.loginDetail,
     required this.emptyTitle,
-    required this.emptyDetail,
-    required this.unavailableDetail,
-    required this.unsupportedTitle,
-    required this.unsupportedDetail,
     this.formatTerm,
   });
 
@@ -172,41 +178,19 @@ class TeachingQueryCopy {
   final String loginReason;
   final String loginCancelledNotice;
   final String loginSuccessNotice;
-  final String loadingConnectSubtitle;
-  final String loadingQuerySubtitle;
   final String Function(String termLabel) loadingQueryTitle;
   final String idleTitle;
   final String idleDetail;
   final String Function(String? termLabel) readyTitle;
-  final String Function(String targetLabel, int termCount) readyDetail;
   final String Function(String targetLabel) loginDetail;
   final String emptyTitle;
-  final String Function(String termLabel) emptyDetail;
-  final String Function(String targetLabel) unavailableDetail;
-  final String unsupportedTitle;
-  final String unsupportedDetail;
   final String Function(String term)? formatTerm;
 
   String displayTerm(String term) => formatTerm?.call(term) ?? term;
 }
 
-/// Selectable item for [showTeachingAnchoredMenu].
-class TeachingMenuOption<T> {
-  const TeachingMenuOption({
-    required this.value,
-    required this.label,
-    this.itemKey,
-    this.subtitle,
-  });
+typedef TeachingMenuOption<T> = AppMenuOption<T>;
 
-  final T value;
-  final String label;
-  final Key? itemKey;
-  final String? subtitle;
-}
-
-/// Displays a compact scrollable popover anchored to [anchorContext], adjusting
-/// within safe screen bounds and preserving selection, semantics, and keyboard focus.
 Future<T?> showTeachingAnchoredMenu<T>({
   required BuildContext context,
   required BuildContext anchorContext,
@@ -219,40 +203,19 @@ Future<T?> showTeachingAnchoredMenu<T>({
   bool matchAnchorWidth = true,
   double minWidth = 188,
   double maxWidth = 340,
-}) {
-  if (options.isEmpty) return Future<T?>.value(null);
-  final navigator = Navigator.of(context);
-  final overlayBox =
-      navigator.overlay?.context.findRenderObject() as RenderBox?;
-  final anchorBox = anchorContext.findRenderObject() as RenderBox?;
-  if (anchorBox == null || !anchorBox.hasSize) {
-    return Future<T?>.value(null);
-  }
-  final anchorOffset = anchorBox.localToGlobal(
-    Offset.zero,
-    ancestor: overlayBox,
-  );
-  final anchorRect = anchorOffset & anchorBox.size;
-  final reducedMotion =
-      MediaQuery.disableAnimationsOf(context) ||
-      FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
-
-  return navigator.push<T>(
-    _TeachingAnchoredMenuRoute<T>(
-      anchorRect: anchorRect,
-      options: options,
-      selected: selected,
-      headerTitle: headerTitle,
-      barrierText: barrierLabel,
-      menuKey: menuKey,
-      alignEnd: alignEnd,
-      matchAnchorWidth: matchAnchorWidth,
-      minWidth: minWidth,
-      maxWidth: maxWidth,
-      reducedMotion: reducedMotion,
-    ),
-  );
-}
+}) => showAppAnchoredMenu<T>(
+  context: context,
+  anchorContext: anchorContext,
+  options: options,
+  selected: selected,
+  headerTitle: headerTitle,
+  barrierLabel: barrierLabel,
+  menuKey: menuKey,
+  alignEnd: alignEnd,
+  matchAnchorWidth: matchAnchorWidth,
+  minWidth: minWidth,
+  maxWidth: maxWidth,
+);
 
 /// Anchored compact popover for teaching term lists, keeping empty string `''`
 /// selectable for course grade all-terms queries.
@@ -282,485 +245,6 @@ Future<String?> showTeachingTermPopover({
       ),
   ],
 );
-
-class _TeachingAnchoredMenuRoute<T> extends PopupRoute<T> {
-  _TeachingAnchoredMenuRoute({
-    required this.anchorRect,
-    required this.options,
-    required this.selected,
-    required this.headerTitle,
-    required this.barrierText,
-    this.menuKey,
-    required this.alignEnd,
-    required this.matchAnchorWidth,
-    required this.minWidth,
-    required this.maxWidth,
-    required this.reducedMotion,
-  });
-
-  final Rect anchorRect;
-  final List<TeachingMenuOption<T>> options;
-  final T? selected;
-  final String headerTitle;
-  final String barrierText;
-  final Key? menuKey;
-  final bool alignEnd;
-  final bool matchAnchorWidth;
-  final double minWidth;
-  final double maxWidth;
-  final bool reducedMotion;
-
-  @override
-  Color? get barrierColor => Colors.black.withValues(alpha: 0.14);
-
-  @override
-  bool get barrierDismissible => true;
-
-  @override
-  String get barrierLabel => barrierText;
-
-  @override
-  Duration get transitionDuration =>
-      reducedMotion ? Duration.zero : AppMotion.contentEnter;
-
-  @override
-  Duration get reverseTransitionDuration =>
-      reducedMotion ? Duration.zero : AppMotion.contentExit;
-
-  @override
-  Widget buildPage(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-  ) {
-    final media = MediaQuery.of(context);
-    final viewPadding = media.padding + media.viewInsets;
-    final openBelow = _shouldOpenBelow(
-      viewportHeight: media.size.height,
-      padding: viewPadding,
-      anchorRect: anchorRect,
-    );
-    final scaleAlignment = Alignment(
-      alignEnd ? 0.85 : -0.85,
-      openBelow ? -1.0 : 1.0,
-    );
-
-    Widget menu = CustomSingleChildLayout(
-      delegate: _TeachingMenuPositionDelegate(
-        anchorRect: anchorRect,
-        padding: viewPadding,
-        alignEnd: alignEnd,
-        matchAnchorWidth: matchAnchorWidth,
-        minWidth: minWidth,
-        maxWidth: maxWidth,
-      ),
-      child: _TeachingAnchoredMenuBody<T>(
-        menuKey: menuKey,
-        headerTitle: headerTitle,
-        options: options,
-        selected: selected,
-      ),
-    );
-
-    if (!reducedMotion) {
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: AppMotion.segmentCurve,
-        reverseCurve: Curves.easeIn,
-      );
-      menu = FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
-          alignment: scaleAlignment,
-          child: menu,
-        ),
-      );
-    }
-
-    return menu;
-  }
-}
-
-bool _shouldOpenBelow({
-  required double viewportHeight,
-  required EdgeInsets padding,
-  required Rect anchorRect,
-}) {
-  const margin = AppSpace.md;
-  const gap = 6.0;
-  final safeTop = padding.top + margin;
-  final safeBottom = math.max(
-    safeTop,
-    viewportHeight - padding.bottom - margin,
-  );
-  final spaceBelow = math.max(0.0, safeBottom - (anchorRect.bottom + gap));
-  final spaceAbove = math.max(0.0, (anchorRect.top - gap) - safeTop);
-  return spaceBelow >= 140.0 || spaceBelow >= spaceAbove;
-}
-
-class _TeachingMenuPositionDelegate extends SingleChildLayoutDelegate {
-  _TeachingMenuPositionDelegate({
-    required this.anchorRect,
-    required this.padding,
-    required this.alignEnd,
-    required this.matchAnchorWidth,
-    required this.minWidth,
-    required this.maxWidth,
-  });
-
-  static const _margin = AppSpace.md;
-  static const _gap = 6.0;
-
-  final Rect anchorRect;
-  final EdgeInsets padding;
-  final bool alignEnd;
-  final bool matchAnchorWidth;
-  final double minWidth;
-  final double maxWidth;
-
-  @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
-    final size = constraints.biggest;
-    final safeLeft = padding.left + _margin;
-    final safeRight = math.max(safeLeft, size.width - padding.right - _margin);
-    final safeTop = padding.top + _margin;
-    final safeBottom = math.max(
-      safeTop,
-      size.height - padding.bottom - _margin,
-    );
-    final safeWidth = math.max(0.0, safeRight - safeLeft);
-    final safeHeight = math.max(0.0, safeBottom - safeTop);
-
-    final minW = math.min(minWidth, safeWidth);
-    final maxW = math.max(minW, math.min(maxWidth, safeWidth));
-    final targetMaxWidth = matchAnchorWidth
-        ? anchorRect.width.clamp(minW, maxW)
-        : maxW;
-    final targetMinWidth = matchAnchorWidth ? targetMaxWidth : minW;
-
-    final openBelow = _shouldOpenBelow(
-      viewportHeight: size.height,
-      padding: padding,
-      anchorRect: anchorRect,
-    );
-    final spaceBelow = math.max(0.0, safeBottom - (anchorRect.bottom + _gap));
-    final spaceAbove = math.max(0.0, (anchorRect.top - _gap) - safeTop);
-    final availableSide = openBelow ? spaceBelow : spaceAbove;
-    final preferredCap = math.min(size.height * 0.48, 340.0);
-    final maxHeight = math
-        .min(preferredCap, math.max(availableSide, math.min(120.0, safeHeight)))
-        .clamp(0.0, safeHeight);
-
-    return BoxConstraints(
-      minWidth: targetMinWidth,
-      maxWidth: targetMaxWidth,
-      minHeight: 0,
-      maxHeight: maxHeight,
-    );
-  }
-
-  @override
-  Offset getPositionForChild(Size size, Size childSize) {
-    final safeLeft = padding.left + _margin;
-    final safeRight = math.max(safeLeft, size.width - padding.right - _margin);
-    final safeTop = padding.top + _margin;
-    final safeBottom = math.max(
-      safeTop,
-      size.height - padding.bottom - _margin,
-    );
-
-    final openBelow = _shouldOpenBelow(
-      viewportHeight: size.height,
-      padding: padding,
-      anchorRect: anchorRect,
-    );
-
-    final rawDx = alignEnd
-        ? (anchorRect.right - childSize.width)
-        : anchorRect.left;
-    final dx = clampDouble(
-      rawDx,
-      safeLeft,
-      math.max(safeLeft, safeRight - childSize.width),
-    );
-    final rawDy = openBelow
-        ? (anchorRect.bottom + _gap)
-        : (anchorRect.top - _gap - childSize.height);
-    final dy = clampDouble(
-      rawDy,
-      safeTop,
-      math.max(safeTop, safeBottom - childSize.height),
-    );
-    return Offset(dx, dy);
-  }
-
-  @override
-  bool shouldRelayout(covariant _TeachingMenuPositionDelegate oldDelegate) =>
-      anchorRect != oldDelegate.anchorRect ||
-      padding != oldDelegate.padding ||
-      alignEnd != oldDelegate.alignEnd ||
-      matchAnchorWidth != oldDelegate.matchAnchorWidth ||
-      minWidth != oldDelegate.minWidth ||
-      maxWidth != oldDelegate.maxWidth;
-}
-
-class _TeachingAnchoredMenuBody<T> extends StatefulWidget {
-  const _TeachingAnchoredMenuBody({
-    this.menuKey,
-    required this.headerTitle,
-    required this.options,
-    required this.selected,
-  });
-
-  final Key? menuKey;
-  final String headerTitle;
-  final List<TeachingMenuOption<T>> options;
-  final T? selected;
-
-  @override
-  State<_TeachingAnchoredMenuBody<T>> createState() =>
-      _TeachingAnchoredMenuBodyState<T>();
-}
-
-class _TeachingAnchoredMenuBodyState<T>
-    extends State<_TeachingAnchoredMenuBody<T>> {
-  final GlobalKey _selectedItemKey = GlobalKey();
-  final ScrollController _scrollController = ScrollController();
-
-  int get _selectedIndex =>
-      widget.options.indexWhere((option) => option.value == widget.selected);
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final selectedContext = _selectedItemKey.currentContext;
-      if (selectedContext != null) {
-        Scrollable.ensureVisible(
-          selectedContext,
-          alignment: 0.5,
-          duration: Duration.zero,
-        );
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final highContrast = MediaQuery.highContrastOf(context);
-    final selectedIndex = _selectedIndex;
-    final autofocusIndex = selectedIndex >= 0 ? selectedIndex : 0;
-
-    final surfaceColor = highContrast
-        ? colors.surface
-        : colors.surfaceContainerHigh.withValues(alpha: dark ? 0.96 : 0.98);
-
-    return Semantics(
-      scopesRoute: true,
-      namesRoute: true,
-      explicitChildNodes: true,
-      label: widget.headerTitle,
-      child: FocusTraversalGroup(
-        policy: WidgetOrderTraversalPolicy(),
-        child: CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.escape): () =>
-                Navigator.of(context).maybePop(),
-            const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
-                FocusScope.of(context).nextFocus(),
-            const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
-                FocusScope.of(context).previousFocus(),
-          },
-          child: Material(
-            key: widget.menuKey,
-            color: surfaceColor,
-            elevation: highContrast ? 2 : 10,
-            shadowColor: Colors.black.withValues(alpha: dark ? 0.45 : 0.16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.section),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.lg,
-                    vertical: AppSpace.sm,
-                  ),
-                  child: Text(
-                    widget.headerTitle,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: highContrast
-                          ? colors.onSurface
-                          : colors.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                Divider(
-                  height: 1,
-                  thickness: 0.5,
-                  color: highContrast ? colors.outline : colors.outlineVariant,
-                ),
-                Flexible(
-                  child: Scrollbar(
-                    controller: _scrollController,
-                    thumbVisibility: widget.options.length > 6,
-                    child: SingleChildScrollView(
-                      controller: _scrollController,
-                      padding: const EdgeInsets.all(AppSpace.xs),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (var i = 0; i < widget.options.length; i++)
-                            _TeachingMenuItemTile<T>(
-                              itemContainerKey: i == selectedIndex
-                                  ? _selectedItemKey
-                                  : null,
-                              option: widget.options[i],
-                              selected: i == selectedIndex,
-                              autofocus: i == autofocusIndex,
-                              highContrast: highContrast,
-                              onTap: () => Navigator.of(
-                                context,
-                              ).pop(widget.options[i].value),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TeachingMenuItemTile<T> extends StatelessWidget {
-  const _TeachingMenuItemTile({
-    this.itemContainerKey,
-    required this.option,
-    required this.selected,
-    required this.autofocus,
-    required this.highContrast,
-    required this.onTap,
-  });
-
-  final Key? itemContainerKey;
-  final TeachingMenuOption<T> option;
-  final bool selected;
-  final bool autofocus;
-  final bool highContrast;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final fillColor = selected
-        ? (highContrast
-              ? colors.surfaceContainerHighest
-              : colors.primaryContainer.withValues(alpha: 0.72))
-        : Colors.transparent;
-    final foreground = selected
-        ? (highContrast ? colors.onSurface : colors.primary)
-        : colors.onSurface;
-
-    return MergeSemantics(
-      child: Semantics(
-        button: true,
-        selected: selected,
-        child: Padding(
-          key: itemContainerKey,
-          padding: const EdgeInsets.symmetric(vertical: 1),
-          child: Material(
-            color: fillColor,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.small),
-              side: selected && highContrast
-                  ? BorderSide(width: 1.1, color: colors.outline)
-                  : BorderSide.none,
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              key: option.itemKey,
-              autofocus: autofocus,
-              onTap: onTap,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: AppLayout.minTap),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.md,
-                    vertical: AppSpace.sm,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              option.label,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: foreground,
-                                fontWeight: selected
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
-                                fontFeatures: tabularTime,
-                              ),
-                            ),
-                            if (option.subtitle != null &&
-                                option.subtitle!.trim().isNotEmpty) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                option.subtitle!,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      if (selected) ...[
-                        const SizedBox(width: AppSpace.sm),
-                        AppIcon(
-                          AppIcons.check,
-                          size: AppControl.icon,
-                          color: highContrast
-                              ? colors.onSurface
-                              : colors.primary,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// Bridges the embedded teaching tab's current route and busy state to the
 /// shell's top-bar route menu action without triggering eager connections.
@@ -822,54 +306,32 @@ class TeachingQueryTabController extends ChangeNotifier {
 }
 
 /// Top-bar route switcher action bound to an embedded [TeachingQueryTabController].
-class TeachingQueryRouteMenuAction extends StatefulWidget {
+class TeachingQueryRouteMenuAction extends StatelessWidget {
   const TeachingQueryRouteMenuAction({
     super.key,
     required this.controller,
     required this.buttonKey,
-    required this.highContrast,
     this.visible = true,
     this.enabled = true,
   });
-
   final TeachingQueryTabController controller;
   final Key buttonKey;
-  final bool highContrast;
-  final bool visible;
-  final bool enabled;
-
-  @override
-  State<TeachingQueryRouteMenuAction> createState() =>
-      _TeachingQueryRouteMenuActionState();
-}
-
-class _TeachingQueryRouteMenuActionState
-    extends State<TeachingQueryRouteMenuAction> {
-  final GlobalKey _anchorKey = GlobalKey();
-
+  final bool visible, enabled;
   @override
   Widget build(BuildContext context) {
-    if (!widget.visible) return const SizedBox.shrink();
-    return ListenableBuilder(
-      listenable: widget.controller,
-      builder: (context, _) {
-        final effectiveEnabled =
-            widget.enabled && widget.controller.canSwitchTarget;
-        return _TeachingRouteMenuButton(
-          anchorKey: _anchorKey,
-          buttonKey: widget.buttonKey,
-          label: teachingTargetLabel(widget.controller.target),
-          enabled: effectiveEnabled,
-          highContrast: widget.highContrast,
-          onTap: () {
-            if (!effectiveEnabled) return;
-            final anchorContext = _anchorKey.currentContext;
-            if (anchorContext != null) {
-              widget.controller.openRouteMenu(anchorContext);
-            }
-          },
-        );
-      },
+    if (!visible) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: AppSpace.sm),
+      child: ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) => AppRouteSelector(
+          buttonKey: buttonKey,
+          label: teachingTargetLabel(controller.target),
+          onOpen: enabled && controller.canSwitchTarget
+              ? controller.openRouteMenu
+              : null,
+        ),
+      ),
     );
   }
 }
@@ -896,6 +358,7 @@ class TeachingQueryView<T, S extends TeachingQuerySession<T>>
     this.resultsShowOfficialAction,
     this.resultsBuilder,
     this.sliverResultsBuilder,
+    this.sliverQueryLoadingBuilder,
     this.embedded = false,
     this.active = true,
     this.scrollController,
@@ -919,6 +382,7 @@ class TeachingQueryView<T, S extends TeachingQuerySession<T>>
   final bool Function(TeachingQueryResult<T> result)? resultsShowOfficialAction;
   final TeachingQueryResultsBuilder<T>? resultsBuilder;
   final TeachingQuerySliverResultsBuilder<T>? sliverResultsBuilder;
+  final TeachingQuerySliverLoadingBuilder? sliverQueryLoadingBuilder;
   final bool embedded;
   final bool active;
   final ScrollController? scrollController;
@@ -932,7 +396,6 @@ class TeachingQueryView<T, S extends TeachingQuerySession<T>>
 
 class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     extends ConsumerState<TeachingQueryView<T, S>> {
-  final GlobalKey _routeMenuAnchorKey = GlobalKey();
   final GlobalKey _termAnchorKey = GlobalKey();
   ScrollController? _ownedScrollController;
 
@@ -1204,24 +667,16 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     unawaited(_connect(target, allowAutoRecovery: true));
   }
 
-  Future<void> _openRouteMenu({BuildContext? anchorContext}) async {
-    final effectiveAnchor = anchorContext ?? _routeMenuAnchorKey.currentContext;
-    if (!_canSwitchTargetNow ||
-        effectiveAnchor == null ||
-        (!widget.embedded && _session == null)) {
+  Future<void> _openRouteMenu({required BuildContext anchorContext}) async {
+    if (!_canSwitchTargetNow || (!widget.embedded && _session == null)) {
       return;
     }
     final action = _actionToken;
-    final picked = await showTeachingAnchoredMenu<CampusLoginTarget>(
+    final picked = await showAppRouteMenu<CampusLoginTarget>(
       context: context,
-      anchorContext: effectiveAnchor,
+      anchorContext: anchorContext,
       menuKey: widget.keys.routeMenuPopup,
-      headerTitle: '访问线路',
-      barrierLabel: '关闭访问线路菜单',
-      alignEnd: true,
-      matchAnchorWidth: false,
-      minWidth: 196,
-      maxWidth: 260,
+
       selected: _target,
       options: [
         TeachingMenuOption<CampusLoginTarget>(
@@ -1580,32 +1035,109 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     final canQuery = interactive && _query.canQuery;
     final canSwitchTarget = _canSwitchTargetNow;
     final compact = _hasSubmittedQuery;
+    final sliverQueryLoadingBuilder = widget.sliverQueryLoadingBuilder;
+    final useSliverQueryLoading =
+        status == TeachingQueryStatus.loading &&
+        _querying &&
+        _selectedTerm != null &&
+        sliverQueryLoadingBuilder != null;
+    final compactQueryLoading =
+        useSliverQueryLoading &&
+        MediaQuery.sizeOf(context).width <= 360 &&
+        MediaQuery.textScalerOf(context).scale(1.0) >= 1.75;
 
+    final custom = _customNotice(context, status);
+    // Keep a filter for recoverable query errors, but let the notice own
+    // the sole retry/login action. An empty string is a valid all-terms ID.
+    final hasTerm =
+        _selectedTerm != null && _query.terms.contains(_selectedTerm);
+    final showQuery =
+        _querying ||
+        (hasTerm &&
+            (status == TeachingQueryStatus.ready ||
+                status == TeachingQueryStatus.results));
+    final showFilter =
+        showQuery ||
+        (hasTerm &&
+            canPickTerm &&
+            custom?.requiresLogin != true &&
+            (status == TeachingQueryStatus.unavailable ||
+                status == TeachingQueryStatus.unsupported ||
+                status == TeachingQueryStatus.empty));
     final controlsAndStatus = Column(
+      key: showFilter ? null : keys.controls,
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildControlsCard(
-          context,
-          policy: policy,
-          compact: compact,
-          canPickTerm: canPickTerm,
-          canQuery: canQuery,
-        ),
-        ..._buildStatusAndOfficialWidgets(
-          context,
-          status: status,
-          policy: policy,
-        ),
+        if (showFilter)
+          _buildControlsCard(
+            context,
+            showQuery: showQuery,
+            policy: policy,
+            compact: compact,
+            canPickTerm: canPickTerm,
+            canQuery: canQuery,
+            compactQueryLabel: compactQueryLoading,
+          ),
+        if (useSliverQueryLoading) ...[
+          const SizedBox(height: AppSpace.xs),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              TextButton(
+                key: keys.cancel,
+                onPressed: _cancel,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(AppLayout.minTap, AppLayout.minTap),
+                  padding: compactQueryLoading
+                      ? const EdgeInsets.symmetric(
+                          horizontal: AppSpace.sm,
+                          vertical: AppSpace.sm,
+                        )
+                      : null,
+                ),
+                child: Text(
+                  compactQueryLoading ? '取消' : '取消查询',
+                  semanticsLabel: compactQueryLoading ? '取消查询' : null,
+                ),
+              ),
+              _buildLowWeightOfficialButton(
+                context,
+                policy,
+                compactLabel: compactQueryLoading,
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.xs),
+        ] else
+          ..._buildStatusAndOfficialWidgets(
+            context,
+            status: status,
+            custom: custom,
+            policy: policy,
+          ),
       ],
     );
 
     Widget? fillChild;
     Widget? contentSliver;
     final sliverResultsBuilder = widget.sliverResultsBuilder;
-    final sliverResults =
-        status == TeachingQueryStatus.results && sliverResultsBuilder != null
-        ? sliverResultsBuilder(context, result: _query.result!, policy: policy)
+    final sliverResults = useSliverQueryLoading
+        ? sliverQueryLoadingBuilder(
+            context,
+            selectedTerm: _selectedTerm!,
+            policy: policy,
+          )
+        : status == TeachingQueryStatus.results && sliverResultsBuilder != null
+        ? sliverResultsBuilder(
+            context,
+            result: _query.result!,
+            policy: policy,
+            onOpenOfficial: _openingOfficial || _openingLogin
+                ? null
+                : _openOfficialPage,
+          )
         : null;
     if (sliverResults != null) {
       final content = SliverMainAxisGroup(
@@ -1653,14 +1185,12 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       title: copy.pageTitle,
       scrollController: _effectiveScrollController,
       actions: [
-        _TeachingRouteMenuButton(
-          anchorKey: _routeMenuAnchorKey,
+        AppRouteSelector(
           buttonKey: keys.routeMenu,
           label: teachingTargetLabel(_target),
-          enabled: canSwitchTarget,
-          highContrast: policy.highContrast,
-          onTap: _openRouteMenu,
+          onOpen: canSwitchTarget ? _openRouteMenuForAnchor : null,
         ),
+        const SizedBox(width: AppSpace.sm),
         DockPinButton(widget.dockFeature),
       ],
       fillChild: fillChild,
@@ -1672,9 +1202,11 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
   Widget _buildControlsCard(
     BuildContext context, {
     required AppVisualPolicy policy,
+    required bool showQuery,
     required bool compact,
     required bool canPickTerm,
     required bool canQuery,
+    bool compactQueryLabel = false,
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -1702,7 +1234,9 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     );
 
     final Widget cardBody;
-    if (compact) {
+    if (!showQuery) {
+      cardBody = termSelector;
+    } else if (compact) {
       cardBody = LayoutBuilder(
         builder: (context, constraints) {
           final scale = MediaQuery.textScalerOf(context).scale(1.0);
@@ -1710,7 +1244,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
           final queryButton = AppActionButton(
             key: keys.queryButton,
             label: _querying
-                ? (stacked ? copy.queryingLabel : '查询中')
+                ? (stacked && !compactQueryLabel ? copy.queryingLabel : '查询中')
                 : copy.queryLabel,
             icon: AppIcons.search,
             prominent: true,
@@ -1745,7 +1279,6 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
                 width: 36,
@@ -1759,20 +1292,9 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
               ),
               const SizedBox(width: AppSpace.md),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(copy.cardTitle, style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 2),
-                    Text(
-                      copy.cardSubtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
+                child: Text(copy.cardTitle, style: theme.textTheme.titleMedium),
               ),
+              AppInfoDisclosure(label: '查询说明', content: copy.cardSubtitle),
             ],
           ),
           const SizedBox(height: AppSpace.lg),
@@ -1813,9 +1335,38 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
     );
   }
 
+  TeachingQueryCustomNotice? _customNotice(
+    BuildContext context,
+    TeachingQueryStatus status,
+  ) {
+    final builder = widget.statusNoticeBuilder;
+    if (_session == null ||
+        builder == null ||
+        status == TeachingQueryStatus.loading ||
+        (status == TeachingQueryStatus.results &&
+            widget.sliverResultsBuilder == null)) {
+      return null;
+    }
+    return builder(
+      context,
+      result: _query.result,
+      status: status,
+      target: _target,
+      isBusy: _isBusy,
+      canRetryQuery: _query.canQuery,
+      onQuery: _querySelectedTerm,
+      onReconnect: () => unawaited(_connect(_target, allowAutoRecovery: true)),
+      onLogin: _openLogin,
+      onOpenOfficial: _openingOfficial || _openingLogin
+          ? null
+          : _openOfficialPage,
+    );
+  }
+
   List<Widget> _buildStatusAndOfficialWidgets(
     BuildContext context, {
     required TeachingQueryStatus status,
+    required TeachingQueryCustomNotice? custom,
     required AppVisualPolicy policy,
   }) {
     final keys = widget.keys;
@@ -1830,34 +1381,15 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         ? null
         : _openOfficialPage;
 
-    if (_session != null &&
-        status != TeachingQueryStatus.loading &&
-        (status != TeachingQueryStatus.results ||
-            widget.sliverResultsBuilder != null) &&
-        widget.statusNoticeBuilder != null) {
-      final custom = widget.statusNoticeBuilder!(
-        context,
-        result: _query.result,
-        status: status,
-        target: _target,
-        isBusy: _isBusy,
-        canRetryQuery: canRetryQuery,
-        onQuery: _querySelectedTerm,
-        onReconnect: () =>
-            unawaited(_connect(_target, allowAutoRecovery: true)),
-        onLogin: _openLogin,
-        onOpenOfficial: officialCallback,
-      );
-      if (custom != null) {
-        return [
-          const SizedBox(height: AppSpace.md),
-          custom.child,
-          if (!custom.includesOfficialAction) ...[
-            const SizedBox(height: AppSpace.sm),
-            Center(child: _buildLowWeightOfficialButton(context, policy)),
-          ],
-        ];
-      }
+    if (custom != null) {
+      return [
+        const SizedBox(height: AppSpace.md),
+        custom.child,
+        if (!custom.includesOfficialAction) ...[
+          const SizedBox(height: AppSpace.sm),
+          Center(child: _buildLowWeightOfficialButton(context, policy)),
+        ],
+      ];
     }
 
     switch (status) {
@@ -1879,9 +1411,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
               title: _querying
                   ? copy.loadingQueryTitle(queryLabel)
                   : '正在连接$targetLabel',
-              subtitle: _querying
-                  ? copy.loadingQuerySubtitle
-                  : copy.loadingConnectSubtitle,
+              subtitle: _querying ? '读取官方记录' : '获取可选学期',
               openSchoolButtonKey: keys.openOfficial,
               onOpenSchoolPage: officialCallback,
               secondaryAction: AppActionButton(
@@ -1902,12 +1432,18 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
             cardKey: keys.idleCard,
             icon: widget.icon,
             title: copy.idleTitle,
-            detail: copy.idleDetail,
+            detail: '线路 · $targetLabel',
+            infoDisclosure: AppInfoDisclosure(
+              label: '查询说明',
+              content: copy.idleDetail,
+            ),
             actions: [
               AppActionButton(
                 key: keys.connectButton,
                 label: '连接教务系统',
                 icon: AppIcons.sync,
+                prominent: true,
+                expand: true,
                 onPressed: _isBusy
                     ? null
                     : () =>
@@ -1920,6 +1456,29 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
         ];
 
       case TeachingQueryStatus.ready:
+        if (terms.isEmpty) {
+          return [
+            TeachingQueryNoticeCard(
+              cardKey: keys.unavailableCard,
+              icon: AppIcons.info,
+              title: '未获取可选学期',
+              actions: [
+                AppActionButton(
+                  key: keys.reconnect,
+                  label: '重新连接',
+                  prominent: true,
+                  icon: AppIcons.sync,
+                  onPressed: _isBusy
+                      ? null
+                      : () => unawaited(
+                          _connect(_target, allowAutoRecovery: true),
+                        ),
+                ),
+              ],
+            ),
+            Center(child: _buildLowWeightOfficialButton(context, policy)),
+          ];
+        }
         final termLabel = _selectedTerm == null
             ? null
             : copy.displayTerm(_selectedTerm!);
@@ -1928,7 +1487,6 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
           _TeachingReadyStrip(
             key: keys.readyCard,
             title: copy.readyTitle(termLabel),
-            detail: copy.readyDetail(targetLabel, terms.length),
           ),
           const SizedBox(height: AppSpace.xs),
           Center(child: _buildLowWeightOfficialButton(context, policy)),
@@ -1941,12 +1499,18 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
             cardKey: keys.loginCard,
             icon: AppIcons.info,
             title: '需要登录校园账号',
-            detail: copy.loginDetail(targetLabel),
+            detail: targetLabel,
+            infoDisclosure: AppInfoDisclosure(
+              label: '登录说明',
+              content: copy.loginDetail(targetLabel),
+            ),
             actions: [
               AppActionButton(
                 key: keys.loginButton,
                 label: '登录校园账号',
                 icon: AppIcons.globe,
+                prominent: true,
+                expand: true,
                 onPressed: (_openingLogin || _openingOfficial)
                     ? null
                     : _openLogin,
@@ -1966,14 +1530,14 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
             cardKey: keys.emptyCard,
             icon: AppIcons.info,
             title: copy.emptyTitle,
-            detail: copy.emptyDetail(termLabel),
+            detail: termLabel,
             actions: [
               if (_selectedTerm != null && terms.contains(_selectedTerm))
                 AppActionButton(
                   key: keys.requeryButton,
                   label: '重新查询',
                   icon: AppIcons.refresh,
-                  outlined: true,
+                  prominent: true,
                   onPressed: _isBusy ? null : _querySelectedTerm,
                 ),
             ],
@@ -1989,14 +1553,15 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
             cardKey: keys.unavailableCard,
             icon: AppIcons.info,
             errorTone: true,
-            title: '暂时无法连接学校服务',
-            detail: copy.unavailableDetail(targetLabel),
+            title: canRetryQuery ? '本次查询未完成' : '连接失败',
+            detail: '$targetLabel · 连接失败或超时',
             actions: [
               if (canRetryQuery)
                 AppActionButton(
                   key: keys.retryQuery,
                   label: '重试查询',
                   icon: AppIcons.refresh,
+                  prominent: true,
                   onPressed: _isBusy ? null : _querySelectedTerm,
                 ),
               AppActionButton(
@@ -2004,6 +1569,7 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
                 label: '重新连接',
                 icon: AppIcons.sync,
                 outlined: canRetryQuery,
+                prominent: !canRetryQuery,
                 onPressed: _isBusy
                     ? null
                     : () =>
@@ -2027,14 +1593,14 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
             cardKey: keys.unsupportedCard,
             icon: AppIcons.info,
             errorTone: true,
-            title: copy.unsupportedTitle,
-            detail: copy.unsupportedDetail,
+            title: '暂不支持解析此页面',
+            detail: '请打开学校页面查看',
             actions: [
               AppActionButton(
                 key: keys.openOfficial,
                 label: '打开学校页面',
                 icon: AppIcons.globe,
-                outlined: false,
+                prominent: true,
                 onPressed: officialCallback,
               ),
               AppActionButton(
@@ -2082,8 +1648,9 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
 
   Widget _buildLowWeightOfficialButton(
     BuildContext context,
-    AppVisualPolicy policy,
-  ) {
+    AppVisualPolicy policy, {
+    bool compactLabel = false,
+  }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final disabled = _openingOfficial || _openingLogin;
@@ -2096,146 +1663,25 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       onPressed: disabled ? null : _openOfficialPage,
       style: TextButton.styleFrom(
         minimumSize: const Size(AppLayout.minTap, AppLayout.minTap),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.md,
+        padding: EdgeInsets.symmetric(
+          horizontal: compactLabel ? AppSpace.sm : AppSpace.md,
           vertical: AppSpace.sm,
         ),
         foregroundColor: fg,
       ),
       icon: AppIcon(AppIcons.globe, size: 16, color: fg),
-      label: const Text('打开学校页面'),
-    );
-  }
-}
-
-class _TeachingRouteMenuButton extends StatelessWidget {
-  const _TeachingRouteMenuButton({
-    required this.anchorKey,
-    required this.buttonKey,
-    required this.label,
-    required this.enabled,
-    required this.highContrast,
-    required this.onTap,
-  });
-
-  final Key anchorKey;
-  final Key buttonKey;
-  final String label;
-  final bool enabled;
-  final bool highContrast;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final width = MediaQuery.sizeOf(context).width;
-    final scale = MediaQuery.textScalerOf(context).scale(1.0);
-    final iconOnly = width < 340 || scale >= 1.6;
-    final fill = highContrast
-        ? colors.surfaceContainerHighest
-        : colors.surfaceContainerHighest.withValues(
-            alpha: AppHeader.routeMenuFillAlpha,
-          );
-    final border = highContrast
-        ? colors.outline
-        : colors.outlineVariant.withValues(alpha: .32);
-    final fg = enabled
-        ? colors.onSurface
-        : colors.onSurfaceVariant.withValues(alpha: .48);
-    final radius = BorderRadius.circular(AppRadius.button);
-
-    final button = Tooltip(
-      message: '访问线路：$label',
-      child: Semantics(
-        button: true,
-        enabled: enabled,
-        label: '访问线路，$label，点击切换',
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            key: buttonKey,
-            borderRadius: radius,
-            onTap: enabled ? onTap : null,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minWidth: AppLayout.minTap,
-                minHeight: AppLayout.minTap,
-                maxWidth: iconOnly
-                    ? AppLayout.minTap
-                    : AppHeader.routeMenuMaxWidth,
-              ),
-              child: Align(
-                widthFactor: 1,
-                heightFactor: 1,
-                child: Ink(
-                  key: anchorKey,
-                  height: AppHeader.routeMenuHeight,
-                  decoration: ShapeDecoration(
-                    color: fill,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: radius,
-                      side: BorderSide(
-                        width: highContrast ? 1.1 : .7,
-                        color: border,
-                      ),
-                    ),
-                  ),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: iconOnly ? AppSpace.compact : AppSpace.sm,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        AppIcon(
-                          AppIcons.globe,
-                          size: 16,
-                          color: enabled ? colors.primary : fg,
-                        ),
-                        if (!iconOnly) ...[
-                          const SizedBox(width: AppSpace.xs),
-                          Flexible(
-                            child: Text(
-                              label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: fg,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(width: AppSpace.xs),
-                        AppIcon(AppIcons.chevronDown, size: 12, color: fg),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
+      label: Text(
+        compactLabel ? '学校页面' : '打开学校页面',
+        semanticsLabel: compactLabel ? '打开学校页面' : null,
       ),
-    );
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(end: AppSpace.sm),
-      child: button,
     );
   }
 }
 
 class _TeachingReadyStrip extends StatelessWidget {
-  const _TeachingReadyStrip({
-    super.key,
-    required this.title,
-    required this.detail,
-  });
+  const _TeachingReadyStrip({super.key, required this.title});
 
   final String title;
-  final String detail;
 
   @override
   Widget build(BuildContext context) {
@@ -2255,24 +1701,12 @@ class _TeachingReadyStrip extends StatelessWidget {
           ),
           const SizedBox(width: AppSpace.sm),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: tabularTime,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  detail,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
+            child: Text(
+              title,
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+                fontFeatures: tabularTime,
+              ),
             ),
           ),
         ],
@@ -2412,7 +1846,8 @@ class TeachingQueryNoticeCard extends StatelessWidget {
     required this.cardKey,
     required this.icon,
     required this.title,
-    required this.detail,
+    this.detail,
+    this.infoDisclosure,
     this.errorTone = false,
     this.actions = const [],
   });
@@ -2420,7 +1855,8 @@ class TeachingQueryNoticeCard extends StatelessWidget {
   final Key cardKey;
   final AppIconData icon;
   final String title;
-  final String detail;
+  final String? detail;
+  final Widget? infoDisclosure;
   final bool errorTone;
   final List<Widget> actions;
 
@@ -2443,36 +1879,35 @@ class TeachingQueryNoticeCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: badgeBg,
-                    borderRadius: BorderRadius.circular(AppRadius.small),
+                if (infoDisclosure == null) ...[
+                  Container(
+                    width: 36,
+                    height: 36,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: badgeBg,
+                      borderRadius: BorderRadius.circular(AppRadius.small),
+                    ),
+                    child: AppIcon(icon, size: 20, color: badgeFg),
                   ),
-                  child: AppIcon(icon, size: 20, color: badgeFg),
-                ),
-                const SizedBox(width: AppSpace.md),
+                  const SizedBox(width: AppSpace.md),
+                ],
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: theme.textTheme.titleMedium),
-                      const SizedBox(height: AppSpace.xs),
-                      Text(
-                        detail,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
+                  child: Text(title, style: theme.textTheme.titleMedium),
                 ),
+                ?infoDisclosure,
               ],
             ),
+            if (detail != null && detail!.isNotEmpty) ...[
+              const SizedBox(height: AppSpace.xs),
+              Text(
+                detail!,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
             if (actions.isNotEmpty) ...[
               const SizedBox(height: AppSpace.md),
               Wrap(
@@ -2518,14 +1953,17 @@ class _TeachingQueryOfficialPageState extends State<TeachingQueryOfficialPage> {
   bool _revealWhileLoading = false;
   bool _canGoBack = false;
   bool _goingBack = false;
+  bool _exiting = false;
   int _historyRevision = 0;
   int _httpsUpgrades = 0;
   final Set<String> _upgradedHttpUrls = <String>{};
   String? _error;
   String? _blockedNotice;
 
+  bool get _acceptWebEvents => mounted && !_exiting;
+
   void _showError(InAppWebViewController? web, String message) {
-    if (!mounted) return;
+    if (!_acceptWebEvents) return;
     if (web != null && _web != null && !sameWebViewController(web, _web)) {
       return;
     }
@@ -2539,7 +1977,7 @@ class _TeachingQueryOfficialPageState extends State<TeachingQueryOfficialPage> {
   }
 
   bool _checkDocument(InAppWebViewController web, WebUri? url) {
-    if (!mounted || !sameWebViewController(web, _web)) return false;
+    if (!_acceptWebEvents || !sameWebViewController(web, _web)) return false;
     final address = url?.toString();
     if (address == null || _upgradedHttpUrls.contains(address)) return true;
     if (widget.session.allowsNavigation(address)) return true;
@@ -2551,7 +1989,7 @@ class _TeachingQueryOfficialPageState extends State<TeachingQueryOfficialPage> {
     final revision = ++_historyRevision;
     try {
       final history = await web.getCopyBackForwardList();
-      if (!mounted ||
+      if (!_acceptWebEvents ||
           !sameWebViewController(web, _web) ||
           revision != _historyRevision) {
         return;
@@ -2602,7 +2040,12 @@ class _TeachingQueryOfficialPageState extends State<TeachingQueryOfficialPage> {
     return PopScope(
       canPop: !_canGoBack,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _canGoBack) unawaited(_goBack());
+        if (didPop) {
+          // The route remains mounted while the exit animation runs.
+          _exiting = true;
+        } else if (_canGoBack) {
+          unawaited(_goBack());
+        }
       },
       child: Scaffold(
         appBar: AppBar(
@@ -2748,15 +2191,9 @@ class _TeachingQueryOfficialPageState extends State<TeachingQueryOfficialPage> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              ExcludeSemantics(
-                excluding: covered,
-                child: ExcludeFocus(
-                  excluding: covered,
-                  child: IgnorePointer(
-                    ignoring: covered,
-                    child: _buildWebView(initialUrl),
-                  ),
-                ),
+              SchoolWebViewLayer(
+                covered: covered,
+                child: _buildWebView(initialUrl),
               ),
               if (covered)
                 Positioned.fill(
@@ -2790,7 +2227,7 @@ class _TeachingQueryOfficialPageState extends State<TeachingQueryOfficialPage> {
       ),
       onWebViewCreated: (web) => _web = web,
       shouldOverrideUrlLoading: (web, action) async {
-        if (!mounted || !sameWebViewController(web, _web)) {
+        if (!_acceptWebEvents || !sameWebViewController(web, _web)) {
           return NavigationActionPolicy.CANCEL;
         }
         final address = action.request.url?.toString();

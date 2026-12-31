@@ -58,6 +58,8 @@ abstract final class AppIcons {
   static const clock = AppIconData('clock');
   static const globe = AppIconData('globe');
   static const pin = AppIconData('pushpin');
+  static const grade = AppIconData('file-check');
+  static const fitness = AppIconData('running');
 
   static const values = <AppIconData>[
     sun,
@@ -110,5 +112,7 @@ abstract final class AppIcons {
     clock,
     globe,
     pin,
+    grade,
+    fitness,
   ];
 }

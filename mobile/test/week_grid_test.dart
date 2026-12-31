@@ -375,6 +375,12 @@ void main() {
         find.byKey(const ValueKey('conflict-details-morning-4')),
         findsOneWidget,
       );
+      expect(find.textContaining('仅在本次周表中生效'), findsNothing);
+      await tester.tap(find.bySemanticsLabel('优先显示规则'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('仅在本次周表中生效'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       await tester.ensureVisible(
         find.byKey(const ValueKey('prefer-course-morning-4')),
       );
@@ -401,8 +407,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('合成晚课5'), findsWidgets);
       expect(find.text('合成教师'), findsWidgets);
-      await tester.tap(find.text('课程信息'));
-      await tester.pumpAndSettle();
+      expect(find.text('周次与课程详情'), findsOneWidget);
       expect(find.text('18:00–20:25'), findsOneWidget);
       await tester.tap(find.text('完成'));
       await tester.pumpAndSettle();

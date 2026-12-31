@@ -51,7 +51,7 @@ adb shell am instrument -w -e class cn.bucm.campus_schedule.AudioListeningProbe 
 adb shell am instrument -w -e class cn.bucm.campus_schedule.MediaListeningProbe#continuousAacThroughProductionGroup -e campusListen true cn.bucm.campus_schedule.mediatest.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-此项复用合成资产摘要校验、纹理及资源清理。首帧和单路音频格式就绪后推进 30 秒，检查实际播放状态与至少 28 秒进度。素材为连续低音量音调，PCM 素材则每秒有停顿。音量太小导致无法试听时，可仅调整测试设备媒体音量后重放，确认听感后再记录人工结果。默认 14 项检查只选择 `MediaPlaybackTest`，手动听音子类由验收者启动。
+此项复用合成资产摘要校验、纹理及资源清理。首帧和单路音频格式就绪后推进 30 秒，检查实际播放状态与至少 28 秒进度。素材为连续低音量音调，PCM 素材则每秒有停顿。音量太小导致无法试听时，可仅调整测试设备媒体音量后重放，确认听感后再记录人工结果。[默认原生检查](../FLUTTER.md#原生合成媒体检查)只选择 `MediaPlaybackTest`，手动听音子类由验收者启动。
 
 若合成音也异常，继续核对模拟器/宿主输出；若合成音清楚，再对照合成AAC与真实媒体。不能仅凭其中一项把原因定为学校素材或播放器。检查结束仍需重建正常debug，保持本人应用数据，不把隔离包当交付包。
 
@@ -62,7 +62,7 @@ adb shell am instrument -w -e class cn.bucm.campus_schedule.MediaListeningProbe#
 | 项目 | 已有样本/仍需验证 |
 |---|---|
 | 当次权限/开播 | Android直连与早期WebVPN均有短样本，不能推广所有来源 |
-| 5分钟/完整课时与人工听音 | 2026-11-23 本人明确确认人工实际听音质量与完整课时播放在真机上验证通过，无需再次验证（汇总确认，未单列具体构建/网络/时长明细，见[验证记录](../STATUS.md#2026-11-23-录播-webvpn-回跳验收)） |
+| 5分钟/完整课时与人工听音 | 2026-11-23 本人明确确认人工实际听音质量与完整课时播放在真机上验证通过，无需再次验证（汇总确认，未单列具体构建/网络/时长明细，见[验证记录](../archive/STATUS_0.41_0.42.md#2026-11-23-录播-webvpn-回跳验收)） |
 | 跳转/倍速 | 旧模拟器暂停±10秒精确变化10000ms；其余边界、不同倍速听感/恢复仍需真实样本 |
 | 手势/全屏 | 4e2ba42包本人确认竖屏滑动、横屏显隐/抽屉/返回；横屏滑动未单独口述，不能用它证明后来滑块中央时间预览实机通过 |
 | 小窗 | 合成拖动/捏合/关闭恢复/水印避让通过；真实视频全部手势与组合未覆盖 |

@@ -1,6 +1,12 @@
 # 分层测试与排查入口
 
-更新：2026-12-20。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见[版本规范](VERSIONING.md#分支与ci分工)。
+更新：2026-12-30。统一入口为根目录`scripts/check.py`，纯选择规则在`scripts/check_plan.py`。已有业务计算与职责见[架构](ARCHITECTURE.md)，Android专项操作见[FLUTTER](FLUTTER.md)。本页描述已实现的本地检查调度，CI分流已复用同一计划/Runner，分支职责见[版本规范](VERSIONING.md#分支与ci分工)。
+
+## 巡检建议与验证证据
+
+- [Stitch Loop](STITCH_LOOP.md) 的发现和模型推断只提供排查线索。记录来源、分析基线、复现条件和反例。云端评分、建议消失、Agent 报告完成均不能代替对应模块检查、精确提交的 CI 或用户审核。
+- 子任务回传工作目录、基线、实际命令、退出码、样本范围和跳过项。Codex 在集成后的工作树复核差异并运行受影响检查。分别标注主机合成、模拟器、物理真机与本人授权的校方验证，不将真实学校会话放入 CI。
+- 性能结论须有可比条件和测量结果，标明构建模式、样本、指标与测量环境。Web 无障碍建议需映射到 Flutter 语义和 Android 实际操作，按[界面规范](../DESIGN.md#完成与复核)验收。外部服务不可用时保留待复核项，既有本地检查照常执行。
 
 ## 日常命令
 
@@ -98,7 +104,7 @@ if ($LASTEXITCODE) { throw '清单回读失败' }
 |---|---|
 | schedule-import | Java XLS、DOM 导航与覆盖检查、`schedule_import_test.dart` 的轮询取消、迟到下载及学期确认、课程模型、差异和存储恢复。登录回跳后再次点击另见 `settings_test.dart`。不操作 Android 设备或真实导出 |
 | classroom-import | 元数据/完整名称→全部来源分页→任务/整组保存；含API及DOM桥，自动跑开启直取专项 |
-| auth-recovery | 访问探测、认证等待、取消、迟到回调、录播与图书馆单次重登、短信接续及原生加载视图。教务 P1/P2 用 `teaching_consent_settings_test.dart`、`teaching_recovery_test.dart` 与 `campus_login_native_test.dart` 验证独立授权、精确用途、优先复用会话、前台主动连接单次恢复与登录后仅准备学期、旧快照失效、撤销及固定页预建/课表/通用登录/WebVPN 隔离。另用 `python -m unittest discover -s tests -p test_teaching_consent.py` 在主机 JDK 检查授权绑定和用途，随 tooling 执行。Android Keystore 与真实服务另验。 |
+| auth-recovery | 访问探测、认证等待、取消、迟到回调、录播与图书馆单次重登、保存队列与暂停确认、短信接续及原生加载视图。教务 P1/P2 用 `teaching_consent_settings_test.dart`、`teaching_recovery_test.dart` 与 `campus_login_native_test.dart` 验证独立授权、精确用途、优先复用会话、前台主动连接单次恢复与登录后仅准备学期、旧快照失效、撤销及固定页预建/课表/通用登录/WebVPN 隔离。另用 `python -m unittest discover -s tests -p test_teaching_consent.py` 在主机 JDK 检查授权绑定和用途，随 tooling 执行。Android Keystore 与真实服务另验。 |
 | playback-resume | 原生准备/移交→路由→续播选择/保存/清理及控制；仅Java传输/JS准备与Dart模拟，不实际解码或访问学校 |
 | storage-recovery | 原子暂存/提交/失败→课表备份→目录旧文件清理→进度/外观；仅合成临时文件 |
 
@@ -112,8 +118,8 @@ if ($LASTEXITCODE) { throw '清单回读失败' }
 - [选测脚本](../scripts/check_plan.py) 在生成计划时检查 `mobile/lib` 和 `mobile/test`。同库 `part` 合并后检查导入环，改动分片仍选中所属库的消费者。领域层可使用纯配置，禁止经导入或转导出依赖 Flutter、`dart:ui` 或其他本地层。检查在 `--dry-run` 和 CI 生成计划时同样生效。
 - 跨 `ui/` 子目录引用（指向 `common/` 除外）和直接引用 `*_test.dart` 的存量文件对分别见 `_UI_IMPORTS` 与 `_TEST_IMPORTS`。删除旧引用时同步移除对应例外。新增引用优先提取共享组件或测试助手，不能用当前工作树自动覆盖基线。运行 `python scripts/check.py --module tooling` 验证规则，Flutter 分析另行检查 Dart 语法与类型。
 - [构建输入清单](../scripts/flutter_sources.py) 按用途登记 Flutter 脚本、Android 播放器脚本及共享 Java 核心。新增时同步配置和测试映射。选测前核对维护源，不依赖生成副本。Flutter 脚本在 `flutter.assets` 下逐行列出，并在 `mobile/lib/config/` 用静态常量声明。Java/JS 改动额外扩展到 Dart 接口消费者。
-- 未知文件、共享配置、工具链/依赖锁及原生宿主保守回退全部宿主检查，输出原因；不靠文件名猜测可以跳过。新增/删除测试若未登记则报错要求维护映射。
-- `--changed` 按整个比较范围选测。只有 Markdown 改动时仅选 `docs`，无改动时输出空计划，两者仍检查注册表。`codex/**` 普通分支推送从与 `origin/main` 的共同祖先比较，最后一次提交只改文档也可能触发应用回归。全量任务见[分支与 CI 分工](VERSIONING.md#分支与ci分工)。
+- 未知文件、共享配置、工具链/依赖锁及原生宿主保守回退全部宿主检查，输出原因；不靠文件名猜测可以跳过。新增/删除测试若未登记则报错要求维护映射。Android 宿主源码按方法通道、原生媒体、R8 解析与更新验签分别输出对应 L3 补验提示，共享构建/压缩/锁文件仍保守提示全部 L3。发布候选可执行 `python scripts/check.py --changed --base v<上一公开版> --dry-run` 确认本版实际需要重跑的 L3 项。
+- `--changed` 按整个比较范围选测。只有 Markdown 及 `docs/showcase/*.svg|.png` 改动时仅选 `docs`，经 Git diff 确认为纯版本号递增的 `AndroidManifest.xml` 与 `mobile/pubspec.yaml` 仅选 `tooling` 并保留 L4 提醒（其余变更保守全量），无改动时输出空计划，上述场景均仍检查注册表。`codex/**` 普通分支推送从与 `origin/main` 的共同祖先比较，最后一次提交只改文档也可能触发应用回归；`main` push 仅含文档与展示图时只跑 `docs` 且不构建 APK。全量与双包任务见[分支与 CI 分工](VERSIONING.md#分支与ci分工)。
 - `--module`是开发者明确选择的集合，不自动补齐所有消费者；公共接口或跨模块变更优先用`--changed`查看影响，也可组合模块。
 
 ## 分层与触发条件
@@ -127,15 +133,24 @@ if ($LASTEXITCODE) { throw '清单回读失败' }
 | L4 发布/广泛集成 | --all全量宿主回归；另外核验正常包名的双包、R8、签名、版本、精确源码与摘要，详见版本规范 |
 | 手动学校/真机 | 官方认证、完整学期/课时、水印、跨天会话与真实性能，单独授权并记录证据，不进入CI |
 
-应用测试只使用合成数据；测试通过不代表学校链路或设备验收。保存凭据桥接另在无校园账密的隔离 Android 模拟器执行 `flutter test --no-pub integration_test/school_adapter_test.dart -d <设备>`，校验 Keystore 读写、拒绝无权请求以及禁网合成 WebView 表单提交。--all也不包含APK构建、安装、仪器测试、学校访问或预览截图。旧无参数命令也不自动增加这些动作。
+应用测试只使用合成数据。补登文件格式另有独立宿主检查，在仓库根目录运行以下命令。临时文件只含合成字节，覆盖旧记录、写后不一致、重新读盘、重复确认与更换凭据，不调用 Android Keystore。
+
+```powershell
+javac --release 17 -d build/p2-classes mobile/android/app/src/main/java/cn/bucm/campus_schedule/CredentialRecovery.java mobile/android/app/src/test/java/cn/bucm/campus_schedule/CredentialRecoveryTest.java
+java -cp build/p2-classes cn.bucm.campus_schedule.CredentialRecoveryTest
+```
+
+测试通过不代表学校链路或设备验收。保存凭据桥接另在无校园账密的隔离 Android 模拟器执行 `flutter test --no-pub integration_test/school_adapter_test.dart -d <设备>`，校验 Keystore 读写、跨业务暂停与确认、拒绝无权请求以及禁网合成 WebView 表单提交。--all也不包含APK构建、安装、仪器测试、学校访问或预览截图。旧无参数命令也不自动增加这些动作。
 
 在全新、仅供合成测试的模拟器上，可从 `mobile/` 执行 `flutter test --no-pub integration_test/school_adapter_test.dart -d <模拟器> --dart-define=ISOLATED_LOGOUT_TEST=true`。附加用例会连续两次调用退出通道，清除该安装的凭据、Cookie 和 WebStorage，不在有个人数据的安装上开启。默认检查还覆盖应用信息、WebView 准备、拒绝未知链接或客户端、拒绝无效图片和四个通道的未知方法回包。
 
 ## 可选合成预览与设备专项
 
+课程成绩等待态在 `mobile/` 运行 `flutter test --no-pub test/teaching_grade_page_test.dart`。检查独立页和底栏入口，区分准备学期与手动查询，覆盖全部学期、取消、返回结果及异常退出。窄屏大字下核对操作可达，减少动画时检查静态占位。共用查询视图变更时加跑考试、体测与教务恢复测试。合成数据不代表真实学校验收。
+
 预览：在mobile目录运行`flutter test --no-pub test/preview_capture_test.dart --dart-define=CAPTURE_PREVIEW=true`，需要该测试约定的本机字体，只生成合成图。不会用截图存在代替目检或真机体验。
 
-方法通道按[隔离模拟器要求](#分层与触发条件)执行。R8 XLS 使用 `connectedReleaseAndroidTest -PcampusReleaseParserTest=true` 隔离目标。`scripts/check_native_media.py` 运行 14 项原生媒体检查，覆盖录播、小窗 HLS 档位与合成直播起播、[状态同步](PLAYER.md#直播状态同步)、[多路直播容错](PLAYER.md#多路直播容错)和下播。完整参数、设备限制和隔离后重建正常包名规则见 [FLUTTER](FLUTTER.md#原生合成媒体检查)。
+方法通道按[隔离模拟器要求](#分层与触发条件)执行。R8 XLS 使用 `connectedReleaseAndroidTest -PcampusReleaseParserTest=true` 隔离目标。`scripts/check_native_media.py` 运行 16 项原生媒体检查，覆盖录播、小窗 HLS 档位与合成直播起播、[状态同步和校时退避](PLAYER.md#直播状态同步)、[多路直播容错](PLAYER.md#多路直播容错)和下播。完整参数、设备限制和隔离后重建正常包名规则见 [FLUTTER](FLUTTER.md#原生合成媒体检查)。
 
 液态玻璃底座：`flutter test --no-pub integration_test/liquid_glass_test.dart -d <指定模拟器>` 使用合成渐变背景，检查 Impeller 支持、两种尺寸/主题的采样方向与 Shader 相对普通滤镜的像素差异。测试应用直接构造公共组件，后续业务入口及物理真机性能另验。设备命令与宿主 Flutter 检查串行执行。
 
@@ -151,4 +166,4 @@ if ($LASTEXITCODE) { throw '清单回读失败' }
 
 按步骤顺序执行、遇错停止；子进程失败码传回调用方，后续步骤不继续执行，报告保持failed；人工中断返回130。控制台保留原测试输出，报告不收集通用logcat、认证数据或原始异常正文。测试报告与生成文件均不提交。
 
-Windows公共依赖与工程同盘；Flutter命令使用--no-pub，环境准备与检查分开。单次命令只调用一次静态分析，测试集合去重，默认/直取两种配置顺序执行；不要与构建或其他会刷新Flutter插件注册表的命令并发。CI工作分支/PR按变更，main/发布候选全量，双包预览独立受门禁控制；实际远端结果另记精确SHA。
+Windows公共依赖与工程同盘；Flutter命令使用--no-pub，环境准备与检查分开。单次命令只调用一次静态分析，测试集合去重，默认/直取两种配置顺序执行；不要与构建或其他会刷新Flutter插件注册表的命令并发。CI工作分支/PR按变更，`main` 纯文档跑 `docs`、代码改动跑全量且不默认编包，仅 `codex/release/*` 或显式 `preview` 跑双包预览；实际远端结果另记精确SHA。

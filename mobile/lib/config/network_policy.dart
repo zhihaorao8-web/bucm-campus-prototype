@@ -9,6 +9,8 @@ abstract final class SchoolEndpoints {
   static const vpn = 'https://webvpn.bucm.edu.cn/';
   static const classroomHost = 'qhz.bucm.edu.cn';
   static const classroom = 'https://$classroomHost/cc/';
+  static const classroomLiveCas =
+      'https://$casHost/cas/login?service=https%3A%2F%2F$classroomHost%2Fbd%2Fauth%2FauthLogin';
   static const teaching = 'https://jw.bucm.edu.cn/';
   static const teachingCasLogin =
       'https://cas.bucm.edu.cn/cas/login?service=https%3A%2F%2Fjw.bucm.edu.cn%2F';

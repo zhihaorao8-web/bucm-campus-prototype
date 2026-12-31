@@ -35,7 +35,10 @@ const sanitize = (value, ...secrets) => {
   }
   return out.replace(/\s+/g, ' ').trim().slice(0, 160);
 };
+// A manual redirect conceals its destination. After POST its outcome is unknown.
 const readJson = async response => {
+  if (response.type === 'opaqueredirect') return null;
+  if (response.status === 401) return {code: 300};
   if (!response.ok || !(response.headers.get('content-type') ?? '').includes('json')) {
     return null;
   }
@@ -110,6 +113,7 @@ try {
       signal: stop.signal,
     });
     const configBody = await readJson(configResp);
+    if (configBody?.code === 300) return result('login');
     const config = configBody && configBody.code === 0 ? parseConfig(configBody.data) : null;
     if (!config) return result('precheck_error');
 
@@ -138,9 +142,6 @@ try {
     redirect: 'manual',
     signal: stop.signal,
   });
-  if (userResp.type === 'opaqueredirect' || userResp.status === 401 || userResp.status === 403) {
-    return result('login');
-  }
   const userBody = await readJson(userResp);
   if (!userBody) return result('precheck_error');
   if (userBody.code === 300) return result('login');
@@ -177,9 +178,6 @@ try {
       method: 'GET', credentials: 'same-origin', headers,
       cache: 'no-store', redirect: 'manual', signal: stop.signal,
     });
-    if (listResponse.type === 'opaqueredirect' || [401, 403].includes(listResponse.status)) {
-      return result('login');
-    }
     const list = await readJson(listResponse);
     if (list?.code === 300) return result('login');
     if (list?.code !== 0 || !Array.isArray(list.data) ||
@@ -211,9 +209,7 @@ try {
       body: JSON.stringify({uuid}),
       cache: 'no-store', redirect: 'manual', signal: stop.signal,
     });
-    if (cancelResp.type === 'opaqueredirect' || [401, 403].includes(cancelResp.status)) {
-      return result('login');
-    }
+    if (cancelResp.status === 403) return result('rejected');
     const body = await readJson(cancelResp);
     if (body?.code === 300) return result('login');
     if (body?.code === 0) return result('ok', {bookingId: job.bookingId});
@@ -243,10 +239,7 @@ try {
     redirect: 'manual',
     signal: stop.signal,
   });
-  if (postResp.type === 'opaqueredirect' || postResp.status === 401 || postResp.status === 403) {
-    return result('login');
-  }
-  if (!postResp.ok) return result('uncertain');
+  if (postResp.status === 403) return result('rejected');
   const postBody = await readJson(postResp);
   if (!postBody) return result('uncertain');
   if (postBody.code === 300) return result('login');

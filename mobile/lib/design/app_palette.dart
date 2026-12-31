@@ -21,6 +21,55 @@ abstract final class AppPalette {
   static const outlineLight = Color(0x151C1E21);
   static const primaryContainerDark = Color(0xFF182D4D),
       primaryContainerLight = Color(0xFFEAF2FF);
+  // Status ramps: container, ink, outline, secondary ink.
+  static const infoLightRamp = (
+    Color(0xFFEAF2FF),
+    Color(0xFF143A67),
+    Color(0xFF39649A),
+    Color(0xFF37567A),
+  );
+  static const infoDarkRamp = (
+    Color(0xFF152A43),
+    Color(0xFFD8E8FF),
+    Color(0xFF8AB4EC),
+    Color(0xFFAAC5E9),
+  );
+  static const warningLightRamp = (
+    Color(0xFFFFF3DC),
+    Color(0xFF603800),
+    Color(0xFF8A5400),
+    Color(0xFF73501D),
+  );
+  static const warningDarkRamp = (
+    librarySeatPartialSurfaceDark,
+    Color(0xFFFFE3AD),
+    librarySeatPartialDark,
+    Color(0xFFE0C59A),
+  );
+  static const successLightRamp = (
+    librarySeatAvailableSurfaceLight,
+    Color(0xFF11472E),
+    success,
+    Color(0xFF365E4B),
+  );
+  static const successDarkRamp = (
+    librarySeatAvailableSurfaceDark,
+    Color(0xFFC1F5DB),
+    librarySeatAvailableDark,
+    Color(0xFFA2CEB8),
+  );
+  static const dangerLightRamp = (
+    Color(0xFFFDECEA),
+    Color(0xFF75151B),
+    Color(0xFFA82D37),
+    Color(0xFF85383D),
+  );
+  static const dangerDarkRamp = (
+    Color(0xFF391C21),
+    Color(0xFFFFDAD9),
+    Color(0xFFFF9AA2),
+    Color(0xFFECB6B9),
+  );
   static const success = Color(0xFF257A54);
   static const librarySeatPartialLight = Color(amberValue);
   static const librarySeatAvailableDark = Color(0xFF5EE0A8);

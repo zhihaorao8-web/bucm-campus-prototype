@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:campus_schedule/platform/campus_login_navigation.dart';
+import 'package:campus_schedule/platform/campus_native_login.dart';
+import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -118,6 +122,9 @@ class CampusLoginTestController extends PlatformInAppWebViewController {
   final loads = <String>[];
 
   @override
+  Future<WebHistory?> getCopyBackForwardList() async => null;
+
+  @override
   Future<void> setSettings({required InAppWebViewSettings settings}) async {}
 
   @override
@@ -158,5 +165,129 @@ class CampusLoginTestController extends PlatformInAppWebViewController {
         ? await executeAsync!(functionBody, arguments)
         : (execute?.call(functionBody) ?? ready);
     return CallAsyncJavaScriptResult(value: value);
+  }
+}
+
+class SyntheticRecovery {
+  final calls = <String>[];
+  bool _matchedReservation = false;
+  bool ready = true;
+  int submits = 0;
+  SyntheticRecovery(WidgetTester tester) {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (call) async {
+      calls.add(call.method);
+      switch (call.method) {
+        case 'hasReadySaved':
+          return ready;
+        case 'takeForRecovery':
+          if (!ready) return null;
+          ready = false;
+          _matchedReservation = false;
+          return {
+            'account': 'synthetic-user',
+            'password': 'synthetic-pass',
+            'reservation': 'synthetic-$submits',
+          };
+        case 'confirmRecovery':
+          // Confirmation can arrive during a route transition. Assert after
+          // pump completes, outside the binding's guarded async callback.
+          _matchedReservation =
+              call.arguments['reservation'] == 'synthetic-${submits - 1}';
+          ready = _matchedReservation;
+          return ready;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(CampusNativeLogin.channel, null),
+    );
+  }
+
+  Future<void> authenticate(
+    WidgetTester tester,
+    CampusLoginTestView view, {
+    bool library = false,
+    bool sms = false,
+    bool interrupt = false,
+  }) async {
+    final target = library
+        ? CampusLoginTarget.library
+        : CampusLoginTarget.classroom;
+    final before = submits;
+    var challenge = false;
+    var codes = 0;
+    view.controller.execute = (source) => source.contains('"action":"snapshot"')
+        ? jsonEncode({'state': view.controller.ready ? 'catalog' : 'loading'})
+        : source.contains('.click()') || view.controller.ready;
+    view.controller.executeAsync = (body, args) {
+      if (body.contains('/ic-web/seatMenu')) return view.controller.ready;
+      if (args['account'] != null) {
+        submits++;
+        if (sms) {
+          challenge = true;
+          view.visit('https://cas.bucm.edu.cn/cas/login');
+        }
+        return true;
+      }
+      if (args['code'] != null) {
+        codes++;
+        return true;
+      }
+      if (challenge) {
+        return {
+          'form': 'sms',
+          'error': 'none',
+          'maskedPhone': '138****0000',
+          'smsSent': true,
+        };
+      }
+      return {'form': 'password', 'error': 'none'};
+    };
+    view.visit(
+      'https://cas.bucm.edu.cn/cas/login?service=${Uri.encodeQueryComponent(target.entry)}',
+    );
+    for (var i = 0; i < 4; i++) {
+      await tester.pump();
+    }
+    expect(submits, before + 1);
+    expect(ready, isFalse);
+    if (interrupt) return;
+    if (sms) {
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.enterText(
+        find.byKey(const ValueKey('campus-sms-code-field')),
+        '101010',
+      );
+      await tester.tap(find.byKey(const ValueKey('campus-sms-submit')));
+      await tester.pump();
+      expect(codes, 1);
+      expect(ready, isFalse);
+    }
+    view.controller.ready = true;
+    if (library) {
+      view.visit('https://kjyy.bucm.edu.cn/?ticket=ST-synthetic-lib#/ic/home');
+    } else {
+      await tester.runAsync(() async {
+        final snapshot = Completer<void>();
+        final execute = view.controller.execute!;
+        view.controller.execute = (source) {
+          if (source.contains('"action":"snapshot"') && !snapshot.isCompleted) {
+            snapshot.complete();
+          }
+          return execute(source);
+        };
+        view.visit(
+          'https://qhz.bucm.edu.cn/coursePlatform/?ticket=ST-synthetic-cls#/courseCenter/index?firstMenuId=11',
+        );
+        await snapshot.future.timeout(const Duration(seconds: 2));
+      });
+    }
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(calls.where((m) => m == 'takeForRecovery'), hasLength(before + 1));
+    expect(calls.where((m) => m == 'confirmRecovery'), hasLength(before + 1));
+    expect(_matchedReservation, isTrue, reason: 'wrong recovery reservation');
+    expect(ready, isTrue);
   }
 }

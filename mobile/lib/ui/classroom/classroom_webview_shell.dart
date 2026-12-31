@@ -25,10 +25,19 @@ class ClassroomSchoolTab {
   bool advancing = false, navigationStopped = false;
   int entryHops = 0;
   Timer? loadTimer;
+  Timer? redirectTimer;
   int ccLoads = 0;
+  int loadCycles = 0;
   String? dedicatedTarget;
-  bool dedicatedRecovered = false, loadTimedOut = false;
+  bool dedicatedRecovered = false, loadTimedOut = false, gateFailed = false;
   bool readsStopped = false;
+
+  void cancelTimers() {
+    loadTimer?.cancel();
+    loadTimer = null;
+    redirectTimer?.cancel();
+    redirectTimer = null;
+  }
 }
 
 // Dispose only after the old platform widgets have detached.
@@ -37,7 +46,7 @@ void releaseClassroomTabs(
   ClassroomSessionCache cache,
 ) {
   for (final tab in removed) {
-    tab.loadTimer?.cancel();
+    tab.cancelTimers();
   }
   final handles = removed.map((tab) => tab.retained).toList();
   WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -71,6 +80,7 @@ class ClassroomWebViewShell extends StatelessWidget {
     this.courseCenterOnly = false,
     required this.webBack,
     required this.retryCurrent,
+    this.retryLabel = '继续导入',
     required this.closeWeb,
     required this.connect,
     required this.onWebViewCreated,
@@ -85,6 +95,7 @@ class ClassroomWebViewShell extends StatelessWidget {
     required this.onTrustFailure,
     required this.onDownloadBlocked,
     required this.onReceivedError,
+    this.onGateError,
   });
 
   final List<ClassroomSchoolTab> tabs;
@@ -96,6 +107,7 @@ class ClassroomWebViewShell extends StatelessWidget {
   final bool courseCenterOnly;
   final VoidCallback webBack;
   final VoidCallback retryCurrent;
+  final String retryLabel;
   final VoidCallback closeWeb;
   final ValueChanged<ClassroomAccess> connect;
   final Future<void> Function(ClassroomSchoolTab, InAppWebViewController)
@@ -117,6 +129,7 @@ class ClassroomWebViewShell extends StatelessWidget {
   final void Function(String) onDownloadBlocked;
   final void Function(ClassroomSchoolTab, WebResourceRequest, WebResourceError)
   onReceivedError;
+  final void Function(ClassroomSchoolTab, Object)? onGateError;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -149,7 +162,7 @@ class ClassroomWebViewShell extends StatelessWidget {
           ),
         if (!courseCenterOnly)
           IconButton(
-            tooltip: '继续导入',
+            tooltip: retryLabel,
             onPressed:
                 busy || tabs[active].purpose == ClassroomTabPurpose.playback
                 ? null
@@ -180,7 +193,7 @@ class ClassroomWebViewShell extends StatelessWidget {
             TextButton.icon(
               onPressed: retryCurrent,
               icon: const AppIcon(AppIcons.refresh),
-              label: const Text('继续导入'),
+              label: Text(retryLabel),
             ),
           Expanded(
             child: Stack(
@@ -191,6 +204,17 @@ class ClassroomWebViewShell extends StatelessWidget {
                     child: Offstage(
                       offstage: tabs[active] != tab,
                       child: RestrictedWebViewGate(
+                        errorBuilder: (_, error) {
+                          if (onGateError != null && !tab.gateFailed) {
+                            tab.gateFailed = true;
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              onGateError!(tab, error);
+                            });
+                          }
+                          return const Center(
+                            child: Text('学校网页组件初始化失败，请返回重试。'),
+                          );
+                        },
                         builder: (_) => InAppWebView(
                           keepAlive: tab.retained,
                           windowId: tab.windowId,

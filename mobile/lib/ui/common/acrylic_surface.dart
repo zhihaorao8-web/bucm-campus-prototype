@@ -1,3 +1,4 @@
+import '../../design/app_shape.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,7 +42,7 @@ class AcrylicSurface extends ConsumerWidget {
     final opaque = policy.opaque;
     final useLiquidGlass = liquidGlass && policy.liquidGlass;
     final borderRadius = BorderRadius.circular(radius);
-    final surfaceDecoration = BoxDecoration(
+    final box = BoxDecoration(
       color: opaque ? colors.surfaceContainer : null,
       gradient: opaque
           ? null
@@ -58,20 +59,28 @@ class AcrylicSurface extends ConsumerWidget {
             : Colors.white.withValues(alpha: dark ? .15 : .80),
       ),
     );
+    final shadows = opaque
+        ? null
+        : [
+            BoxShadow(
+              color: (dark ? Colors.black : AppSurface.focusShadowLight)
+                  .withValues(alpha: dark ? .04 : .045),
+              blurRadius: 20,
+              offset: const Offset(0, 6),
+            ),
+          ];
+    // Keep shader and fallback outlines identical even during suspension.
+    final surfaceDecoration = liquidGlass
+        ? box
+        : ShapeDecoration(
+            shape: AppShape.rounded(radius, side: box.border!.top),
+            color: box.color,
+            gradient: box.gradient,
+          );
     return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: borderRadius,
-        boxShadow: opaque
-            ? null
-            : [
-                BoxShadow(
-                  color: (dark ? Colors.black : AppSurface.focusShadowLight)
-                      .withValues(alpha: dark ? .04 : .045),
-                  blurRadius: 20,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-      ),
+      decoration: liquidGlass
+          ? BoxDecoration(borderRadius: borderRadius, boxShadow: shadows)
+          : ShapeDecoration(shape: AppShape.rounded(radius), shadows: shadows),
       child: useLiquidGlass
           ? Stack(
               fit: StackFit.passthrough,
@@ -100,8 +109,9 @@ class AcrylicSurface extends ConsumerWidget {
                   Positioned.fill(
                     child: IgnorePointer(
                       child: ExcludeSemantics(
-                        child: ClipRRect(
-                          borderRadius: borderRadius,
+                        child: AppShape.clip(
+                          radius: radius,
+                          continuous: !liquidGlass,
                           child: BackdropFilter(
                             key: blurKey,
                             enabled: !opaque && !suspended,

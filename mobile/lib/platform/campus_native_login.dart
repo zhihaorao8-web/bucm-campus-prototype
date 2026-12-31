@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import '../config/network_policy.dart';
 import '../config/runtime_config.dart';
 import 'campus_login_navigation.dart';
+import 'session_epoch_guard.dart';
 
 /// Opt-in campus login credential pair whose string form never exposes values.
 class CampusCredentials {
@@ -56,6 +58,27 @@ typedef TeachingQueryRecovery = ({
   TeachingQueryPurpose purpose,
   TeachingRecoveryConsent consent,
 });
+
+/// Identifies one already paused record. Contains no school credentials.
+final class CampusRecoveryPermit {
+  CampusRecoveryPermit._(
+    this._reservation,
+    this._revision,
+    this._session,
+    this._teachingConsent,
+  );
+
+  final String _reservation;
+  final int _revision;
+  final int _session;
+  final TeachingRecoveryConsent? _teachingConsent;
+  bool _used = false;
+
+  bool get _current =>
+      _revision == CampusNativeLogin.revision &&
+      schoolSessionEpoch.isCurrent(_session) &&
+      (_teachingConsent?.authorized ?? true);
+}
 
 enum CampusQrState { loading, ready, expired }
 
@@ -129,6 +152,8 @@ class CampusNativeLogin {
   ];
   static int _revision = 0;
   static int _teachingEpoch = 0;
+  static bool _mutationUnconfirmed = false;
+  static bool _taking = false;
   static final _changes = ValueNotifier<int>(0);
   static Future<void>? _tail;
 
@@ -137,29 +162,63 @@ class CampusNativeLogin {
 
   static Future<T> _enqueue<T>(Future<T> Function() action) {
     final previous = _tail;
+    // A synchronous route exit can enqueue more work from a navigator
+    // observer. Publish this turn before invoking any user callback.
+    final marker = Completer<void>();
+    _tail = marker.future;
     final operation = previous == null
         ? Future<T>.sync(action)
         : previous.then((_) => action());
-    late final Future<void> marker;
-    marker = operation.then<void>((_) {}, onError: (_) {}).whenComplete(() {
-      if (identical(_tail, marker)) {
+    void finish() {
+      if (identical(_tail, marker.future)) {
         _tail = null;
       }
-    });
-    _tail = marker;
+      marker.complete();
+    }
+
+    operation.then<void>((_) => finish(), onError: (Object _) => finish());
     return operation;
   }
 
-  static Future<bool> save(CampusCredentials credentials, {int? revision}) {
-    final expected = revision ?? _revision;
-    if (expected == _revision) _teachingEpoch++;
+  static Future<bool> save(
+    CampusCredentials credentials, {
+    int? revision,
+    bool Function()? canStart,
+  }) {
+    if (revision != null && revision != _revision) return Future.value(false);
+    // Invalidate an earlier read immediately, even if this replacement is
+    // still waiting behind that read in the native queue.
+    _teachingEpoch++;
+    final expected = ++_revision;
+    final session = schoolSessionEpoch.capture();
+    bool current() =>
+        expected == _revision && schoolSessionEpoch.isCurrent(session);
+
     return _enqueue(() async {
-      if (expected != _revision) return false;
-      await channel.invokeMethod<void>('save', {
-        'account': credentials.account,
-        'password': credentials.password,
-      });
-      if (expected != _revision) return false;
+      if (!current()) return false;
+      // Checked once its turn arrives, before marking an unconfirmed mutation
+      // or dispatching native work. A dispatched save cannot be withdrawn.
+      if (canStart != null && !canStart()) return false;
+      final wasUnconfirmed = _mutationUnconfirmed;
+      _mutationUnconfirmed = true;
+      try {
+        await channel.invokeMethod<void>('save', {
+          'account': credentials.account,
+          'password': credentials.password,
+        });
+      } on PlatformException catch (error) {
+        if (error.code != 'CREDENTIAL_STALE') rethrow;
+        if (!current()) return false;
+        if (error.details == 'notStarted') {
+          _mutationUnconfirmed = wasUnconfirmed;
+          return false;
+        }
+        // A stale foreground alone says nothing about storage. Only an
+        // exact read-back of this save is equivalent to ordinary success.
+        if (error.details != 'verified') rethrow;
+      }
+      if (!current()) return false;
+      _mutationUnconfirmed = false;
       _changes.value++;
       return true;
     });
@@ -178,9 +237,15 @@ class CampusNativeLogin {
     _teachingEpoch++;
     // Listeners can enqueue hasSaved synchronously. It must read after clear,
     // including when the native operation only partially succeeds.
-    final clearing = _enqueue(action);
+    final clearing = _enqueue(() async {
+      _mutationUnconfirmed = true;
+      await action();
+      _mutationUnconfirmed = false;
+    });
     _changes.value++;
-    return clearing;
+    // Bound the caller's wait, never the queue marker. A late native save
+    // must still finish before the requested clear runs.
+    return clearing.timeout(CampusLoginPolicy.pageTimeout);
   }
 
   static Future<bool> hasSaved() {
@@ -190,7 +255,7 @@ class CampusNativeLogin {
       final result = await channel.invokeMethod<bool>('hasSaved');
       if (result == null) throw const FormatException();
       return expected == _revision && result;
-    });
+    }).timeout(CampusLoginPolicy.pageTimeout);
   }
 
   static Future<TeachingRecoveryConsent> teachingConsent() {
@@ -245,7 +310,9 @@ class CampusNativeLogin {
     final epoch = _teachingEpoch;
     try {
       final data = await channel
-          .invokeMapMethod<Object?, Object?>('teachingConsent')
+          .invokeMapMethod<Object?, Object?>('teachingConsent', {
+            'requireReady': true,
+          })
           .timeout(CampusLoginPolicy.asyncReadinessTimeout);
       final saved = data?['hasSaved'];
       final enabled = data?['enabled'];
@@ -276,9 +343,49 @@ class CampusNativeLogin {
     final expected = _revision;
     try {
       final saved = await channel
-          .invokeMethod<bool>('hasSaved')
+          .invokeMethod<bool>('hasReadySaved')
           .timeout(CampusLoginPolicy.asyncReadinessTimeout);
       return saved == true && expected == _revision;
+    } on Exception {
+      return false;
+    }
+  }
+
+  /// Only the page owning this attempt can attest to its matching service
+  /// return, completed challenges and successful exit. The exit callback runs
+  /// synchronously at most once when the queue reaches this attempt.
+  /// A failed or cancelled exit leaves the reservation paused.
+  static Future<bool> confirmRecovery(
+    CampusRecoveryPermit permit, {
+    required bool Function() commitExit,
+  }) => _finishReservation(permit, commitExit: commitExit);
+
+  static Future<bool> _finishReservation(
+    CampusRecoveryPermit permit, {
+    bool Function()? commitExit,
+  }) async {
+    if (permit._used || !permit._current) return false;
+    permit._used = true;
+    try {
+      return await _enqueue(() async {
+        if (!permit._current || _mutationUnconfirmed) return false;
+        if (commitExit != null) {
+          try {
+            if (!commitExit()) return false;
+          } catch (_) {
+            return false;
+          }
+          // Route observers may synchronously clear or replace credentials.
+          if (!permit._current || _mutationUnconfirmed) return false;
+        }
+        final method = commitExit == null
+            ? 'releaseUnsubmitted'
+            : 'confirmRecovery';
+        final ok = await channel
+            .invokeMethod<bool>(method, {'reservation': permit._reservation})
+            .timeout(CampusLoginPolicy.asyncReadinessTimeout);
+        return ok == true && permit._current;
+      });
     } on Exception {
       return false;
     }
@@ -290,6 +397,8 @@ class CampusNativeLogin {
     required CampusLoginTarget target,
     TeachingQueryRecovery? teachingQuery,
     required bool Function() isCurrent,
+    bool Function()? canReleaseUnsubmitted,
+    void Function(CampusRecoveryPermit permit)? onReserved,
     required void Function(String service) beforeSubmit,
   }) async {
     const unavailable = CampusRecoverySubmission.unavailable;
@@ -304,13 +413,21 @@ class CampusNativeLogin {
         (teachingQuery == null || teachingQuery.consent.authorized) &&
         isCurrent();
     final service = serviceFor(address, target);
-    if (service == null || !eligible()) return unavailable;
+    if (service == null || !eligible() || _taking) return unavailable;
 
     final expected = _revision;
+    final session = schoolSessionEpoch.capture();
+    var expired = false;
+    bool current() =>
+        !expired &&
+        expected == _revision &&
+        schoolSessionEpoch.isCurrent(session) &&
+        eligible();
     Map<Object?, Object?>? saved;
+    _taking = true;
     try {
       saved = await _enqueue(() {
-        if (expected != _revision || !eligible()) {
+        if (!current() || _mutationUnconfirmed) {
           return Future<Map<Object?, Object?>?>.value();
         }
         return channel
@@ -325,19 +442,35 @@ class CampusNativeLogin {
             .timeout(CampusLoginPolicy.asyncReadinessTimeout);
       }).timeout(CampusLoginPolicy.asyncReadinessTimeout);
     } on Exception {
+      expired = true;
       return unavailable;
+    } finally {
+      _taking = false;
     }
     final account = saved?['account'];
     final password = saved?['password'];
+    final reservation = saved?['reservation'];
+    if (reservation is! String || reservation.isEmpty) return unavailable;
+    final permit = CampusRecoveryPermit._(
+      reservation,
+      expected,
+      session,
+      teachingQuery?.consent,
+    );
     if (account is! String ||
         account.trim().isEmpty ||
         password is! String ||
         password.isEmpty ||
-        expected != _revision ||
-        !eligible()) {
+        !current()) {
+      // A failed document load while the store was busy is known not to
+      // have invoked JS. Cancellation and backgrounding are not such proof.
+      if (permit._current && canReleaseUnsubmitted?.call() == true) {
+        await _finishReservation(permit);
+      }
       return unavailable;
     }
 
+    onReserved?.call(permit);
     beforeSubmit(service);
     try {
       final sent = await perform(

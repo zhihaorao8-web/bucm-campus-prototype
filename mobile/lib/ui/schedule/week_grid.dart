@@ -221,7 +221,8 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
     final count = settings.showWeekend ? 7 : 5;
     final scale = MediaQuery.textScalerOf(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final glass = AppVisualPolicy.of(context, settings).translucent;
+    final policy = AppVisualPolicy.of(context, settings);
+    final glass = policy.translucent;
     final lineHeight = scale.scale(12) * 1.25;
     // One subscription for every recording badge instead of one per cell.
     final badgeKeys = widget.showRecordingBadges && widget.hasRecordings == null
@@ -287,15 +288,23 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
                             final date = calendarAdd(widget.monday, day);
                             final current =
                                 calendarDays(date, widget.today) == 0;
+                            final selectDay = widget.onSelectDay;
+                            final interactive = selectDay != null;
+                            final openDay = interactive
+                                ? () => selectDay(day + 1)
+                                : null;
+                            final dateLabel =
+                                '周${weekdays[day]}，${shortDate(date)}';
                             return Semantics(
-                              label:
-                                  '周${weekdays[day]}，${shortDate(date)}，查看日课表',
-                              button: widget.onSelectDay != null,
+                              label: interactive
+                                  ? '$dateLabel，查看日课表'
+                                  : dateLabel,
+                              button: interactive,
+                              excludeSemantics: true,
+                              onTap: openDay,
                               child: InkWell(
                                 key: ValueKey('week-day-$day'),
-                                onTap: widget.onSelectDay == null
-                                    ? null
-                                    : () => widget.onSelectDay!(day + 1),
+                                onTap: openDay,
                                 child: Center(
                                   child: FittedBox(
                                     fit: BoxFit.scaleDown,
@@ -326,7 +335,17 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
                                             shape: BoxShape.circle,
                                             color: current
                                                 ? colors.primary
+                                                : interactive
+                                                ? colors.secondaryContainer
                                                 : Colors.transparent,
+                                            border:
+                                                interactive &&
+                                                    !current &&
+                                                    policy.highContrast
+                                                ? Border.all(
+                                                    color: colors.outline,
+                                                  )
+                                                : null,
                                           ),
                                           child: Text(
                                             '${date.day}',
@@ -337,6 +356,8 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
                                                   : FontWeight.w400,
                                               color: current
                                                   ? colors.onPrimary
+                                                  : interactive
+                                                  ? colors.onSecondaryContainer
                                                   : colors.onSurfaceVariant,
                                               fontFeatures: tabularTime,
                                             ),

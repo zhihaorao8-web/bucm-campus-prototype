@@ -11,7 +11,9 @@ MODULES = ('docs', 'schedule', 'storage', 'classroom', 'player', 'ui', 'adapter'
 FLUTTER_TESTS = {
     'update': ('update_manifest', 'app_update_controller', 'update_download', 'update_install'),
     'adapter': ('schedule', 'classroom_policy', 'library_seat_navigation', 'library_seat_queries',
-                'campus_login_contract', 'campus_login_native', 'teaching_exam_session', 'teaching_grade_session',
+                'library_seat_reuse',
+                'campus_login_contract', 'campus_login_native', 'campus_login_save_queue',
+                'teaching_exam_session', 'teaching_grade_session',
                 'teaching_fitness_session', 'restricted_webview'),
     'schedule': ('schedule', 'schedule_import', 'schedule_difference', 'schedule_freshness', 'schedule_search',
                  'today_focus', 'week_grid', 'week_stack', 'weekday_tabs', 'course_colors'),
@@ -29,8 +31,9 @@ FLUTTER_TESTS = {
     'player': ('classroom_preparation', 'classroom_player', 'classroom_player_route', 'classroom_controls',
                'classroom_fullscreen', 'classroom_seek_surface', 'classroom_slider_preview',
                'classroom_small_window', 'classroom_playback_progress', 'classroom_live_player'),
-    'ui': ('ui', 'settings', 'app_update_ui', 'appearance', 'quiet_design', 'liquid_glass', 'wcag_contrast',
-           'atmosphere', 'artistic_title',
+    'ui': ('ui', 'settings', 'app_update_ui', 'appearance', 'quiet_design', 'adaptive_top_bar',
+           'app_common_components', 'app_header_layout', 'app_semantic_colors',
+           'liquid_glass', 'wcag_contrast', 'atmosphere', 'artistic_title',
            'app_icons', 'navigation_motion', 'schedule_motion', 'course_interaction',
            'classroom_ui_polish', 'quote_service', 'library_seat_queries', 'campus_login_forms',
            'campus_login_native', 'school_loading_view', 'teaching_exam_page', 'teaching_grade_page',
@@ -52,7 +55,7 @@ DEBUG_FLOWS = {
         'host': ('classroom',), 'tests': ('classroom_access', 'classroom_read_progress',
             'classroom_connection', 'classroom_recovery_page', 'classroom_coordinator', 'classroom_api_reader',
             'classroom_name_merge', 'classroom_preparation', 'campus_login_contract', 'campus_login_native',
-            'school_loading_view', 'teaching_consent_settings', 'teaching_recovery'),
+            'campus_login_save_queue', 'school_loading_view', 'teaching_consent_settings', 'teaching_recovery'),
         'direct': True,
     },
     'playback-resume': {
@@ -81,10 +84,55 @@ NODE_TESTS = {
     'player': ('classroom-player-test',),
 }
 # These changes also require explicit Android verification; host checks cannot satisfy it.
+L3_CHANNEL = 'L3: Android school method channel (integration_test/school_adapter_test.dart).'
+L3_XLS = 'L3: isolated release XLS validation (connectedReleaseAndroidTest -PcampusReleaseParserTest=true).'
+L3_MEDIA = 'L3: isolated synthetic media validation (scripts/check_native_media.py).'
+L3_UPDATE = 'L3: verify Android update signature bridge on device before enabling checks.'
+L4_APK = 'L4: review normal-package APK/build/signing requirements; this runner never builds or installs APKs.'
 DEVICE_NOTES = {
-    'adapter': 'L3: Android school method channel; parser/dependency/R8 changes also need isolated release XLS validation.',
-    'player': 'L3: native playback/transport changes need isolated synthetic media validation.',
+    'adapter': (L3_CHANNEL, L3_XLS),
+    'player': (L3_MEDIA,),
 }
+_ANDROID_APP_JAVA = 'mobile/android/app/src/main/java/cn/bucm/campus_schedule/'
+_ANDROID_CHANNEL_FILES = {
+    _ANDROID_APP_JAVA + name for name in (
+        'AppChannel.java', 'CampusCredentialStore.java', 'CampusLoginActions.java',
+        'CredentialChannel.java', 'CredentialRecovery.java', 'LoginActionsChannel.java',
+        'MainActivity.java', 'SchoolChannel.java', 'TeachingConsent.java',
+        'WebViewPreparation.java',
+    )
+} | {
+    'mobile/android/app/src/test/java/cn/bucm/campus_schedule/CredentialRecoveryTest.java',
+    'mobile/integration_test/school_adapter_test.dart',
+}
+_ANDROID_MEDIA_FILES = {
+    _ANDROID_APP_JAVA + name for name in (
+        'ClassroomDataSource.java', 'ClassroomLiveUpdates.java',
+        'ClassroomPlayback.java', 'ClassroomPlayerGroup.java',
+    )
+}
+
+
+def is_doc_asset(path):
+    """Documentation Markdown and showcase visuals that never enter Android builds."""
+    return path.endswith('.md') or (
+        path.startswith('docs/showcase/') and path.endswith(('.svg', '.png'))
+    )
+
+
+def _android_manual_notes(path):
+    if path in _ANDROID_CHANNEL_FILES:
+        return (L3_CHANNEL,)
+    if path in _ANDROID_MEDIA_FILES or path.startswith('mobile/android/app/src/mediaTest/'):
+        return (L3_MEDIA,)
+    if path.startswith('mobile/android/app/src/androidTest/'):
+        return (L3_XLS,)
+    if path.startswith(_ANDROID_APP_JAVA + 'update/') or path == _ANDROID_APP_JAVA + 'UpdateInstaller.java':
+        return (L3_UPDATE,)
+    if (path.startswith(('mobile/android/', 'mobile/integration_test/'))
+            or path in ('dependencies.lock.json', 'AndroidManifest.xml', 'mobile/pubspec.yaml', 'mobile/pubspec.lock')):
+        return (L3_CHANNEL, L3_XLS, L3_MEDIA, L4_APK)
+    return ()
 
 
 def flutter_files(modules):
@@ -313,12 +361,13 @@ class Plan:
     required_manual: list[str] = field(default_factory=list)
 
 
-def make_plan(root, modules=(), changed=None, legacy=False, direct=False, all_checks=False):
+def make_plan(root, modules=(), changed=None, legacy=False, direct=False, all_checks=False, version_only=()):
     validate_inventory(root)
     graph = dart_dependencies(root)
     selected = set(modules)
     reasons, manual = [], set()
     impacted = set()
+    version_only = set(version_only)
     if legacy:
         selected |= {'schedule', 'adapter', 'classroom', 'player'}
     if all_checks:
@@ -326,8 +375,12 @@ def make_plan(root, modules=(), changed=None, legacy=False, direct=False, all_ch
     if changed is not None:
         impacted = affected_tests(graph, changed)
         for path in changed:
-            if path.endswith('.md'):
+            if is_doc_asset(path):
                 selected.add('docs')
+            elif path in ('AndroidManifest.xml', 'mobile/pubspec.yaml') and path in version_only:
+                selected.add('tooling')
+                reasons.append(f'Version-only bump: {path}; L3 device checks follow code changes since previous release')
+                manual.add(L4_APK)
             elif path in ('scripts/generate_update_manifest.py', 'scripts/SignUpdate.java',
                           'scripts/update_key.ps1',
                           'scripts/check_update_mirror.py', 'scripts/VerifyUpdate.java',
@@ -336,7 +389,7 @@ def make_plan(root, modules=(), changed=None, legacy=False, direct=False, all_ch
                           'mobile/android/app/src/main/java/cn/bucm/campus_schedule/update/UpdateManifestVerifier.java'):
                 selected.add('update')
                 if path.startswith('mobile/android/'):
-                    manual.add('L3: verify Android update signature bridge on device before enabling checks.')
+                    manual.add(L3_UPDATE)
             elif path.startswith(('mobile/lib/', 'mobile/test/')) and path.endswith('.dart'):
                 if path in graph and (path in impacted or affected_tests(graph, {path})):
                     # Dart imports determine the tests; broad module presets are unnecessary here.
@@ -349,7 +402,7 @@ def make_plan(root, modules=(), changed=None, legacy=False, direct=False, all_ch
                   and Path(path).stem in SHARED_JAVA):
                 module = SHARED_JAVA[Path(path).stem]
                 selected.add(module)
-                manual.add(DEVICE_NOTES[module])
+                manual.update(DEVICE_NOTES[module])
             elif path.startswith('assets/') and path.endswith(('.js', '.cjs')):
                 name = path.removeprefix('assets/')
                 module = FLUTTER_SCRIPTS.get(name) or ANDROID_SCRIPTS.get(name)
@@ -361,9 +414,7 @@ def make_plan(root, modules=(), changed=None, legacy=False, direct=False, all_ch
             else:
                 selected.update(MODULES)
                 reasons.append(f'Unknown/shared configuration: {path}; select all host checks')
-                if path.startswith(('mobile/android/', 'mobile/integration_test/')) or path in ('dependencies.lock.json', 'AndroidManifest.xml', 'mobile/pubspec.yaml', 'mobile/pubspec.lock'):
-                    manual.update(DEVICE_NOTES.values())
-                    manual.add('L4: review normal-package APK/build/signing requirements; this runner never builds or installs APKs.')
+                manual.update(_android_manual_notes(path))
         # Host adapters are outside the Dart import graph; include their consumers.
         if 'adapter' in selected:
             impacted |= affected_tests(graph, {'mobile/lib/platform/school_adapter.dart'})

@@ -41,6 +41,7 @@ import 'classroom_player_page.dart';
 import 'classroom_player_route.dart';
 import 'classroom_webview_shell.dart';
 import '../common/course_information_sheet.dart';
+import '../common/app_controls.dart';
 
 part 'classroom_document_reader.dart';
 part 'classroom_webview_events.dart';
@@ -125,7 +126,9 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
   bool automaticEntry = true, automaticPath = false;
   int timelinePage = 1, lessonPage = 1;
   late final readProgress = connection.readProgress;
-  bool foreground = true;
+  bool _resumed = true;
+  bool _popped = false;
+  bool get foreground => _resumed && !_popped;
   final cache = ClassroomSessionCache.shared;
   late int cacheRevision;
   late final ClassroomLibrary library =
@@ -177,7 +180,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    foreground =
+    _resumed =
         WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     scroll.addListener(() {
@@ -274,44 +277,50 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       await connect();
       return;
     }
+    final tab = ClassroomSchoolTab(
+      purpose: ClassroomTabPurpose.browse,
+      retained: workspace.view,
+    )..dedicatedTarget = dedicatedClassroomEntry(workspace.entry);
     setState(() {
       entry = workspace.entry;
       active = recordTab = catalogTab = 0;
       selected = null;
       needsCatalog = true;
       busy = true;
-      loading = false;
+      loading = true;
       connectionPhase = ClassroomConnectionPhase.reading;
       showWeb = true;
-      tabs.add(
-        ClassroomSchoolTab(
-          purpose: ClassroomTabPurpose.browse,
-          retained: workspace.view,
-        ),
-      );
+      tabs.add(tab);
       message = '正在读取学校课程目录…';
     });
+    if (mounted && foreground && tabs.isNotEmpty && tabs[active] == tab) {
+      armPageLoadTimeout(tab);
+    }
   }
 
   Future<void> nextImport(ClassroomSchoolTab tab) async {
     if (!mounted || !tabs.contains(tab)) return;
     collection.reset();
     if (!bulk) {
+      tab.cancelTimers();
       // Late SPA notifications must not start another import of the same group.
       connection.cancelPoll();
       tab.readsStopped = true;
       setState(() {
         recordings = archive!.pages.first;
         selected = recordings!.course;
-        busy = showWeb = manualWeb = false;
+        busy = loading = showWeb = manualWeb = false;
         connectionPhase = ClassroomConnectionPhase.updated;
         message = null;
       });
       return;
     }
     if (!queue.advance()) {
+      tab.cancelTimers();
+      tab.readsStopped = true;
       setState(() {
         busy = false;
+        loading = false;
         showWeb = false;
         manualWeb = false;
         message = null;
@@ -437,10 +446,19 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       setState(() {
         busy = false;
         fetchedAt = null;
-        connectionPhase = error.state == 'forbidden'
-            ? ClassroomConnectionPhase.forbidden
-            : ClassroomConnectionPhase.failed;
-        message = '学校录播目录未能完整读取，原目录保留。请重新连接后重试。';
+        connectionPhase = switch (error.state) {
+          'forbidden' => ClassroomConnectionPhase.forbidden,
+          'serviceUnavailable' ||
+          'unavailable' => ClassroomConnectionPhase.unavailable,
+          _ => ClassroomConnectionPhase.failed,
+        };
+        message = switch (error.state) {
+          'forbidden' => '学校提示当前账号没有查看权限，原目录保留。请确认权限或打开学校页面查看。',
+          'timeout' => '读取学校录播目录超时，原目录保留。请稍后重试。',
+          'serviceUnavailable' || 'unavailable' => '学校服务暂时无法连接，原目录保留。请稍后重试。',
+          'unknown' => '学校返回了未识别的页面内容，原目录保留。请重试连接或打开学校页面查看。',
+          _ => '学校录播目录未能完整读取，原目录保留。请重新连接后重试。',
+        };
         if (bulk) {
           importProgress.update(importIndex, ImportTaskStatus.failed, message);
         }
@@ -563,7 +581,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       ?..removeListener(_liveChanged)
       ..dispose();
     for (final tab in tabs) {
-      tab.loadTimer?.cancel();
+      tab.cancelTimers();
     }
     courseController.dispose();
     final index = recordTab;
@@ -623,7 +641,11 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       // still open the fixed official HTTPS entry with normal TLS validation.
       await connect(ClassroomAccess.vpn, true);
     } else {
+      final tab = tabs[active];
       setState(() => manualWeb = authVisible = showWeb = true);
+      if (loading && !tab.loadTimedOut && tab.loadTimer == null) {
+        armPageLoadTimeout(tab);
+      }
     }
   }
 
@@ -631,6 +653,18 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     ClassroomAccess mode = ClassroomAccess.automatic,
     bool revealWeb = false,
   ]) => _connect(mode, revealWeb);
+
+  int? _accessProbeTicket;
+
+  void _pauseProbe(int ticket) {
+    if (_accessProbeTicket != ticket ||
+        tabs.isNotEmpty ||
+        connectionPhase != ClassroomConnectionPhase.connecting) {
+      return;
+    }
+    _accessProbeTicket = null;
+    stopPlaybackRecovery(ClassroomConnectionPhase.paused, '连接已中断，请重试连接。');
+  }
 
   Future<void> _connect(
     ClassroomAccess mode,
@@ -660,8 +694,15 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       connectionPhase = ClassroomConnectionPhase.connecting;
       message = '正在检查学校服务访问路径…';
     });
+    _accessProbeTicket = ticket;
     final decision = await connection.select(mode, ticket: ticket);
-    if (!mounted || decision == null || ticket != generation) return;
+    if (!mounted || _accessProbeTicket != ticket) return;
+    if (decision == null || ticket != generation || !foreground) {
+      _pauseProbe(ticket);
+      return;
+    }
+    _accessProbeTicket = null;
+    ClassroomSchoolTab? createdTab;
     setState(() {
       tabs.clearTabs(cache);
       catalog = null;
@@ -675,7 +716,6 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
           decision.mode == ClassroomAccess.direct;
       entry = switch ((mode, decision.mode)) {
         _ when liveCourseCenter => SchoolEndpoints.classroomCourses,
-        (ClassroomAccess.automatic, ClassroomAccess.direct) => classroomProbe,
         (ClassroomAccess.direct, _) when pending?.loginAttempted == true =>
           SchoolEndpoints.classroomCourses,
         _ => decision.url,
@@ -687,9 +727,20 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       busy = showWeb && !liveCourseCenter;
       loading = showWeb;
       if (showWeb) {
-        tabs.add(ClassroomSchoolTab(purpose: ClassroomTabPurpose.browse));
+        createdTab = ClassroomSchoolTab(purpose: ClassroomTabPurpose.browse)
+          ..dedicatedTarget = liveCourseCenter
+              ? null
+              : dedicatedClassroomEntry(entry!);
+        tabs.add(createdTab!);
       }
     });
+    if (createdTab != null &&
+        mounted &&
+        foreground &&
+        tabs.isNotEmpty &&
+        tabs[active] == createdTab) {
+      armPageLoadTimeout(createdTab!);
+    }
   }
 
   Future<bool> fallbackToVpn() async {
@@ -708,6 +759,8 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     ClassroomSchoolTab tab, {
     bool stayOnService = false,
   }) {
+    // Never combine pages from opposite sides of an authentication break.
+    collection.clearPages();
     final hasPendingPlayback = pending != null;
     if (hasPendingPlayback && !stayOnService) {
       unawaited(recoverQueuedPlayback());
@@ -718,6 +771,11 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       connection.advance();
       TestDiagnostics.shared.record(TestEvent.authenticationNeeded);
     }
+    tab.cancelTimers();
+    tab.ccLoads = 0;
+    tab.loadCycles = 0;
+    tab.dedicatedTarget = null;
+    tab.advancing = false;
     authVisible = true;
     fetchedAt = null;
     freshReadPending = false;
@@ -726,9 +784,9 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       // Authentication is evidence that the selected route is reachable.
       // Keep that route while the user signs in; it is not a VPN fallback.
       automaticPath = false;
-      recordings = null;
+      recordings = archive?.pages.first;
       catalog = null;
-      selected = null;
+      selected = recordings?.course;
       rememberedAttempted = false;
       tab.purpose = ClassroomTabPurpose.browse;
       tab.routed = false;
@@ -772,7 +830,9 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     if (!current()) return;
     final bool hasSaved;
     try {
-      final address = (await web.getUrl())?.toString();
+      final address = (await web.getUrl().timeout(
+        ClassroomLimits.readyTimeout,
+      ))?.toString();
       if (address == null ||
           !current() ||
           CampusNativeLogin.serviceFor(address, CampusLoginTarget.classroom) ==
@@ -781,12 +841,11 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       }
       if (!courseController.claimDirectoryLogin()) return;
       hasSaved = await CampusNativeLogin.hasSavedForRecovery();
-      if ((await web.getUrl())?.toString() != address ||
-          !current() ||
-          campusLoginOpen) {
+      final latest = await web.getUrl().timeout(ClassroomLimits.readyTimeout);
+      if (latest?.toString() != address || !current() || campusLoginOpen) {
         return;
       }
-    } on Exception {
+    } catch (_) {
       return;
     }
 
@@ -802,7 +861,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
           recoverSavedCredentials: hasSaved,
         ),
       );
-    } on Exception {
+    } catch (_) {
       available = false;
     }
     if (!current(returned: true)) return;
@@ -815,15 +874,26 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
         if (current(returned: true)) scheduleRead(tab);
       }
     } else {
-      scheduleRead(tab);
+      stopDocumentReads(tab);
+      setState(() {
+        busy = false;
+        loading = false;
+        showWeb = false;
+        manualWeb = false;
+        authVisible = false;
+        connectionPhase = ClassroomConnectionPhase.paused;
+        message = archive != null
+            ? '已取消登录，可以继续查看本地回放目录。'
+            : '已取消登录，可点击重试连接或打开学校页面继续。';
+      });
     }
   }
 
-  void stopPlaybackRecovery(ClassroomConnectionPhase phase, String detail) {
+  void stopPlaybackRecovery(ClassroomConnectionPhase phase, String? detail) {
     courseController.cancelPlayback();
     courseController.forgetDocument();
+    _accessProbeTicket = null;
     connection.advance();
-    connection.cancelPoll();
     setState(() {
       playbackButton = null;
       tabs.clearTabs(cache);
@@ -849,7 +919,12 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
 
   Future<void> recoverQueuedPlayback() async {
     final request = pending;
-    if (request == null || campusLoginOpen || section != 0 || !foreground) {
+    if (request == null) return;
+    if (campusLoginOpen ||
+        section != 0 ||
+        !foreground ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      stopPlaybackRecovery(ClassroomConnectionPhase.paused, '请返回录播后重新选择回放。');
       return;
     }
     if (!courseController.claimPlaybackLogin(request)) {
@@ -863,7 +938,6 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
         ? ClassroomAccess.vpn
         : ClassroomAccess.direct;
     connection.advance();
-    connection.cancelPoll();
     TestDiagnostics.shared.record(TestEvent.authenticationNeeded);
     setState(() {
       tabs.clearTabs(cache);
@@ -876,6 +950,19 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     });
     bool available;
     try {
+      final ticket = generation;
+      final canRecover =
+          !bulk &&
+          route == ClassroomAccess.direct &&
+          await CampusNativeLogin.hasSavedForRecovery();
+      if (!mounted || pending != request) return;
+      if (!connection.current(ticket) ||
+          !foreground ||
+          section != 0 ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        stopPlaybackRecovery(ClassroomConnectionPhase.paused, '请返回录播后重新选择回放。');
+        return;
+      }
       available = await courseController.login(
         () => openCampusLogin(
           context,
@@ -883,14 +970,17 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
               ? CampusLoginTarget.vpn
               : CampusLoginTarget.classroom,
           reason: '重新认证后继续观看当前回放',
-          recoverSavedCredentials: !bulk && route == ClassroomAccess.direct,
+          recoverSavedCredentials: canRecover,
         ),
       );
-    } on Exception {
+    } catch (_) {
       available = false;
     }
     if (!mounted || pending != request) return;
-    if (!available) {
+    if (!available ||
+        !foreground ||
+        section != 0 ||
+        ModalRoute.of(context)?.isCurrent != true) {
       stopPlaybackRecovery(
         ClassroomConnectionPhase.paused,
         '已取消登录，可以继续查看本地回放目录。',
@@ -901,16 +991,28 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
   }
 
   Future<Map<String, dynamic>> advanceEntry(ClassroomSchoolTab tab) async {
-    if (!automaticEntry || tab.navigationStopped || tab.advancing) {
-      return {'state': 'waiting'};
+    final web = tab.controller;
+    if (web == null ||
+        !automaticEntry ||
+        tab.navigationStopped ||
+        tab.advancing) {
+      return {
+        'state': 'waiting',
+        if (readProgress.stage == ClassroomReadStage.platform)
+          'stage': 'platform',
+      };
     }
     if (tab.entryHops >= ClassroomLimits.entryHops) {
       tab.navigationStopped = true;
       return {'state': 'blocked'};
     }
+    final ticket = generation;
     tab.advancing = true;
     try {
-      final data = await scripts.entry(tab.controller!);
+      final data = await scripts
+          .entry(web)
+          .timeout(ClassroomLimits.requestTimeout);
+      if (!currentDocument(tab, ticket)) return {'state': 'waiting'};
       final state = data['state'] as String;
       if (state == 'opening') {
         tab.entryHops++;
@@ -920,18 +1022,29 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       if (state == 'blocked') tab.navigationStopped = true;
       return Map<String, dynamic>.from(data);
     } on TimeoutException {
-      tab.advancing = false;
+      if (currentDocument(tab, ticket)) tab.advancing = false;
       rethrow;
     } catch (_) {
-      tab.advancing = false;
-      return {'state': 'waiting'};
+      if (currentDocument(tab, ticket)) tab.advancing = false;
+      return {
+        'state': 'waiting',
+        if (readProgress.stage == ClassroomReadStage.platform)
+          'stage': 'platform',
+      };
     }
   }
 
   Future<Map<String, dynamic>> script(
     ClassroomSchoolTab tab,
-    Map<String, dynamic> command,
-  ) => scripts.command(tab.controller!, command);
+    Map<String, dynamic> command, {
+    Duration timeout = ClassroomLimits.requestTimeout,
+  }) {
+    final web = tab.controller;
+    if (web == null) {
+      return Future<Map<String, dynamic>>.error(const FormatException());
+    }
+    return scripts.command(web, command).timeout(timeout);
+  }
 
   void scheduleRead(ClassroomSchoolTab tab, {bool restart = false}) {
     if (!mounted ||
@@ -963,22 +1076,29 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final wasForeground = foreground;
-    foreground = state == AppLifecycleState.resumed;
+    _resumed = state == AppLifecycleState.resumed;
     if (!foreground) {
       _liveEntryRevision++;
+      if (_accessProbeTicket case final ticket?) _pauseProbe(ticket);
       connection.advance();
-      connection.cancelPoll();
       for (final tab in tabs) {
-        tab.loadTimer?.cancel();
-        tab.loadTimer = null;
+        tab.cancelTimers();
+        tab.advancing = false;
       }
     } else {
-      if (tabs.isNotEmpty && automaticEntry) {
+      if (tabs.isNotEmpty) {
         final tab = tabs[active];
-        if (loading) {
-          armPageLoadTimeout(tab);
+        if (!tab.loadTimedOut &&
+            !tab.readsStopped &&
+            tab.purpose != ClassroomTabPurpose.playback) {
+          if (loading) armPageLoadTimeout(tab);
+          if (automaticEntry) {
+            if (busy || loading) armRedirectTimeout(tab);
+            scheduleRead(tab);
+          } else if (!loading && busy) {
+            setState(() => busy = false);
+          }
         }
-        scheduleRead(tabs[active]);
       }
       if (!wasForeground && _canUseLive && _liveController != null) {
         setState(() {});
@@ -991,6 +1111,11 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       attempts = readProgress.attempts;
       return true;
     }
+    _failReadStageTimeout();
+    return false;
+  }
+
+  void _failReadStageTimeout() {
     TestDiagnostics.shared.record(
       TestEvent.readBudgetExhausted,
       count: readProgress.attempts,
@@ -999,13 +1124,19 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       authVisible = true;
       showWeb = true;
       busy = false;
+      loading = false;
       connectionPhase = ClassroomConnectionPhase.failed;
-      message = readProgress.timeoutMessage;
+      message = bulk
+          ? switch (readProgress.stage) {
+              ClassroomReadStage.portal => '尚未从 WebVPN 进入教学平台。可在学校页面手动进入。',
+              ClassroomReadStage.platform => '尚未进入课程平台。请检查平台入口或弹窗。',
+              _ => '课程数据读取超时。已导入内容保留。',
+            }
+          : readProgress.timeoutMessage;
       if (bulk) {
         importProgress.update(importIndex, ImportTaskStatus.failed, message);
       }
     });
-    return false;
   }
 
   Future<void> retryCurrent() async {
@@ -1017,24 +1148,54 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     }
     final tab = tabs[active];
     tab.readsStopped = false;
+    final web = tab.controller;
+    if (web == null) {
+      await _connect(
+        automaticPath
+            ? ClassroomAccess.automatic
+            : Uri.tryParse(entry ?? '')?.host == SchoolEndpoints.vpnHost
+            ? ClassroomAccess.vpn
+            : ClassroomAccess.direct,
+        manualWeb,
+      );
+      return;
+    }
     if (tab.loadTimedOut) {
       automaticEntry = true;
       tab.loadTimedOut = false;
-      tab.navigationStopped = false;
+      tab.navigationStopped = tab.advancing = false;
+      tab.entryHops = 0;
+      tab.ccLoads = 0;
+      tab.loadCycles = 0;
+      tab.cancelTimers();
+      final ticket = connection.advance();
       readProgress.reset();
       setState(() {
         busy = true;
+        loading = true;
         connectionPhase = ClassroomConnectionPhase.connecting;
         message = '正在重新加载学校页面…';
       });
+      armPageLoadTimeout(tab);
+      armRedirectTimeout(tab);
       try {
-        await tab.controller?.reload();
+        await web.reload().timeout(ClassroomLimits.readyTimeout);
       } catch (_) {
-        if (mounted) {
+        if (currentDocument(tab, ticket)) {
+          stopDocumentReads(tab);
+          tab.loadTimedOut = true;
           setState(() {
             busy = false;
+            loading = false;
             connectionPhase = ClassroomConnectionPhase.failed;
             message = '页面重新加载未完成，请重新连接学校入口。';
+            if (bulk) {
+              importProgress.update(
+                importIndex,
+                ImportTaskStatus.failed,
+                message,
+              );
+            }
           });
         }
       }
@@ -1043,12 +1204,15 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     automaticEntry = true;
     tab.navigationStopped = tab.advancing = false;
     tab.entryHops = 0;
+    tab.ccLoads = 0;
+    tab.loadCycles = 0;
+    tab.cancelTimers();
     final ticket = connection.advance();
-    connection.cancelPoll();
     readProgress.reset();
     setState(() {
       authVisible = showWeb = true;
       busy = true;
+      loading = false;
       connectionPhase = ClassroomConnectionPhase.reading;
       message = '正在识别当前学校页面并继续导入…';
     });
@@ -1066,14 +1230,24 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       } else {
         tab.purpose = ClassroomTabPurpose.browse;
         tab.routed = false;
+        armRedirectTimeout(tab);
         scheduleRead(tab, restart: true);
       }
     } catch (_) {
       if (currentDocument(tab, ticket)) {
+        stopDocumentReads(tab);
         setState(() {
           busy = false;
+          loading = false;
           connectionPhase = ClassroomConnectionPhase.failed;
-          message = '当前学校页面未能读取，请重新加载页面后点击继续导入。';
+          message = bulk ? '当前学校页面未能读取，请重新加载页面。' : '当前学校页面未能读取，请重新加载页面后点击继续导入。';
+          if (bulk) {
+            importProgress.update(
+              importIndex,
+              ImportTaskStatus.failed,
+              message,
+            );
+          }
         });
       }
     }
@@ -1314,7 +1488,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       }
       final snapshot = await script(tab, {
         'action': 'snapshot',
-      }).timeout(ClassroomLimits.readyTimeout);
+      }, timeout: ClassroomLimits.readyTimeout);
       return snapshot['state'] == 'authentication';
     } catch (_) {
       return false;
@@ -1324,19 +1498,22 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
   Future<void> closeWeb() async {
     courseController.cancelPlayback();
     playbackButton = null;
-    connection.advance();
+    final ticket = connection.advance();
     automaticEntry = false;
     automaticPath = false;
-    connection.cancelPoll();
     if (tabs.isNotEmpty &&
         tabs[active].purpose == ClassroomTabPurpose.playback) {
       final tab = tabs[active];
       try {
-        final result = await script(tab, {'action': 'returnRecords'});
+        final result = await script(tab, {
+          'action': 'returnRecords',
+        }, timeout: ClassroomLimits.readyTimeout);
+        if (!currentDocument(tab, ticket)) return;
         if (result['state'] != 'opening') throw const FormatException();
         tab.purpose = ClassroomTabPurpose.records;
         scheduleRead(tab, restart: true);
       } catch (_) {
+        if (!currentDocument(tab, ticket)) return;
         tabs.clearTabs(cache);
         recordings = null;
         catalog = null;
@@ -1362,6 +1539,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
       showWeb = false;
       manualWeb = false;
       busy = false;
+      loading = false;
       if (!connectionStatus.needsRecovery) {
         connectionPhase = ClassroomConnectionPhase.paused;
         message = '已返回课程，可继续查看本地目录。';
@@ -1373,9 +1551,15 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     automaticEntry = false;
     automaticPath = false;
     rememberedAttempted = true;
-    if (tabs[active].purpose != ClassroomTabPurpose.playback &&
-        await tabs[active].controller?.canGoBack() == true) {
-      await tabs[active].controller?.goBack();
+    final tab = tabs[active];
+    final ticket = generation;
+    final canGoBack =
+        tab.purpose != ClassroomTabPurpose.playback &&
+        await tab.controller?.canGoBack() == true;
+    if (!currentDocument(tab, ticket)) return;
+    if (canGoBack) {
+      if (busy) setState(() => busy = false);
+      await tab.controller?.goBack();
     } else {
       await closeWeb();
     }
@@ -1390,9 +1574,10 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     message: message,
     courseCenterOnly: _liveCourseCenter,
     webBack: webBack,
+    retryLabel: bulk ? '重试这门课' : '继续导入',
     retryCurrent: retryCurrent,
     closeWeb: closeWeb,
-    connect: connect,
+    connect: (mode) => connect(mode, true),
     onWebViewCreated: onWebViewCreated,
     shouldOverrideUrlLoading: shouldOverrideUrlLoading,
     onLoadStart: onLoadStart,
@@ -1405,6 +1590,7 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     onTrustFailure: onTrustFailure,
     onDownloadBlocked: onDownloadBlocked,
     onReceivedError: onReceivedError,
+    onGateError: onGateError,
   );
 
   void _liveChanged() {
@@ -1453,10 +1639,24 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
             context,
             target: CampusLoginTarget.classroom,
             reason: '登录后查看本节课堂直播',
+            classroomLive: true,
             recoverSavedCredentials: false,
           ),
     );
-    return available && _canUseLive && revision == _liveEntryRevision;
+    if (!available ||
+        !mounted ||
+        !_canUseLive ||
+        revision != _liveEntryRevision) {
+      return false;
+    }
+    final slot = _liveController?.currentSlot;
+    final interval = slot == null ? '' : ' · ${slot.begin}–${slot.end}';
+    showAppNotice(
+      context,
+      '已返回直播 · ${localCourse.name}$interval',
+      success: true,
+    );
+    return true;
   }
 
   Future<void> _signInFromLivePanel() async {
@@ -1580,7 +1780,6 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
   Future<void> skipFailedImport() async {
     if (tabs.isEmpty) return;
     connection.advance();
-    connection.cancelPoll();
     await nextImport(tabs[active]);
   }
 
@@ -1590,7 +1789,6 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     importProgress: importProgress,
     importFinished: importFinished,
     importIndex: importIndex,
-    completedSourceCount: completedArchives.length,
     completedTasksKey: completedTasksKey,
     pageCount: importPages.length,
     busy: busy,
@@ -1609,15 +1807,24 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
     ),
     retryFailedImports: retryFailedImports,
     retryCurrent: retryCurrent,
-    skipFailedImport: skipFailedImport,
+    skipFailedImport: tabs.isEmpty ? null : skipFailedImport,
   );
 
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !browserVisible,
     onPopInvokedWithResult: (didPop, _) {
-      if (didPop) reportImportResult();
-      if (!didPop) unawaited(webBack());
+      if (!didPop) {
+        unawaited(webBack());
+        return;
+      }
+      // The route stays mounted during the reverse transition. Reject late
+      // document and player results now, retaining the tabs for normal disposal.
+      _popped = true;
+      connection.advance();
+      courseController.cancelPlayback();
+      _cancelLive();
+      reportImportResult();
     },
     child: Stack(
       children: [

@@ -8,6 +8,9 @@ import 'package:campus_schedule/data/classroom_playback_progress.dart';
 import 'package:campus_schedule/platform/classroom_player.dart';
 import 'package:campus_schedule/ui/classroom/classroom_player_page.dart';
 import 'package:campus_schedule/ui/classroom/classroom_seek_surface.dart';
+import 'package:campus_schedule/ui/common/app_info_disclosure.dart';
+
+import 'support/memory_appearance.dart';
 
 Map<String, Object?> liveSnapshot({
   bool playing = false,
@@ -254,12 +257,14 @@ class LiveHarness {
     setupSystemChannels();
     setSize(tester, size);
     await tester.pumpWidget(
-      wrap(
-        ClassroomPlayerPage(
-          title: '合成直播课堂',
-          controller: player,
-          identity: identity,
-          progressStore: progressStore,
+      appearanceScope(
+        wrap(
+          ClassroomPlayerPage(
+            title: '合成直播课堂',
+            controller: player,
+            identity: identity,
+            progressStore: progressStore,
+          ),
         ),
       ),
     );
@@ -410,9 +415,19 @@ void main() {
     final main = tester.widget<Semantics>(semanticsWithLabel('PPT主画面'));
     expect(main.properties.hint, isNull);
 
-    // The bottom helper describes background stop, not swipe-to-seek.
+    // The boundary stays visible while gestures and details live under help.
+    expect(find.text('退后台停止 · 未上报'), findsOneWidget);
+    final help = find.byType(AppInfoDisclosure);
+    await tester.ensureVisible(help);
+    await tester.tap(help);
+    await tester.pumpAndSettle();
+    expect(find.text('播放帮助'), findsOneWidget);
     expect(find.textContaining('退到后台将停止直播'), findsOneWidget);
     expect(find.textContaining('左右滑动主画面调整进度'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('播放帮助'), findsNothing);
+    await tester.ensureVisible(semanticsWithLabel('PPT主画面'));
 
     // A horizontal drag over the live picture sends zero seek commands.
     await tester.drag(semanticsWithLabel('PPT主画面'), const Offset(120, 0));
@@ -542,9 +557,9 @@ void main() {
     final h = LiveHarness(liveSnapshot(playing: true, wanted: true));
     await h.open(tester);
 
-    expect(find.text('横屏'), findsOneWidget);
+    expect(find.text('全屏'), findsOneWidget);
     expect(find.byTooltip('全屏'), findsOneWidget);
-    await tester.tap(find.text('横屏'));
+    await tester.tap(find.text('全屏'));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('fullscreen-controls-panel')),
@@ -599,7 +614,7 @@ void main() {
     // Portrait keeps the theme default (no forced white foreground).
     expect(tester.widget<TextButton>(edge).style!.foregroundColor, isNull);
 
-    await tester.tap(find.text('横屏'));
+    await tester.tap(find.text('全屏'));
     await tester.pumpAndSettle();
     expect(
       tester
@@ -649,7 +664,7 @@ void main() {
       );
       await tester.tap(find.text('打开合成直播'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('横屏'));
+      await tester.tap(find.text('全屏'));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('fullscreen-controls-panel')),
@@ -659,7 +674,7 @@ void main() {
       // First back exits fullscreen without popping the route.
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('横屏'), findsOneWidget);
+      expect(find.text('全屏'), findsOneWidget);
       expect(find.byType(ClassroomPlayerPage), findsOneWidget);
       expect(h.calls.where((call) => call.method == 'dispose'), isEmpty);
 
@@ -800,7 +815,13 @@ void main() {
       expect(semanticsWithLabel('教师小窗，点击交换主画面'), findsOneWidget);
       expect(find.text('主画面 · PPT'), findsOneWidget);
       expect(find.text('小窗 · 教师'), findsOneWidget);
-      expect(find.textContaining('单指拖动、双指缩放小窗'), findsOneWidget);
+      final help = find.byType(AppInfoDisclosure);
+      expect(tester.widget<AppInfoDisclosure>(help).label, '播放帮助');
+      expect(
+        tester.widget<AppInfoDisclosure>(help).content,
+        contains('单指拖动、双指缩放小窗'),
+      );
+      expect(find.textContaining('单指拖动、双指缩放小窗'), findsNothing);
 
       await _degradeDualStreamByPoll(tester, h);
 
@@ -833,7 +854,11 @@ void main() {
       expect(find.text('主画面 · PPT'), findsNothing);
       expect(find.text('小窗 · 已关闭'), findsOneWidget);
       expect(find.textContaining('单指拖动、双指缩放小窗'), findsNothing);
-      expect(find.text('退到后台将停止直播；学校观看记录尚未接入。'), findsOneWidget);
+      expect(
+        tester.widget<AppInfoDisclosure>(help).content,
+        isNot(contains('小窗')),
+      );
+      expect(find.text('退后台停止 · 未上报'), findsOneWidget);
 
       // No VOD controls appear after degradation.
       expect(find.byType(Slider), findsNothing);
@@ -902,7 +927,7 @@ void main() {
       expect(h.calls.where((call) => call.method == 'play').length, 1);
       expect(find.text('正在直播'), findsOneWidget);
 
-      await tester.tap(find.text('横屏'));
+      await tester.tap(find.text('全屏'));
       await tester.pumpAndSettle();
       expect(find.text('正在直播'), findsOneWidget);
       expect(find.byType(Slider), findsNothing);
@@ -954,7 +979,7 @@ void main() {
   ) async {
     final h = _dualStreamLiveHarness();
     await h.open(tester);
-    await tester.tap(find.text('横屏'));
+    await tester.tap(find.text('全屏'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('切换画面'));
     await tester.pumpAndSettle();
@@ -1166,16 +1191,134 @@ void main() {
         await tester.pump();
         expect(h.calls.any((call) => call.method == 'liveEdge'), isTrue);
 
-        await tester.ensureVisible(find.text('横屏'));
-        await tester.tap(find.text('横屏'));
+        await tester.ensureVisible(find.text('全屏'));
+        await tester.tap(find.text('全屏'));
         await tester.pumpAndSettle();
         expect(
           find.byKey(const ValueKey('fullscreen-controls-panel')),
           findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<Material>(
+                find.byKey(const ValueKey('fullscreen-transparent-controls')),
+              )
+              .type,
+          MaterialType.transparency,
         );
         expect(tester.takeException(), isNull);
         await h.close(tester);
       });
     }
   }
+
+  testWidgets(
+    'non-fullscreen landscape clamps video height so live controls stay on screen',
+    (tester) async {
+      final h = LiveHarness(liveSnapshot(playing: true, wanted: true));
+      await h.open(tester, size: const Size(914, 411));
+      final viewportRect = tester.getRect(
+        find.byKey(const ValueKey('classroom-player-viewport')),
+      );
+      final liveEdgeRect = tester.getRect(
+        find.byKey(const ValueKey('classroom-live-edge')),
+      );
+      expect(viewportRect.height, lessThan(260));
+      expect(liveEdgeRect.bottom, lessThanOrEqualTo(411));
+      expect(tester.takeException(), isNull);
+      await h.close(tester);
+    },
+  );
+
+  testWidgets(
+    'live-edge button renders outlined capsule when active and gradient scrim in fullscreen',
+    (tester) async {
+      final h = LiveHarness(liveSnapshot(playing: true, wanted: true));
+      await h.open(tester);
+      final edgeFinder = find.byKey(const ValueKey('classroom-live-edge'));
+      final portraitEdge = tester.widget<TextButton>(edgeFinder);
+      expect(portraitEdge.style?.side?.resolve(<WidgetState>{}), isNotNull);
+      expect(
+        portraitEdge.style?.shape?.resolve(<WidgetState>{}),
+        isA<RoundedRectangleBorder>(),
+      );
+
+      await tester.tap(find.text('全屏'));
+      await tester.pumpAndSettle();
+      final scrim = tester.widget<DecoratedBox>(
+        find.byKey(const ValueKey('fullscreen-live-scrim')),
+      );
+      expect(scrim.decoration, isA<BoxDecoration>());
+      expect(
+        (scrim.decoration as BoxDecoration).gradient,
+        isA<LinearGradient>(),
+      );
+      expect(
+        tester
+            .widget<Material>(
+              find.byKey(const ValueKey('fullscreen-transparent-controls')),
+            )
+            .type,
+        MaterialType.transparency,
+      );
+      final overlayEdge = tester.widget<TextButton>(edgeFinder);
+      expect(overlayEdge.style?.side?.resolve(<WidgetState>{}), isNotNull);
+
+      h.data['error'] = 'NETWORK';
+      await h.refresh(tester);
+      final disabledEdge = tester.widget<TextButton>(edgeFinder);
+      expect(disabledEdge.style?.side, isNull);
+      await h.close(tester);
+    },
+  );
+
+  testWidgets(
+    'live error state uses theme error color in portrait and overlay',
+    (tester) async {
+      final dark = LiveHarness(liveSnapshot(error: 'NETWORK'));
+      dark.brightness = Brightness.dark;
+      await dark.open(tester);
+      final darkStatus = tester.widget<Text>(find.text('暂不可播'));
+      final darkNotice = tester.widget<Text>(
+        find.byKey(const ValueKey('classroom-live-notice')),
+      );
+      final darkError = Theme.of(
+        tester.element(find.text('暂不可播')),
+      ).colorScheme.error;
+      expect(darkStatus.style?.color, darkError);
+      expect(darkNotice.style?.color, darkError);
+      await dark.close(tester);
+
+      final light = LiveHarness(liveSnapshot(error: 'NETWORK'));
+      light.brightness = Brightness.light;
+      await light.open(tester);
+      final lightError = Theme.of(
+        tester.element(find.text('暂不可播')),
+      ).colorScheme.error;
+      expect(tester.widget<Text>(find.text('暂不可播')).style?.color, lightError);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('classroom-live-notice')))
+            .style
+            ?.color,
+        lightError,
+      );
+
+      await tester.tap(find.text('全屏'));
+      await tester.pumpAndSettle();
+      final overlayTheme = Theme.of(tester.element(find.text('暂不可播')));
+      final overlayError = overlayTheme.colorScheme.error;
+      expect(overlayTheme.brightness, Brightness.dark);
+      expect(overlayError, isNot(equals(lightError)));
+      expect(tester.widget<Text>(find.text('暂不可播')).style?.color, overlayError);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('classroom-live-notice')))
+            .style
+            ?.color,
+        overlayError,
+      );
+      await light.close(tester);
+    },
+  );
 }

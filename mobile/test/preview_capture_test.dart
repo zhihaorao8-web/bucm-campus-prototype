@@ -375,10 +375,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('today-focus')));
       await tester.pumpAndSettle();
       await capture('stage4-course-$variant');
-      await tester.tap(find.text('课程信息'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('查看完整课程信息'));
-      await tester.tap(find.text('查看完整课程信息'));
+      await tester.ensureVisible(find.text('周次与课程详情'));
+      await tester.tap(find.text('周次与课程详情'));
       await tester.pumpAndSettle();
       await capture('stage4-information-$variant');
       await tester.ensureVisible(find.text('完成').last);
@@ -416,10 +414,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('today-focus')));
       await tester.pumpAndSettle();
       await capture('stage4-course-$variant');
-      await tester.tap(find.text('课程信息'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('查看完整课程信息'));
-      await tester.tap(find.text('查看完整课程信息'));
+      await tester.ensureVisible(find.text('周次与课程详情'));
+      await tester.tap(find.text('周次与课程详情'));
       await tester.pumpAndSettle();
       await capture('stage4-information-$variant');
       await tester.ensureVisible(find.text('完成').last);

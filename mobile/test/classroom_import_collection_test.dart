@@ -23,6 +23,26 @@ void main() {
     }
   });
 
+  test(
+    'authentication discards incomplete pages but preserves complete sources',
+    () {
+      final collection = ClassroomImportCollection();
+      final sources = [source('a'), source('b')];
+      collection.prepare(sources);
+      collection.addPage(single('a').pages.single, now);
+      final page = single('b').pages.single;
+      final partial = RecordingPage.fromJson(
+        page.toJson()..['total'] = page.pageSize + 1,
+      );
+      expect(collection.addPage(partial, now), 2);
+      collection.clearPages();
+      collection.prepare(sources);
+      expect(collection.nextSource.id, 'b');
+      expect(collection.addPage(page, now), isNull);
+      expect(collection.merge(now).courses.map((c) => c.id), ['a', 'b']);
+    },
+  );
+
   test('a newly inserted source does not displace a completed source', () {
     final collection = ClassroomImportCollection();
     collection.prepare([source('b')]);

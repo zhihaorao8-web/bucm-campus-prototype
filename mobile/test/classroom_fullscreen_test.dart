@@ -102,7 +102,7 @@ void main() {
       final h = ControlsHarness();
       h.data['position'] = 123000;
       await h.open(tester, size: const Size(400, 800), fullscreen: false);
-      await tester.tap(find.text('横屏'));
+      await tester.tap(find.text('全屏'));
       tester.view.physicalSize = const Size(900, 500);
       await tester.pumpAndSettle();
       expect(
@@ -162,7 +162,7 @@ void main() {
       await tester.binding.handlePopRoute();
       tester.view.physicalSize = const Size(400, 800);
       await tester.pumpAndSettle();
-      expect(find.text('横屏'), findsOneWidget);
+      expect(find.text('全屏'), findsOneWidget);
       expect(h.player.state.position, position);
       expect(h.actions, isNot(contains('dispose')));
       expect(
@@ -215,7 +215,7 @@ void main() {
       await h.capture(tester, 'landscape-dark-large');
       await tester.tap(find.byTooltip('返回竖屏'));
       await tester.pumpAndSettle();
-      expect(find.text('横屏'), findsOneWidget);
+      expect(find.text('全屏'), findsOneWidget);
       await h.close(tester);
     },
   );

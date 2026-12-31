@@ -437,18 +437,33 @@ void main() {
   test(
     'school allowlist rejects suffix tricks, credentials, HTTP and other ports',
     () {
-      expect(schoolUrl('https://webvpn.bucm.edu.cn/export'), isTrue);
+      for (final url in [
+        'https://bucm.edu.cn/',
+        'https://bucm.edu.cn:443/export',
+        'https://webvpn.bucm.edu.cn/export',
+        'https://a.b.bucm.edu.cn/export',
+      ]) {
+        expect(schoolUrl(url), isTrue, reason: url);
+      }
       for (final url in [
         'http://bucm.edu.cn/',
+        'https://evilbucm.edu.cn/',
         'https://bucm.edu.cn.evil.example/',
         'https://user:pass@bucm.edu.cn/',
         'https://bucm.edu.cn:444/',
         'file:///local',
       ]) {
-        expect(schoolUrl(url), isFalse);
+        expect(schoolUrl(url), isFalse, reason: url);
       }
-      expect(authenticationUrl('https://open.weixin.qq.com/'), isTrue);
-      expect(schoolUrl('https://open.weixin.qq.com/'), isFalse);
+      for (final host in [
+        'open.weixin.qq.com',
+        'work.weixin.qq.com',
+        'login.work.weixin.qq.com',
+        'open.work.weixin.qq.com',
+      ]) {
+        expect(authenticationUrl('https://$host/'), isTrue, reason: host);
+        expect(schoolUrl('https://$host/'), isFalse, reason: host);
+      }
     },
   );
 }

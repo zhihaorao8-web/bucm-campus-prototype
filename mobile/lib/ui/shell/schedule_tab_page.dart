@@ -118,18 +118,44 @@ class _ScheduleTabPageState extends ConsumerState<ScheduleTabPage> {
     _selectedMonday = monday;
     final header = <Widget>[
       if (demo) const ShellDemoNotice(),
-      Row(
-        children: [
-          Expanded(
-            child: ShellTermSelector(
-              data: data,
-              semester: semester,
-              onChanged: onSelectTerm,
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final selector = ShellTermSelector(
+            data: data,
+            semester: semester,
+            onChanged: onSelectTerm,
+          );
+          final modes = ScheduleModeSwitch(daily: daily, onChanged: onSetDaily);
+          final label = TextPainter(
+            text: TextSpan(
+              text: '$semester 学期',
+              style: Theme.of(context).textTheme.bodyLarge,
             ),
-          ),
-          const SizedBox(width: 8),
-          ScheduleModeSwitch(daily: daily, onChanged: onSetDaily),
-        ],
+            textScaler: MediaQuery.textScalerOf(context),
+            textDirection: Directionality.of(context),
+            maxLines: 1,
+          )..layout();
+          final stack =
+              label.width +
+                  AppControl.icon +
+                  AppSpace.md +
+                  ScheduleModeSwitch.width >
+              constraints.maxWidth;
+          label.dispose();
+          if (stack) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [selector, modes],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: selector),
+              const SizedBox(width: AppSpace.sm),
+              modes,
+            ],
+          );
+        },
       ),
       WeekNavigation(
         week: selectedWeek,
@@ -156,7 +182,7 @@ class _ScheduleTabPageState extends ConsumerState<ScheduleTabPage> {
       return ListView(
         key: const PageStorageKey('timetable-day-page'),
         controller: dayController,
-        padding: shellPagePadding(insets),
+        padding: shellPagePadding(context, insets),
         children: [
           ...header,
           const SizedBox(height: 16),
@@ -187,7 +213,7 @@ class _ScheduleTabPageState extends ConsumerState<ScheduleTabPage> {
       );
     }
 
-    final padding = shellPagePadding(insets, horizontal: 8);
+    final padding = shellPagePadding(context, insets, horizontal: 8);
     final weeklyView = CustomScrollView(
       key: const PageStorageKey('timetable-page'),
       controller: weeklyController,

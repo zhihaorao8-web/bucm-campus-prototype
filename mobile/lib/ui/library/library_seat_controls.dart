@@ -28,12 +28,10 @@ class LibrarySeatControls extends StatelessWidget {
     required this.date,
     required this.activeZoneSlot,
     required this.busy,
-    required this.area,
     required this.statusFilter,
     required this.selectSeatDate,
     required this.onMapChanged,
     required this.backToFloorMap,
-    required this.chooseArea,
     required this.chooseDate,
     required this.chooseTimeSlot,
     required this.toggleStatusFilter,
@@ -50,12 +48,10 @@ class LibrarySeatControls extends StatelessWidget {
   final DateTime date;
   final LibraryZoneSlot? activeZoneSlot;
   final bool busy;
-  final LibraryArea? area;
   final LibrarySeatStatus? statusFilter;
   final Future<void> Function(DateTime) selectSeatDate;
   final ValueChanged<bool> onMapChanged;
   final VoidCallback backToFloorMap;
-  final ValueChanged<List<LibraryArea>> chooseArea;
   final VoidCallback chooseDate;
   final VoidCallback chooseTimeSlot;
   final ValueChanged<LibrarySeatStatus> toggleStatusFilter;
@@ -68,7 +64,6 @@ class LibrarySeatControls extends StatelessWidget {
     final theme = Theme.of(context);
     final highContrast = MediaQuery.highContrastOf(context);
     final reduced = MediaQuery.disableAnimationsOf(context);
-    final List<LibraryArea> areas = availableAreas ?? const [];
 
     final invalidTimes =
         start != null &&
@@ -95,8 +90,6 @@ class LibrarySeatControls extends StatelessWidget {
       required VoidCallback? onTap,
       AppIconData? leadingIcon,
       String? trailingLabel,
-      double minHeight = 38,
-      TextStyle? textStyle,
     }) {
       return Material(
         color: surfaceColor,
@@ -110,7 +103,7 @@ class LibrarySeatControls extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppRadius.small),
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: minHeight),
+            constraints: const BoxConstraints(minHeight: AppLayout.minTap),
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpace.md,
@@ -125,14 +118,11 @@ class LibrarySeatControls extends StatelessWidget {
                   Expanded(
                     child: Text(
                       label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style:
-                          textStyle ??
-                          theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: tabularTime,
-                          ),
+
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: tabularTime,
+                      ),
                     ),
                   ),
                   if (trailingLabel != null) ...[
@@ -172,7 +162,10 @@ class LibrarySeatControls extends StatelessWidget {
           child: AnimatedContainer(
             duration: reduced ? Duration.zero : AppMotion.segment,
             curve: AppMotion.segmentCurve,
-            constraints: const BoxConstraints(minHeight: 34, minWidth: 52),
+            constraints: const BoxConstraints(
+              minHeight: AppLayout.minTap,
+              minWidth: 52,
+            ),
             padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
             decoration: BoxDecoration(
               color: selected
@@ -234,62 +227,43 @@ class LibrarySeatControls extends StatelessWidget {
       );
     }
 
+    Widget viewButton({required bool map}) {
+      final selected = usingMap == map;
+      final enabled = !busy && (!map || hasFloorMap);
+      return Semantics(
+        selected: selected,
+        inMutuallyExclusiveGroup: true,
+        child: IconButton(
+          tooltip: map ? (hasFloorMap ? '平面选座图' : '当前区域暂无平面坐标') : '紧凑网格',
+          key: ValueKey(map ? 'library-view-map' : 'library-view-grid'),
+          style: IconButton.styleFrom(
+            minimumSize: const Size.square(AppLayout.minTap),
+            padding: EdgeInsets.zero,
+            backgroundColor: selected
+                ? colors.primaryContainer
+                : Colors.transparent,
+            foregroundColor: selected
+                ? colors.primary
+                : colors.onSurfaceVariant,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.small - 2),
+            ),
+          ),
+          onPressed: enabled ? () => onMapChanged(map) : null,
+          icon: AppIcon(
+            map ? AppIcons.map : AppIcons.grid,
+            size: AppControl.icon,
+          ),
+        ),
+      );
+    }
+
     Widget viewModeToggle() => CourseSurface(
       dense: true,
       radius: AppRadius.small,
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            key: const ValueKey('library-view-map'),
-            tooltip: hasFloorMap ? '平面选座图' : '当前区域暂无平面坐标',
-            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-            padding: EdgeInsets.zero,
-            style: IconButton.styleFrom(
-              backgroundColor: usingMap
-                  ? colors.primaryContainer
-                  : Colors.transparent,
-              foregroundColor: usingMap
-                  ? colors.primary
-                  : colors.onSurfaceVariant,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.small - 2),
-              ),
-            ),
-            onPressed: !busy && hasFloorMap ? () => onMapChanged(true) : null,
-            icon: const AppIcon(AppIcons.map, size: AppControl.icon),
-          ),
-          IconButton(
-            key: const ValueKey('library-view-grid'),
-            tooltip: '紧凑网格',
-            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-            padding: EdgeInsets.zero,
-            style: IconButton.styleFrom(
-              backgroundColor: !usingMap
-                  ? colors.primaryContainer
-                  : Colors.transparent,
-              foregroundColor: !usingMap
-                  ? colors.primary
-                  : colors.onSurfaceVariant,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.small - 2),
-              ),
-            ),
-            onPressed: !busy ? () => onMapChanged(false) : null,
-            icon: const AppIcon(AppIcons.grid, size: AppControl.icon),
-          ),
-        ],
-      ),
-    );
-
-    Widget groupDivider() => Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
-      child: Divider(
-        height: 1,
-        thickness: 0.6,
-        color: colors.outlineVariant.withValues(
-          alpha: highContrast ? 0.85 : 0.42,
-        ),
+        children: [viewButton(map: true), viewButton(map: false)],
       ),
     );
 
@@ -300,15 +274,15 @@ class LibrarySeatControls extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Section 1: 空间定位与视图
-            if (floorGroup != null) ...[
-              SizedBox(
-                width: double.infinity,
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: AppSpace.sm,
-                  runSpacing: AppSpace.xs,
-                  children: [
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.xs,
+                children: [
+                  if (floorGroup != null)
                     LibrarySpatialLocatorPill(
                       floorKind: floorGroup.kind,
                       activeSlots: locatorSlots,
@@ -316,40 +290,11 @@ class LibrarySeatControls extends StatelessWidget {
                       busy: busy,
                       onBackToFloorMap: backToFloorMap,
                     ),
-                    viewModeToggle(),
-                  ],
-                ),
+                  viewModeToggle(),
+                ],
               ),
-              if (areas.isNotEmpty) const SizedBox(height: AppSpace.sm),
-            ],
-            if (areas.isNotEmpty) ...[
-              if (floorGroup != null)
-                surfaceControlButton(
-                  key: const ValueKey('library-area-picker'),
-                  label: area?.label ?? areas.first.label,
-                  trailingIcon: AppIcons.chevronDown,
-                  minHeight: 42,
-                  textStyle: theme.textTheme.titleSmall,
-                  onTap: busy ? null : () => chooseArea(areas),
-                )
-              else
-                Row(
-                  children: [
-                    Expanded(
-                      child: surfaceControlButton(
-                        key: const ValueKey('library-area-picker'),
-                        label: area?.label ?? areas.first.label,
-                        trailingIcon: AppIcons.chevronDown,
-                        minHeight: 42,
-                        textStyle: theme.textTheme.titleSmall,
-                        onTap: busy ? null : () => chooseArea(areas),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpace.sm),
-                    viewModeToggle(),
-                  ],
-                ),
-            ] else if (availableAreas?.isEmpty == true) ...[
+            ),
+            if (availableAreas?.isEmpty == true) ...[
               Text(
                 '暂无座位区域',
                 style: theme.textTheme.bodyMedium?.copyWith(
@@ -357,13 +302,13 @@ class LibrarySeatControls extends StatelessWidget {
                 ),
               ),
             ],
-            groupDivider(),
+            const SizedBox(height: AppSpace.sm),
             // Section 2: 预约日期与时段（统一材质与高度）
             LayoutBuilder(
               builder: (context, constraints) {
                 final stackDateRow =
-                    constraints.maxWidth < 285 ||
-                    MediaQuery.textScalerOf(context).scale(14) > 19.5;
+                    constraints.maxWidth < 296 ||
+                    MediaQuery.textScalerOf(context).scale(14) > 16;
                 final datePicker = surfaceControlButton(
                   key: const ValueKey('library-date-picker'),
                   leadingIcon: AppIcons.calendar,
@@ -400,7 +345,9 @@ class LibrarySeatControls extends StatelessWidget {
               key: const ValueKey('library-time-picker'),
               leadingIcon: AppIcons.clock,
               label: timeLabel,
-              trailingLabel: '调整',
+              trailingLabel: MediaQuery.textScalerOf(context).scale(14) > 18
+                  ? null
+                  : '调整',
               trailingIcon: AppIcons.chevronRight,
               onTap: busy ? null : () => chooseTimeSlot(),
             ),
@@ -433,7 +380,7 @@ class LibrarySeatControls extends StatelessWidget {
               ),
             ],
             if (seats != null && seats.isNotEmpty) ...[
-              groupDivider(),
+              const SizedBox(height: AppSpace.sm),
               // Section 3: 席位统计与筛选
               _statusLegend(
                 context,

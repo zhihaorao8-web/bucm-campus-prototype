@@ -54,10 +54,16 @@ void main() {
         purpose: ClassroomTabPurpose.browse,
       );
       final tabs = [retained, popup];
-      popup.loadTimer = Timer(const Duration(minutes: 1), () {});
+      final loadTimer = Timer(const Duration(minutes: 1), () {});
+      final redirectTimer = Timer(const Duration(minutes: 2), () {});
+      popup.loadTimer = loadTimer;
+      popup.redirectTimer = redirectTimer;
       tabs.trimTabs(1, cache);
       expect(tabs, [retained]);
-      expect(popup.loadTimer!.isActive, isFalse);
+      expect(loadTimer.isActive, isFalse);
+      expect(redirectTimer.isActive, isFalse);
+      expect(popup.loadTimer, isNull);
+      expect(popup.redirectTimer, isNull);
       expect(released, isEmpty);
       tester.binding.scheduleFrame();
       await tester.pump();

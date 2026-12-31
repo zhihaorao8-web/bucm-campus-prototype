@@ -30,6 +30,7 @@ import java.security.MessageDigest;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Real Media3 H264/AAC decoding, from generated assets in this test APK only. */
 @RunWith(AndroidJUnit4.class)
@@ -136,7 +137,7 @@ public class MediaPlaybackTest {
         for(int i=0;i<files.length();i++) {
             JSONObject item=files.getJSONObject(i);String name=item.getString("file");
             assertTrue(Arrays.asList("index.m3u8","short.m3u8","hd.m3u8","adaptive.m3u8",
-                    "live-start.m3u8","live-end.m3u8").contains(name)
+                    "live-start.m3u8","live-end.m3u8","live-sync.m3u8").contains(name)
                     ||name.matches("(?:hd-)?segment-\\d{3}\\.ts"));
             StringBuilder digest=new StringBuilder();
             for(byte b:MessageDigest.getInstance("SHA-256").digest(read(name)))digest.append(String.format(Locale.ROOT,"%02x",b&255));
@@ -410,8 +411,88 @@ public class MediaPlaybackTest {
         });
     }
 
+    @Test public void liveSyncGuardsWindowAndBacksOffUntilReset() {
+        ClassroomPlayerGroup.LiveSync sync=new ClassroomPlayerGroup.LiveSync();
+        assertEquals(C.TIME_UNSET,sync.target(0,5000,8000,10000,60000,true));
+        assertEquals(7000,sync.delay(0));
+        assertEquals(C.TIME_UNSET,sync.target(6999,5000,12000,10000,60000,true));
+        assertEquals(17000,sync.target(7000,5000,12000,10000,60000,true));
+        // One second of improvement is enough for a second, backward correction.
+        assertEquals(4000,sync.target(14000,11000,5000,10000,60000,true));
+        assertEquals(C.TIME_UNSET,sync.target(21000,11000,5999,10000,60000,true));
+        assertEquals(C.TIME_UNSET,sync.delay(21000));
+        assertEquals(C.TIME_UNSET,sync.target(90000,5000,9000,10000,60000,true));
+        sync.reset();
+        assertEquals(C.TIME_UNSET,sync.target(90000,C.TIME_UNSET,9000,10000,60000,true));
+        assertEquals(C.TIME_UNSET,sync.target(97000,5000,C.TIME_UNSET,10000,60000,true));
+        assertEquals(C.TIME_UNSET,sync.target(104000,5000,9000,10000,60000,false));
+        assertEquals(C.TIME_UNSET,sync.target(111000,5000,9000,10000,C.TIME_UNSET,true));
+        assertEquals(C.TIME_UNSET,sync.target(118000,9000,5000,3999,60000,true));
+        assertEquals(C.TIME_UNSET,sync.target(125000,5000,9000,52001,60000,true));
+        assertEquals(56000,sync.target(132000,5000,9000,52000,60000,true));
+        assertEquals(C.TIME_UNSET,sync.target(139000,5000,5500,10000,60000,true));
+        assertEquals(0,sync.target(146000,9000,5000,4000,60000,true));
+    }
+
+    private AtomicInteger countSeeks(String kind) throws Exception {
+        AtomicInteger seeks=new AtomicInteger();
+        main(()->{
+            group.streams.get(kind).player.addListener(new Player.Listener(){
+                @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition,
+                        Player.PositionInfo newPosition,int reason) {
+                    if(reason==Player.DISCONTINUITY_REASON_SEEK)seeks.incrementAndGet();
+                }
+            });
+            return null;
+        });
+        return seeks;
+    }
+    private void prepareLiveDrift(long drift) throws Exception {
+        String timed="asset:///live-sync.m3u8";
+        create(timed,timed,()->new AssetDataSource(assets),true);
+        await("both live windows ready",this::ready);
+        main(()->{
+            group.master().player.seekTo(47000);
+            group.streams.get("ppt").player.seekTo(47000-drift);
+            return null;
+        });
+        await("known initial live drift",()->{
+            long clock=group.master().player.getCurrentLiveOffset();
+            long ppt=group.streams.get("ppt").player.getCurrentLiveOffset();
+            return ready()&&clock!=C.TIME_UNSET&&ppt!=C.TIME_UNSET&&Math.abs(ppt-clock-drift)<100;
+        });
+    }
+    @Test public void liveSyncCorrectsOnlyFollowerAfterLayoutChange() throws Exception {
+        prepareLiveDrift(6000);
+        AtomicInteger seeks=countSeeks("ppt"),clockSeeks=countSeeks("teacher");
+        observeLive();
+        await("first live correction",()->ready()&&seeks.get()==1&&group.master().player.isPlaying());
+        main(()->{
+            group.pause();
+            group.streams.get("ppt").player.seekTo(group.master().player.getCurrentPosition()-6000);
+            updates.snapshot();
+            return null;
+        });
+        await("second artificial offset",()->ready()&&seeks.get()==2);
+        main(()->{
+            group.layout("teacher","ppt");
+            group.play();
+            updates.snapshot();
+            return null;
+        });
+        await("new layout resets correction history",()->ready()&&seeks.get()==3&&
+                Math.abs(group.master().player.getCurrentPosition()-
+                        group.streams.get("ppt").player.getCurrentPosition())<1000);
+        main(()->{
+            assertEquals(0,clockSeeks.get());
+            assertSingleAudio();
+            return null;
+        });
+    }
+
     @Test public void liveWaitIgnoresMovingPositionAndReleasesOnClose() throws Exception {
-        create(LIVE,LIVE,()->new AssetDataSource(assets),true);
+        prepareLiveDrift(2000);
+        AtomicInteger seeks=countSeeks("ppt"),clockSeeks=countSeeks("teacher");
         observeLive();
         await("event-driven start",()->ready()&&rendered.size()==2&&Boolean.TRUE.equals(observer.state.get("playing")));
         long[] initial=main(()->{
@@ -423,9 +504,12 @@ public class MediaPlaybackTest {
         });
         // Span a dual-feed drift check. Neither time nor duplicate events
         // should generate a new Dart-facing snapshot.
-        SystemClock.sleep(2300);
+        SystemClock.sleep(7300);
         main(()->{
-            assertTrue(group.master().player.getCurrentPosition()>initial[1]+1000);
+            assertEquals("A two-second live offset must not cause a seek",0,seeks.get());
+            assertEquals(0,clockSeeks.get());
+            assertTrue(group.master().player.getCurrentPosition()>initial[1]+5000);
+            assertTrue(group.streams.get("ppt").player.getCurrentPosition()>50000);
             assertEquals(initial[0],observer.deliveries);
             group.pause();
             Map<?,?> paused=updates.snapshot();

@@ -1,6 +1,8 @@
-# 架构优化协作任务单
+# 架构优化协作任务单（历史归档）
 
-[开发看板](DEVELOPMENT_PLAN.md#架构优化协作看板) 是授权、认领和审核状态的唯一入口。[审查记录](STATUS.md#2026-12-12-架构审查) 保存修复前证据。这里定义分工、交付和验收。执行前按 [AGENTS](../AGENTS.md)、[项目管理](PROJECT_MANAGEMENT.md)、[生效需求](PROJECT_BRIEF.md)、[架构索引](ARCHITECTURE.md) 与 [测试规范](TESTING.md) 核对当前实现。
+> **状态说明**：本任务单对应的 AO-1 至 AO-7 已全部完成并通过 [PR #35](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/35) 合入 `main@0b53669`；本文仅作为历史分工与验收记录保留以维持归档锚点有效，**不再作为新任务开工入口或使用旧分支 `codex/architecture-optimization`**。现行架构规则与公共索引见[项目架构设计规范](ARCHITECTURE_STANDARDS.md)与[架构索引](ARCHITECTURE.md)。
+
+[开发看板](archive/DEVELOPMENT_PLAN_HISTORY.md#架构优化协作看板) 是授权、认领和审核状态的唯一入口。[审查记录](archive/STATUS_0.65_0.66.md#2026-12-12-架构审查) 保存修复前证据。这里定义分工、交付和验收。执行前按 [AGENTS](../AGENTS.md)、[项目管理](PROJECT_MANAGEMENT.md)、[生效需求](PROJECT_BRIEF.md)、[架构索引](ARCHITECTURE.md) 与 [测试规范](TESTING.md) 核对当前实现。
 
 ## 开工与交接
 

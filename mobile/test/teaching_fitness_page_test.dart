@@ -1,3 +1,4 @@
+import 'package:campus_schedule/ui/common/app_adaptive_top_bar.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -28,7 +29,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -366,7 +366,7 @@ void main() {
         tester
             .getRect(find.byKey(const ValueKey('teaching-fitness-controls')))
             .top,
-        greaterThan(tester.getRect(find.byType(MiuixTopAppBar)).bottom + 80),
+        greaterThan(tester.getRect(find.byType(AppAdaptiveTopBar)).bottom + 80),
       );
       expect(find.byType(ChoiceChip), findsNothing);
       expect(
@@ -467,6 +467,19 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('准备体测成绩查询'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('teaching-fitness-term-selector')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('teaching-fitness-query-button')),
+        findsNothing,
+      );
+      final connect = tester.widget<AppActionButton>(
+        find.byKey(const ValueKey('teaching-fitness-connect-button')),
+      );
+      expect(connect.prominent, isTrue);
+      expect(connect.onPressed, isNotNull);
       expect(session.connectCalls, isEmpty);
       expect(session.queryCalls, isEmpty);
 
@@ -954,7 +967,15 @@ void main() {
         find.byKey(const ValueKey('teaching-fitness-unavailable-card')),
         findsOneWidget,
       );
-      expect(find.text('暂时无法连接学校服务'), findsOneWidget);
+      expect(find.text('本次查询未完成'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('teaching-fitness-query-button')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('teaching-fitness-term-selector')),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const ValueKey('teaching-fitness-retry-query')),
         findsOneWidget,
@@ -972,7 +993,8 @@ void main() {
         find.byKey(const ValueKey('teaching-fitness-unsupported-card')),
         findsOneWidget,
       );
-      expect(find.text('暂时无法完整读取该学校页面'), findsOneWidget);
+      expect(find.text('暂不支持解析此页面'), findsOneWidget);
+      expect(find.text('请打开学校页面查看'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('teaching-fitness-card-0')),
         findsNothing,
@@ -1420,26 +1442,26 @@ void main() {
         await tester.pumpAndSettle();
 
         final expectedTranslucent = scenario.blur && !scenario.hc;
-        final topBar = tester.widget<MiuixTopAppBar>(
-          find.byType(MiuixTopAppBar),
+        final topBar = tester.widget<AppAdaptiveTopBar>(
+          find.byType(AppAdaptiveTopBar),
         );
         expect(topBar.blurred, expectedTranslucent);
 
         final surface = find.byType(CourseSurface).first;
-        final box =
-            tester
-                    .widget<DecoratedBox>(
-                      find
-                          .descendant(
-                            of: surface,
-                            matching: find.byType(DecoratedBox),
-                          )
-                          .first,
-                    )
-                    .decoration
-                as BoxDecoration;
-        expect(box.gradient != null, expectedTranslucent);
-        expect(box.color != null, !expectedTranslucent);
+        final box = tester
+            .widget<DecoratedBox>(
+              find
+                  .descendant(of: surface, matching: find.byType(DecoratedBox))
+                  .first,
+            )
+            .decoration;
+        final (gradient, color) = switch (box) {
+          ShapeDecoration d => (d.gradient, d.color),
+          BoxDecoration d => (d.gradient, d.color),
+          _ => throw StateError('Unexpected course surface'),
+        };
+        expect(gradient != null, expectedTranslucent);
+        expect(color != null, !expectedTranslucent);
 
         for (final key in const [
           ValueKey('teaching-fitness-route-menu'),

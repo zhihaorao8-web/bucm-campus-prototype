@@ -1,6 +1,6 @@
 # 播放器实现与来源
 
-更新：2026-12-14。当前采用 Android Media3 ExoPlayer/HLS 1.11.1、Flutter 控件（`mobile/lib/ui/classroom/`）及自行实现的学校数据源。需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，组件规范见[DESIGN](../DESIGN.md)，验证和手动听音入口见[播放器验收](research/PLAYER_ACCEPTANCE.md)。
+更新：2026-12-30。当前采用 Android Media3 ExoPlayer/HLS 1.11.1、Flutter 控件（`mobile/lib/ui/classroom/`）及自行实现的学校数据源。需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，组件规范见[DESIGN](../DESIGN.md)，验证和手动听音入口见[播放器验收](research/PLAYER_ACCEPTANCE.md)。
 
 ## 录播职责与边界
 
@@ -8,6 +8,7 @@
 - 每次点播使用独立准备器，调用方在 `finally` 执行 `release()`。准备器在解析画面前保留有效会话 ID，解析失败、请求失效或超时后才收到成功回包时，按 ID 发出一次 `dispose`。重复清理共用同一次操作。`cancel` 只取消准备且不带 ID，准备器须在发出前核对自己仍是该通道最近一次 `begin` 的发起方。
 - Android的ClassroomPlayback持有媒体描述/会话，ClassroomPlayerGroup协调Media3播放组；Dart仅接收纹理、可用画面及受限控制状态。Cookie按每个已验证目标在原生内存使用，不回传Dart或固定转发全部节点。
 - ClassroomDataSource与共享ClassroomMediaTransport逐资源/逐跳校验TLS、主机、端口、路径、Range及响应类型。直连qxkt1–4仅接受已核实HTTPS:8880；WebVPN仅接受已观察的2/3/4精确映射，1的映射未观察，保持拒绝。保留学校路径中的合法空段，拒绝穿越及未知目标。
+- 媒体响应 HTTP 401 与 403 分别表示需认证和拒绝访问。收到状态码 200 的 HTML 时，仅检查前 32 KiB 是否包含匹配的 CAS 登录表单和账号、密码字段，不跟随表单地址。普通 HTML 和 JSON 按未知响应处理，不交给播放器。
 - 直连不额外依赖网页跨域预请求；WebVPN通过学校包装取得实际隧道地址，不猜映射或静默转直连。学校水印按官方配置呈现，媒体地址仅本次内存使用，无磁盘视频缓存。
 - 同屏一路音轨，统一暂停/跳转/倍速；共同总时长不随可见流变化。播放意图、实际播放及系统焦点抑制分别处理；后台暂停，返回释放。本机续播与学校观看记录分开，未实施观看记录上报。
 
@@ -25,9 +26,11 @@ Android `ClassroomPlayerGroup` 为小窗优先选择不超过 640×360、1.2 Mbp
 
 ## 直播播放底层
 
-[直播业务控制器](../mobile/lib/application/classroom_live_controller.dart)复核场次和权限后，将临时媒体描述交给 `prepareLive`。Android 仅在前台接受直播准备，按直播专用规则逐资源、逐跳校验。播放器状态只返回纹理、画面角色及控制字段。播放退到后台即释放直播组。
+尚未出首帧时，先按[直播故障定位](CLASSROOM.md#直播故障定位)区分认证、场次、媒体和水印失败。双路校时用例的时间戳要求见[最小回归路径](CLASSROOM.md#最小回归路径)。
 
-[ClassroomPlayerState](../mobile/lib/platform/classroom_player.dart) 仅为录播解析并校验非负的 `position`、`duration`。直播位置相对于移动窗口，实测可短暂为负。直播不建立录播时间轴，两个兼容读数均为 0，原生同步仍使用 Media3 的实时偏移。准备、轮询和操作回包共用这一规则。同一会话不能切换播放模式，播放、重连、结束及错误状态独立于位置判断。[实播对照](STATUS.md#直播移动窗口第一阶段)
+[直播业务控制器](../mobile/lib/application/classroom_live_controller.dart)复核场次和权限后，将临时媒体描述交给 `prepareLive`。Android 仅在前台接受直播准备，按[直播专用来源规则](CLASSROOM.md#直播接入契约)（`qxkt1`–`qxkt4` HTTPS 443 及 `/live/` 路径）逐资源、逐跳校验。播放器状态只返回纹理、画面角色及控制字段。播放退到后台即释放直播组。
+
+[ClassroomPlayerState](../mobile/lib/platform/classroom_player.dart) 仅为录播解析并校验非负的 `position`、`duration`。直播位置相对于移动窗口，实测可短暂为负。直播不建立录播时间轴，两个兼容读数均为 0，原生同步仍使用 Media3 的实时偏移。准备、轮询和操作回包共用这一规则。同一会话不能切换播放模式，播放、重连、结束及错误状态独立于位置判断。[实播对照](archive/STATUS_0.65_0.66.md#直播移动窗口第一阶段)
 
 `ClassroomPlayerPage` 的直播模式隐藏录播的进度条、快退快进、滑动跳转和倍速控件，不读取或保存录播续播进度。界面显示「连接中」「正在直播」「重连中」「已结束」「已暂停」「暂不可播」及相应的直播错误提示。「回到实时」通过 `liveEdge` 回到媒体的默认实时位置。退到后台时，`stopLiveForBackground()` 停止接收更新并释放会话。直播复用 PPT、教师和学生画面切换、小窗、水印、全屏控件和单路音频规则，按可用流显示画面。
 
@@ -37,6 +40,8 @@ Android `ClassroomPlayerGroup` 为小窗优先选择不超过 640×360、1.2 Mbp
 
 - [ClassroomLiveUpdates](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/ClassroomLiveUpdates.java) 在主线程合并同一轮 Media3 事件，等监听器返回后再协调播放组。每次开始等待时立即复核，覆盖准备、命令和再次等待之间的变化。直播对外位置与时长均为零，窗口滚动不单独触发通知。
 - 播放中的双路画面保留原生校时和缓冲移交检查。稳定单路、暂停和终态不安排周期检查。真实播放状态、首帧、尺寸、焦点和错误由事件驱动，画面帧仍通过原生纹理传递。
+- 双路均就绪且未重连时，以各自距直播边缘的时间差校时。首次可比较时检查，随后至少间隔 7 秒。偏差超过 3 秒才考虑调整非时钟画面。目标必须在可跳转的窗口内，距窗口末端至少 4 秒。时钟画面和录播时间轴不受此次调整影响。
+- 纠偏后若下次有效检查仍超出容差，且偏差缩小不足 1 秒，暂停这一对画面的自动校时。切换布局、回到实时、单路重试或时钟移交会重置校时记录。退避期间仍响应播放器事件和下方的 2 秒音频移交期限。
 - 对外状态变化才递增版本。命令与等待的回包共用该版本，迟到的低版本不能覆盖新状态。等待返回会话不符、格式错误或无进展时终止当前连接。下播或错误后不再发起等待。退后台、替换会话、清除登录或销毁播放器均解除监听并结束未完成的等待。
 
 ### 多路直播容错

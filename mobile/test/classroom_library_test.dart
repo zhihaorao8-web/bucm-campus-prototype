@@ -493,12 +493,14 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(
-      find.text(
-        '已导入的录播列表 · 更新于 ${schoolTimestamp(restored!.importedAt)} · 可刷新',
-      ),
+      find.text('更新于 ${schoolTimestamp(restored!.importedAt)}'),
       findsOneWidget,
     );
     expect(find.text('示例录播1'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('示例录播1')).dy,
+      lessThan(tester.getTopLeft(find.text('回放来源（1）')).dy),
+    );
     await tester.ensureVisible(find.text('下一页'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('下一页'));

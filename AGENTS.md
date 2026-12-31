@@ -15,16 +15,26 @@
 - 每个新 T3 Code 对话开始时，先询问本对话要使用的 Codex 主模型和 Antigravity 设计模型。用户在首条消息中已指定的模型直接采用，只询问缺失项。选模和主线程模型核对按[多 agent 协作](docs/PROJECT_MANAGEMENT.md#t3-code-多-agent-协作)执行。
 
 - T3 Code 和 Orca 统一按职责派单。已确认任务中，凡涉及外观、UI/UX 或前端界面的部分，均由 Codex 委派 Antigravity 负责，包括设计、评审、已授权的实现与修复及界面验证。已有界面的小改和公共组件同样适用。Codex 负责业务、数据、平台接口、集成和最终技术审核。
+- Codex 优先将边界明确、可独立验证的非界面任务交给 [DeepSeek Flash](docs/PROJECT_MANAGEMENT.md#deepseek-派单与复核)，包括检索、常规实现、合成测试、脱敏日志分析、文档整理和巡检初筛。复杂分析按需显式选 Pro，不因失败自动升级。子任务只在授权范围内执行，不自行提交、推送、合并、发布或推进阶段。
+- 阶段开工与推送后由 Codex 按 [Stitch Loop 巡检规则](docs/STITCH_LOOP.md)只读核对相关建议，注明基线和未验证项。建议不授予开发权限，不能代替测试或用户审核。不得自动启动云端修复、创建 PR 或上传真实数据。
 - 混合任务由 Codex 先约定状态、动作与接口，再按 [T3 Code 派单流程](docs/PROJECT_MANAGEMENT.md#t3-code-多-agent-协作)或 [Orca 派单流程](docs/PROJECT_MANAGEMENT.md#orca-多-agent-协作)分工。用户只要求方案时交付方案，已要求实现时把界面代码、素材和受影响的测试列入 Antigravity 的任务单。
-- 所有后续开发必须遵守`docs/PROJECT_MANAGEMENT.md`的长期流程，不限于本轮工程优化。开工先读该规范及`docs/PROJECT_BRIEF.md`（生效需求）、`docs/DEVELOPMENT_PLAN.md`（当前进度）、`docs/STATUS.md`（实际证据）；修改UI同时读`DESIGN.md`，实现前检索`docs/ARCHITECTURE.md`及已有代码。
-- UI修改遵循DESIGN.md的组件/状态/验收表；固定配色及公共尺寸、动效从mobile/lib/design读取，材质降级复用AppVisualPolicy，不在页面复制主题或交互算法。新增变体先扩展公共组件并更新规范。
+- 所有开发遵守[长期流程](docs/PROJECT_MANAGEMENT.md#开工前必须核对)。新会话先核对当前任务、Git 和[分支交接](docs/HANDOFF.md)，按[短会话与按需读取](docs/PROJECT_MANAGEMENT.md#短会话与按需读取)读通用约束及相关需求、进度和证据，避免整份加载历史。实现前检索架构与已有代码，修改 UI 同时读 `DESIGN.md` 相关规范。
+- 同一阶段的修复与复验沿用当前会话；阶段收尾提交推送后按[最小交接](docs/PROJECT_MANAGEMENT.md#完成时的最小交接)覆盖 [分支交接](docs/HANDOFF.md)，并在 Orca 按[自动新开会话交接](docs/PROJECT_MANAGEMENT.md#orca-自动新开会话交接)自动打开只读待审新窗口后停止（中途上下文过长或切换独立模块时，先停写并落盘交接再自动换新窗，不为切换提交半成品）。新会话须核对 Git 与授权边界，不得因交接或仅凭“继续”越权推进下一阶段或循环新开。
+- UI修改遵循DESIGN.md的组件/状态/验收表；固定配色及公共尺寸、动效从mobile/lib/design读取，材质降级复用AppVisualPolicy，不在页面复制主题或交互算法。新增变体先扩展公共组件并更新规范。界面遵循「零解释性文案原则」：禁止在页面平铺辅助解释句、操作旁白或流程复述，必要合规、授权与风险边界统一收进就近 `(i)` `AppInfoDisclosure` 轻浮层或压至一行短词（见 `DESIGN.md`「文案分级与合规」）。
 - 使用 Stitch MCP / `stitch-skills` 辅助视觉原型或独立 Web 展示页时，遵守 `DESIGN.md` 中的「Stitch 辅助设计与原型边界」：严禁覆盖根目录 `DESIGN.md`（Stitch 语义文档与临时产物隔离在本地 `.stitch/`），严禁上传真实课表、学校会话、凭据或设备截图，主线 Flutter 工程不直接合入 React/RN 生成代码。
-- 原始Markdown提示词完整保存在`docs/requirements/ORIGINAL_PROMPT.md`，作为历史需求来源。与后续用户确认冲突的内容按`docs/PROJECT_BRIEF.md`中的决策表执行。保存密码须由本人勾选并通过全部验证。已保存账密仅在本人前台查看录播课程或图书馆座位、有效会话不可用且官方直连密码表单就绪时，允许读取并自动提交一次。课表刷新由本人点击，登录回跳后须再次点击。仍不得启用保存密码默认勾选、后台静默重登、后台保活、明文HTTP或未开放模块。
+- 原始Markdown提示词完整保存在`docs/requirements/ORIGINAL_PROMPT.md`，作为历史需求来源。与后续用户确认冲突的内容按`docs/PROJECT_BRIEF.md`中的决策表执行。保存密码须由本人勾选并通过全部验证。本人前台查看录播或图书馆，或单独授权后主动直连教务三项查询时，业务会话与官方 SSO 均不可用且官方直连密码表单就绪才允许单次补登。教务默认关闭，登录后只准备学期。课表刷新由本人点击，登录回跳后须再次点击。仍不得启用保存密码默认勾选、后台静默重登、后台保活、明文HTTP或未开放模块。
 - 项目长期目标是校园生活聚合应用。只推进已确认范围。WebVPN 直播、校方观看记录上报、线上互动、图书馆其他服务、提醒、社区以及 iOS/Windows 交付均不得因原始提示词提及而自动进入开发范围。
 - 后续任务按docs/PROJECT_MANAGEMENT.md拆成可验证阶段；每阶段完成检查、文档更新、提交推送后必须停止供用户审核，通过后再推进。已确认阶段内常规工作继续执行，不重复索取确认；docs/MAINTENANCE_PLAN.md仅作本轮A–F台账，不限制长期流程适用范围。
 - 日常测试必须按docs/TESTING.md分层，优先受影响模块/具名调试场景，跨模块先看--changed --dry-run；只在相应集成/发布或影响不确定时扩大，不能每次小改默认全量。新增公共能力登记复用入口，配置与视觉参数归公共层；清理前核对源码/构建/资产/测试/文档引用，修正过时文档，不堆叠重复说明。
 - 有影响范围、认证策略或验收标准的歧义时，一次只问一个问题；已确认范围内的常规实现、修复和验证继续执行，不重复索取确认。新阶段或新增模块先给出范围和可复核结果，再等待用户确认。
 - 每项修改开始前核对已有实现及工作区，避免重做已完成内容；完成后更新进度清单中相应状态与验证证据，再按下述规则同步Git。明确区分已实现、检查通过、模拟器通过、真实学校验证通过和已推送。
+
+- 新增校园业务或修改认证、凭据、会话及原任务恢复前先读[登录指南](docs/CAMPUS_LOGIN.md)，改动时同步对应条目。排查重复登录或提出新方案前先查[调研决策](docs/research/CAMPUS_LOGIN_RESEARCH.md)。开发新功能、沉淀调研结论与排障经验及维护各类文档统一遵守[文档管理规范](docs/DOCUMENTATION_STANDARDS.md)与[文档分工](docs/PROJECT_MANAGEMENT.md#文档与证据分工)，历史未验项不构成开发授权。
+
+## 防止过度开发
+
+- Codex、Antigravity、DeepSeek 和其他参与者统一遵守[问题准入与停止条件](docs/PROJECT_MANAGEMENT.md#问题准入与停止条件)。先检查现有能力，满足验收就结束。未获批准不得扩大范围、递归派单、增加阶段或重启已终止的研究。
+- [校园登录 V2](docs/DEVELOPMENT_PLAN.md#校园登录优化-v2) 仅有 S1–S3。按阶段授权，普通缺陷最多两轮针对性修复和复验。未解决则报告并停下，不得降低安全或验收要求。
 
 ## Git同步规则
 

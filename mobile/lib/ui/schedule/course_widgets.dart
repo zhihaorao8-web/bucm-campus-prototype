@@ -7,6 +7,7 @@ import '../../application/recording_badge_provider.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/schedule.dart';
 import '../common/app_icons.dart';
+import '../common/app_info_disclosure.dart';
 import '../common/app_theme.dart';
 import '../common/course_information_sheet.dart';
 import '../common/course_interaction.dart';
@@ -57,6 +58,7 @@ Iterable<CourseRow> scheduleDayCourseRows(
   required DateTime now,
   bool showRecordingBadges = false,
   Set<Course>? matchingCourses,
+  Set<String> disambiguateNames = const {},
 }) sync* {
   for (final (index, event) in events.indexed) {
     if (matchingCourses != null && !matchingCourses.contains(event.course)) {
@@ -64,6 +66,7 @@ Iterable<CourseRow> scheduleDayCourseRows(
     }
     yield CourseRow(
       event: event,
+      showTeacher: disambiguateNames.contains(event.course.name),
       showRecordingBadge: showRecordingBadges,
       colorIndex: index % 5,
       now: now,
@@ -77,16 +80,22 @@ class CourseRow extends ConsumerWidget {
     super.key,
     required this.event,
     this.conflict = false,
+    this.showTeacher = false,
     this.now,
     this.colorIndex = 0,
     this.hasRecordings = false,
     this.showRecordingBadge = false,
     this.translucent = true,
+    this.timeline = false,
   });
   final Occurrence event;
   final bool conflict;
+  final bool showTeacher;
   final bool hasRecordings, showRecordingBadge;
   final bool translucent;
+
+  /// The timeline supplies spacing and its own accessible course status.
+  final bool timeline;
   final DateTime? now;
   final int colorIndex;
   @override
@@ -97,10 +106,33 @@ class CourseRow extends ConsumerWidget {
     final surface = soft
         ? AppColors.courseAt(context, colorIndex)
         : colors.surfaceContainer;
-    final ink = AppColors.courseInk(context, colorIndex);
     final active = now != null && event.activeAt(now!);
+    final ink = timeline && active
+        ? colors.primary
+        : AppColors.courseInk(context, colorIndex);
+    final stacked = MediaQuery.textScalerOf(context).scale(AppType.body) >= 24;
+    final title = Theme.of(context).textTheme.titleMedium!;
+    final courseTitle = timeline ? title.copyWith(height: 1.3) : title;
+    final detail = timeline
+        ? const TextStyle(fontSize: AppType.label, height: 1.3)
+        : const TextStyle();
+    final times = [
+      Text(
+        event.segment.start,
+        style: courseTitle.copyWith(fontFeatures: tabularTime),
+      ),
+      Text(
+        event.segment.end,
+        style: detail.copyWith(
+          color: colors.onSurfaceVariant,
+          fontFeatures: tabularTime,
+        ),
+      ),
+    ];
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpace.md),
+      padding: timeline
+          ? EdgeInsets.zero
+          : const EdgeInsets.only(bottom: AppSpace.md),
       child: CourseCardLink(
         onOpen: (tag) => showCourseDetails(
           context,
@@ -116,15 +148,19 @@ class CourseRow extends ConsumerWidget {
             child: IconTheme.merge(
               data: IconThemeData(color: colors.onSurface),
               child: Padding(
-                padding: const EdgeInsets.all(AppSpace.comfortable),
+                padding: EdgeInsets.all(
+                  timeline ? AppLayout.compactCardInset : AppSpace.comfortable,
+                ),
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: timeline
+                      ? CrossAxisAlignment.center
+                      : CrossAxisAlignment.start,
                   children: [
                     if (!soft) ...[
                       Container(
                         key: const ValueKey('course-color-rail'),
                         width: 3,
-                        height: 42,
+                        height: timeline ? 40 : 42,
                         decoration: BoxDecoration(
                           color: ink,
                           borderRadius: BorderRadius.circular(2),
@@ -132,38 +168,45 @@ class CourseRow extends ConsumerWidget {
                       ),
                       const SizedBox(width: 12),
                     ],
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(minWidth: 64),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            event.segment.start,
-                            style: Theme.of(context).textTheme.titleMedium!
-                                .copyWith(fontFeatures: tabularTime),
-                          ),
-                          Text(
-                            event.segment.end,
-                            style: TextStyle(
-                              color: colors.onSurfaceVariant,
-                              fontFeatures: tabularTime,
-                            ),
-                          ),
-                        ],
+                    if (!stacked) ...[
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minWidth: timeline ? 52 : 64,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: timeline ? 2 : 0,
+                          children: times,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 16),
+                      SizedBox(width: timeline ? AppSpace.md : AppSpace.lg),
+                    ],
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          if (stacked) ...[
+                            Wrap(
+                              spacing: AppSpace.sm,
+                              runSpacing: AppSpace.xs,
+                              children: times,
+                            ),
+                            const SizedBox(height: AppSpace.sm),
+                          ],
+                          Text(event.course.name, style: courseTitle),
+                          SizedBox(height: timeline ? 2 : AppSpace.sm),
                           Text(
-                            event.course.name,
-                            style: Theme.of(context).textTheme.titleMedium,
+                            courseLocation(event.course),
+                            style: timeline ? detail : null,
                           ),
-                          const SizedBox(height: 6),
-                          Text(courseLocation(event.course)),
-                          if (active || conflict)
+                          if (showTeacher)
+                            Text(
+                              event.course.teacher.isEmpty
+                                  ? '学校未提供教师'
+                                  : event.course.teacher,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                          if (conflict || (active && !timeline))
                             Padding(
                               padding: const EdgeInsets.only(top: AppSpace.sm),
                               child: Text(
@@ -191,7 +234,14 @@ class CourseRow extends ConsumerWidget {
                             ? _recordingBadge
                             : const SizedBox.shrink(),
                       ),
-                    const AppIcon(AppIcons.chevronRight, size: 20),
+                    if (timeline)
+                      AppIcon(
+                        AppIcons.chevronRight,
+                        size: AppControl.icon,
+                        color: colors.onSurfaceVariant,
+                      )
+                    else
+                      const AppIcon(AppIcons.chevronRight, size: 20),
                   ],
                 ),
               ),
@@ -227,13 +277,19 @@ class EmptySchedule extends StatelessWidget {
           color: Theme.of(context).colorScheme.primary,
         ),
         const SizedBox(height: 24),
-        Text('把课表留在手机里', style: Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height: 12),
-        const Text(
-          '在学校官方页面登录，导入后就能离线查看。应用不保存你的密码。',
-          style: TextStyle(fontSize: AppType.body, height: 1.6),
+        Text('导入课表', style: Theme.of(context).textTheme.headlineMedium),
+        const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(child: Text('默认不保存密码')),
+            AppInfoDisclosure(
+              label: '密码保存说明',
+              content:
+                  '从学校导入后可离线查看课表。默认不保存密码；仅在本人勾选、完成学校全部验证并匹配本次服务回跳后，才在本机加密保存一组账号密码。',
+            ),
+          ],
         ),
-        const SizedBox(height: 28),
+        const SizedBox(height: AppSpace.lg),
         MiuixButton(
           colors: MiuixButtonDefaults.buttonColorsPrimary(context),
           onPressed: onImport,

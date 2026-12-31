@@ -14,6 +14,12 @@ import 'package:campus_schedule/data/classroom_library.dart';
 import 'package:campus_schedule/domain/classroom.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/ui/classroom/classroom_course_page.dart';
+import 'package:campus_schedule/application/classroom_connection_status.dart';
+import 'package:campus_schedule/application/classroom_import_progress.dart';
+import 'package:campus_schedule/ui/classroom/classroom_bulk_import_view.dart';
+import 'package:campus_schedule/design/app_semantic_colors.dart';
+import 'package:campus_schedule/ui/common/app_inline_alert.dart';
+import 'package:campus_schedule/ui/common/app_key_value_row.dart';
 import 'support/sample_course.dart';
 import 'support/memory_classroom_library.dart';
 import 'support/memory_appearance.dart';
@@ -44,20 +50,37 @@ class NameImportController extends fake.RecoveryController {
   String phase = 'catalog', selectedId = 'a';
   String? pendingState;
   String? firstPlayState;
+  VoidCallback? onFirstPlay;
   bool vpnLoginShell = false;
+  WebUri? currentUrl;
   int prematureRoutes = 0;
   bool failSecond = true;
   final visited = <String>[];
   final played = <String>[];
   @override
+  Future<void> loadUrl({
+    required URLRequest urlRequest,
+    Uri? iosAllowingReadAccessTo,
+    WebUri? allowingReadAccessTo,
+  }) async {
+    currentUrl = urlRequest.url;
+    final params = viewParams!;
+    final web = params.controllerFromPlatform!(this);
+    params.onLoadStart!(web, currentUrl);
+    params.onLoadStop!(web, currentUrl);
+  }
+
+  @override
   dynamic getViewId() => 'synthetic-view';
   @override
-  Future<WebUri?> getUrl() async => vpnLoginShell ? WebUri(vpnEntry) : null;
+  Future<WebUri?> getUrl() async =>
+      currentUrl ?? (vpnLoginShell ? WebUri(vpnEntry) : null);
   @override
   Future<dynamic> evaluateJavascript({
     required String source,
     ContentWorld? contentWorld,
   }) async {
+    reads++;
     if (source == campusVpnLoginScript) return vpnLoginShell;
     if (pendingState != null) {
       if (source.contains('var command =')) {
@@ -98,6 +121,7 @@ class NameImportController extends fake.RecoveryController {
       case 'play':
         if (firstPlayState case final state?) {
           firstPlayState = null;
+          onFirstPlay?.call();
           return jsonEncode({'state': state});
         }
         played.add(selectedId);
@@ -122,6 +146,11 @@ class NameImportController extends fake.RecoveryController {
   }
 
   Map<String, Object?> sourceCourse(String id) => source(id).toJson();
+}
+
+class EmptyNameLibrary extends CapturingNameLibrary {
+  @override
+  Future<ClassroomArchive?> lookup(Course course) async => null;
 }
 
 class CapturingNameLibrary extends ClassroomLibrary {
@@ -179,6 +208,134 @@ void main() {
     await rootBundle.loadString('assets/classroom.js');
     await rootBundle.loadString('assets/classroom-entry.js');
   });
+  for (final (status, tone, title) in [
+    (ImportTaskStatus.completed, AppTone.success, '导入完成'),
+    (ImportTaskStatus.unmatched, AppTone.warning, '未找到匹配课程'),
+    (ImportTaskStatus.failed, AppTone.danger, '本轮未导入课程'),
+    (ImportTaskStatus.cancelled, AppTone.warning, '导入已停止'),
+  ]) {
+    testWidgets('bulk result distinguishes $status at 320dp with large text', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final progress = ClassroomImportProgress([local])
+        ..update(
+          0,
+          status,
+          status == ImportTaskStatus.failed ? '保存目录失败，原目录保留。' : null,
+        );
+      await tester.pumpWidget(
+        appearanceScope(
+          MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: ClassroomBulkImportView(
+              message: null,
+              localCourse: local,
+              importProgress: progress,
+              importFinished: true,
+              importIndex: 0,
+              completedTasksKey: GlobalKey(),
+              pageCount: 0,
+              busy: false,
+              loading: false,
+              connectionStatus: const ClassroomConnectionStatus(
+                ClassroomConnectionPhase.updated,
+              ),
+              openSchoolPage: () {},
+              openCourse: (_) {},
+              retryFailedImports: () {},
+              retryCurrent: () {},
+              skipFailedImport: null,
+            ),
+          ),
+        ),
+      );
+      final alert = tester.widget<AppInlineAlert>(find.byType(AppInlineAlert));
+      expect(alert.tone, tone);
+      expect(alert.title, title);
+      expect(find.textContaining('个学校来源'), findsNothing);
+      expect(find.text('同学期同名课程合并导入。'), findsNothing);
+      if (status == ImportTaskStatus.completed) {
+        expect(alert.message, '共 1 组');
+      } else if (status == ImportTaskStatus.unmatched) {
+        expect(alert.message, '请核对学期与课程名称');
+      } else if (status == ImportTaskStatus.cancelled) {
+        expect(alert.message, '已导入课程保留');
+      }
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(
+        find.text('只重试失败项'),
+        status == ImportTaskStatus.failed ? findsOneWidget : findsNothing,
+      );
+      if (status == ImportTaskStatus.failed) {
+        expect(alert.message, contains('保存目录失败，原目录保留。'));
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+  for (final expired in [false, true]) {
+    testWidgets('online directory restores only catalog expired=$expired', (
+      tester,
+    ) async {
+      ClassroomSessionCache.shared.clear();
+      final recovery = SyntheticRecovery(tester);
+      final controller = NameImportController()..failSecond = false;
+      if (expired) {
+        controller.pendingState = 'authentication';
+        controller.currentUrl = WebUri(
+          'https://cas.bucm.edu.cn/cas/login?service=https%3A%2F%2Fqhz.bucm.edu.cn%2Fcc%2F',
+        );
+      }
+      final platform = PlaybackLoginPlatform(controller);
+      InAppWebViewPlatform.instance = platform;
+      final library = EmptyNameLibrary();
+      await tester.pumpWidget(
+        appearanceScope(
+          MaterialApp(
+            home: ClassroomCoursePage(
+              course: local,
+              library: library,
+              onDetails: (_) {},
+              probe: (_) async => const AccessProbe(ProbeState.available),
+            ),
+          ),
+        ),
+      );
+      Future<void> ticks(int count) async {
+        for (var i = 0; i < count; i++) {
+          await tester.pump(const Duration(seconds: 2));
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump();
+        }
+      }
+
+      await ticks(4);
+      if (expired) {
+        controller.pendingState = null;
+        controller.currentUrl = WebUri(classroomProbe);
+        await recovery.authenticate(tester, platform.login.views.single);
+      } else {
+        expect(platform.login.views, isEmpty);
+        expect(recovery.calls, isEmpty);
+      }
+      await ticks(14);
+      expect(controller.visited, ['a', 'b']);
+      expect(library.saves, 1);
+      expect(controller.played, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      ClassroomSessionCache.shared.clear();
+    });
+  }
   for (final (pending, route, outcome) in [
     ('loading', vpnEntry, 'resume'),
     ('navigate', vpnEntry, 'resume'),
@@ -191,6 +348,7 @@ void main() {
     ('authentication', classroomProbe, 'forbidden'),
     ('authentication', classroomProbe, 'expired-again'),
     ('play-command', classroomProbe, 'resume'),
+    ('play-command', classroomProbe, 'background'),
     ('vpn-root', vpnEntry, 'resume'),
   ]) {
     testWidgets('录播任务恢复 $pending $route $outcome', (tester) async {
@@ -205,7 +363,9 @@ void main() {
         ),
         revision: cache.revision,
       );
-      final duringPreparation = pending == 'play-command' || pending == 'vpn-root';
+      final recovery = SyntheticRecovery(tester);
+      final duringPreparation =
+          pending == 'play-command' || pending == 'vpn-root';
       final controller = NameImportController()
         ..failSecond = false
         ..pendingState = duringPreparation ? null : pending
@@ -215,6 +375,10 @@ void main() {
           _ => null,
         }
         ..vpnLoginShell = pending == 'vpn-root';
+      if (outcome == 'background') {
+        controller.onFirstPlay = () => tester.binding
+            .handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      }
       final platform = PlaybackLoginPlatform(controller);
       InAppWebViewPlatform.instance = platform;
       const channel = MethodChannel('cn.bucm.campus/playback');
@@ -265,6 +429,19 @@ void main() {
       expect(controller.prematureRoutes, 0);
       expect(controller.played, isEmpty);
       expect(find.text('学校数据已变化，请刷新列表后重试。'), findsNothing);
+      if (outcome == 'background') {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(platform.login.views, isEmpty);
+        expect(recovery.calls, isEmpty);
+        expect(find.text('请返回录播后重新选择回放。'), findsOneWidget);
+        expect(find.text('来源a的回放'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+        cache.clear();
+        return;
+      }
       if (pending == 'serviceAuthentication') {
         expect(platform.login.views, isEmpty);
         expect(find.textContaining('登录后继续观看原回放'), findsOneWidget);
@@ -278,9 +455,14 @@ void main() {
         final target = route == vpnEntry
             ? CampusLoginTarget.vpn
             : CampusLoginTarget.classroom;
-        expect(login.params.initialUrlRequest?.url.toString(), target.loginEntry);
-        expect(nativeCalls.where((action) => action == 'begin'),
-            hasLength(duringPreparation ? 1 : 0));
+        expect(
+          login.params.initialUrlRequest?.url.toString(),
+          target.loginEntry,
+        );
+        expect(
+          nativeCalls.where((action) => action == 'begin'),
+          hasLength(duringPreparation ? 1 : 0),
+        );
         if (outcome == 'switch-account') {
           final messenger = tester.binding.defaultBinaryMessenger;
           final folder = await tester.runAsync(
@@ -311,7 +493,9 @@ void main() {
         if (outcome == 'cancel' || outcome == 'switch-account') {
           await tester.pageBack();
         } else {
-          if (target == CampusLoginTarget.classroom) {
+          if (target == CampusLoginTarget.classroom && outcome == 'resume') {
+            await recovery.authenticate(tester, login);
+          } else if (target == CampusLoginTarget.classroom) {
             login.controller.execute = (_) => jsonEncode({'state': 'loading'});
             login.visit(target.entry);
             await ticks(1);
@@ -323,7 +507,9 @@ void main() {
           login.controller.execute = (script) => target == CampusLoginTarget.vpn
               ? true
               : jsonEncode({'state': 'catalog'});
-          login.visit(target.entry);
+          if (target != CampusLoginTarget.classroom || outcome != 'resume') {
+            login.visit(target.entry);
+          }
         }
       }
       controller.pendingState = switch (outcome) {
@@ -336,12 +522,15 @@ void main() {
         expect(platform.login.views, hasLength(1));
         expect(find.textContaining('学校会话仍不可用'), findsOneWidget);
       }
-      expect(controller.visited, outcome == 'resume'
-          ? ['a', if (duringPreparation) 'a']
-          : isEmpty);
+      expect(
+        controller.visited,
+        outcome == 'resume' ? ['a', if (duringPreparation) 'a'] : isEmpty,
+      );
       expect(controller.played, outcome == 'resume' ? ['a'] : isEmpty);
-      expect(nativeCalls.where((action) => action == 'prepare'),
-          hasLength(outcome == 'resume' ? 1 : 0));
+      expect(
+        nativeCalls.where((action) => action == 'prepare'),
+        hasLength(outcome == 'resume' ? 1 : 0),
+      );
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
       cache.clear();
@@ -390,18 +579,40 @@ void main() {
     expect(library.saves, 0);
     expect(library.value.nameMatched, isFalse);
     expect(find.text('失败（1）'), findsOneWidget);
-    await tester.ensureVisible(find.text('保留失败项，继续其他课程'));
+    expect(find.text('重试这门课'), findsOneWidget);
+    expect(find.text('若无后续课程，将显示本轮结果。'), findsNothing);
+    await tester.ensureVisible(find.text('跳过，继续下一门'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('保留失败项，继续其他课程'));
+    await tester.tap(find.text('跳过，继续下一门'));
     await ticks(8);
     expect(find.text('未匹配（1）'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.text('完成'), findsNothing);
+    expect(find.text('返回'), findsOneWidget);
+    expect(
+      tester.widget<AppInlineAlert>(find.byType(AppInlineAlert)).tone,
+      AppTone.danger,
+    );
+    final rows = tester
+        .widget<AppKeyValueGroup>(find.byType(AppKeyValueGroup))
+        .rows;
+    expect(
+      {for (final row in rows) row.label: row.value},
+      {'已处理': '2 / 2 组', '成功': '0 组', '未匹配': '1 组', '失败': '1 组'},
+    );
+    expect(rows.every((r) => r.tabular), isTrue);
     controller.failSecond = false;
     await tester.ensureVisible(find.text('只重试失败项'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('只重试失败项'));
     await tester.pump();
     await ticks(12);
-    expect(find.text('导入完成'), findsOneWidget);
+    expect(find.text('部分课程已导入'), findsOneWidget);
+    expect(
+      tester.widget<AppInlineAlert>(find.byType(AppInlineAlert)).tone,
+      AppTone.warning,
+    );
+    expect(find.text('只重试失败项'), findsNothing);
     expect(controller.visited, ['a', 'b', 'b']);
     expect(library.saves, 1);
     expect(library.value.courses.length, 2);
@@ -589,5 +800,155 @@ void main() {
     expect(find.text('第 1 页 · 共 2 条'), findsOneWidget);
     expect(probes, 0);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('直连目录认证取消后停止轮询、不重弹且区分hasSaved与读密', (tester) async {
+    ClassroomSessionCache.shared.clear();
+    var hasSavedCalls = 0;
+    var takeForRecoveryCalls = 0;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (call) async {
+      if (call.method == 'hasReadySaved') {
+        hasSavedCalls++;
+        return true;
+      }
+      if (call.method == 'takeForRecovery') {
+        takeForRecoveryCalls++;
+        return null;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(CampusNativeLogin.channel, null),
+    );
+
+    final controller = NameImportController()
+      ..pendingState = 'authentication'
+      ..currentUrl = WebUri(
+        'https://cas.bucm.edu.cn/cas/login?service=https%3A%2F%2Fqhz.bucm.edu.cn%2Fcc%2F',
+      );
+    final platform = PlaybackLoginPlatform(controller);
+    InAppWebViewPlatform.instance = platform;
+
+    await tester.pumpWidget(
+      appearanceScope(
+        MaterialApp(
+          home: ClassroomCoursePage(
+            course: local,
+            library: MemoryClassroomLibrary(null),
+            onDetails: (_) {},
+            probe: (_) async => const AccessProbe(ProbeState.available),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(seconds: 2));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+
+    expect(hasSavedCalls, 1);
+    expect(takeForRecoveryCalls, 0);
+    expect(platform.login.views, hasLength(1));
+    expect(find.text('校园账号登录'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    final readsAfterCancel = controller.reads;
+    expect(readsAfterCancel, greaterThan(0));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 2));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+
+    expect(platform.login.views, hasLength(1));
+    expect(find.text('校园账号登录'), findsNothing);
+    expect(controller.reads, readsAfterCancel);
+    expect(takeForRecoveryCalls, 0);
+    expect(find.text('本次连接已暂停'), findsOneWidget);
+    expect(find.text('已取消登录，可点击重试连接或打开学校页面继续。'), findsOneWidget);
+    expect(find.text('重试连接'), findsOneWidget);
+    expect(find.text('打开学校页面'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    ClassroomSessionCache.shared.clear();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('点播遇到上游不可用时停止恢复、保留原目录且不弹登录或读密', (tester) async {
+    final cache = ClassroomSessionCache.shared..clear();
+    cache.putWorkspace(
+      ClassroomSession(
+        view: InAppWebViewKeepAlive(),
+        records: single('b').pages.single,
+        entry: classroomProbe,
+        fetchedAt: DateTime.now(),
+      ),
+      revision: cache.revision,
+    );
+    var takeForRecoveryCalls = 0;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (call) async {
+      if (call.method == 'takeForRecovery') {
+        takeForRecoveryCalls++;
+        return null;
+      }
+      return call.method == 'hasReadySaved' ? true : null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(CampusNativeLogin.channel, null),
+    );
+
+    final controller = NameImportController()
+      ..failSecond = false
+      ..pendingState = 'serviceUnavailable';
+    final platform = PlaybackLoginPlatform(controller);
+    InAppWebViewPlatform.instance = platform;
+
+    await tester.pumpWidget(
+      appearanceScope(
+        MaterialApp(
+          home: ClassroomCoursePage(
+            course: local,
+            library: MemoryClassroomLibrary(merged()),
+            onDetails: (_) {},
+            probe: (_) async =>
+                throw StateError('retained view must be reused'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('来源a的回放'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('来源a的回放'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(seconds: 2));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+
+    expect(platform.login.views, isEmpty);
+    expect(takeForRecoveryCalls, 0);
+    expect(controller.played, isEmpty);
+    expect(find.text('学校服务暂时无法连接'), findsOneWidget);
+    expect(find.text('来源a的回放'), findsOneWidget);
+    expect(find.text('来源b的回放'), findsOneWidget);
+    expect(find.text('重试连接'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    cache.clear();
+    expect(tester.takeException(), isNull);
   });
 }

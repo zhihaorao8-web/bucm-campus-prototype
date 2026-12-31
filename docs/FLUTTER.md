@@ -1,6 +1,6 @@
 # Flutter Android开发与专项验证
 
-更新：2026-12-14。当前交付范围为「小杏er」的课表、今日速览、本科教务只读查询、轻新课堂录播及直连直播、图书馆座位预约；需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，日常入口见[DEVELOPMENT](DEVELOPMENT.md)。认证由本人在学校官方页面或 App 直连原生校园登录页完成；默认不保存密码，仅当本人主动勾选、完成学校全部验证（含短信二次验证）并匹配本次服务票据回跳后，才在本机 Android Keystore 加密保存一组账密。
+更新：2026-12-30。当前交付范围为「小杏er」的课表、今日速览、本科教务只读查询、轻新课堂录播及直连直播、图书馆座位预约；需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，日常入口见[DEVELOPMENT](DEVELOPMENT.md)。认证由本人在学校官方页面或 App 直连原生校园登录页完成；默认不保存密码，仅当本人主动勾选、完成学校全部验证（含短信二次验证）并匹配本次服务票据回跳后，才在本机 Android Keystore 加密保存一组账密。
 
 ## 工程与迁移边界
 
@@ -19,7 +19,7 @@ mobile/shaders/      8 个液态玻璃与多背景主题片段着色器（.frag�
 mobile/android/      Android宿主、过渡XLS适配器、Keystore凭据桥接与Media3原生播放组
 ```
 
-界面、日历计算、模型与存储使用Dart。Riverpod负责状态；`flutter_inappwebview`承载可见的官方页面。无需开发者后端；仅当本人前台查看录播课程或图书馆座位、有效会话不可用且官方直连密码表单就绪时，允许读取本机已主动保存的账密并自动提交一次（仍不启用默认勾选保存密码、隐式后台重登/保活、提醒或未获批模块）。附带需求文档中的持久化Cookie文件、全局明文HTTP配置仍不采用。
+界面、日历计算、模型与存储使用Dart。Riverpod负责状态；`flutter_inappwebview`承载可见的官方页面。无需开发者后端；本机已主动保存的账密仅按[登录技术指南](CAMPUS_LOGIN.md)与[认证规则](PROJECT_BRIEF.md#认证与数据保护)限定用于本人前台查看录播课程或图书馆座位，以及经「隐私与数据」单独授权后的本人前台主动直连三项教务查询（业务会话与官方 SSO 不可用且直连密码表单就绪时单次提交，教务登录后仅准备学期；仍不启用默认勾选保存密码、隐式后台重登/保活、提醒或未获批模块）。附带需求文档中的持久化Cookie文件、全局明文HTTP配置仍不采用。
 
 **当前不宣称纯Dart或95%跨平台完成。** 学校官方格式是二进制XLS，暂通过Android方法通道复用已测试的Java HSSF、排课和时间规则。只传导出地址、课表候选和结构化课程；Cookie由Android下载器在内存中使用，不返回Dart、不写日志或独立Cookie文件。iOS/Windows还需要对应XLS及会话下载适配器；这两个平台尚未生成宿主、构建或验收。Flutter插件内部的原生实现与过渡适配层已明确隔离。
 
@@ -107,7 +107,7 @@ Set-Location android
 python scripts/check_native_media.py --ffmpeg 'C:\tools\ffmpeg.exe' --device emulator-5554
 ```
 
-沿用上方 `JAVA_HOME`、`PUB_CACHE` 配置及既有 Android SDK。脚本只接受唯一在线的指定模拟器，在忽略的 `mobile/build/app/generated/synthetic-media/` 生成合成录播与直播 HLS 素材及 SHA 清单，执行 `:app:connectedDebugAndroidTest -PcampusMediaTest=true`。14 项 JUnit 检查包括双档 HLS 主辅互换、单档源回退、事件驱动的直播起播、稳定播放去重、单路故障与恢复、音频移交及清单关闭后停止。脚本校验报告新鲜度及原生源码完整性，并将汇总写入本地 `build/native-media-summary.json`。
+沿用上方 `JAVA_HOME`、`PUB_CACHE` 配置及既有 Android SDK。脚本只接受唯一在线的指定模拟器，在忽略的 `mobile/build/app/generated/synthetic-media/` 生成合成录播与直播 HLS 素材及 SHA 清单，执行 `:app:connectedDebugAndroidTest -PcampusMediaTest=true`。16 项 JUnit 检查包括双档 HLS 主辅互换、单档源回退、事件驱动的直播起播、稳定播放去重、双路校时与退避、单路故障与恢复、音频移交及清单关闭后停止。脚本校验报告新鲜度及原生源码完整性，并将汇总写入本地 `build/native-media-summary.json`。
 
 Flutter `integration_test` 插件和消费它的 Debug 应用使用同一组 AndroidX 版本，隔离媒体构建也对齐仪器测试配置。缓存已备齐时可在脚本命令中加 `--offline`。素材只属于媒体仪器测试源集，正常应用的 Release 运行时依赖图独立。检查结束后恢复普通 Debug 包名产物，安装前验证包名与素材排除。发布另按 Release 检查。
 

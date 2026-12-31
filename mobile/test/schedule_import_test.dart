@@ -128,6 +128,155 @@ class _Fixture {
 }
 
 void main() {
+  testWidgets(
+    'school entry remains labelled and tappable at 320dp with large text',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final previous = InAppWebViewPlatform.instance;
+      final platform = CampusLoginTestPlatform();
+      InAppWebViewPlatform.instance = platform;
+      if (previous != null) {
+        addTearDown(() => InAppWebViewPlatform.instance = previous);
+      }
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            repositoryProvider.overrideWithValue(
+              MemoryRepository(const ScheduleData()),
+            ),
+          ],
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: const ImportPage(),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('学校 WebVPN'), findsOneWidget);
+      expect(find.text('自动导入'), findsOneWidget);
+      await tester.tap(find.text('学校 WebVPN'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('数字北中医'), findsOneWidget);
+      expect(find.text('教务系统（校内）'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
+    'term start requires an explicit Monday selected from the calendar',
+    (tester) async {
+      final key = GlobalKey<FormFieldState<DateTime>>();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: ImportMondayField(fieldKey: key)),
+        ),
+      );
+      expect(key.currentState!.validate(), isFalse);
+      await tester.pump();
+      await tester.tap(find.text('选择日期'));
+      await tester.pumpAndSettle();
+      final dialog = tester.widget<DatePickerDialog>(
+        find.byType(DatePickerDialog),
+      );
+      expect(dialog.initialDate, isNull);
+      expect(dialog.initialEntryMode, DatePickerEntryMode.calendarOnly);
+      for (var day = 7; day <= 13; day++) {
+        expect(
+          dialog.selectableDayPredicate!(DateTime(2026, 9, day)),
+          day == 7,
+        );
+      }
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(key.currentState!.value, isNull);
+      await tester.tap(find.text('选择日期'));
+      await tester.pumpAndSettle();
+      final calendar = find.byType(CalendarDatePicker);
+      final today = tester.widget<CalendarDatePicker>(calendar).currentDate;
+      final firstDay = DateTime(today.year, today.month);
+      final firstMonday = calendarAdd(
+        firstDay,
+        (DateTime.monday - firstDay.weekday) % 7,
+      );
+      await tester.tap(
+        find.descendant(
+          of: calendar,
+          matching: find.text('${firstMonday.day}'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('选择'));
+      await tester.pumpAndSettle();
+      expect(key.currentState!.value, firstMonday);
+      expect(find.text(isoDate(firstMonday)), findsOneWidget);
+      expect(key.currentState!.validate(), isTrue);
+    },
+  );
+
+  testWidgets('import keeps a single hidden web view through route exit', (
+    tester,
+  ) async {
+    final platform = CampusLoginTestPlatform();
+    final previous = InAppWebViewPlatform.instance;
+    InAppWebViewPlatform.instance = platform;
+    if (previous != null) {
+      addTearDown(() => InAppWebViewPlatform.instance = previous);
+    }
+    final nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(navigatorKey: nav, home: const Scaffold()),
+      ),
+    );
+    nav.currentState!.push(
+      MaterialPageRoute<String>(builder: (_) => const ImportPage()),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    final view = platform.views.single;
+    final visible = find.byType(InAppWebView);
+    final mounted = find.byType(InAppWebView, skipOffstage: false);
+    expect(visible, findsNothing);
+    expect(mounted, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('import-open-school-page')));
+    await tester.pump();
+    expect(visible, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('import-hide-school-page')));
+    await tester.pump();
+    expect(visible, findsNothing);
+    expect(platform.views.single, same(view));
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    view.visit(_school);
+    final accepted = await view.params.onCreateWindow!(
+      view.web,
+      CreateWindowAction(
+        request: URLRequest(url: WebUri(_school)),
+        isForMainFrame: true,
+        hasGesture: true,
+        windowId: 1,
+      ),
+    );
+    expect(accepted, isFalse);
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(mounted, findsOneWidget);
+    expect(visible, findsNothing);
+    await tester.pumpAndSettle();
+    expect(mounted, findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   test(
     'only the exact saved semester or confirmed school date supplies a Monday',
     () {

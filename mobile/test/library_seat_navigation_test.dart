@@ -1,8 +1,27 @@
 import 'package:campus_schedule/config/network_policy.dart';
 import 'package:campus_schedule/platform/library_seat_navigation.dart';
+import 'package:campus_schedule/platform/library_seat_reader.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('seat menu accepts only a verified result or explicit categories', () {
+    for (final (value, expected) in [
+      (true, LibraryReuseResult.ready),
+      (false, null),
+      ('authentication', LibraryReuseResult.authentication),
+      ('forbidden', LibraryReuseResult.forbidden),
+      ('network', LibraryReuseResult.network),
+      ('timeout', LibraryReuseResult.timeout),
+      ('unavailable', LibraryReuseResult.unavailable),
+      (null, LibraryReuseResult.unknown),
+      ('ready', LibraryReuseResult.unknown),
+      ('<html>登录</html>', LibraryReuseResult.unknown),
+      ({'status': 401}, LibraryReuseResult.unknown),
+    ]) {
+      expect(LibraryReuseResult.fromSeatMenu(value), expected);
+    }
+  });
+
   test('allows the official booking page and school CAS in the main frame', () {
     expect(librarySeatNavigation(SchoolEndpoints.librarySeatHome), isTrue);
     expect(librarySeatPage(SchoolEndpoints.librarySeatHome), isTrue);

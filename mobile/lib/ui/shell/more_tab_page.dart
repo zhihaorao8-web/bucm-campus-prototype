@@ -4,6 +4,7 @@ import '../../design/app_tokens.dart';
 import '../../domain/schedule.dart';
 import '../common/app_icon_controls.dart';
 import '../common/app_icons.dart';
+import '../common/app_info_disclosure.dart';
 import '../common/course_surface.dart';
 import '../schedule/schedule_sync_card.dart';
 import 'shell_common.dart';
@@ -58,7 +59,7 @@ class MoreTabPage extends StatelessWidget {
           // The externally painted bar must count as viewport obstruction.
           PinnedHeaderSliver(child: SizedBox(height: insets.top)),
           SliverPadding(
-            padding: shellPagePadding(insets.copyWith(top: 0)),
+            padding: shellPagePadding(context, insets.copyWith(top: 0)),
             sliver: SliverList.list(
               children: [
                 QuietCard(
@@ -68,7 +69,7 @@ class MoreTabPage extends StatelessWidget {
                   child: AppArrowPreference(
                     key: const ValueKey('more-campus-login'),
                     title: '登录校园账号',
-                    summary: demo ? '退出示例后可通过学校官方页面登录' : null,
+
                     enabled: accountEnabled,
                     startAction: Container(
                       width: 36,
@@ -90,7 +91,22 @@ class MoreTabPage extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: AppSpace.xl),
-                _sectionLabel(context, '校园服务与教务查询'),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _sectionLabel(context, '校园服务与教务查询', bottom: 0),
+                    ),
+                    if (!demo)
+                      const AppInfoDisclosure(
+                        label: '固定到底栏',
+                        content: '打开服务后，点右上角图钉固定到底栏。再次点击即可移除。',
+                      ),
+                  ],
+                ),
+                if (demo) ...[
+                  const SizedBox(height: AppSpace.sm),
+                  _sectionLabel(context, '示例模式 · 校园服务不可用'),
+                ],
                 QuietCard(
                   key: const ValueKey('teaching-exam-entry-card'),
                   cornerRadius: AppRadius.card,
@@ -139,7 +155,7 @@ class MoreTabPage extends StatelessWidget {
                         summary: pinned == PinnedDockFeature.grade
                             ? '已固定'
                             : null,
-                        startAction: const AppIcon(AppIcons.book),
+                        startAction: const AppIcon(AppIcons.grade),
                         enabled: accountEnabled,
                         onClick: onOpenTeachingGrade,
                       ),
@@ -156,7 +172,7 @@ class MoreTabPage extends StatelessWidget {
                         summary: pinned == PinnedDockFeature.fitness
                             ? '已固定'
                             : null,
-                        startAction: const AppIcon(AppIcons.clock),
+                        startAction: const AppIcon(AppIcons.fitness),
                         enabled: accountEnabled,
                         onClick: onOpenTeachingFitness,
                       ),
@@ -193,8 +209,12 @@ class MoreTabPage extends StatelessWidget {
     );
   }
 
-  Widget _sectionLabel(BuildContext context, String text) => Padding(
-    padding: const EdgeInsets.only(left: AppSpace.sm, bottom: AppSpace.md),
+  Widget _sectionLabel(
+    BuildContext context,
+    String text, {
+    double bottom = AppSpace.md,
+  }) => Padding(
+    padding: EdgeInsets.only(left: AppSpace.sm, bottom: bottom),
     child: Text(
       text,
       style: Theme.of(context).textTheme.bodyMedium!.copyWith(

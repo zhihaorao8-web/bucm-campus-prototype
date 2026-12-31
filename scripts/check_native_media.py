@@ -55,6 +55,10 @@ def generate(ffmpeg):
         live = [line for line in lines if line not in ('#EXT-X-PLAYLIST-TYPE:VOD', '#EXT-X-ENDLIST')]
         (staging / 'live-start.m3u8').write_text('\n'.join(live) + '\n', encoding='utf-8')
         (staging / 'live-end.m3u8').write_text('\n'.join(live) + '\n#EXT-X-ENDLIST\n', encoding='utf-8')
+        # Only the drift tests need a common Media3 live-offset clock.
+        live.insert(live.index('#EXT-X-MEDIA-SEQUENCE:0') + 1,
+                    '#EXT-X-PROGRAM-DATE-TIME:2020-01-01T00:00:00.000Z')
+        (staging / 'live-sync.m3u8').write_text('\n'.join(live) + '\n', encoding='utf-8')
         _, hd_parts = render_rendition(ffmpeg, staging, '960x540',
                                       ['-b:v', '1400k', '-maxrate', '1500k', '-bufsize', '2000k'],
                                       'hd-segment', 'hd.m3u8')
@@ -67,7 +71,7 @@ def generate(ffmpeg):
         )
         files = []
         for name in ['index.m3u8', 'short.m3u8', 'hd.m3u8', 'adaptive.m3u8',
-                     'live-start.m3u8', 'live-end.m3u8', *parts, *hd_parts]:
+                     'live-start.m3u8', 'live-end.m3u8', 'live-sync.m3u8', *parts, *hd_parts]:
             content = (staging / name).read_bytes()
             (OUTPUT / name).write_bytes(content)
             files.append({'file': name, 'sha256': hashlib.sha256(content).hexdigest()})
@@ -141,7 +145,9 @@ def main():
                 'livePromotesSmallOnMainFailureAndRejectsStaleLayout', 'liveContinuesWhenOnlySmallEnds',
                 'liveRetriesOnlyFailedFeedOncePerRole', 'livePermissionFailureStopsBothFeeds',
                 'liveSlowTeacherDoesNotBlockMainAndReclaimsAudio',
-                'liveWaitIgnoresMovingPositionAndReleasesOnClose'}
+                'liveWaitIgnoresMovingPositionAndReleasesOnClose',
+                'liveSyncGuardsWindowAndBacksOffUntilReset',
+                'liveSyncCorrectsOnlyFollowerAfterLayoutChange'}
     if set(cases) != expected or len(cases) != len(expected):
         raise SystemExit(f'Fresh JUnit reports did not include all {len(expected)} native media checks.')
     if fingerprints != {str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest() for path in sources}:

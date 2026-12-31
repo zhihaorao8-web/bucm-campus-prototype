@@ -1,3 +1,5 @@
+import '../common/app_adaptive_top_bar.dart';
+import '../common/app_route_selector.dart';
 import 'dart:math' as math;
 
 import '../../design/app_tokens.dart';
@@ -70,14 +72,16 @@ class _SettingsScaffoldState extends ConsumerState<SettingsScaffold> {
                       settings,
                     ).translucent;
                     final surface = Theme.of(context).colorScheme.surface;
-                    return MiuixTopAppBar(
+                    return AppAdaptiveTopBar(
+                      routeAction:
+                          widget.actions?.any((w) => w is AppRouteSelector) ??
+                          false,
                       title: widget.title,
                       color: translucent && suspended
                           ? surface.withValues(alpha: tint)
                           : surface,
                       scrollBehavior: behavior,
                       blurred: translucent && !suspended,
-                      blurRadius: AppHeader.blur,
                       blurTintAlpha: tint,
                       navigationIcon: IconButton(
                         tooltip: '返回',

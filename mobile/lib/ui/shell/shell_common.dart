@@ -5,23 +5,30 @@ import '../../domain/schedule.dart';
 import '../common/app_icons.dart';
 
 EdgeInsets shellPagePadding(
+  BuildContext context,
   EdgeInsets insets, {
-  double horizontal = AppLayout.pageInset,
-}) => EdgeInsets.fromLTRB(
-  horizontal + insets.left,
-  insets.top + AppSpace.md,
-  horizontal + insets.right,
-  insets.bottom + AppSpace.xxl,
-);
+  double? horizontal,
+}) {
+  horizontal ??= AppLayout.pageHorizontalInset(
+    MediaQuery.sizeOf(context).width - insets.horizontal,
+  );
+  return EdgeInsets.fromLTRB(
+    horizontal + insets.left,
+    insets.top + AppSpace.md,
+    horizontal + insets.right,
+    insets.bottom + AppSpace.xxl,
+  );
+}
 
 class ShellDemoNotice extends StatelessWidget {
-  const ShellDemoNotice({super.key});
+  const ShellDemoNotice({super.key, this.compact = false});
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpace.lg),
+    padding: EdgeInsets.only(bottom: compact ? AppSpace.sm : AppSpace.lg),
     child: Text(
-      '合成示例，仅用于体验界面，不是本人课表',
+      compact ? '合成示例 · 非本人课表' : '合成示例，仅用于体验界面，不是本人课表',
       style: Theme.of(context).textTheme.bodyMedium!.copyWith(
         color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),

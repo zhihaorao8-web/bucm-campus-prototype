@@ -1,6 +1,6 @@
 # 测试版应用内诊断
 
-更新：2026-12-03。用户授权在测试版本加入日志采集，并确认 GitHub 预发布同时提供 debug 测试包和正常 release 安装包。此功能补足手机不返回Flutter系统日志时的观察能力，不抓取通用系统日志。
+更新：2026-12-30。用户授权在测试版本加入日志采集，并确认 GitHub 预发布同时提供 debug 测试包和正常 release 安装包。实现入口在 [test_diagnostics.dart](../mobile/lib/platform/test_diagnostics.dart) 与 [test_diagnostics_page.dart](../mobile/lib/ui/settings/test_diagnostics_page.dart)，此功能补足手机不返回Flutter系统日志时的观察能力，不抓取通用系统日志。
 
 ## 使用与保留范围
 
@@ -35,6 +35,9 @@
 | selectedDirect / selectedWebVpn | 访问探测/手动选择最终决定的入口类别，不代表已完成认证 |
 | officialContextDirect / officialContextWebVpn / officialContextUnknown | 实际目录请求所在的官方文档类别，由桥接按白名单主机计算；不输出地址，也不据此推断Wi-Fi、校园网、系统VPN或全部网络跳转 |
 | upstreamConnectionFailed | 学校WebVPN已加载的上游连接错误页，不混作密码错误或TLS错误 |
+| inspectionFinished | 单次录播页面读取检查结束，附耗时 `elapsedMs` 与阶段尝试次数 `count`，用于定位页面读取停滞 |
+| scriptTimeout | 受限 WebView 页面脚本执行超过 `ClassroomLimits.scriptTimeout`（6 秒）上限 |
+| readBudgetExhausted | 当前文档读取尝试次数达到阶段预算上限（附 `count`），随即停止自动轮询并保留既有目录 |
 
 2026-11-13后续：旧记录中的directReady只表示接口直取，不等于网络直连。新路径类别的JS/页面合成及历史手机直连样本已通过，真实认证异常恢复仍未验证。正常桥接超时记requestTimeout；若期间已进入认证或读取代次失效，则迟到错误记cancelled，不覆盖正在等待认证的界面。
 

@@ -24,7 +24,7 @@ import 'package:campus_schedule/ui/common/visual_policy.dart';
 import 'support/memory_appearance.dart';
 import 'ui_test.dart' show app;
 import 'support/memory_schedule_repository.dart';
-import 'week_grid_test.dart' show weeklyPreviewData;
+import 'week_grid_test.dart' show fortyTwoCourses, weeklyPreviewData;
 
 class _DeferredAppearance extends MemoryAppearanceRepository {
   final loaded = Completer<AppearanceSettings>();
@@ -142,6 +142,9 @@ void main() {
     }
   });
 
+  // A sparse day can fit entirely on screen. Give scroll tests a full day
+  // and drive both the schedule and the school clock from the same instant.
+  final scrollDay = DateTime(2026, 10, 28, 9);
   for (final (dark, scale) in [
     (false, 1.0),
     (true, 1.0),
@@ -157,7 +160,8 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         await tester.pumpWidget(
           app(
-            MemoryRepository(weeklyPreviewData(DateTime.now())),
+            MemoryRepository(fortyTwoCourses(scrollDay)),
+            now: scrollDay,
             dark: dark,
             scale: scale,
             pinnedDockFeature: PinnedDockFeature.library,
@@ -174,6 +178,7 @@ void main() {
         final before = tester.getTopLeft(anchor).dy;
         final scroll = tester.widget<ListView>(today).controller!;
         final offset = scroll.offset;
+        expect(offset, greaterThan(AppHeader.fadeDistance));
         final target = find.byKey(
           const ValueKey('topbar-1'),
           skipOffstage: false,
@@ -236,7 +241,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       app(
-        MemoryRepository(weeklyPreviewData(DateTime.now())),
+        MemoryRepository(fortyTwoCourses(scrollDay)),
+        now: scrollDay,
         reduceMotion: reduced,
         pinnedDockFeature: pinned,
       ),

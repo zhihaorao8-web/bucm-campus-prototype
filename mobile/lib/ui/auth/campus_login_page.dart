@@ -18,38 +18,81 @@ import '../common/app_controls.dart';
 import '../common/app_icons.dart';
 import 'campus_login_forms.dart';
 
+class _CampusLoginRoute extends MaterialPageRoute<bool> {
+  _CampusLoginRoute({required super.builder, required this.onDisposed});
+
+  final VoidCallback onDisposed;
+
+  @override
+  void dispose() {
+    onDisposed();
+    super.dispose();
+  }
+}
+
 /// Completes when the selected service is usable in the official WebView.
 /// Callers retain their own task context and receive only a success result.
 Future<bool> openCampusLogin(
   BuildContext context, {
   required CampusLoginTarget target,
   required String reason,
+  bool classroomLive = false,
   bool recoverSavedCredentials = false,
   TeachingQueryRecovery? teachingQuery,
-}) async =>
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => CampusLoginPage(
-          target: target,
-          reason: reason,
-          recoverSavedCredentials: recoverSavedCredentials,
-          teachingQuery: teachingQuery,
-        ),
+}) => CampusLoginCoordinator.run(
+  target,
+  () {
+    if (!context.mounted) return Future<bool>.value(false);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
+      return Future<bool>.value(false);
+    }
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      return Future<bool>.value(false);
+    }
+    final result = Completer<bool>();
+    final pageRoute = _CampusLoginRoute(
+      onDisposed: () {
+        if (!result.isCompleted) result.complete(false);
+      },
+      builder: (_) => CampusLoginPage(
+        target: target,
+        reason: reason,
+        classroomLive: classroomLive,
+        recoverSavedCredentials: recoverSavedCredentials,
+        teachingQuery: teachingQuery,
       ),
-    ) ??
-    false;
+    );
+    Navigator.of(context)
+        .push<bool>(pageRoute)
+        .then(
+          (value) {
+            if (!result.isCompleted) result.complete(value ?? false);
+          },
+          onError: (Object error, StackTrace trace) {
+            if (!result.isCompleted) result.completeError(error, trace);
+          },
+        );
+    return result.future;
+  },
+  recoverSavedCredentials: recoverSavedCredentials,
+  classroomLive: classroomLive,
+);
 
 class CampusLoginPage extends StatefulWidget {
   const CampusLoginPage({
     super.key,
     required this.target,
     required this.reason,
+    this.classroomLive = false,
     this.recoverSavedCredentials = false,
     this.teachingQuery,
   });
 
   final CampusLoginTarget target;
   final String reason;
+  final bool classroomLive;
   final bool recoverSavedCredentials;
   final TeachingQueryRecovery? teachingQuery;
 
@@ -61,19 +104,24 @@ class _PasswordAttempt {
   _PasswordAttempt(
     this.service,
     this.savedCandidate,
-    this.credentialRevision, {
+    this.credentialRevision,
+    this.sessionEpoch, {
     this.automaticRecovery = false,
+    this.recoveryPermit,
   });
 
   final String service;
   final CampusCredentials? savedCandidate;
   final int credentialRevision;
+  final int sessionEpoch;
   final bool automaticRecovery;
+  final CampusRecoveryPermit? recoveryPermit;
   bool authenticatedReturn = false;
   bool passwordDispatched = false;
   bool challenged = false;
   bool smsSubmitted = false;
   bool smsDispatched = false;
+  bool recoveryConfirmed = false;
   int? submittingDocument;
 
   bool canContinueSmsOn(int document) =>
@@ -82,12 +130,29 @@ class _PasswordAttempt {
           (challenged ||
               (submittingDocument != null && submittingDocument != document)));
 
-  CampusCredentials? get verifiedCandidate =>
+  bool get isVerified =>
       authenticatedReturn &&
-          passwordDispatched &&
-          (!challenged || smsDispatched)
-      ? savedCandidate
-      : null;
+      passwordDispatched &&
+      (!challenged || smsDispatched);
+
+  CampusCredentials? get verifiedCandidate =>
+      isVerified ? savedCandidate : null;
+
+  CampusRecoveryPermit? takeConfirmablePermit({
+    required int currentCredentialRevision,
+  }) {
+    final permit = recoveryPermit;
+    if (permit == null ||
+        !automaticRecovery ||
+        recoveryConfirmed ||
+        !isVerified ||
+        credentialRevision != currentCredentialRevision ||
+        !schoolSessionEpoch.isCurrent(sessionEpoch)) {
+      return null;
+    }
+    recoveryConfirmed = true;
+    return permit;
+  }
 }
 
 enum _MobilePendingAction { none, sendSms, submitLogin }
@@ -99,16 +164,37 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   Timer? _poll;
   Timer? _qrPoll;
   Timer? _mobilePoll;
+  VoidCallback? _abortRecoveryWait;
   final _requestedHttpsUpgrades = <Uri>{};
   final _classroomScripts = ClassroomPageScripts();
   int _document = 0;
   int _probeSeq = 0;
   int _httpsUpgrades = 0;
+  bool _openedLiveCenter = false;
+  int? _liveLandingDocument;
+  bool get _liveLogin =>
+      widget.classroomLive && widget.target == CampusLoginTarget.classroom;
   bool _loading = true;
   bool _inspectingDestination = false;
   bool _switching = false;
   bool _retryDefaultSelect = false;
-  bool _completed = false;
+  bool _succeeded = false;
+  bool _poppedWithTrue = false;
+  // Cleanup can clear the last waiting flag before the reverse animation ends.
+  bool? _waitingAtExit;
+  bool _cancelled = false;
+  bool _finishing = false;
+  int _finishSeq = 0;
+  bool _staleSaveRevoked = false;
+  bool _routeCovered = false;
+  bool _needsResumeRecheck = false;
+  bool _sessionClearedError = false;
+  int? _pendingPopSessionEpoch;
+  int? _pendingPopFinishSeq;
+  String? _pendingFinishNotice;
+  late final int _sessionEpoch;
+  final int _entryCredentialRevision = CampusNativeLogin.revision;
+  Future<void>? _pendingSubmit;
   CampusLoginMethod? _method;
   String? _error;
   ({
@@ -149,25 +235,41 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   int _clearCaptchaToken = 0;
   int _mobileWaitPolls = 0;
 
+  bool get _completionActive =>
+      _succeeded || _finishing || _pendingPopSessionEpoch != null;
+
+  bool _isActiveFinish(int finishOp, int sessionRevision) =>
+      mounted &&
+      !_cancelled &&
+      !_succeeded &&
+      _finishSeq == finishOp &&
+      schoolSessionEpoch.isCurrent(sessionRevision);
+
   bool _current(InAppWebViewController web, int document) =>
       mounted &&
-      !_completed &&
+      !_completionActive &&
+      !_cancelled &&
+      schoolSessionEpoch.isCurrent(_sessionEpoch) &&
       sameWebViewController(web, _web) &&
       document == _document;
 
-  bool get _isForegroundAndCurrentRoute {
-    if (!mounted) return false;
+  bool get _isForegroundLifecycle {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
-    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
-      return false;
-    }
+    return lifecycle == null || lifecycle == AppLifecycleState.resumed;
+  }
+
+  bool get _isForegroundAndCurrentRoute {
+    if (!mounted || _cancelled || !_isForegroundLifecycle) return false;
     return ModalRoute.of(context)?.isCurrent == true;
   }
 
   bool get _waitingForSchool {
     if (_manualWeb || _nativeForm != null) return false;
     if (widget.target == CampusLoginTarget.vpn) {
-      return _loading || _inspectingDestination;
+      return _loading ||
+          _inspectingDestination ||
+          _finishing ||
+          _pendingPopSessionEpoch != null;
     }
     return _loading ||
         _switching ||
@@ -175,11 +277,15 @@ class _CampusLoginPageState extends State<CampusLoginPage>
         _recovery.reading ||
         _nativeBusy ||
         _passwordAttempt != null ||
-        _inspectingDestination;
+        _inspectingDestination ||
+        _finishing ||
+        _pendingPopSessionEpoch != null;
   }
 
   (String, String) _waitingCopy() {
-    if (_inspectingDestination) {
+    if (_inspectingDestination ||
+        _finishing ||
+        _pendingPopSessionEpoch != null) {
       return ('正在确认学校登录状态', '认证已完成，正在核对${widget.target.label}就绪状态，完成后将自动返回。');
     }
     if (_recovery.reading) {
@@ -199,6 +305,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   @override
   void initState() {
     super.initState();
+    _sessionEpoch = schoolSessionEpoch.capture();
     WidgetsBinding.instance.addObserver(this);
     _stopSessionListener = schoolSessionEpoch.listen(_sessionCleared);
     CampusNativeLogin.changes.addListener(_credentialsChanged);
@@ -207,12 +314,45 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (ModalRoute.of(context)?.isCurrent != true) {
+    final isCurrent = ModalRoute.of(context)?.isCurrent == true;
+    if (!isCurrent) {
+      _routeCovered = true;
       _interruptSavedRecovery(
         disableFuture: true,
         revealPasswordForm: true,
         notify: false,
       );
+      _discardPasswordAttempt(revealOfficialIfSms: true, notify: false);
+      return;
+    }
+    final wasCovered = _routeCovered;
+    _routeCovered = false;
+    if (!schoolSessionEpoch.isCurrent(_sessionEpoch)) {
+      if (!_sessionClearedError && !_succeeded && !_cancelled) {
+        _enterSessionClearedState();
+      }
+      return;
+    }
+    if (_tryCompletePendingPop(deferToPostFrame: true)) {
+      return;
+    }
+    if ((wasCovered || _needsResumeRecheck) && _isForegroundAndCurrentRoute) {
+      _needsResumeRecheck = false;
+      final web = _web;
+      if (web != null &&
+          !_completionActive &&
+          !_cancelled &&
+          _error == null) {
+        final document = _document;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              _current(web, document) &&
+              _error == null &&
+              _isForegroundAndCurrentRoute) {
+            unawaited(_recheckAfterResume(web, document));
+          }
+        });
+      }
     }
   }
 
@@ -221,15 +361,10 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     WidgetsBinding.instance.removeObserver(this);
     _stopSessionListener();
     CampusNativeLogin.changes.removeListener(_credentialsChanged);
-    _interruptSavedRecovery(
-      disableFuture: true,
-      revealPasswordForm: false,
-      notify: false,
-    );
+    _finishSeq++;
     _cancelTimers();
-    _passwordAttempt = null;
-    _clearQrState();
-    _clearMobileState();
+    _cancelRecoveryWait();
+    _markCancelled();
     super.dispose();
   }
 
@@ -238,19 +373,173 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     // Lifecycle return must never auto-resubmit credentials or auto-send SMS.
     if (state != AppLifecycleState.resumed) {
       _interruptSavedRecovery(disableFuture: true, revealPasswordForm: true);
-      if (state == AppLifecycleState.paused) {
-        _qrPoll?.cancel();
-        _mobilePoll?.cancel();
+      _discardPasswordAttempt(revealOfficialIfSms: true);
+      if (state == AppLifecycleState.paused ||
+          state == AppLifecycleState.hidden ||
+          state == AppLifecycleState.detached) {
+        _cancelTimers();
+        _needsResumeRecheck = true;
       }
       return;
     }
+    if (!schoolSessionEpoch.isCurrent(_sessionEpoch)) {
+      if (!_sessionClearedError && !_succeeded && !_cancelled) {
+        _enterSessionClearedState();
+      }
+      return;
+    }
+    if (_tryCompletePendingPop(deferToPostFrame: false)) {
+      return;
+    }
+    if (!_isForegroundAndCurrentRoute) {
+      _needsResumeRecheck = true;
+      return;
+    }
+    _needsResumeRecheck = false;
     final web = _web;
-    if (web != null &&
-        !_completed &&
-        _error == null &&
-        !_manualWeb &&
-        widget.target != CampusLoginTarget.vpn) {
+    if (web != null && !_completionActive && !_cancelled && _error == null) {
       unawaited(_recheckAfterResume(web, _document));
+    }
+  }
+
+  bool _tryCompletePendingPop({required bool deferToPostFrame}) {
+    final pendingPop = _pendingPopSessionEpoch;
+    final pendingSeq = _pendingPopFinishSeq;
+    if (pendingPop == null || pendingSeq == null) return false;
+    if (!mounted || _cancelled || _succeeded || _finishSeq != pendingSeq) {
+      _pendingPopSessionEpoch = null;
+      _pendingPopFinishSeq = null;
+      _pendingFinishNotice = null;
+      return true;
+    }
+    if (!schoolSessionEpoch.isCurrent(pendingPop) ||
+        !schoolSessionEpoch.isCurrent(_sessionEpoch)) {
+      _pendingPopSessionEpoch = null;
+      _pendingPopFinishSeq = null;
+      _pendingFinishNotice = null;
+      _enterSessionClearedState();
+      return true;
+    }
+    if (!_isForegroundAndCurrentRoute) return true;
+    _pendingPopSessionEpoch = null;
+    _pendingPopFinishSeq = null;
+    final notice = _pendingFinishNotice;
+    _pendingFinishNotice = null;
+    void finishPop() {
+      if (!mounted || _cancelled || _succeeded || _finishSeq != pendingSeq) {
+        return;
+      }
+      if (!schoolSessionEpoch.isCurrent(pendingPop) ||
+          !schoolSessionEpoch.isCurrent(_sessionEpoch)) {
+        _enterSessionClearedState();
+        return;
+      }
+      if (!_isForegroundAndCurrentRoute) {
+        _pendingPopSessionEpoch = pendingPop;
+        _pendingPopFinishSeq = pendingSeq;
+        _pendingFinishNotice = notice;
+        return;
+      }
+      _completeWithSuccess(notice: notice);
+    }
+
+    if (deferToPostFrame) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => finishPop());
+    } else {
+      finishPop();
+    }
+    return true;
+  }
+
+  ({bool popped, bool popAttempted}) _completeWithSuccess({String? notice}) {
+    if (!mounted ||
+        _cancelled ||
+        _succeeded ||
+        !_isForegroundAndCurrentRoute ||
+        !schoolSessionEpoch.isCurrent(_sessionEpoch)) {
+      return (popped: false, popAttempted: false);
+    }
+    final route = ModalRoute.of(context);
+    final navigator = Navigator.maybeOf(context);
+    if (route == null ||
+        !route.isCurrent ||
+        !route.isActive ||
+        navigator == null ||
+        !navigator.canPop()) {
+      return (popped: false, popAttempted: false);
+    }
+    _poppedWithTrue = false;
+    navigator.pop(true);
+    if (!_poppedWithTrue || _cancelled) {
+      return (popped: false, popAttempted: true);
+    }
+    _succeeded = true;
+    _finishing = false;
+    _finishSeq++;
+    _pendingPopSessionEpoch = null;
+    _pendingPopFinishSeq = null;
+    _pendingFinishNotice = null;
+    _needsResumeRecheck = false;
+    _passwordAttempt = null;
+    _cancelTimers();
+    if (notice != null && mounted) {
+      showAppNotice(context, notice);
+    }
+    return (popped: true, popAttempted: true);
+  }
+
+  void _cancelRecoveryWait() {
+    final abort = _abortRecoveryWait;
+    _abortRecoveryWait = null;
+    abort?.call();
+  }
+
+  void _markCancelled() {
+    if (_cancelled || _succeeded) return;
+    _waitingAtExit = _waitingForSchool;
+    _cancelled = true;
+    _finishing = false;
+    _finishSeq++;
+    _pendingPopSessionEpoch = null;
+    _pendingPopFinishSeq = null;
+    _pendingFinishNotice = null;
+    _needsResumeRecheck = false;
+    _staleSaveRevoked = false;
+    _document++;
+    _probeSeq++;
+    _interruptSavedRecovery(
+      disableFuture: true,
+      revealPasswordForm: false,
+      notify: false,
+    );
+    _cancelTimers();
+    _cancelRecoveryWait();
+    _passwordAttempt = null;
+    _clearQrState();
+    _clearMobileState();
+  }
+
+  void _discardPasswordAttempt({
+    required bool revealOfficialIfSms,
+    bool notify = true,
+  }) {
+    final attempt = _passwordAttempt;
+    if (attempt == null) return;
+    _passwordAttempt = null;
+    final wasSms = _nativeForm?.form == CampusNativeForm.sms;
+    void apply() {
+      _nativeBusy = false;
+      if (revealOfficialIfSms && wasSms && !_completionActive && !_cancelled) {
+        _manualWeb = true;
+        _nativeForm = null;
+        _nativeError = null;
+      }
+    }
+
+    if (notify && mounted && (wasSms || _nativeBusy)) {
+      setState(apply);
+    } else {
+      apply();
     }
   }
 
@@ -287,22 +576,70 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   }
 
   void _credentialsChanged() {
+    if (_succeeded || _cancelled) return;
     final read = _recovery.read;
-    if (read != null &&
-        (CampusNativeLogin.revision != read.credentialRevision ||
-            read.teachingQuery?.consent.authorized == false)) {
+    if (CampusNativeLogin.revision != _entryCredentialRevision ||
+        read?.teachingQuery?.consent.authorized == false) {
       _interruptSavedRecovery(disableFuture: true, revealPasswordForm: true);
+    }
+    final attempt = _passwordAttempt;
+    if (attempt != null &&
+        attempt.credentialRevision != CampusNativeLogin.revision) {
+      if (attempt.savedCandidate != null) {
+        _staleSaveRevoked = true;
+      }
+      _discardPasswordAttempt(revealOfficialIfSms: true);
     }
   }
 
   void _sessionCleared() {
+    if (_succeeded || _cancelled) return;
+    _enterSessionClearedState();
+  }
+
+  void _enterSessionClearedState() {
+    if (_succeeded || _cancelled) return;
+    _finishing = false;
+    _finishSeq++;
+    _pendingPopSessionEpoch = null;
+    _pendingPopFinishSeq = null;
+    _pendingFinishNotice = null;
+    _needsResumeRecheck = false;
     _recovery = CampusLoginRecovery.consumed;
-    final web = _web;
-    if (web != null) _fail(web, '学校会话已清除，请重新登录。');
+    _passwordAttempt = null;
+    _staleSaveRevoked = false;
+    _cancelTimers();
+    _cancelRecoveryWait();
+    _probeSeq++;
+    _document++;
+    _web = null;
+    _httpsUpgrades = 0;
+    _requestedHttpsUpgrades.clear();
+    _loading = false;
+    _inspectingDestination = false;
+    _method = null;
+    _nativeForm = null;
+    _nativeBusy = false;
+    _probingNative = false;
+    _nativeError = null;
+    _clearQrState();
+    _clearMobileState();
+    _switching = false;
+    _retryDefaultSelect = false;
+    _sessionClearedError = true;
+    _error = '学校会话已清除，请重新登录。';
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   void _fail(InAppWebViewController web, String message) {
-    if (!mounted || !sameWebViewController(web, _web) || _completed) return;
+    if (!mounted ||
+        !sameWebViewController(web, _web) ||
+        _completionActive ||
+        _cancelled) {
+      return;
+    }
     _interruptSavedRecovery(
       disableFuture: false,
       revealPasswordForm: false,
@@ -310,9 +647,12 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     );
     _cancelTimers();
     _probeSeq++;
+    _staleSaveRevoked = false;
     setState(() {
       _web = null;
       _document++;
+      _openedLiveCenter = false;
+      _liveLandingDocument = null;
       _httpsUpgrades = 0;
       _requestedHttpsUpgrades.clear();
       _loading = false;
@@ -327,6 +667,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       _clearMobileState();
       _switching = false;
       _retryDefaultSelect = false;
+      _sessionClearedError = false;
       _error = message;
     });
   }
@@ -345,6 +686,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   }
 
   void _scheduleSubmitCheck(InAppWebViewController web, int document) {
+    if (!_isForegroundLifecycle || _cancelled || _completionActive) return;
     _poll?.cancel();
     _poll = Timer(
       CampusLoginPolicy.readinessPoll,
@@ -356,7 +698,11 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       .contains(widget.target.upgradeSameHostHttps(address));
 
   bool _checkDocument(InAppWebViewController web, WebUri? url) {
-    if (!mounted || !sameWebViewController(web, _web) || _completed) {
+    if (!mounted ||
+        !sameWebViewController(web, _web) ||
+        _completionActive ||
+        _cancelled ||
+        !schoolSessionEpoch.isCurrent(_sessionEpoch)) {
       return false;
     }
     if (url == null) return false;
@@ -420,8 +766,12 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       _fail(web, timeoutError);
       return;
     }
-    if (ready && ModalRoute.of(context)?.isCurrent == true) {
+    if (ready && _isForegroundAndCurrentRoute) {
       await _finishLogin();
+      return;
+    }
+    if (!_isForegroundAndCurrentRoute) {
+      _needsResumeRecheck = true;
       return;
     }
     _poll?.cancel();
@@ -432,80 +782,265 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   }
 
   Future<void> _finishLogin() async {
-    final sessionRevision = schoolSessionEpoch.capture();
-    final attempt = _passwordAttempt;
-    final candidate = attempt?.verifiedCandidate;
-    _completed = true;
-    _interruptSavedRecovery(
-      disableFuture: true,
-      revealPasswordForm: false,
-      notify: false,
-    );
-    _cancelTimers();
-    _passwordAttempt = null;
-    _clearQrState();
-    _clearMobileState();
-    if (candidate != null) {
-      try {
-        final saved = await CampusNativeLogin.save(
-          candidate,
-          revision: attempt!.credentialRevision,
-        );
-        if (!saved &&
-            mounted &&
-            schoolSessionEpoch.isCurrent(sessionRevision)) {
-          showAppNotice(context, '已登录，校园账号密码未保存。');
-        }
-      } catch (_) {
-        if (mounted && schoolSessionEpoch.isCurrent(sessionRevision)) {
-          showAppNotice(context, '已登录，未能在本机保存校园账号密码。');
-        }
-      }
-    }
-    if (!mounted) return;
-    if (!schoolSessionEpoch.isCurrent(sessionRevision)) {
-      setState(() {
-        _completed = false;
-        _web = null;
-        _document++;
-        _httpsUpgrades = 0;
-        _requestedHttpsUpgrades.clear();
-        _loading = false;
-        _inspectingDestination = false;
-        _method = null;
-        _nativeForm = null;
-        _nativeBusy = false;
-        _probingNative = false;
-        _nativeError = null;
-        _clearQrState();
-        _clearMobileState();
-        _switching = false;
-        _retryDefaultSelect = false;
-        _error = '学校会话已清除，请重新登录。';
-      });
+    if (!_isForegroundAndCurrentRoute || _completionActive || _cancelled) {
       return;
     }
-    if (ModalRoute.of(context)?.isCurrent == true) {
-      Navigator.of(context).pop(true);
+    if (!schoolSessionEpoch.isCurrent(_sessionEpoch)) {
+      _enterSessionClearedState();
+      return;
+    }
+    final finishOp = ++_finishSeq;
+    final sessionRevision = _sessionEpoch;
+    if (mounted) {
+      setState(() => _finishing = true);
+    } else {
+      _finishing = true;
+    }
+    try {
+      final pendingSubmit = _pendingSubmit;
+      if (pendingSubmit != null) {
+        try {
+          await pendingSubmit.timeout(CampusLoginPolicy.asyncReadinessTimeout);
+        } catch (_) {
+          // Bounded wait; subsequent checks validate attempt and state.
+        }
+      }
+      if (!_isActiveFinish(finishOp, sessionRevision)) {
+        if (mounted &&
+            !_cancelled &&
+            !_succeeded &&
+            !schoolSessionEpoch.isCurrent(sessionRevision)) {
+          _enterSessionClearedState();
+        }
+        return;
+      }
+      if (!_isForegroundAndCurrentRoute) {
+        _needsResumeRecheck = true;
+        return;
+      }
+
+      final attempt = _passwordAttempt;
+      final permit = attempt?.takeConfirmablePermit(
+        currentCredentialRevision: CampusNativeLogin.revision,
+      );
+      final candidate = attempt?.verifiedCandidate;
+      final saveRevision = attempt?.credentialRevision;
+      final staleSaveRevoked = _staleSaveRevoked;
+      _staleSaveRevoked = false;
+      _interruptSavedRecovery(
+        disableFuture: true,
+        revealPasswordForm: false,
+        notify: false,
+      );
+      _cancelTimers();
+      if (permit == null) {
+        _passwordAttempt = null;
+      }
+      _clearQrState();
+      _clearMobileState();
+
+      if (permit != null && attempt != null) {
+        final confirmation = await _confirmRecoveryBeforeExit(
+          permit,
+          attempt: attempt,
+          finishOp: finishOp,
+          sessionRevision: sessionRevision,
+        );
+        if (identical(_passwordAttempt, attempt)) {
+          _passwordAttempt = null;
+        }
+        if (confirmation.committed || confirmation.popAttempted) {
+          return;
+        }
+        if (!_isActiveFinish(finishOp, sessionRevision)) {
+          if (mounted &&
+              !_cancelled &&
+              !_succeeded &&
+              !schoolSessionEpoch.isCurrent(sessionRevision)) {
+            _enterSessionClearedState();
+          }
+          return;
+        }
+      }
+
+      String? saveNotice;
+      if (candidate != null && saveRevision != null) {
+        if (saveRevision != CampusNativeLogin.revision ||
+            !_isForegroundAndCurrentRoute) {
+          saveNotice = '已登录，校园账号密码未保存。';
+        } else {
+          var saveAllowed = true;
+          var saveStarted = false;
+          final saveFuture = CampusNativeLogin.save(
+            candidate,
+            revision: saveRevision,
+            canStart: () {
+              final allowed =
+                  saveAllowed &&
+                  _isActiveFinish(finishOp, sessionRevision) &&
+                  _isForegroundAndCurrentRoute;
+              if (allowed) {
+                saveStarted = true;
+              }
+              return allowed;
+            },
+          );
+          unawaited(
+            saveFuture.then<void>(
+              (_) {},
+              onError: (Object _, StackTrace _) {},
+            ),
+          );
+          try {
+            final saved = await saveFuture.timeout(
+              CampusLoginPolicy.asyncReadinessTimeout,
+            );
+            if (!saved) {
+              saveNotice = '已登录，校园账号密码未保存。';
+            }
+          } on TimeoutException {
+            saveAllowed = false;
+            saveNotice = saveStarted
+                ? '已登录，暂无法确认校园账号密码是否已保存。'
+                : '已登录，校园账号密码未保存。';
+          } catch (_) {
+            saveAllowed = false;
+            saveNotice = '已登录，未能在本机保存校园账号密码。';
+          }
+        }
+      } else if (staleSaveRevoked) {
+        saveNotice = '已登录，校园账号密码未保存。';
+      }
+
+      if (!_isActiveFinish(finishOp, sessionRevision)) {
+        if (mounted &&
+            !_cancelled &&
+            !_succeeded &&
+            !schoolSessionEpoch.isCurrent(sessionRevision)) {
+          _enterSessionClearedState();
+        }
+        return;
+      }
+      if (_isForegroundAndCurrentRoute) {
+        _completeWithSuccess(notice: saveNotice);
+      } else {
+        _pendingPopSessionEpoch = sessionRevision;
+        _pendingPopFinishSeq = finishOp;
+        _pendingFinishNotice = saveNotice;
+      }
+    } catch (_) {
+      if (_isActiveFinish(finishOp, sessionRevision)) {
+        final web = _web;
+        if (_finishSeq == finishOp) {
+          _finishing = false;
+        }
+        if (web != null) {
+          _fail(web, '登录确认未能完成，请重试。');
+        }
+      }
+    } finally {
+      if (_finishSeq == finishOp) {
+        _finishing = false;
+      }
     }
   }
 
   void _cancelLogin() {
-    _interruptSavedRecovery(
-      disableFuture: true,
-      revealPasswordForm: false,
-      notify: false,
-    );
-    _cancelTimers();
-    _passwordAttempt = null;
-    _clearQrState();
-    _clearMobileState();
+    if (_succeeded) return;
+    _markCancelled();
     if (mounted && ModalRoute.of(context)?.isCurrent == true) {
       Navigator.of(context).pop(false);
     }
   }
 
+  Future<({bool committed, bool popAttempted})> _confirmRecoveryBeforeExit(
+    CampusRecoveryPermit permit, {
+    required _PasswordAttempt attempt,
+    required int finishOp,
+    required int sessionRevision,
+  }) async {
+    var confirmAllowed = true;
+    var exitCommitted = false;
+    var popAttempted = false;
+    final waitDone = Completer<void>();
+    Timer? waitTimer;
+
+    late final VoidCallback abortWait;
+    void finishWait() {
+      waitTimer?.cancel();
+      waitTimer = null;
+      if (identical(_abortRecoveryWait, abortWait)) {
+        _abortRecoveryWait = null;
+      }
+      if (!waitDone.isCompleted) {
+        waitDone.complete();
+      }
+    }
+
+    abortWait = () {
+      confirmAllowed = false;
+      if (identical(_passwordAttempt, attempt)) {
+        _passwordAttempt = null;
+      }
+      finishWait();
+    };
+
+    _cancelRecoveryWait();
+    _abortRecoveryWait = abortWait;
+    waitTimer = Timer(CampusLoginPolicy.asyncReadinessTimeout, abortWait);
+
+    final confirmFuture = CampusNativeLogin.confirmRecovery(
+      permit,
+      commitExit: () {
+        if (!confirmAllowed ||
+            exitCommitted ||
+            !identical(_passwordAttempt, attempt) ||
+            attempt.credentialRevision != CampusNativeLogin.revision ||
+            !_isActiveFinish(finishOp, sessionRevision) ||
+            !_isForegroundAndCurrentRoute) {
+          return false;
+        }
+        confirmAllowed = false;
+        final result = _completeWithSuccess();
+        if (result.popAttempted) {
+          popAttempted = true;
+        }
+        if (!result.popped) {
+          finishWait();
+          return false;
+        }
+        exitCommitted = true;
+        finishWait();
+        return schoolSessionEpoch.isCurrent(sessionRevision) &&
+            attempt.credentialRevision == CampusNativeLogin.revision;
+      },
+    );
+
+    unawaited(
+      confirmFuture.then<void>(
+        (_) => finishWait(),
+        onError: (Object _, StackTrace _) => finishWait(),
+      ),
+    );
+
+    try {
+      if (!waitDone.isCompleted) {
+        await waitDone.future;
+      }
+    } finally {
+      confirmAllowed = false;
+      finishWait();
+    }
+    return (committed: exitCommitted, popAttempted: popAttempted);
+  }
+
   void _observeServiceReturn(String? address) {
+    if (_cancelled ||
+        _completionActive ||
+        !_isForegroundAndCurrentRoute ||
+        !schoolSessionEpoch.isCurrent(_sessionEpoch)) {
+      return;
+    }
     final attempt = _passwordAttempt;
     if (attempt != null &&
         CampusNativeLogin.isServiceReturn(address, attempt.service)) {
@@ -682,16 +1217,18 @@ class _CampusLoginPageState extends State<CampusLoginPage>
             expired: probe.qrState == CampusQrState.expired,
           );
         });
-        if (shouldPollSoon) {
-          _qrPoll = Timer(
-            CampusLoginPolicy.readinessPoll,
-            () => unawaited(_probeNativeForm(web, document)),
-          );
-        } else if (shouldWatchExpiry) {
-          _qrPoll = Timer(
-            const Duration(seconds: 2),
-            () => unawaited(_probeNativeForm(web, document)),
-          );
+        if (_isForegroundLifecycle) {
+          if (shouldPollSoon) {
+            _qrPoll = Timer(
+              CampusLoginPolicy.readinessPoll,
+              () => unawaited(_probeNativeForm(web, document)),
+            );
+          } else if (shouldWatchExpiry) {
+            _qrPoll = Timer(
+              const Duration(seconds: 2),
+              () => unawaited(_probeNativeForm(web, document)),
+            );
+          }
         }
         return;
       }
@@ -709,7 +1246,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
         }
         if (probe.requiresAccountChoice) {
           _openOfficialForm();
-          if (mounted) {
+          if (mounted && _isForegroundAndCurrentRoute) {
             showAppNotice(context, '该手机号绑定了多个校园账号，请在官方页面选择账号完成登录。');
           }
           return;
@@ -825,7 +1362,11 @@ class _CampusLoginPageState extends State<CampusLoginPage>
           );
         });
         if (followUp != null) {
-          _mobilePoll = followUp;
+          if (_isForegroundLifecycle) {
+            _mobilePoll = followUp;
+          } else {
+            followUp.cancel();
+          }
         }
         return;
       }
@@ -934,7 +1475,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     int document,
   ) => CampusRecoveryCheck(
     target: widget.target,
-    requested: widget.recoverSavedCredentials,
+    requested: !widget.classroomLive && widget.recoverSavedCredentials,
     teachingQuery: widget.teachingQuery,
     currentDocument: _current(web, document),
     foregroundRoute: _isForegroundAndCurrentRoute,
@@ -960,7 +1501,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     final showManual =
         revealPasswordForm &&
         pending != null &&
-        !_completed &&
+        !_completionActive &&
         !_manualWeb &&
         _error == null &&
         _method == CampusLoginMethod.password &&
@@ -995,7 +1536,14 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     required bool dispatched,
     required bool isPassword,
   }) {
-    if (!mounted || !identical(attempt, _passwordAttempt)) return;
+    if (!mounted ||
+        _succeeded ||
+        _pendingPopSessionEpoch != null ||
+        _cancelled ||
+        !schoolSessionEpoch.isCurrent(_sessionEpoch) ||
+        !identical(attempt, _passwordAttempt)) {
+      return;
+    }
     if (!dispatched) {
       final confirmedAutoSms =
           isPassword &&
@@ -1005,6 +1553,17 @@ class _CampusLoginPageState extends State<CampusLoginPage>
           _nativeForm?.form == CampusNativeForm.sms &&
           _nativeForm?.service == attempt.service;
       if (confirmedAutoSms) {
+        attempt.passwordDispatched = true;
+        return;
+      }
+      final confirmedAutoReturn =
+          isPassword &&
+          attempt.automaticRecovery &&
+          !_current(web, document) &&
+          !attempt.challenged &&
+          attempt.authenticatedReturn;
+      if (confirmedAutoReturn) {
+        attempt.passwordDispatched = true;
         return;
       }
       _openOfficialForm();
@@ -1029,86 +1588,115 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     required String service,
     required CampusRecoveryRead read,
   }) async {
+    final sessionEpoch = schoolSessionEpoch.capture();
     _pendingRecoveryPasswordForm = (address: address, service: service);
     setState(() {
       _probingNative = false;
     });
 
     _PasswordAttempt? attempt;
-    final submission = await CampusNativeLogin.submitSavedRecovery(
-      web,
-      address: address,
-      target: read.target,
-      teachingQuery: read.teachingQuery,
-      isCurrent: () =>
-          mounted &&
-          _recovery.canSubmit(
-            read,
-            _recoveryCheck(web, document),
-            credentialRevision: CampusNativeLogin.revision,
-          ),
-      beforeSubmit: (resolvedService) {
-        final nextAttempt = _PasswordAttempt(
-          resolvedService,
-          null,
-          read.credentialRevision,
-          automaticRecovery: true,
-        )..submittingDocument = document;
-        attempt = nextAttempt;
-        _passwordAttempt = nextAttempt;
-        _pendingRecoveryPasswordForm = null;
+    Completer<void>? submitDone;
+    late final CampusRecoveryPermit permit;
+    try {
+      final submission = await CampusNativeLogin.submitSavedRecovery(
+        web,
+        address: address,
+        target: read.target,
+        teachingQuery: read.teachingQuery,
+        isCurrent: () =>
+            mounted &&
+            !_completionActive &&
+            !_cancelled &&
+            schoolSessionEpoch.isCurrent(sessionEpoch) &&
+            _recovery.canSubmit(
+              read,
+              _recoveryCheck(web, document),
+              credentialRevision: CampusNativeLogin.revision,
+            ),
+        canReleaseUnsubmitted: () =>
+            mounted &&
+            !_cancelled &&
+            !_completionActive &&
+            _isForegroundAndCurrentRoute &&
+            _error != null &&
+            _web == null,
+        onReserved: (reservation) => permit = reservation,
+        beforeSubmit: (resolvedService) {
+          final done = Completer<void>();
+          submitDone = done;
+          _pendingSubmit = done.future;
+          final nextAttempt = _PasswordAttempt(
+            resolvedService,
+            null,
+            read.credentialRevision,
+            sessionEpoch,
+            automaticRecovery: true,
+            recoveryPermit: permit,
+          )..submittingDocument = document;
+          attempt = nextAttempt;
+          _passwordAttempt = nextAttempt;
+          _pendingRecoveryPasswordForm = null;
+          _recovery = CampusLoginRecovery.consumed;
+          if (mounted) {
+            setState(() {
+              _probingNative = false;
+              _nativeBusy = true;
+              _nativeError = null;
+            });
+          }
+        },
+      );
+
+      if (!mounted || _cancelled) return;
+      if (submission == CampusRecoverySubmission.unavailable) {
+        if (!identical(_recovery.read, read)) return;
         _recovery = CampusLoginRecovery.consumed;
-        if (mounted) {
+        _pendingRecoveryPasswordForm = null;
+        if (!_current(web, document) ||
+            _manualWeb ||
+            _error != null ||
+            _method != CampusLoginMethod.password ||
+            _nativeForm != null ||
+            _passwordAttempt != null ||
+            _switching) {
           setState(() {
             _probingNative = false;
-            _nativeBusy = true;
-            _nativeError = null;
+            _nativeBusy = false;
           });
+          return;
         }
-      },
-    );
-
-    if (!mounted) return;
-    if (submission == CampusRecoverySubmission.unavailable) {
-      if (!identical(_recovery.read, read)) return;
-      _recovery = CampusLoginRecovery.consumed;
-      _pendingRecoveryPasswordForm = null;
-      if (!_current(web, document) ||
-          _manualWeb ||
-          _error != null ||
-          _method != CampusLoginMethod.password ||
-          _nativeForm != null ||
-          _passwordAttempt != null ||
-          _switching) {
         setState(() {
           _probingNative = false;
           _nativeBusy = false;
+          _nativeForm = (
+            form: CampusNativeForm.password,
+            address: address,
+            service: service,
+            notice: null,
+            expired: false,
+          );
         });
         return;
       }
-      setState(() {
-        _probingNative = false;
-        _nativeBusy = false;
-        _nativeForm = (
-          form: CampusNativeForm.password,
-          address: address,
-          service: service,
-          notice: null,
-          expired: false,
-        );
-      });
-      return;
-    }
 
-    final submittedAttempt = attempt;
-    if (submittedAttempt == null) return;
-    _completeNativeSubmit(
-      web,
-      document,
-      submittedAttempt,
-      dispatched: submission == CampusRecoverySubmission.submitted,
-      isPassword: true,
-    );
+      final submittedAttempt = attempt;
+      if (submittedAttempt == null) return;
+      _completeNativeSubmit(
+        web,
+        document,
+        submittedAttempt,
+        dispatched: submission == CampusRecoverySubmission.submitted,
+        isPassword: true,
+      );
+    } finally {
+      final done = submitDone;
+      if (done != null) {
+        if (!done.isCompleted) done.complete();
+        if (identical(_pendingSubmit, done.future)) {
+          _pendingSubmit = null;
+        }
+      }
+    }
   }
 
   Future<void> _submitNative({
@@ -1121,7 +1709,8 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     if (web == null ||
         form == null ||
         _nativeBusy ||
-        _completed ||
+        _completionActive ||
+        _cancelled ||
         !_isForegroundAndCurrentRoute) {
       return;
     }
@@ -1139,9 +1728,13 @@ class _CampusLoginPageState extends State<CampusLoginPage>
             form.service,
             remember ? credentials : null,
             CampusNativeLogin.revision,
+            schoolSessionEpoch.capture(),
           )
         : _passwordAttempt;
     if (attempt == null) return;
+    if (isPassword) {
+      _staleSaveRevoked = false;
+    }
     _interruptSavedRecovery(
       disableFuture: true,
       revealPasswordForm: false,
@@ -1149,31 +1742,40 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     );
     attempt.submittingDocument = document;
     _passwordAttempt = attempt;
+    final submitDone = Completer<void>();
+    _pendingSubmit = submitDone.future;
     setState(() {
       _nativeBusy = true;
       _nativeError = null;
     });
-    bool dispatched = false;
+    var dispatched = false;
     try {
-      dispatched =
-          await CampusNativeLogin.perform(
-            web,
-            address: form.address,
-            service: form.service,
-            credentials: credentials,
-            code: code,
-          ).timeout(CampusLoginPolicy.readinessPoll) ==
-          true;
-    } catch (_) {
-      // The official page is the safe recovery path for an unknown result.
+      try {
+        dispatched =
+            await CampusNativeLogin.perform(
+              web,
+              address: form.address,
+              service: form.service,
+              credentials: credentials,
+              code: code,
+            ).timeout(CampusLoginPolicy.readinessPoll) ==
+            true;
+      } catch (_) {
+        // The official page is the safe recovery path for an unknown result.
+      }
+      _completeNativeSubmit(
+        web,
+        document,
+        attempt,
+        dispatched: dispatched,
+        isPassword: isPassword,
+      );
+    } finally {
+      if (!submitDone.isCompleted) submitDone.complete();
+      if (identical(_pendingSubmit, submitDone.future)) {
+        _pendingSubmit = null;
+      }
     }
-    _completeNativeSubmit(
-      web,
-      document,
-      attempt,
-      dispatched: dispatched,
-      isPassword: isPassword,
-    );
   }
 
   String _mobileErrorMessage(
@@ -1197,16 +1799,21 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     InAppWebViewController web,
     int document,
   ) async {
-    if (!_current(web, document) ||
-        _manualWeb ||
-        widget.target == CampusLoginTarget.vpn) {
+    if (!_current(web, document) || !_isForegroundAndCurrentRoute) {
       return;
     }
     final address = (await web.getUrl())?.toString();
-    if (address == null || !_current(web, document) || _manualWeb) return;
+    if (address == null ||
+        !_current(web, document) ||
+        !_isForegroundAndCurrentRoute) {
+      return;
+    }
     if (widget.target.isDestination(address)) {
       _observeServiceReturn(address);
-      if (mounted && !_inspectingDestination) {
+      if (mounted &&
+          !_manualWeb &&
+          widget.target != CampusLoginTarget.vpn &&
+          !_inspectingDestination) {
         setState(() => _inspectingDestination = true);
       }
       final nextDocument = ++_document;
@@ -1214,9 +1821,12 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       unawaited(_inspectPage(web, nextDocument));
       return;
     }
-    if (campusCasForm(address) &&
+    if (!_manualWeb &&
+        widget.target != CampusLoginTarget.vpn &&
+        campusCasForm(address) &&
         (_method == CampusLoginMethod.qr ||
-            _method == CampusLoginMethod.mobile)) {
+            _method == CampusLoginMethod.mobile ||
+            (_method == CampusLoginMethod.password && _nativeForm == null))) {
       unawaited(_probeNativeForm(web, document));
     }
   }
@@ -1231,16 +1841,14 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   Future<void> _saveQr() async {
     final form = _nativeForm;
     final bytes = _qrBytes;
-    final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (form == null ||
         form.form != CampusNativeForm.qr ||
         _qrState != CampusQrState.ready ||
         bytes == null ||
         _qrSaving ||
         _qrRefreshing ||
-        _completed ||
-        ModalRoute.of(context)?.isCurrent != true ||
-        (lifecycle != null && lifecycle != AppLifecycleState.resumed)) {
+        _completionActive ||
+        !_isForegroundAndCurrentRoute) {
       return;
     }
     setState(() {
@@ -1250,13 +1858,25 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     });
     try {
       await CampusNativeLogin.saveQrImage(bytes);
-      if (!mounted || _completed || _method != CampusLoginMethod.qr) return;
+      if (!mounted ||
+          _completionActive ||
+          _cancelled ||
+          !schoolSessionEpoch.isCurrent(_sessionEpoch) ||
+          _method != CampusLoginMethod.qr) {
+        return;
+      }
       setState(() {
         _qrSaving = false;
         _qrNotice = '二维码已保存到系统相册，请在企业微信或微信扫一扫中从相册选择。';
       });
     } on PlatformException catch (error) {
-      if (!mounted || _completed || _method != CampusLoginMethod.qr) return;
+      if (!mounted ||
+          _completionActive ||
+          _cancelled ||
+          !schoolSessionEpoch.isCurrent(_sessionEpoch) ||
+          _method != CampusLoginMethod.qr) {
+        return;
+      }
       setState(() {
         _qrSaving = false;
         _qrError =
@@ -1266,7 +1886,13 @@ class _CampusLoginPageState extends State<CampusLoginPage>
             : '无法保存二维码到系统相册，请重试或使用另一台设备扫码。';
       });
     } catch (_) {
-      if (!mounted || _completed || _method != CampusLoginMethod.qr) return;
+      if (!mounted ||
+          _completionActive ||
+          _cancelled ||
+          !schoolSessionEpoch.isCurrent(_sessionEpoch) ||
+          _method != CampusLoginMethod.qr) {
+        return;
+      }
       setState(() {
         _qrSaving = false;
         _qrError = '无法保存二维码到系统相册，请重试或使用另一台设备扫码。';
@@ -1282,7 +1908,8 @@ class _CampusLoginPageState extends State<CampusLoginPage>
         form.form != CampusNativeForm.qr ||
         _qrSaving ||
         _qrRefreshing ||
-        _completed) {
+        _completionActive ||
+        !_isForegroundAndCurrentRoute) {
       return;
     }
     final document = _document;
@@ -1330,16 +1957,18 @@ class _CampusLoginPageState extends State<CampusLoginPage>
           expired: resolved.qrState == CampusQrState.expired,
         );
       });
-      if (resolved.qrState == CampusQrState.loading) {
-        _qrPoll = Timer(
-          CampusLoginPolicy.readinessPoll,
-          () => unawaited(_probeNativeForm(web, document)),
-        );
-      } else if (resolved.qrState == CampusQrState.ready) {
-        _qrPoll = Timer(
-          const Duration(seconds: 2),
-          () => unawaited(_probeNativeForm(web, document)),
-        );
+      if (_isForegroundLifecycle) {
+        if (resolved.qrState == CampusQrState.loading) {
+          _qrPoll = Timer(
+            CampusLoginPolicy.readinessPoll,
+            () => unawaited(_probeNativeForm(web, document)),
+          );
+        } else if (resolved.qrState == CampusQrState.ready) {
+          _qrPoll = Timer(
+            const Duration(seconds: 2),
+            () => unawaited(_probeNativeForm(web, document)),
+          );
+        }
       }
       return;
     }
@@ -1350,15 +1979,17 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   }
 
   Future<void> _launchScanClient(CampusScanClient client) async {
-    final lifecycle = WidgetsBinding.instance.lifecycleState;
-    if (_qrSaving ||
-        _completed ||
-        ModalRoute.of(context)?.isCurrent != true ||
-        (lifecycle != null && lifecycle != AppLifecycleState.resumed)) {
+    if (_qrSaving || _completionActive || !_isForegroundAndCurrentRoute) {
       return;
     }
     final result = await CampusNativeLogin.launchScanClient(client);
-    if (!mounted || _completed || _method != CampusLoginMethod.qr) return;
+    if (!mounted ||
+        _completionActive ||
+        _cancelled ||
+        !schoolSessionEpoch.isCurrent(_sessionEpoch) ||
+        _method != CampusLoginMethod.qr) {
+      return;
+    }
     setState(() {
       switch (result) {
         case CampusScanLaunchResult.launched:
@@ -1381,7 +2012,8 @@ class _CampusLoginPageState extends State<CampusLoginPage>
         _nativeBusy ||
         _mobileSmsSending ||
         _captchaLoading ||
-        _completed) {
+        _completionActive ||
+        !_isForegroundAndCurrentRoute) {
       return;
     }
     final document = _document;
@@ -1429,7 +2061,6 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   Future<void> _requestMobileSms(String phone, String captcha) async {
     final web = _web;
     final form = _nativeForm;
-    final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (web == null ||
         form == null ||
         form.form != CampusNativeForm.mobile ||
@@ -1437,9 +2068,8 @@ class _CampusLoginPageState extends State<CampusLoginPage>
         _mobileSmsSending ||
         !_mobileCanSendSms ||
         _mobileCooldownSeconds > 0 ||
-        _completed ||
-        ModalRoute.of(context)?.isCurrent != true ||
-        (lifecycle != null && lifecycle != AppLifecycleState.resumed)) {
+        _completionActive ||
+        !_isForegroundAndCurrentRoute) {
       return;
     }
     final document = _document;
@@ -1486,24 +2116,24 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       });
       return;
     }
-    _mobilePoll = Timer(
-      CampusLoginPolicy.readinessPoll,
-      () => unawaited(_probeNativeForm(web, document)),
-    );
+    if (_isForegroundLifecycle) {
+      _mobilePoll = Timer(
+        CampusLoginPolicy.readinessPoll,
+        () => unawaited(_probeNativeForm(web, document)),
+      );
+    }
   }
 
   Future<void> _submitMobile(String phone, String smsCode) async {
     final web = _web;
     final form = _nativeForm;
-    final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (web == null ||
         form == null ||
         form.form != CampusNativeForm.mobile ||
         _nativeBusy ||
         _mobileSmsSending ||
-        _completed ||
-        ModalRoute.of(context)?.isCurrent != true ||
-        (lifecycle != null && lifecycle != AppLifecycleState.resumed)) {
+        _completionActive ||
+        !_isForegroundAndCurrentRoute) {
       return;
     }
     final document = _document;
@@ -1552,13 +2182,23 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   }
 
   void _openOfficialForm() {
+    if (_succeeded || _cancelled) return;
+    _finishing = false;
+    _finishSeq++;
+    _pendingPopSessionEpoch = null;
+    _pendingPopFinishSeq = null;
+    _pendingFinishNotice = null;
+    _needsResumeRecheck = false;
+    _document++;
     _interruptSavedRecovery(
       disableFuture: true,
       revealPasswordForm: false,
       notify: false,
     );
     _cancelTimers();
+    _cancelRecoveryWait();
     _probeSeq++;
+    _staleSaveRevoked = false;
     setState(() {
       _manualWeb = true;
       _inspectingDestination = false;
@@ -1577,7 +2217,8 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     bool userInitiated = false,
   }) async {
     final web = _web;
-    if (web == null || _switching || _completed) return;
+    if (web == null || _switching || _completionActive || _cancelled) return;
+    if (userInitiated && !_isForegroundAndCurrentRoute) return;
     if (method == _method &&
         (_manualWeb || _nativeForm != null || _recovery.reading)) {
       return;
@@ -1592,6 +2233,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     }
     _cancelTimers();
     _probeSeq++;
+    _staleSaveRevoked = false;
     setState(() {
       _switching = true;
       _inspectingDestination = false;
@@ -1640,9 +2282,13 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     _cancelTimers();
     final address = url.toString();
     final isDestination = widget.target.isDestination(address);
+    final isLiveLanding =
+        _liveLogin &&
+        url?.host == SchoolEndpoints.classroomHost &&
+        url?.path == '/cc/';
     setState(() {
       _loading = false;
-      _inspectingDestination = isDestination;
+      _inspectingDestination = isDestination || isLiveLanding;
     });
     if (widget.target != CampusLoginTarget.vpn && campusCasForm(address)) {
       if (_passwordAttempt != null || _method != null) {
@@ -1656,11 +2302,47 @@ class _CampusLoginPageState extends State<CampusLoginPage>
           unawaited(_select(CampusLoginMethod.password));
         }
       }
+    } else if (isLiveLanding) {
+      // CAS returns to the school landing page. Only the existing catalog
+      // readiness check can complete login, never the landing URL itself.
+      _waitForPage(web, '学校服务暂未就绪，请检查网络后重试。');
+      if (!_openedLiveCenter && _liveLandingDocument != _document) {
+        _liveLandingDocument = _document;
+        unawaited(_openLiveCenter(web, _document));
+      }
     } else if (isDestination) {
       _observeServiceReturn(address);
       final document = ++_document;
       _waitForPage(web, '学校服务暂未就绪，请检查网络后重试。');
       unawaited(_inspectPage(web, document));
+    }
+  }
+
+  Future<void> _openLiveCenter(InAppWebViewController web, int document) async {
+    try {
+      while (_current(web, document) && _isForegroundAndCurrentRoute) {
+        final ready = await web.evaluateJavascript(
+          source:
+              '''
+          location.origin === 'https://${SchoolEndpoints.classroomHost}' &&
+          location.pathname === '/cc/' &&
+          document.body?.innerText.includes('课程平台') === true
+        ''',
+        );
+        if (!_current(web, document) || !_isForegroundAndCurrentRoute) return;
+        if (ready == true) {
+          _openedLiveCenter = true;
+          await web.loadUrl(
+            urlRequest: URLRequest(
+              url: WebUri(SchoolEndpoints.classroomCourses),
+            ),
+          );
+          return;
+        }
+        await Future<void>.delayed(CampusLoginPolicy.readinessPoll);
+      }
+    } catch (_) {
+      if (_current(web, document)) _fail(web, '学校服务暂未就绪，请检查网络后重试。');
     }
   }
 
@@ -1728,12 +2410,23 @@ class _CampusLoginPageState extends State<CampusLoginPage>
 
   Widget _buildWeb() => RestrictedWebViewGate(
     builder: (_) => InAppWebView(
-      initialUrlRequest: URLRequest(url: WebUri(widget.target.loginEntry)),
+      initialUrlRequest: URLRequest(
+        url: WebUri(
+          _liveLogin
+              ? SchoolEndpoints.classroomLiveCas
+              : widget.target.loginEntry,
+        ),
+      ),
       initialSettings: restrictedWebViewSettings(
         supportMultipleWindows: true,
         cacheEnabled: false,
       ),
       onWebViewCreated: (web) {
+        if (!mounted || _cancelled || _succeeded) return;
+        if (!schoolSessionEpoch.isCurrent(_sessionEpoch)) {
+          _enterSessionClearedState();
+          return;
+        }
         _web = web;
         _waitForPage(web, '学校页面加载超时，请检查网络后重试。');
       },
@@ -1824,130 +2517,169 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     ),
   );
 
+  void _retryInPage() {
+    if (_succeeded || _cancelled) return;
+    if (!schoolSessionEpoch.isCurrent(_sessionEpoch)) {
+      _enterSessionClearedState();
+      return;
+    }
+    _interruptSavedRecovery(
+      disableFuture: false,
+      revealPasswordForm: false,
+      notify: false,
+    );
+    _cancelTimers();
+    _probeSeq++;
+    setState(() {
+      _error = null;
+      _sessionClearedError = false;
+      _loading = true;
+      _inspectingDestination = false;
+      _httpsUpgrades = 0;
+      _retryDefaultSelect = false;
+      _manualWeb = false;
+      _nativeForm = null;
+      _passwordAttempt = null;
+      _nativeBusy = false;
+      _probingNative = false;
+      _nativeError = null;
+      _clearQrState();
+      _clearMobileState();
+    });
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('校园账号登录'),
-      bottom: _loading && defaultTargetPlatform == TargetPlatform.android
-          ? const PreferredSize(
-              preferredSize: Size.fromHeight(AppSpace.xs),
-              child: LinearProgressIndicator(),
-            )
-          : null,
-    ),
-    body: SafeArea(
-      child: defaultTargetPlatform != TargetPlatform.android
-          ? const Center(child: Text('校园账号登录目前支持 Android。'))
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Material(
-                  color: Theme.of(context).colorScheme.surfaceContainerLow,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpace.lg,
-                      vertical: AppSpace.sm,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(widget.reason),
-                        Text(
-                          '学校官方页面 · ${widget.target.label}',
-                          style: Theme.of(context).textTheme.bodySmall,
+  Widget build(BuildContext context) {
+    final sessionInvalidated =
+        _sessionClearedError || !schoolSessionEpoch.isCurrent(_sessionEpoch);
+    return PopScope(
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) {
+          if (result == true) {
+            _waitingAtExit = _waitingForSchool;
+            _poppedWithTrue = true;
+          } else {
+            _markCancelled();
+          }
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('校园账号登录'),
+          bottom: _loading && defaultTargetPlatform == TargetPlatform.android
+              ? const PreferredSize(
+                  preferredSize: Size.fromHeight(AppSpace.xs),
+                  child: LinearProgressIndicator(),
+                )
+              : null,
+        ),
+        body: SafeArea(
+          child: defaultTargetPlatform != TargetPlatform.android
+              ? const Center(child: Text('校园账号登录目前支持 Android。'))
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Material(
+                      color: Theme.of(context).colorScheme.surfaceContainerLow,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpace.lg,
+                          vertical: AppSpace.sm,
                         ),
-                        if (_method != null &&
-                            _nativeForm?.form != CampusNativeForm.sms)
-                          Wrap(
-                            spacing: AppSpace.sm,
-                            children: [
-                              for (final method in CampusLoginMethod.values)
-                                ChoiceChip(
-                                  selected: method == _method,
-                                  label: Text(method.label),
-                                  onSelected:
-                                      _switching ||
-                                          _nativeBusy ||
-                                          _mobileSmsSending ||
-                                          _qrSaving ||
-                                          _qrRefreshing
-                                      ? null
-                                      : (_) => _select(
-                                          method,
-                                          userInitiated: true,
-                                        ),
-                                ),
-                            ],
-                          ),
-                        if (widget.target == CampusLoginTarget.vpn ||
-                            (_method == CampusLoginMethod.qr &&
-                                _nativeForm?.form != CampusNativeForm.qr))
-                          const Text('用另一台设备的企业微信扫描官方页面二维码。'),
-                      ],
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: _error == null
-                      ? Builder(
-                          builder: (context) {
-                            final (waitingTitle, waitingSubtitle) =
-                                _waitingCopy();
-                            return CampusLoginContent(
-                              webView: _buildWeb(),
-                              nativeForm: _buildNativeForm(),
-                              waitingForSchool: _waitingForSchool,
-                              waitingTitle: waitingTitle,
-                              waitingSubtitle: waitingSubtitle,
-                              waitingBadge: widget.target.label,
-                              onOpenOfficialPage: _manualWeb
-                                  ? null
-                                  : _openOfficialForm,
-                            );
-                          },
-                        )
-                      : Center(
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.all(AppSpace.lg),
-                            child: Column(
-                              children: [
-                                Text(_error!, textAlign: TextAlign.center),
-                                const SizedBox(height: AppSpace.lg),
-                                AppActionButton(
-                                  label: '重试',
-                                  icon: AppIcons.refresh,
-                                  onPressed: () {
-                                    _interruptSavedRecovery(
-                                      disableFuture: false,
-                                      revealPasswordForm: false,
-                                      notify: false,
-                                    );
-                                    _cancelTimers();
-                                    _probeSeq++;
-                                    setState(() {
-                                      _error = null;
-                                      _loading = true;
-                                      _inspectingDestination = false;
-                                      _httpsUpgrades = 0;
-                                      _retryDefaultSelect = false;
-                                      _manualWeb = false;
-                                      _nativeForm = null;
-                                      _passwordAttempt = null;
-                                      _nativeBusy = false;
-                                      _probingNative = false;
-                                      _nativeError = null;
-                                      _clearQrState();
-                                      _clearMobileState();
-                                    });
-                                  },
-                                ),
-                              ],
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(widget.reason),
+                            Text(
+                              '学校官方页面 · ${widget.target.label}',
+                              style: Theme.of(context).textTheme.bodySmall,
                             ),
-                          ),
+                            if (_method != null &&
+                                _nativeForm?.form != CampusNativeForm.sms)
+                              Wrap(
+                                spacing: AppSpace.sm,
+                                children: [
+                                  for (final method in CampusLoginMethod.values)
+                                    ChoiceChip(
+                                      selected: method == _method,
+                                      label: Text(method.label),
+                                      onSelected:
+                                          _switching ||
+                                              _nativeBusy ||
+                                              _mobileSmsSending ||
+                                              _qrSaving ||
+                                              _qrRefreshing ||
+                                              _completionActive
+                                          ? null
+                                          : (_) => _select(
+                                              method,
+                                              userInitiated: true,
+                                            ),
+                                    ),
+                                ],
+                              ),
+                            if (widget.target == CampusLoginTarget.vpn ||
+                                (_method == CampusLoginMethod.qr &&
+                                    _nativeForm?.form != CampusNativeForm.qr))
+                              const Text('用另一台设备的企业微信扫描官方页面二维码。'),
+                          ],
                         ),
+                      ),
+                    ),
+                    Expanded(
+                      child: _error == null
+                          ? Builder(
+                              builder: (context) {
+                                final (waitingTitle, waitingSubtitle) =
+                                    _waitingCopy();
+                                return CampusLoginContent(
+                                  webView: _buildWeb(),
+                                  nativeForm: _buildNativeForm(),
+                                  waitingForSchool:
+                                      _waitingAtExit ?? _waitingForSchool,
+                                  waitingTitle: waitingTitle,
+                                  waitingSubtitle: waitingSubtitle,
+                                  waitingBadge: widget.target.label,
+                                  onOpenOfficialPage: _manualWeb
+                                      ? null
+                                      : _openOfficialForm,
+                                );
+                              },
+                            )
+                          : Center(
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.all(AppSpace.lg),
+                                child: Column(
+                                  children: [
+                                    Text(_error!, textAlign: TextAlign.center),
+                                    const SizedBox(height: AppSpace.lg),
+                                    if (sessionInvalidated)
+                                      AppActionButton(
+                                        key: const ValueKey(
+                                          'campus-login-return-relogin',
+                                        ),
+                                        label: '返回重新登录',
+                                        icon: AppIcons.arrowBack,
+                                        onPressed: _cancelLogin,
+                                      )
+                                    else
+                                      AppActionButton(
+                                        key: const ValueKey(
+                                          'campus-login-retry',
+                                        ),
+                                        label: '重试',
+                                        icon: AppIcons.refresh,
+                                        onPressed: _retryInPage,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-    ),
-  );
+        ),
+      ),
+    );
+  }
 }
