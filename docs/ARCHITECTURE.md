@@ -61,6 +61,7 @@ mobile/lib/main.dart → AppShell（今日 / 课表 / [一个固定的常用入�
 
 | 能力 | 当前业务入口/职责 | 代表测试 |
 |---|---|---|
+| 学校网页显隐 | 登录、课表导入、教务和图书馆官方页向 [SchoolWebViewLayer](../mobile/lib/ui/common/school_webview_layer.dart) 传入 `covered` 和网页子树。覆盖时通过 `Offstage` 停绘并隔离输入，原文档仍可加载。是否允许显示、错误处理和退出后丢弃回调由页面负责，组件不判断认证。 | `campus_login_forms`、`campus_login_native`、`schedule_import`、`teaching_exam_page`、`library_seat_queries`，录播独立多标签见 `classroom_recovery_page` |
 | 课表导入与学期起点 | [ScheduleImportCoordinator](../mobile/lib/application/schedule_import_coordinator.dart) 通过 `start` 启动官方导出、`extract` 执行本人选择的页面读取、`cancel` 撤销计时和待处理回调。手动导出复用 `ImportPolicy.exportWait`。同文件的 `defaultImportTerm` 优先使用已保存的同学期起点，其次使用[已确认的校历](COURSE_TIME_RULES.md)，其他情况返回空值并由本人设置。 | `schedule_import_test.dart`、`settings_test.dart`、`schedule_recovery_test.dart` |
 | 图书馆确认与查单 | [LibrarySeatQueries](../mobile/lib/application/library_seat_queries.dart) 在打开抽屉时用 `confirmationFor` 绑定目标、查询代次和学校会话。预约在余位复核前后检查当前选择，取消只接受原列表中的记录。`recoverableRead` 仅标识普通目录或座位读请求，`pendingVerification` 保留中断写操作的查单日期范围及页码，重试核对也只读。预约按请求所在周第一页查单，取消按原范围原页查单。登录后不会重发写请求。 | `library_seat_queries_test.dart`、`library_seat_reuse_test.dart` |
 | 校园登录单次恢复 | [CampusLoginRecovery](../mobile/lib/application/campus_login_recovery.dart) 按登录路由保存不可变状态。`CampusRecoveryCheck` 核对文档、前台、登录方式、用途与表单。`canSubmit` 复核同一读取请求、目标、用途、凭据代次和当前页面条件。中断读取、转手动或提交后不再自动尝试。实际恢复入口为录播、图书馆及已单独授权的三项直连教务查询（`TeachingQueryView` 优先复用会话，仅在本人前台主动直连遇到登录时最多触发一次，登录后仅准备学期）。 | `campus_login_contract_test.dart`、`campus_login_native_test.dart`、`campus_login_forms_test.dart`、`teaching_recovery_test.dart` |

@@ -709,7 +709,8 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
   }
 
   Future<void> _official() async {
-    if (_busy) return;
+    if (_busy || !_isForegroundActiveRoute) return;
+    final foregroundSeq = _foregroundSeq;
     setState(() {
       _openingOfficial = true;
       _selected = null;
@@ -718,6 +719,10 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
     });
     await _queries.clearSession();
     if (!mounted) return;
+    if (foregroundSeq != _foregroundSeq || !_isForegroundActiveRoute) {
+      setState(() => _openingOfficial = false);
+      return;
+    }
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: widget.officialPageBuilder ?? (_) => const LibrarySeatPage(),

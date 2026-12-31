@@ -7,6 +7,7 @@ import '../common/app_controls.dart';
 import '../common/app_icons.dart';
 import '../common/app_theme.dart';
 import '../common/school_loading_view.dart';
+import '../common/school_webview_layer.dart';
 
 /// Text controller that hides entered credentials or verification codes from
 /// widget and element diagnostic dumps.
@@ -1215,13 +1216,7 @@ class CampusLoginContent extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        ExcludeSemantics(
-          excluding: covered,
-          child: ExcludeFocus(
-            excluding: covered,
-            child: IgnorePointer(ignoring: covered, child: webView),
-          ),
-        ),
+        SchoolWebViewLayer(covered: covered, child: webView),
         if (covered)
           Positioned.fill(
             child: ColoredBox(

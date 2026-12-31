@@ -12,6 +12,7 @@ import '../../platform/webview_identity.dart';
 import '../common/app_controls.dart';
 import '../common/app_icons.dart';
 import '../common/school_loading_view.dart';
+import '../common/school_webview_layer.dart';
 
 class LibrarySeatPage extends StatefulWidget {
   const LibrarySeatPage({super.key});
@@ -26,11 +27,14 @@ class _LibrarySeatPageState extends State<LibrarySeatPage> {
   bool _revealWhileLoading = false;
   bool _canGoBack = false;
   bool _goingBack = false;
+  bool _exiting = false;
   int _historyRevision = 0;
   String? _error;
 
+  bool get _acceptWebEvents => mounted && !_exiting;
+
   void _showError(InAppWebViewController web, String message) {
-    if (!mounted || !sameWebViewController(web, _web)) return;
+    if (!_acceptWebEvents || !sameWebViewController(web, _web)) return;
     setState(() {
       _historyRevision++;
       _web = null;
@@ -41,7 +45,7 @@ class _LibrarySeatPageState extends State<LibrarySeatPage> {
   }
 
   bool _checkDocument(InAppWebViewController web, WebUri? url) {
-    if (!mounted || !sameWebViewController(web, _web)) return false;
+    if (!_acceptWebEvents || !sameWebViewController(web, _web)) return false;
     if (url == null || librarySeatNavigation(url.toString())) return true;
     _showError(web, '已停止加载非预约平台或学校认证页面。');
     return false;
@@ -50,7 +54,7 @@ class _LibrarySeatPageState extends State<LibrarySeatPage> {
   Future<void> _updateHistory(InAppWebViewController web) async {
     final revision = ++_historyRevision;
     final history = await web.getCopyBackForwardList();
-    if (!mounted ||
+    if (!_acceptWebEvents ||
         !sameWebViewController(web, _web) ||
         revision != _historyRevision) {
       return;
@@ -83,7 +87,12 @@ class _LibrarySeatPageState extends State<LibrarySeatPage> {
     return PopScope(
       canPop: !_canGoBack,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _canGoBack) unawaited(_goBack());
+        if (didPop) {
+          // The route remains mounted while the exit animation runs.
+          _exiting = true;
+        } else if (_canGoBack) {
+          unawaited(_goBack());
+        }
       },
       child: Scaffold(
         appBar: AppBar(
@@ -144,13 +153,7 @@ class _LibrarySeatPageState extends State<LibrarySeatPage> {
     return Stack(
       fit: StackFit.expand,
       children: [
-        ExcludeSemantics(
-          excluding: covered,
-          child: ExcludeFocus(
-            excluding: covered,
-            child: IgnorePointer(ignoring: covered, child: _buildWebView()),
-          ),
-        ),
+        SchoolWebViewLayer(covered: covered, child: _buildWebView()),
         if (covered)
           Positioned.fill(
             child: ColoredBox(
@@ -182,12 +185,11 @@ class _LibrarySeatPageState extends State<LibrarySeatPage> {
       ),
       onWebViewCreated: (web) => _web = web,
       shouldOverrideUrlLoading: (web, action) async {
+        if (!_acceptWebEvents) return NavigationActionPolicy.CANCEL;
         if (librarySeatNavigation(action.request.url?.toString())) {
           return NavigationActionPolicy.ALLOW;
         }
-        if (mounted &&
-            sameWebViewController(web, _web) &&
-            action.hasGesture == true) {
+        if (sameWebViewController(web, _web) && action.hasGesture == true) {
           ScaffoldMessenger.of(
             context,
           ).showSnackBar(const SnackBar(content: Text('仅在此页面打开官方预约和统一身份认证。')));

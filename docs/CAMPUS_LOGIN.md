@@ -52,6 +52,7 @@
 
 | 用户现象 | 优先核对 | 回归入口 |
 |---|---|---|
+| 返回时学校页面闪现 | 检查[网页层](../mobile/lib/ui/common/school_webview_layer.dart)在退场中是否仍停绘。登录页保留退出时的等待状态，直播认证经过课堂 `/cc/` 时保持遮挡，仍须确认课程目录就绪。区分主动打开官方页面和加载回调误撤遮挡 | [登录中间帧](../mobile/test/campus_login_native_test.dart)、[表单保活](../mobile/test/campus_login_forms_test.dart) |
 | 已登录仍要点击、图书馆一直加载 | 先确认菜单状态，是否在复用前错误检查了密码，是否把网络失败归为登录 | [复用](../mobile/test/library_seat_reuse_test.dart)、[查询](../mobile/test/library_seat_queries_test.dart) |
 | 显示已保存仍需人工登录或再次短信 | 区分 PAUSED、教务未授权、学校要求二次验证和同一流程重复提交 | [登录契约](../mobile/test/campus_login_contract_test.dart)、[教务恢复](../mobile/test/teaching_recovery_test.dart) |
 | 切后台或重开后状态异常 | 区分保存结果、会话代次和真实业务是否可读。勿先清缓存破坏样本 | [保存队列](../mobile/test/campus_login_save_queue_test.dart)、[原生登录](../mobile/test/campus_login_native_test.dart) |

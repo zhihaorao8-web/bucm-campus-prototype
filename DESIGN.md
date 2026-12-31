@@ -54,7 +54,9 @@ AppActionButton的busy/权限决定仍由调用方传onPressed。等待时禁用
 
 地图下方的图例复用座位标记和 `LibrarySeatPalette.statusLabel`，随宽度和字号换行，仅作说明。筛选仍使用上方的统计控件。普通模式、文字列表、点击区域和读屏状态名称保持原有规则。
 
-学校网页加载统一复用 `SchoolPageLoadingView`，用于校园登录、教务导入、录播连接及图书馆网页入口。等待期间保留原 WebView，请求继续进行。界面有显式「打开学校页面」时，点击可显示当前网页。覆盖期间隔离隐藏网页的触控、焦点与语义。系统减少动画时显示静态图案，窄屏和大字下保留状态文案和可操作按钮。合成验收使用 `school_loading_view`、`campus_login_native`、`settings` 和录播恢复测试。
+学校网页加载统一复用 `SchoolPageLoadingView`，用于校园登录、教务导入、录播连接及图书馆网页入口。系统减少动画时显示静态图案，窄屏和大字下保留状态文案和可操作按钮。
+
+原生表单或加载页覆盖网页时，用 [SchoolWebViewLayer](mobile/lib/ui/common/school_webview_layer.dart) 保留原 WebView 和布局，停止绘制并隔离触控、焦点与语义。录播多标签沿用原有 `Offstage`。点击「打开学校页面」可查看同一网页。退出动画期间不得因遮罩淡出、加载完成或迟到的认证结果露出隐藏网页。验收需检查返回动画中间帧、完成后释放，以及当前页正常打开和网页内返回，见[公共能力索引](docs/ARCHITECTURE.md#开发前先复用的能力)。
 
 ## 材质、动效与降级
 

@@ -122,6 +122,9 @@ class CampusLoginTestController extends PlatformInAppWebViewController {
   final loads = <String>[];
 
   @override
+  Future<WebHistory?> getCopyBackForwardList() async => null;
+
+  @override
   Future<void> setSettings({required InAppWebViewSettings settings}) async {}
 
   @override
