@@ -2,6 +2,10 @@
 
 更新：2027-01-01。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
+## 今日直播骨架屏第四批
+
+按用户确认的 A 版，仅在查询今日直播场次时展示信息占位。核对查询取消、打开课程中心、无匹配、认证、播放准备与减动效，完成后待审核。见[验证记录](STATUS.md#今日直播骨架屏第四批)。
+
 ## 录播分页大字号修复
 
 修复 320dp、两倍字号下本次课回放分页按钮溢出，复核课程回放共用分页栏、翻页动作和常规字号布局。见[验证记录](STATUS.md#录播分页大字号修复)。

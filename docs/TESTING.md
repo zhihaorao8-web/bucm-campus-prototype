@@ -146,6 +146,8 @@ java -cp build/p2-classes cn.bucm.campus_schedule.CredentialRecoveryTest
 
 ## 可选合成预览与设备专项
 
+今日直播场次骨架在 `mobile/` 运行 `flutter test --no-pub test/classroom_live_panel_test.dart test/classroom_live_entry_test.dart`。检查读屏播报、减动效、旧场次隐藏、时间对齐、取消查询、切回录播和课程中心入口。确认无匹配、认证、准备播放及示例课程不显示骨架。
+
 单课录播骨架屏在 `mobile/` 运行 `flutter test --no-pub test/classroom_recording_skeleton_test.dart test/classroom_timeline_test.dart test/classroom_recovery_page_test.dart`。核对课程回放与本次课回放的首卡位置、学校页面入口、单次播报、窄屏大字、减少动画以及缓存、认证、汇总与直播的显示边界。
 
 图书馆骨架屏在 `mobile/` 运行 `flutter test --no-pub test/library_seat_queries_test.dart test/library_seat_navigation_test.dart test/library_seat_reuse_test.dart`。检查楼层、座位和预约缺数据时的单次播报与减动效、已有楼层刷新、结果及空态退出。认证和提交保留进度提示，确认没有新增预约或取消请求。
