@@ -593,7 +593,7 @@ void main() {
       expect(find.byType(SchoolPageLoadingView), findsNothing);
       expect(find.byType(AppSkeletonScope), findsOneWidget);
       expect(find.bySemanticsLabel('正在查询 2026-2027-1 考试安排'), findsOneWidget);
-      expect(find.text('正在读取…'), findsOneWidget);
+      expect(find.text('正在读取…'), findsNothing);
       expect(find.text('共 2 条安排'), findsNothing);
       expect(find.text('提前考试'), findsNothing);
       expect(find.text('期末考试'), findsNothing);

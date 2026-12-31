@@ -558,7 +558,7 @@ void main() {
       expect(find.byType(SchoolPageLoadingView), findsNothing);
       expect(find.byType(AppSkeletonScope), findsOneWidget);
       expect(skeleton, findsOneWidget);
-      expect(find.text('正在读取…'), findsOneWidget);
+      expect(find.text('正在读取…'), findsNothing);
       expect(find.bySemanticsLabel('正在查询 2025-2026-1 体测成绩'), findsOneWidget);
       expect(find.text('共 3 条记录'), findsNothing);
       expect(find.text('学校未提供单项成绩'), findsNothing);

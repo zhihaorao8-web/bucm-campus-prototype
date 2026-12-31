@@ -146,7 +146,7 @@ java -cp build/p2-classes cn.bucm.campus_schedule.CredentialRecoveryTest
 
 ## 可选合成预览与设备专项
 
-教务骨架屏在 `mobile/` 运行 `flutter test --no-pub test/teaching_grade_page_test.dart test/teaching_exam_page_test.dart test/teaching_fitness_page_test.dart`。检查独立页和底栏入口，区分准备学期与手动查询，覆盖全部学期成绩、考试部分来源失败、体测取消后迟到结果、正常返回及异常退出。核对学期标题与读取状态在同一基线上，状态靠右对齐。窄屏大字放不下时状态换行靠右，操作保持可达。减少动画时检查静态占位。共用查询视图变更时加跑教务会话、恢复及通用加载视图测试。合成数据不代表真实学校验收。
+教务骨架屏在 `mobile/` 运行 `flutter test --no-pub test/teaching_grade_page_test.dart test/teaching_exam_page_test.dart test/teaching_fitness_page_test.dart`。检查独立页和底栏入口，区分准备学期与手动查询，覆盖全部学期成绩、考试部分来源失败、体测取消后迟到结果、正常返回及异常退出。等待时标题旁不显示「正在读取…」或条数，读屏保留查询状态。核对结果条数靠右、与标题基线对齐。窄屏大字放不下时条数换行靠右，检查首卡位置及操作可达性。减少动画时检查静态占位。共用查询视图变更时加跑教务会话、恢复及通用加载视图测试。合成数据不代表真实学校验收。
 
 预览：在mobile目录运行`flutter test --no-pub test/preview_capture_test.dart --dart-define=CAPTURE_PREVIEW=true`，需要该测试约定的本机字体，只生成合成图。不会用截图存在代替目检或真机体验。
 

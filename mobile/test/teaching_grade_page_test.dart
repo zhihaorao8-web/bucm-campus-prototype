@@ -616,23 +616,7 @@ void main() {
       expect(session.queryCalls, ['']);
       expect(find.byType(SchoolPageLoadingView), findsNothing);
       expect(find.text('全部学期课程成绩'), findsOneWidget);
-      final reading = tester.getRect(find.text('正在读取…'));
-      final heading = tester.getRect(find.text('全部学期课程成绩'));
-      final firstCard = tester.getRect(
-        find.byKey(const ValueKey('teaching-grade-skeleton-0')),
-      );
-      double baseline(String label) {
-        final box = tester.renderObject<RenderBox>(find.text(label));
-        final offset = box.getDryBaseline(
-          box.constraints,
-          TextBaseline.alphabetic,
-        )!;
-        return box.localToGlobal(Offset(0, offset)).dy;
-      }
-
-      expect(baseline('正在读取…'), closeTo(baseline('全部学期课程成绩'), 0.01));
-      expect(reading.right, closeTo(firstCard.right - AppSpace.xs, 0.01));
-      expect(reading.left - heading.right, greaterThanOrEqualTo(AppSpace.sm));
+      expect(find.text('正在读取…'), findsNothing);
       expect(find.text('本次筛选：全部学期'), findsNothing);
       expect(find.bySemanticsLabel('正在查询全部学期课程成绩'), findsOneWidget);
       expect(
@@ -689,6 +673,23 @@ void main() {
       );
 
       expect(find.text('全部学期课程成绩'), findsOneWidget);
+      final countRect = tester.getRect(find.text('共 4 条记录'));
+      final heading = tester.getRect(find.text('全部学期课程成绩'));
+      final firstCard = tester.getRect(
+        find.byKey(const ValueKey('teaching-grade-card-0')),
+      );
+      double baseline(String label) {
+        final box = tester.renderObject<RenderBox>(find.text(label));
+        final offset = box.getDryBaseline(
+          box.constraints,
+          TextBaseline.alphabetic,
+        )!;
+        return box.localToGlobal(Offset(0, offset)).dy;
+      }
+
+      expect(baseline('共 4 条记录'), closeTo(baseline('全部学期课程成绩'), 0.01));
+      expect(countRect.right, closeTo(firstCard.right - AppSpace.xs, 0.01));
+      expect(countRect.left - heading.right, greaterThanOrEqualTo(AppSpace.sm));
       expect(find.text('共 4 条记录'), findsOneWidget);
       expect(find.text('本次筛选：全部学期'), findsNothing);
 
@@ -2260,16 +2261,7 @@ void main() {
       );
       expect(skeletonWidget.stacked, isTrue);
       expect(skeletonWidget.highContrast, isTrue);
-      final status = find.text('正在读取…');
-      expect(tester.widget<Text>(status).textAlign, TextAlign.end);
-      expect(
-        tester.getTopLeft(status).dy,
-        greaterThan(tester.getBottomLeft(find.text('全部学期课程成绩')).dy),
-      );
-      expect(
-        tester.getTopRight(status).dx,
-        closeTo(tester.getTopRight(skeleton0).dx - AppSpace.xs, 0.01),
-      );
+      expect(find.text('正在读取…'), findsNothing);
 
       final darkMasks = find.descendant(
         of: skeleton0,
@@ -2326,6 +2318,17 @@ void main() {
       final card0 = find.byKey(const ValueKey('teaching-grade-card-0'));
       final cardRect = tester.getRect(card0);
       expect((slotRect.top - cardRect.top).abs(), lessThan(2));
+      final status = find.text('共 1 条记录');
+      expect(tester.widget<Text>(status).textAlign, TextAlign.end);
+      expect(
+        tester.getTopLeft(status).dy,
+        greaterThan(tester.getBottomLeft(find.text('全部学期课程成绩')).dy),
+      );
+      expect(
+        tester.getTopRight(status).dx,
+        closeTo(tester.getTopRight(card0).dx - AppSpace.xs, 0.01),
+      );
+
       expect(slotRect.width, cardRect.width);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

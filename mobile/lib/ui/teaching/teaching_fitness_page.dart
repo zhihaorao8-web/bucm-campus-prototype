@@ -130,7 +130,7 @@ class TeachingFitnessPage extends StatelessWidget {
     final count = records?.length ?? appSkeletonCount(context);
     final header = TeachingQuerySectionHeader(
       title: '$term 体测成绩',
-      statusLabel: loading ? '正在读取…' : '共 $count 条记录',
+      countLabel: loading ? null : '共 $count 条记录',
     );
 
     SliverList buildList({required bool stacked}) => SliverList.builder(

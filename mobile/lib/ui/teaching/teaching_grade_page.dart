@@ -143,10 +143,7 @@ class TeachingGradePage extends StatelessWidget {
             excludeSemantics: true,
             liveRegion: true,
             label: _gradeCopy.loadingQueryTitle(filterLabel),
-            child: TeachingQuerySectionHeader(
-              title: headerTitle,
-              statusLabel: '正在读取…',
-            ),
+            child: TeachingQuerySectionHeader(title: headerTitle),
           ),
         ),
         AppSkeletonScope(
@@ -198,7 +195,7 @@ class TeachingGradePage extends StatelessWidget {
         SliverToBoxAdapter(
           child: TeachingQuerySectionHeader(
             title: headerTitle,
-            statusLabel: '共 ${records.length} 条记录',
+            countLabel: '共 ${records.length} 条记录',
           ),
         ),
         SliverLayoutBuilder(

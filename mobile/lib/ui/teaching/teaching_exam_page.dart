@@ -439,7 +439,7 @@ class TeachingExamPage extends StatelessWidget {
         children: [
           TeachingQuerySectionHeader(
             title: '$term 考试安排',
-            statusLabel: count == null ? '正在读取…' : '共 $count 条安排',
+            countLabel: count == null ? null : '共 $count 条安排',
             padding: EdgeInsets.zero,
           ),
           if (emptySources.isNotEmpty &&

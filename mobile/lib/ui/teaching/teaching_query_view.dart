@@ -1841,12 +1841,12 @@ class TeachingTermSelector extends StatelessWidget {
   }
 }
 
-/// Shares the trailing edge between the loading label and the result count.
+/// Loading shows only the heading. Reserve the count line when it will wrap.
 class TeachingQuerySectionHeader extends StatelessWidget {
   const TeachingQuerySectionHeader({
     super.key,
     required this.title,
-    required this.statusLabel,
+    this.countLabel,
     this.padding = const EdgeInsets.fromLTRB(
       AppSpace.xs,
       0,
@@ -1856,7 +1856,7 @@ class TeachingQuerySectionHeader extends StatelessWidget {
   });
 
   final String title;
-  final String statusLabel;
+  final String? countLabel;
   final EdgeInsets padding;
 
   @override
@@ -1872,15 +1872,20 @@ class TeachingQuerySectionHeader extends StatelessWidget {
       header: true,
       child: Text(title, style: titleStyle),
     );
-    final status = Text(
-      statusLabel,
-      textAlign: TextAlign.end,
-      style: statusStyle,
+    final label = countLabel;
+    // Measure a single-digit count without rendering or announcing a placeholder.
+    final countSize = AppHeaderLayout.measureText(
+      context,
+      label ?? '共 0 条记录',
+      statusStyle,
     );
+    final count = label == null
+        ? null
+        : Text(label, textAlign: TextAlign.end, style: statusStyle);
     final inlineWidth =
         AppHeaderLayout.measureText(context, title, titleStyle).width +
         AppSpace.sm +
-        AppHeaderLayout.measureText(context, statusLabel, statusStyle).width;
+        countSize.width;
     return Padding(
       padding: padding,
       child: LayoutBuilder(
@@ -1891,17 +1896,18 @@ class TeachingQuerySectionHeader extends StatelessWidget {
               children: [
                 heading,
                 const SizedBox(height: AppSpace.xs),
-                status,
+                count ?? SizedBox(height: countSize.height),
               ],
             );
           }
+          if (count == null) return heading;
           return Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
               Expanded(child: heading),
               const SizedBox(width: AppSpace.sm),
-              status,
+              count,
             ],
           );
         },
