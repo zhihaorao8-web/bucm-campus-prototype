@@ -1869,6 +1869,52 @@ void main() {
   }
 
   testWidgets(
+    'official teaching page ignores a load finishing during system back',
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+    (tester) async {
+      final previous =
+          InAppWebViewPlatform.instance ?? CampusLoginTestPlatform();
+      final platform = CampusLoginTestPlatform();
+      InAppWebViewPlatform.instance = platform;
+      addTearDown(() => InAppWebViewPlatform.instance = previous);
+      final session = TeachingExamSession();
+      addTearDown(session.dispose);
+      await tester.pumpWidget(_wrapPage(const Scaffold()));
+      final route = MaterialPageRoute<void>(
+        builder: (_) => TeachingExamOfficialPage(
+          session: session,
+          target: CampusLoginTarget.teaching,
+        ),
+      );
+      unawaited(
+        tester.state<NavigatorState>(find.byType(Navigator)).push(route),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      final view = platform.views.single;
+      final url = WebUri(session.officialEntry);
+      expect(find.byType(InAppWebView), findsNothing);
+      view.params.onLoadStop!(view.web, url);
+      await tester.pump();
+      expect(find.byType(InAppWebView), findsOneWidget);
+      view.params.onLoadStart!(view.web, url);
+      await tester.pump();
+      expect(find.byType(SchoolPageLoadingView), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      view.params.onLoadStop!(view.web, url);
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(route.animation!.status, AnimationStatus.reverse);
+      expect(find.byType(SchoolPageLoadingView), findsOneWidget);
+      expect(find.byType(InAppWebView), findsNothing);
+      expect(find.byType(InAppWebView, skipOffstage: false), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.byType(InAppWebView, skipOffstage: false), findsNothing);
+    },
+  );
+
+  testWidgets(
     'official page fallback enforces origin, blocks windows/permissions/TLS errors and reconnects on return',
     (tester) async {
       final platform = CampusLoginTestPlatform();

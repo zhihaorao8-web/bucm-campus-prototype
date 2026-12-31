@@ -790,27 +790,30 @@ void main() {
       );
 
       void expectWebIsolation({required bool covered}) {
+        final mountedWeb = find.byWidget(webView, skipOffstage: false);
+        expect(mountedWeb, findsOneWidget);
+        expect(find.byWidget(webView), covered ? findsNothing : findsOneWidget);
         final ignorePointer = tester.widget<IgnorePointer>(
           find
               .ancestor(
-                of: find.byWidget(webView),
-                matching: find.byType(IgnorePointer),
+                of: mountedWeb,
+                matching: find.byType(IgnorePointer, skipOffstage: false),
               )
               .first,
         );
         final excludeFocus = tester.widget<ExcludeFocus>(
           find
               .ancestor(
-                of: find.byWidget(webView),
-                matching: find.byType(ExcludeFocus),
+                of: mountedWeb,
+                matching: find.byType(ExcludeFocus, skipOffstage: false),
               )
               .first,
         );
         final excludeSemantics = tester.widget<ExcludeSemantics>(
           find
               .ancestor(
-                of: find.byWidget(webView),
-                matching: find.byType(ExcludeSemantics),
+                of: mountedWeb,
+                matching: find.byType(ExcludeSemantics, skipOffstage: false),
               )
               .first,
         );

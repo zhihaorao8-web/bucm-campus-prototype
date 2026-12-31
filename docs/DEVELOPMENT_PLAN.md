@@ -1,10 +1,14 @@
 # 当前开发进度与下一步
 
-更新：2026-12-31。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+更新：2027-01-01。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+
+## UI 专项合入
+
+2027-01-01，用户审核通过 `fd2a14c` 的 Debug 预览并授权合入 `main`。范围为成绩查询骨架屏、三批 UI 优化及今日首页方案 B。集成时保留主线 [#54](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/54) 的学校网页退场修复。见[预览与集成验证](STATUS.md#ui-专项合入)。本次不改版本、不发布。
 
 ## UI 专项第三批次
 
-以 `00835ce` 为基线，保留今日页方案 B。按用户授权由 Codex 负责本批界面和集成，分组覆盖课表与课次（06、08、09）、服务入口与教务（10–12）、图书馆（13–14）、课堂与播放器（15–17）、设置与更新（18–20）。保留默认五列，排除 07、21。沿用公共组件和零解释性文案规范，保持认证、写入、播放与更新边界。已完成 14 项界面调整、受影响模块回归和 30 组中文合成前后对照，见[验证记录](STATUS.md#ui-专项第三批次)。用户已审核通过，按当前工作分支交付。
+以 `00835ce` 为基线，保留今日页方案 B。按用户授权由 Codex 负责本批界面和集成，分组覆盖课表与课次（06、08、09）、服务入口与教务（10–12）、图书馆（13–14）、课堂与播放器（15–17）、设置与更新（18–20）。保留默认五列，排除 07、21。沿用公共组件和零解释性文案规范，保持认证、写入、播放与更新边界。已完成 14 项界面调整、受影响模块回归和 30 组中文合成前后对照，见[验证记录](STATUS.md#ui-专项第三批次)。用户已审核通过。
 
 ## 今日首页方案 B
 
@@ -12,15 +16,19 @@
 
 ## UI 专项第二批次（01–05）与零解释文案原则
 
-基于 `f81c388`，完成第二批次 5 项核心界面优化（`01` 今日页大字首屏与一言后移、`02` 登录与隐私「默认不保存密码」口径统一、`03` 教务查询分状态唯一主操作与错误恢复、`04` 批量录播导入进度态与结果态分离、`05` 图书馆预约核对与提交分离及待核对引导），并按用户要求落实「零解释性文案原则」（删除页面冗余解释段、流程旁白与汇总废话，必要合规与授权边界统一收进就近 `(i)` `AppInfoDisclosure` 轻浮层或压缩为单行短词，并为登录勾选项补齐独立读屏语义动作），同步写入 [DESIGN.md](../DESIGN.md#文案分级与合规零解释性文案原则) 与 [AGENTS.md](../AGENTS.md)。成绩骨架屏 A（`teaching_grade_skeleton.dart`）及全部认证、保存条件、教务只准备学期与预约零自动重发红线均保持不变。主机全量受影响测试与 5 张修改前后真实 Flutter 对比图视觉审查均已通过，详见[验证记录](STATUS.md#ui-专项第二批次0105与零解释文案精简)。已推送当前工作分支，第二批次用户审核通过，Android 设备与真机验收另行安排。
+基于 `f81c388`，完成第二批次 5 项核心界面优化（`01` 今日页大字首屏与一言后移、`02` 登录与隐私「默认不保存密码」口径统一、`03` 教务查询分状态唯一主操作与错误恢复、`04` 批量录播导入进度态与结果态分离、`05` 图书馆预约核对与提交分离及待核对引导），并按用户要求落实「零解释性文案原则」（删除页面冗余解释段、流程旁白与汇总废话，必要合规与授权边界统一收进就近 `(i)` `AppInfoDisclosure` 轻浮层或压缩为单行短词，并为登录勾选项补齐独立读屏语义动作），同步写入 [DESIGN.md](../DESIGN.md#文案分级与合规零解释性文案原则) 与 [AGENTS.md](../AGENTS.md)。成绩骨架屏 A（`teaching_grade_skeleton.dart`）及全部认证、保存条件、教务只准备学期与预约零自动重发红线均保持不变。主机全量受影响测试与 5 张修改前后真实 Flutter 对比图视觉审查均已通过，详见[验证记录](STATUS.md#ui-专项第二批次0105与零解释文案精简)。第二批次用户审核通过。
 
 ## UI 专项第一批次公共底座与 320dp 顶栏
 
-基于 `a0de19c`，按五大设计原则完成第一批次（`F1–F5` 公共底座 + 320dp 大字公共顶栏修复）：建立三层 `AppSemanticColors` 语义令牌与 5 个高频公共组件（`AppInlineAlert`、`AppKeyValueRow` / `AppKeyValueGroup`、`AppInfoDisclosure`、`AppSheetHeader`、`AppRouteSelector` + 通用 `showAppAnchoredMenu`），收敛 4 倍数间距与窄屏 `AppLayout.pageHorizontalInset`，基于 Flutter 3.47.9 原生 `RoundedSuperellipseBorder` / `ClipRSuperellipse` 建立 `AppShape` 连续圆角与 `AppRadius.concentric` 等距内缩并统一 28dp 抽屉顶角，新增 `AppHeaderLayout` + `AppAdaptiveTopBar` 与课堂 `QuietSliverAppBar` 2.0× 大字适配，同步写入[界面与交互开发规范](../DESIGN.md) Do / Don't 与合规文案红线。主机合成测试与修改前后高清视觉对比复验均已通过，详见[验证记录](STATUS.md#ui-专项第一批次公共底座与-320dp-顶栏)。已获用户批准提交推送并继续推进第二批次（优先项 `01–05`）；未合入主线、未发布，Android 设备与真机验收另行安排。
+基于 `a0de19c`，按五大设计原则完成第一批次（`F1–F5` 公共底座 + 320dp 大字公共顶栏修复）：建立三层 `AppSemanticColors` 语义令牌与 5 个高频公共组件（`AppInlineAlert`、`AppKeyValueRow` / `AppKeyValueGroup`、`AppInfoDisclosure`、`AppSheetHeader`、`AppRouteSelector` + 通用 `showAppAnchoredMenu`），收敛 4 倍数间距与窄屏 `AppLayout.pageHorizontalInset`，基于 Flutter 3.47.9 原生 `RoundedSuperellipseBorder` / `ClipRSuperellipse` 建立 `AppShape` 连续圆角与 `AppRadius.concentric` 等距内缩并统一 28dp 抽屉顶角，新增 `AppHeaderLayout` + `AppAdaptiveTopBar` 与课堂 `QuietSliverAppBar` 2.0× 大字适配，同步写入[界面与交互开发规范](../DESIGN.md) Do / Don't 与合规文案红线。主机合成测试与修改前后高清视觉对比复验均已通过，详见[验证记录](STATUS.md#ui-专项第一批次公共底座与-320dp-顶栏)。第一批次用户审核通过。
 
 ## 课程成绩查询骨架屏
 
-基于 `58083c0`，已在独立页和底栏入口接入本人手动查询时的流光骨架屏，保留取消和学校页面入口，减少动画时静态显示。连接、登录、其他教务查询和数据处理不变。见[合成验证与待验项](STATUS.md#课程成绩查询骨架屏)，待用户审核。
+基于 `58083c0`，已在独立页和底栏入口接入本人手动查询时的流光骨架屏，保留取消和学校页面入口，减少动画时静态显示。连接、登录、其他教务查询和数据处理不变。见[合成验证与待验项](STATUS.md#课程成绩查询骨架屏)。随本次 UI 专项合入。
+
+## 学校网页退场闪现
+
+2026-12-31，用户反馈修复版真机测试未再发现闪现，已同意合入主线。共用网页层保留实例、隐藏时不绘制，直播登录中转保持遮挡，教务、图书馆、课表和录播在退出后拦截迟到的网页显示请求。保留主动查看、网页历史返回、必要认证与既有会话策略。详见[回归、模拟器检查和真机反馈](STATUS.md#学校网页退场闪现)。
 
 ## 0.68 发布
 

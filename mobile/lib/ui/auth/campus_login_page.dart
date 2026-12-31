@@ -180,6 +180,8 @@ class _CampusLoginPageState extends State<CampusLoginPage>
   bool _retryDefaultSelect = false;
   bool _succeeded = false;
   bool _poppedWithTrue = false;
+  // Cleanup can clear the last waiting flag before the reverse animation ends.
+  bool? _waitingAtExit;
   bool _cancelled = false;
   bool _finishing = false;
   int _finishSeq = 0;
@@ -494,6 +496,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
 
   void _markCancelled() {
     if (_cancelled || _succeeded) return;
+    _waitingAtExit = _waitingForSchool;
     _cancelled = true;
     _finishing = false;
     _finishSeq++;
@@ -2279,9 +2282,13 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     _cancelTimers();
     final address = url.toString();
     final isDestination = widget.target.isDestination(address);
+    final isLiveLanding =
+        _liveLogin &&
+        url?.host == SchoolEndpoints.classroomHost &&
+        url?.path == '/cc/';
     setState(() {
       _loading = false;
-      _inspectingDestination = isDestination;
+      _inspectingDestination = isDestination || isLiveLanding;
     });
     if (widget.target != CampusLoginTarget.vpn && campusCasForm(address)) {
       if (_passwordAttempt != null || _method != null) {
@@ -2295,9 +2302,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
           unawaited(_select(CampusLoginMethod.password));
         }
       }
-    } else if (_liveLogin &&
-        url?.host == SchoolEndpoints.classroomHost &&
-        url?.path == '/cc/') {
+    } else if (isLiveLanding) {
       // CAS returns to the school landing page. Only the existing catalog
       // readiness check can complete login, never the landing URL itself.
       _waitForPage(web, '学校服务暂未就绪，请检查网络后重试。');
@@ -2551,6 +2556,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) {
           if (result == true) {
+            _waitingAtExit = _waitingForSchool;
             _poppedWithTrue = true;
           } else {
             _markCancelled();
@@ -2629,7 +2635,8 @@ class _CampusLoginPageState extends State<CampusLoginPage>
                                 return CampusLoginContent(
                                   webView: _buildWeb(),
                                   nativeForm: _buildNativeForm(),
-                                  waitingForSchool: _waitingForSchool,
+                                  waitingForSchool:
+                                      _waitingAtExit ?? _waitingForSchool,
                                   waitingTitle: waitingTitle,
                                   waitingSubtitle: waitingSubtitle,
                                   waitingBadge: widget.target.label,

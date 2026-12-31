@@ -158,6 +158,7 @@ class FakeLibrarySeatReader extends LibrarySeatReader {
   Future<LibraryReuseResult> Function()? onReuseSession;
   int reuseCalls = 0;
   int resetCount = 0;
+  Completer<void>? pendingReset;
 
   @override
   Future<LibraryReuseResult> tryReuseCampusSession() {
@@ -216,6 +217,7 @@ class FakeLibrarySeatReader extends LibrarySeatReader {
   @override
   Future<void> reset() async {
     resetCount++;
+    if (pendingReset != null) await pendingReset!.future;
   }
 }
 
@@ -4520,6 +4522,91 @@ void main() {
       expect(reader.reserveCalls, 0);
       expect(reader.cancelCalls, 0);
       await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'library official page stays covered when loading completes during exit',
+    variant: androidOnly,
+    (tester) async {
+      final previous =
+          InAppWebViewPlatform.instance ?? CampusLoginTestPlatform();
+      final platform = CampusLoginTestPlatform();
+      InAppWebViewPlatform.instance = platform;
+      addTearDown(() => InAppWebViewPlatform.instance = previous);
+      await tester.pumpWidget(wrapLibraryPage(FakeLibrarySeatReader()));
+      await tester.pumpAndSettle();
+      final entry = find.byKey(const ValueKey('library-official-button'));
+      final reveal = find.byKey(
+        const ValueKey('library-seat-open-school-page'),
+      );
+      await tester.tap(entry);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      final view = platform.views.single;
+      final url = WebUri(SchoolEndpoints.librarySeatHome);
+      expect(find.byType(InAppWebView), findsNothing);
+      view.params.onLoadStop!(view.web, url);
+      await tester.pump();
+      expect(find.byType(InAppWebView), findsOneWidget);
+      view.params.onLoadStart!(view.web, url);
+      await tester.pump();
+      expect(reveal, findsOneWidget);
+
+      await tester.tap(find.text('返回应用'));
+      await tester.pump();
+      view.params.onLoadStop!(view.web, url);
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(reveal, findsOneWidget);
+      expect(find.byType(InAppWebView), findsNothing);
+      expect(find.byType(InAppWebView, skipOffstage: false), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.byType(InAppWebView, skipOffstage: false), findsNothing);
+
+      await tester.tap(entry);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(reveal);
+      await tester.pump();
+      expect(find.byType(InAppWebView), findsOneWidget);
+      expect(platform.views, hasLength(2));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'leaving the library query while its reader resets cancels official navigation',
+    variant: androidOnly,
+    (tester) async {
+      await tester.pumpWidget(wrapLibraryPage(FakeLibrarySeatReader()));
+      await tester.pumpAndSettle();
+      final gate = Completer<void>();
+      final reader = FakeLibrarySeatReader()..pendingReset = gate;
+      var opened = false;
+      final route = MaterialPageRoute<void>(
+        builder: (_) => LibrarySeatQueryPage(
+          reader: reader,
+          officialPageBuilder: (_) {
+            opened = true;
+            return const Scaffold();
+          },
+        ),
+      );
+      unawaited(
+        tester.state<NavigatorState>(find.byType(Navigator)).push(route),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('library-official-button')));
+      await tester.pump();
+      expect(reader.resetCount, 1);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(route.animation!.status, AnimationStatus.reverse);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(opened, isFalse);
+      expect(find.byType(LibrarySeatQueryPage), findsOneWidget);
     },
   );
 

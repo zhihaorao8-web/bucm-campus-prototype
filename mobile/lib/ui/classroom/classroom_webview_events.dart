@@ -172,6 +172,7 @@ extension _ClassroomWebViewEvents on _ClassroomCoursePageState {
     CreateWindowAction action,
   ) async {
     if (!mounted ||
+        _popped ||
         !tabs.contains(tab) ||
         tabs[active] != tab ||
         tabs.length >= 9 ||

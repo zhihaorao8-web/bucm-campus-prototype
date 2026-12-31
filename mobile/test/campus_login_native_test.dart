@@ -408,6 +408,11 @@ _startPendingSavedRecovery(
   return (view: view, outcomes: outcomes, gate: gate, submits: () => submits);
 }
 
+void _expectWebHidden() {
+  expect(find.byType(InAppWebView, skipOffstage: false), findsOneWidget);
+  expect(find.byType(InAppWebView), findsNothing);
+}
+
 void main() {
   // Shared queues must be initialized outside each widget test's FakeAsync zone.
   setUpAll(() {
@@ -449,16 +454,19 @@ void main() {
     view.controller.address = WebUri(SchoolEndpoints.classroom);
     view.params.onLoadStop?.call(view.web, WebUri(SchoolEndpoints.classroom));
     await tester.pump();
+    _expectWebHidden();
     expect(view.controller.scripts, isNotEmpty);
     expect(view.controller.loads, isEmpty);
     view.controller.ready = true;
     view.visit(SchoolEndpoints.classroom);
     await tester.pump();
+    _expectWebHidden();
     expect(outcomes, isEmpty);
     expect(view.controller.loads, [SchoolEndpoints.classroomCourses]);
     view.params.onLoadStop?.call(view.web, WebUri(SchoolEndpoints.classroom));
     // Let the previous document's pending poll wake after navigation.
     await tester.pump(CampusLoginPolicy.readinessPoll);
+    _expectWebHidden();
     expect(view.controller.loads, hasLength(1));
     await _visitDestinationAndSettle(
       tester,
@@ -470,6 +478,33 @@ void main() {
       mocks.credentialCalls.where((call) => call.method == 'takeForRecovery'),
       isEmpty,
     );
+  });
+
+  testWidgets('live landing still allows explicit official page access', (
+    tester,
+  ) async {
+    final platform = _installWebPlatform();
+    _installChannelMocks();
+    final outcomes = <bool>[];
+    final view = await _openPage(
+      tester,
+      platform,
+      outcomes,
+      target: CampusLoginTarget.classroom,
+      classroomLive: true,
+    );
+    await tester.pump(const Duration(milliseconds: 550));
+    view.visit(SchoolEndpoints.classroom, loaded: false);
+    await tester.pump();
+    _expectWebHidden();
+    await tester.tap(find.byKey(const ValueKey('campus-login-open-official')));
+    await tester.pump(CampusLoginPolicy.readinessPoll);
+    expect(find.byType(InAppWebView), findsOneWidget);
+    expect(platform.views.single, same(view));
+    expect(outcomes, isEmpty);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(outcomes, [false]);
   });
 
   test('CampusCredentials redacts values and validates CAS/service contracts', () {
@@ -2833,7 +2868,18 @@ void main() {
 
       // 1. Cancel while takeForRecovery is pending.
       final cancelRun = await startPendingRecovery();
+      await tester.pump(const Duration(milliseconds: 550));
+      _expectWebHidden();
       await tester.binding.handlePopRoute();
+      await tester.pump();
+      cancelRun.view.params.onLoadStop?.call(
+        cancelRun.view.web,
+        WebUri(_classroomCas),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+      _expectWebHidden();
+      await tester.pump(const Duration(milliseconds: 48));
+      _expectWebHidden();
       await tester.pumpAndSettle();
       cancelRun.gate.complete(syntheticPair);
       await tester.pumpAndSettle();
@@ -3288,11 +3334,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
 
       expect(find.text('正在连接学校统一身份认证…'), findsOneWidget);
+      _expectWebHidden();
       final initialIgnore = tester.widget<IgnorePointer>(
         find
             .ancestor(
-              of: find.byType(InAppWebView),
-              matching: find.byType(IgnorePointer),
+              of: find.byType(InAppWebView, skipOffstage: false),
+              matching: find.byType(IgnorePointer, skipOffstage: false),
             )
             .first,
       );
@@ -3306,11 +3353,12 @@ void main() {
       view.visit(_teachingReturn);
       await tester.pump();
       expect(find.text('正在确认学校登录状态'), findsOneWidget);
+      _expectWebHidden();
       final redirectIgnore = tester.widget<IgnorePointer>(
         find
             .ancestor(
-              of: find.byType(InAppWebView),
-              matching: find.byType(IgnorePointer),
+              of: find.byType(InAppWebView, skipOffstage: false),
+              matching: find.byType(IgnorePointer, skipOffstage: false),
             )
             .first,
       );
@@ -5214,7 +5262,7 @@ void main() {
       view.visit(_teachingReturn);
       await tester.pump();
       await saveStarted.future;
-      expect(find.byType(InAppWebView), findsOneWidget);
+      _expectWebHidden();
 
       late final Future<void> clearFuture;
       await tester.runAsync(() async {
@@ -5225,7 +5273,7 @@ void main() {
       await tester.pump();
 
       // Even before the hung save returns, WebView is unmounted and stale retry is disallowed.
-      expect(find.byType(InAppWebView), findsNothing);
+      expect(find.byType(InAppWebView, skipOffstage: false), findsNothing);
       expect(find.text('学校会话已清除，请重新登录。'), findsOneWidget);
       expect(find.text('重试'), findsNothing);
       expect(
@@ -5298,7 +5346,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(bgOutcomes, isEmpty);
-      expect(find.byType(InAppWebView), findsNothing);
+      expect(find.byType(InAppWebView, skipOffstage: false), findsNothing);
       expect(find.text('学校会话已清除，请重新登录。'), findsOneWidget);
       expect(find.text('重试'), findsNothing);
       await tester.tap(
@@ -6262,7 +6310,7 @@ void main() {
         case 'clearSession':
           invalidateSchoolSession();
           await tester.pump();
-          expect(find.byType(InAppWebView), findsNothing);
+          expect(find.byType(InAppWebView, skipOffstage: false), findsNothing);
           expect(find.text('学校会话已清除，请重新登录。'), findsOneWidget);
           await releaseQueue();
           await tester.pumpAndSettle();

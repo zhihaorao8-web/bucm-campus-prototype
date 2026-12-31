@@ -26,6 +26,7 @@ import '../common/app_theme.dart';
 import '../auth/campus_login_page.dart';
 import '../common/course_surface.dart';
 import '../common/school_loading_view.dart';
+import '../common/school_webview_layer.dart';
 import '../settings/settings_scaffold.dart';
 import '../shell/dock_pin_button.dart';
 import '../common/visual_policy.dart';
@@ -1952,14 +1953,17 @@ class _TeachingQueryOfficialPageState extends State<TeachingQueryOfficialPage> {
   bool _revealWhileLoading = false;
   bool _canGoBack = false;
   bool _goingBack = false;
+  bool _exiting = false;
   int _historyRevision = 0;
   int _httpsUpgrades = 0;
   final Set<String> _upgradedHttpUrls = <String>{};
   String? _error;
   String? _blockedNotice;
 
+  bool get _acceptWebEvents => mounted && !_exiting;
+
   void _showError(InAppWebViewController? web, String message) {
-    if (!mounted) return;
+    if (!_acceptWebEvents) return;
     if (web != null && _web != null && !sameWebViewController(web, _web)) {
       return;
     }
@@ -1973,7 +1977,7 @@ class _TeachingQueryOfficialPageState extends State<TeachingQueryOfficialPage> {
   }
 
   bool _checkDocument(InAppWebViewController web, WebUri? url) {
-    if (!mounted || !sameWebViewController(web, _web)) return false;
+    if (!_acceptWebEvents || !sameWebViewController(web, _web)) return false;
     final address = url?.toString();
     if (address == null || _upgradedHttpUrls.contains(address)) return true;
     if (widget.session.allowsNavigation(address)) return true;
@@ -1985,7 +1989,7 @@ class _TeachingQueryOfficialPageState extends State<TeachingQueryOfficialPage> {
     final revision = ++_historyRevision;
     try {
       final history = await web.getCopyBackForwardList();
-      if (!mounted ||
+      if (!_acceptWebEvents ||
           !sameWebViewController(web, _web) ||
           revision != _historyRevision) {
         return;
@@ -2036,7 +2040,12 @@ class _TeachingQueryOfficialPageState extends State<TeachingQueryOfficialPage> {
     return PopScope(
       canPop: !_canGoBack,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _canGoBack) unawaited(_goBack());
+        if (didPop) {
+          // The route remains mounted while the exit animation runs.
+          _exiting = true;
+        } else if (_canGoBack) {
+          unawaited(_goBack());
+        }
       },
       child: Scaffold(
         appBar: AppBar(
@@ -2182,15 +2191,9 @@ class _TeachingQueryOfficialPageState extends State<TeachingQueryOfficialPage> {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              ExcludeSemantics(
-                excluding: covered,
-                child: ExcludeFocus(
-                  excluding: covered,
-                  child: IgnorePointer(
-                    ignoring: covered,
-                    child: _buildWebView(initialUrl),
-                  ),
-                ),
+              SchoolWebViewLayer(
+                covered: covered,
+                child: _buildWebView(initialUrl),
               ),
               if (covered)
                 Positioned.fill(
@@ -2224,7 +2227,7 @@ class _TeachingQueryOfficialPageState extends State<TeachingQueryOfficialPage> {
       ),
       onWebViewCreated: (web) => _web = web,
       shouldOverrideUrlLoading: (web, action) async {
-        if (!mounted || !sameWebViewController(web, _web)) {
+        if (!_acceptWebEvents || !sameWebViewController(web, _web)) {
           return NavigationActionPolicy.CANCEL;
         }
         final address = action.request.url?.toString();
