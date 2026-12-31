@@ -2,6 +2,10 @@
 
 更新：2027-01-01。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
+## 骨架屏与录播分页合入
+
+2027-01-01，用户授权将截至 `a1c5c62` 的教务、图书馆、单课录播、今日直播骨架和录播分页修复合入 `main`。合入前补齐录播骨架测试登记，合并与检查状态以 GitHub PR 和主线记录为准。见[集成检查](STATUS.md#骨架屏与录播分页合入)。
+
 ## 今日直播骨架屏第四批
 
 按用户确认的 A 版，仅在查询今日直播场次时展示信息占位。核对查询取消、打开课程中心、无匹配、认证、播放准备与减动效，完成后待审核。见[验证记录](STATUS.md#今日直播骨架屏第四批)。
