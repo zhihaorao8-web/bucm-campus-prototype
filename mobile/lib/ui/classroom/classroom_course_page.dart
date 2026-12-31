@@ -41,6 +41,7 @@ import 'classroom_player_page.dart';
 import 'classroom_player_route.dart';
 import 'classroom_webview_shell.dart';
 import '../common/course_information_sheet.dart';
+import '../common/app_controls.dart';
 
 part 'classroom_document_reader.dart';
 part 'classroom_webview_events.dart';
@@ -1640,7 +1641,20 @@ class _ClassroomCoursePageState extends ConsumerState<ClassroomCoursePage>
             recoverSavedCredentials: false,
           ),
     );
-    return available && _canUseLive && revision == _liveEntryRevision;
+    if (!available ||
+        !mounted ||
+        !_canUseLive ||
+        revision != _liveEntryRevision) {
+      return false;
+    }
+    final slot = _liveController?.currentSlot;
+    final interval = slot == null ? '' : ' · ${slot.begin}–${slot.end}';
+    showAppNotice(
+      context,
+      '已返回直播 · ${localCourse.name}$interval',
+      success: true,
+    );
+    return true;
   }
 
   Future<void> _signInFromLivePanel() async {

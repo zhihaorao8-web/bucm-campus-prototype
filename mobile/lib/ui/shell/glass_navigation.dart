@@ -64,12 +64,12 @@ class GlassNavigation extends ConsumerStatefulWidget {
   static const gradeItem = GlassNavigationItem(
     id: 'grade',
     label: '成绩',
-    icon: AppIcons.book,
+    icon: AppIcons.grade,
   );
   static const fitnessItem = GlassNavigationItem(
     id: 'fitness',
     label: '体测',
-    icon: AppIcons.clock,
+    icon: AppIcons.fitness,
   );
 
   static GlassNavigationItem? pinnedItemFor(PinnedDockFeature pinned) =>

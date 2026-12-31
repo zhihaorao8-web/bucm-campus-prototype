@@ -313,7 +313,7 @@ void main() {
         );
         final importer = platform.views.single;
         final controller = importer.controller;
-        await tester.tap(find.byTooltip('学校入口'));
+        await tester.tap(find.byKey(const ValueKey('import-route')));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
         await tester.tap(find.text('教务系统（校内）'));
@@ -326,7 +326,9 @@ void main() {
         expect(controller.loads, [teaching.entry]);
         importer.visit(cas);
         await tester.pumpAndSettle();
-        final action = find.text(pageRead ? '页面读取（备用）' : '自动导入');
+        expect(find.text('自动导入'), findsNothing);
+        expect(find.text('页面读取（备用）'), findsNothing);
+        final action = find.text('登录校园账号');
         await tester.tap(action);
         await tester.pump();
         platform.views.last.visit(cas);
@@ -362,7 +364,7 @@ void main() {
                 ? {'full': false, 'refreshing': true}
                 : {'state': 'waiting'};
           };
-          await tester.tap(action);
+          await tester.tap(find.text(pageRead ? '页面读取（备用）' : '自动导入'));
           await operation.future.timeout(const Duration(seconds: 5));
         });
         await tester.pump();
@@ -394,8 +396,8 @@ void main() {
     view.controller.execute = (source) => source == campusVpnLoginScript;
     view.visit(CampusLoginTarget.vpn.entry, loaded: false);
     await tester.pumpAndSettle();
-    expect(find.text('需要登录校园账号后继续。'), findsOneWidget);
-    await tester.tap(find.text('页面读取（备用）'));
+    expect(find.text('需要登录'), findsOneWidget);
+    await tester.tap(find.text('登录校园账号'));
     await tester.pump();
     platform.views.last.visit('https://webvpn.bucm.edu.cn/login');
     await tester.pumpAndSettle();
@@ -486,7 +488,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       final importer = platform.views.single;
       final controller = importer.controller;
-      await tester.tap(find.byTooltip('学校入口'));
+      await tester.tap(find.byKey(const ValueKey('import-route')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       await tester.tap(find.text('教务系统（校内）'));
@@ -495,7 +497,7 @@ void main() {
       const teaching = CampusLoginTarget.teaching;
       importer.visit('https://cas.bucm.edu.cn/cas/login');
       await tester.pumpAndSettle();
-      await tester.tap(find.text('页面读取（备用）'));
+      await tester.tap(find.text('登录校园账号'));
       await tester.pump();
       final login = platform.views.last;
       login.controller.ready = true;
@@ -513,7 +515,7 @@ void main() {
 
       importer.params.onLoadStop?.call(importer.web, WebUri(teaching.entry));
       await tester.pumpAndSettle();
-      expect(find.text('已返回学校页面。'), findsOneWidget);
+      expect(find.text('已登录 · 请再次点击导入'), findsOneWidget);
       expect(controller.scripts, isEmpty);
       await tester.pumpWidget(const SizedBox());
     },
@@ -868,13 +870,16 @@ void main() {
         tester.widget<MiuixBasicComponent>(credentialsControl).enabled,
         isTrue,
       );
-      expect(find.text('仅清除本机加密保存的账密，保留当前学校会话与离线课表'), findsOneWidget);
+      expect(find.text('保留学校会话与离线课表'), findsOneWidget);
 
       await reveal(tester, find.text('退出学校会话'));
       await tester.tap(find.text('退出学校会话'));
       await tester.pumpAndSettle();
       expect(find.text('退出学校会话？'), findsOneWidget);
-      expect(find.textContaining('离线课表继续保留'), findsOneWidget);
+      expect(find.text('将清除'), findsOneWidget);
+      expect(find.textContaining('录播目录和本机观看进度'), findsOneWidget);
+      expect(find.text('会保留'), findsOneWidget);
+      expect(find.text('离线课表'), findsOneWidget);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(sessionClears, 0);
@@ -987,7 +992,8 @@ void main() {
       await tester.tap(find.text('清空本地课表'));
       await tester.pumpAndSettle();
       expect(find.text('清空本地课表？'), findsOneWidget);
-      expect(find.textContaining('不会退出学校会话'), findsOneWidget);
+      expect(find.text('本机所有学期的课表'), findsOneWidget);
+      expect(find.text('学校会话和已保存的校园账号密码'), findsOneWidget);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(repo.value.courses.length, 1);
@@ -1071,7 +1077,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('合成应用名称'), findsOneWidget);
       expect(find.text('版本 9.9-test (99)'), findsOneWidget);
-      expect(find.text('调试构建\n源码未知'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('project-build-identity')),
+        findsNothing,
+      );
       final icon = find.byKey(const ValueKey('project-app-icon'));
       await tester.runAsync(
         () => precacheImage(
@@ -1095,6 +1104,10 @@ void main() {
             .dx,
         closeTo(195, 1),
       );
+      await reveal(tester, find.text('构建信息'));
+      await tester.tap(find.text('构建信息'));
+      await tester.pumpAndSettle();
+      expect(find.text('调试构建\n源码未知'), findsOneWidget);
       await reveal(tester, find.text(developerName));
       final avatar = find.byKey(const ValueKey('developer-avatar'));
       await tester.runAsync(
@@ -1408,7 +1421,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
       await reveal(tester, syncCard);
-      expect(find.text('退出示例后可通过学校官方页面登录'), findsOneWidget);
+      expect(find.text('示例模式 · 校园服务不可用'), findsOneWidget);
       expect(find.text('退出示例后导入本人课表'), findsOneWidget);
       expect(find.text('请先退出示例'), findsOneWidget);
       expect(rowEnabled('more-campus-login'), isFalse);
@@ -1994,12 +2007,13 @@ void main() {
             .titleColor,
         isNull,
       );
-      expect(find.text('仅清除本机加密保存的账密，保留当前学校会话与离线课表'), findsOneWidget);
+      expect(find.text('保留学校会话与离线课表'), findsOneWidget);
 
       await tester.tap(credRow);
       await tester.pumpAndSettle();
       expect(find.text('清除已保存的校园账号密码？'), findsOneWidget);
-      expect(find.textContaining('不会退出当前学校会话'), findsOneWidget);
+      expect(find.textContaining('关联的教务查询授权'), findsOneWidget);
+      expect(find.text('当前学校会话、离线课表'), findsOneWidget);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(credentialClears, 0);

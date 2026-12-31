@@ -131,9 +131,13 @@ void main() {
           systemBar.statusBarIconBrightness,
           dark ? Brightness.light : Brightness.dark,
         );
-        await tester.tap(find.text('课程信息'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('查看完整课程信息'));
+        expect(
+          find.text(
+            '${synthetic.segments.first.start}–${synthetic.segments.first.end}',
+          ),
+          findsNothing,
+        );
+        await tester.tap(find.text('周次与课程详情'));
         expect(opened, isTrue);
         await tester.tap(find.text('直播'));
         await tester.pumpAndSettle();

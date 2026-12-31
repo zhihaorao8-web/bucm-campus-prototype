@@ -1,3 +1,5 @@
+import 'package:campus_schedule/ui/common/app_info_disclosure.dart';
+import 'package:campus_schedule/ui/common/app_icons.dart';
 import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/domain/classroom_live.dart';
 import 'package:campus_schedule/ui/classroom/classroom_live_panel.dart';
@@ -84,10 +86,7 @@ void main() {
         '正在查询今日直播',
         '正在连接轻新课堂课程中心核对当日场次，仅支持 HTTPS 直连。',
       ),
-      ClassroomLivePhase.ready: (
-        '可进入直播',
-        '点击观看前会复核本场权限与学校水印配置；仅支持 HTTPS 直连观看。',
-      ),
+      ClassroomLivePhase.ready: ('可进入直播', '直播权限与观看范围'),
       ClassroomLivePhase.preparing: ('正在核对直播权限并准备画面', '正在复核本场直播权限与媒体流，请稍候。'),
       ClassroomLivePhase.upcoming: ('本节直播尚未开始', '今日已匹配到本课程安排，请在上课时段内重新查询。'),
       ClassroomLivePhase.ended: ('本节直播已结束', '今日对应场次已下播，可切换至「录播」查看课程回放。'),
@@ -97,10 +96,7 @@ void main() {
         '当前时段存在多条同名场次无法唯一确定，请打开官方课程中心手动选择。',
       ),
       ClassroomLivePhase.forbidden: ('暂无直播观看权限', '学校平台返回当前账号无本场直播观看权限。'),
-      ClassroomLivePhase.authentication: (
-        '需要登录校园账号',
-        '当前学校会话不可用，请完成官方登录后再查看当日直播（直播不会自动提交已保存密码）。',
-      ),
+      ClassroomLivePhase.authentication: ('需要登录校园账号', '本人手动认证 · 不自动提交密码'),
       ClassroomLivePhase.centerFailure: (
         '课程中心加载失败',
         '轻新课堂课程中心加载失败、超时或当前客户端不兼容，请重新查询或打开官方课程中心。',
@@ -144,11 +140,40 @@ void main() {
         findsOneWidget,
         reason: '${entry.key} title',
       );
-      expect(
-        find.text(entry.value.$2),
-        findsOneWidget,
-        reason: '${entry.key} subtitle',
-      );
+      if (entry.key == ClassroomLivePhase.authentication) {
+        expect(
+          tester
+              .widget<AppActionButton>(
+                find.widgetWithText(AppActionButton, '登录校园账号'),
+              )
+              .icon,
+          AppIcons.globe,
+        );
+      }
+      if (entry.key == ClassroomLivePhase.ready) {
+        final help = find.byType(AppInfoDisclosure);
+        expect(
+          find.descendant(
+            of: help,
+            matching: find.byWidgetPredicate(
+              (w) => w is Semantics && w.properties.label == entry.value.$2,
+            ),
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(help);
+        await tester.pumpAndSettle();
+        expect(find.text(entry.value.$2), findsOneWidget);
+        expect(find.textContaining('复核场次权限与学校水印配置'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      } else {
+        expect(
+          find.text(entry.value.$2),
+          findsOneWidget,
+          reason: '${entry.key} subtitle',
+        );
+      }
       expect(tester.takeException(), isNull, reason: '${entry.key} layout');
     }
   });
@@ -380,7 +405,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('可进入直播'), findsOneWidget);
-    expect(find.text('直播已就绪'), findsOneWidget);
+    expect(find.text('直播已就绪'), findsNothing);
+    expect(
+      tester.widget<AppInfoDisclosure>(find.byType(AppInfoDisclosure)).content,
+      contains('复核场次权限与学校水印配置'),
+    );
     expect(find.text('10:00–10:40'), findsOneWidget);
     expect(find.text('教师甲 · 教室甲'), findsOneWidget);
 

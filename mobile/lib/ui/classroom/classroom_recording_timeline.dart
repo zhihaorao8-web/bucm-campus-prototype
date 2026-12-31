@@ -567,9 +567,7 @@ class _ClassroomRecordingTimelineState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _sourcesCard(context),
         if (date != null) ...[
-          const SizedBox(height: 20),
           Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 10,
@@ -605,13 +603,15 @@ class _ClassroomRecordingTimelineState
             lesson: true,
           ),
         ],
-        const SizedBox(height: 20),
+        if (date != null) const SizedBox(height: AppSpace.comfortable),
         Text(
           date == null ? '课程回放' : '其他日期回放',
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: 10),
         group(context, others, widget.page, widget.onPage, lesson: false),
+        const SizedBox(height: AppSpace.lg),
+        _sourcesCard(context),
       ],
     );
   }

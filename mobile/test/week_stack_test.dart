@@ -158,7 +158,7 @@ void main() {
       await tester.tap(entry);
       await tester.pumpAndSettle();
       expect(find.text('重叠课程'), findsNothing);
-      expect(find.text('课程信息'), findsOneWidget);
+      expect(find.text('周次与课程详情'), findsOneWidget);
       expect(find.text('录播'), findsWidgets);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
@@ -265,7 +265,7 @@ void main() {
         await tester.tapAt(const Offset(195, 40));
         await tester.pumpAndSettle();
         expect(sheet, findsNothing);
-        expect(find.text('课程信息'), findsNothing);
+        expect(find.text('周次与课程详情'), findsNothing);
         expect(primary('conflict'), before);
         await tester.tap(stack);
         await tester.pumpAndSettle();

@@ -3,8 +3,6 @@ import 'package:flutter/material.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/library_seats.dart';
 import '../../domain/schedule.dart';
-import '../common/app_icons.dart';
-import '../common/app_theme.dart';
 import '../common/course_surface.dart';
 import '../../design/app_semantic_colors.dart';
 import '../common/app_inline_alert.dart';
@@ -187,6 +185,14 @@ Future<bool?> showLibraryConfirmCancelSheet(
   return showQuietSheet<bool>(
     context,
     barrierLabel: '确认取消预约',
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(context).height * .86,
+    ),
+    headerBuilder: (sheetContext) => AppSheetHeader(
+      title: '确认取消预约',
+      closeLabel: '关闭取消确认',
+      onClose: () => Navigator.pop(sheetContext, false),
+    ),
     builder: (_) => _LibraryCancelBookingSheet(booking: booking),
   );
 }
@@ -208,125 +214,77 @@ class _LibraryCancelBookingSheetState
     final place = booking.room.isEmpty
         ? booking.seat
         : '${booking.room} · ${booking.seat}';
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final highContrast = MediaQuery.highContrastOf(context);
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.82;
-
-    return SafeArea(
+    final actions = LibraryResponsiveSheetActions(
+      secondaryLabel: '保留预约',
+      onSecondary: () => Navigator.of(context).pop(false),
+      primaryLabel: '确认取消',
+      destructive: true,
+      onPrimary: () {
+        if (confirmed) return;
+        confirmed = true;
+        Navigator.of(context).pop(true);
+      },
+    );
+    return Padding(
       key: const ValueKey('library-confirm-cancel-sheet'),
-      top: false,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpace.lg,
-            AppSpace.md,
-            AppSpace.lg,
-            AppSpace.lg,
-          ),
-          child: Column(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final scrollActions = constraints.maxHeight < 320;
+          return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              LibrarySheetHeader(
-                title: '确认取消预约',
-                closeTooltip: '关闭取消确认',
-                onClose: () => Navigator.of(context).pop(false),
-              ),
-              const SizedBox(height: AppSpace.sm),
               Flexible(
                 child: SingleChildScrollView(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      CourseSurface(
-                        dense: true,
-                        radius: AppRadius.inset,
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpace.md),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(place, style: theme.textTheme.titleMedium),
-                              const SizedBox(height: AppSpace.xs),
-                              Text(
-                                '${booking.begin} 至 ${booking.end}',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontFeatures: tabularTime,
-                                ),
-                              ),
-                              const SizedBox(height: AppSpace.xs),
-                              Text(
-                                '预约编号 ${booking.id}',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                  fontFeatures: tabularTime,
-                                ),
-                              ),
-                            ],
+                      AppKeyValueGroup(
+                        rows: [
+                          AppKeyValueRow(
+                            label: '座位',
+                            value: place,
+                            tabular: true,
                           ),
-                        ),
+                          AppKeyValueRow(
+                            label: '起始时间',
+                            value: booking.begin,
+                            tabular: true,
+                          ),
+                          AppKeyValueRow(
+                            label: '结束时间',
+                            value: booking.end,
+                            tabular: true,
+                          ),
+                          AppKeyValueRow(
+                            label: '预约编号',
+                            value: booking.id.toString(),
+                            tabular: true,
+                          ),
+                        ],
                       ),
                       const SizedBox(height: AppSpace.md),
-                      Container(
-                        padding: const EdgeInsets.all(AppSpace.md),
-                        decoration: BoxDecoration(
-                          color: highContrast
-                              ? colors.surface
-                              : colors.errorContainer.withValues(
-                                  alpha: dark ? 0.40 : 0.60,
-                                ),
-                          borderRadius: BorderRadius.circular(AppRadius.inset),
-                          border: Border.all(
-                            color: highContrast
-                                ? colors.outline
-                                : colors.error.withValues(alpha: 0.35),
-                          ),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.only(top: 1),
-                              child: AppIcon(
-                                AppIcons.info,
-                                size: AppControl.icon,
-                                color: colors.error,
-                              ),
-                            ),
-                            const SizedBox(width: AppSpace.sm),
-                            Expanded(
-                              child: Text(
-                                '学校接受取消后，这笔预约将释放。取消资格由学校平台确认。',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurface,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                      const AppInlineAlert(
+                        tone: AppTone.warning,
+                        compact: true,
+                        message: '校方确认取消后释放座位',
                       ),
+                      if (scrollActions) ...[
+                        const SizedBox(height: AppSpace.md),
+                        actions,
+                      ],
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: AppSpace.md),
-              LibraryResponsiveSheetActions(
-                secondaryLabel: '保留预约',
-                onSecondary: () => Navigator.of(context).pop(false),
-                primaryLabel: '确认取消',
-                destructive: true,
-                onPrimary: () {
-                  if (confirmed) return;
-                  confirmed = true;
-                  Navigator.of(context).pop(true);
-                },
-              ),
+              if (!scrollActions) ...[
+                const SizedBox(height: AppSpace.md),
+                actions,
+              ],
             ],
-          ),
-        ),
+          );
+        },
       ),
     );
   }

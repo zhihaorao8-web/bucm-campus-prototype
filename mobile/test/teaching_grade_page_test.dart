@@ -615,7 +615,7 @@ void main() {
       expect(find.byType(SchoolPageLoadingView), findsNothing);
       expect(find.text('全部学期课程成绩'), findsOneWidget);
       expect(find.text('正在读取…'), findsOneWidget);
-      expect(find.text('本次筛选：全部学期'), findsOneWidget);
+      expect(find.text('本次筛选：全部学期'), findsNothing);
       expect(find.bySemanticsLabel('正在查询全部学期课程成绩'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('teaching-grade-skeleton-0')),
@@ -672,7 +672,7 @@ void main() {
 
       expect(find.text('全部学期课程成绩'), findsOneWidget);
       expect(find.text('共 4 条记录'), findsOneWidget);
-      expect(find.text('本次筛选：全部学期'), findsOneWidget);
+      expect(find.text('本次筛选：全部学期'), findsNothing);
 
       final card0 = find.byKey(const ValueKey('teaching-grade-card-0'));
       final card1 = find.byKey(const ValueKey('teaching-grade-card-1'));
@@ -979,7 +979,7 @@ void main() {
         count,
       );
       expect(find.text('共 $count 条记录'), findsOneWidget);
-      expect(find.text('本次筛选：全部学期'), findsOneWidget);
+      expect(find.text('本次筛选：全部学期'), findsNothing);
       final mountedCards = find.byWidgetPredicate((widget) {
         final key = widget.key;
         return key is ValueKey<String> &&
@@ -1047,11 +1047,8 @@ void main() {
       expectNoCardLayoutBuilders();
       expect(card(0), findsNothing);
 
-      final footer = find.textContaining('以上成绩读取自学校教务页面');
-      await tester.scrollUntilVisible(footer, 160, scrollable: scrollable);
-      await tester.pumpAndSettle();
-      expect(footer.hitTestable(), findsOneWidget);
-      expect(indexedAncestors(footer), findsNothing);
+      expect(find.textContaining('以上成绩读取自学校教务页面'), findsNothing);
+      expect(indexedAncestors(lastCard), findsOneWidget);
       expect(session.queryCalls, ['']);
       await tester.pumpWidget(const SizedBox());
     });

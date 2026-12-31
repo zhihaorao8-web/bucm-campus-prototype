@@ -1017,36 +1017,6 @@ class _CampusMobileFormState extends State<CampusMobileForm> {
         const SizedBox(height: AppSpace.md),
         const _FieldLabel('图形验证码'),
         const SizedBox(height: AppSpace.xs),
-        TextField(
-          key: const ValueKey('campus-mobile-captcha-field'),
-          controller: _captcha,
-          focusNode: _captchaFocus,
-          enabled: !inputsLocked,
-          keyboardType: TextInputType.text,
-          textInputAction: TextInputAction.next,
-          autocorrect: false,
-          enableSuggestions: false,
-          enableIMEPersonalizedLearning: false,
-          autofillHints: null,
-          scrollPadding: const EdgeInsets.all(AppSpace.xl),
-          inputFormatters: [LengthLimitingTextInputFormatter(5)],
-          decoration: _formInputDecoration(
-            context,
-            hintText: '输入下图字符',
-            errorText: _captchaError,
-          ),
-          onChanged: (_) {
-            if (_captchaError != null) {
-              setState(() => _captchaError = null);
-            }
-          },
-          onSubmitted: (_) {
-            if (!inputsLocked) {
-              _smsFocus.requestFocus();
-            }
-          },
-        ),
-        const SizedBox(height: AppSpace.sm),
         Wrap(
           spacing: AppSpace.sm,
           runSpacing: AppSpace.sm,
@@ -1133,6 +1103,41 @@ class _CampusMobileFormState extends State<CampusMobileForm> {
           ],
         ),
         const SizedBox(height: AppSpace.sm),
+        TextField(
+          key: const ValueKey('campus-mobile-captcha-field'),
+          controller: _captcha,
+          focusNode: _captchaFocus,
+          enabled: !inputsLocked,
+          keyboardType: TextInputType.text,
+          textInputAction: TextInputAction.next,
+          autocorrect: false,
+          enableSuggestions: false,
+          enableIMEPersonalizedLearning: false,
+          autofillHints: null,
+          scrollPadding: const EdgeInsets.fromLTRB(
+            AppSpace.xl,
+            AppSpace.xl,
+            AppSpace.xl,
+            AppLayout.minTap + AppSpace.xl * 2,
+          ),
+          inputFormatters: [LengthLimitingTextInputFormatter(5)],
+          decoration: _formInputDecoration(
+            context,
+            hintText: '输入图中字符',
+            errorText: _captchaError,
+          ),
+          onChanged: (_) {
+            if (_captchaError != null) {
+              setState(() => _captchaError = null);
+            }
+          },
+          onSubmitted: (_) {
+            if (!inputsLocked) {
+              _smsFocus.requestFocus();
+            }
+          },
+        ),
+        const SizedBox(height: AppSpace.sm),
         Align(
           alignment: Alignment.centerLeft,
           child: AppActionButton(
@@ -1157,7 +1162,12 @@ class _CampusMobileFormState extends State<CampusMobileForm> {
           enableSuggestions: false,
           enableIMEPersonalizedLearning: false,
           autofillHints: null,
-          scrollPadding: const EdgeInsets.all(AppSpace.xl),
+          scrollPadding: const EdgeInsets.fromLTRB(
+            AppSpace.xl,
+            AppSpace.xl,
+            AppSpace.xl,
+            AppLayout.minTap + AppSpace.xl * 2,
+          ),
           style: theme.textTheme.titleMedium?.copyWith(
             letterSpacing: 4,
             fontFeatures: tabularTime,

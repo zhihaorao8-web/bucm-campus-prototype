@@ -20,6 +20,8 @@ import '../../platform/session_epoch_guard.dart';
 import '../../platform/classroom_session_cache.dart';
 import '../../platform/webview_identity.dart';
 import '../common/app_controls.dart';
+import '../common/app_anchored_menu.dart';
+import '../common/app_route_selector.dart';
 import '../auth/campus_login_page.dart';
 import '../common/school_loading_view.dart';
 
@@ -53,20 +55,23 @@ class _ImportPageState extends ConsumerState<ImportPage> {
   void initState() {
     super.initState();
     ClassroomSessionCache.shared.clear();
-    _import = ScheduleImportCoordinator(
-      adapter: SchoolAdapter(),
-      schedule: () => ref.read(scheduleProvider.notifier),
-      inspect: _inspect,
-      setPopups: (enabled) async {
-        await setImportWebViewPopups(controller, enabled);
-      },
-      authenticate: (address) =>
-          _authenticate(campusLoginTargetFor(address, _entry)),
-      chooseTable: _chooseTable,
-      configureTerm: configureTerm,
-      onImported: (term) => Navigator.pop(context, term),
-      recoverUnreadable: widget.recoverUnreadable,
-    )..addListener(_changed);
+    _import =
+        ScheduleImportCoordinator(
+            adapter: SchoolAdapter(),
+            schedule: () => ref.read(scheduleProvider.notifier),
+            inspect: _inspect,
+            setPopups: (enabled) async {
+              await setImportWebViewPopups(controller, enabled);
+            },
+            authenticate: (address) =>
+                _authenticate(campusLoginTargetFor(address, _entry)),
+            chooseTable: _chooseTable,
+            configureTerm: configureTerm,
+            onImported: (term) => Navigator.pop(context, term),
+            recoverUnreadable: widget.recoverUnreadable,
+          )
+          ..report('')
+          ..addListener(_changed);
     _stopSessionListener = schoolSessionEpoch.listen(_sessionCleared);
   }
 
@@ -96,6 +101,22 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     update('学校会话已清除，离线课表保留。');
   }
 
+  Future<void> _openEntryMenu(BuildContext anchor) async {
+    final selected = await showAppRouteMenu<CampusLoginTarget>(
+      context: context,
+      anchorContext: anchor,
+      headerTitle: '学校入口',
+      selected: _entry,
+      options: const [
+        AppMenuOption(value: CampusLoginTarget.vpn, label: '学校 WebVPN'),
+        AppMenuOption(value: CampusLoginTarget.portal, label: '数字北中医'),
+        AppMenuOption(value: CampusLoginTarget.teaching, label: '教务系统（校内）'),
+      ],
+    );
+    if (!mounted || busy || _connecting || selected == null) return;
+    await _selectEntry(selected);
+  }
+
   Future<void> _selectEntry(CampusLoginTarget entry) async {
     _entry = entry;
     _authTarget = null;
@@ -104,7 +125,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     final operation = _import.operation;
     await stopping;
     if (!mounted || operation != _import.operation) return;
-    update('正在打开${entry.label}。');
+    update('');
     await controller?.loadUrl(urlRequest: URLRequest(url: WebUri(entry.entry)));
   }
 
@@ -163,7 +184,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     _authTarget = target;
     if (!running || waitingFile) {
       unawaited(stop());
-      update('需要登录校园账号后继续。');
+      update('需要登录');
     } else {
       unawaited(_authenticate(target));
     }
@@ -207,7 +228,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
         _returnTimer?.cancel();
         _waitingForSchool = null;
         _authTarget = null;
-        update('已返回学校页面。');
+        update('已登录 · 请再次点击导入');
       }
     } else if (authentication && !_loginOpen) {
       _authenticationNeeded(campusLoginTargetFor(address, _entry));
@@ -303,8 +324,8 @@ class _ImportPageState extends ConsumerState<ImportPage> {
   );
 
   Future<ImportTerm?> configureTerm(String detected) async {
-    final term = TextEditingController(text: detected),
-        date = TextEditingController();
+    final term = TextEditingController(text: detected);
+    final monday = GlobalKey<FormFieldState<DateTime>>();
     final form = GlobalKey<FormState>();
     try {
       return await showDialog<(String, DateTime)>(
@@ -318,8 +339,6 @@ class _ImportPageState extends ConsumerState<ImportPage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('每个学期设置一次，不根据今天猜测开学日期。'),
-                  const SizedBox(height: 16),
                   TextFormField(
                     controller: term,
                     enabled: detected.isEmpty,
@@ -333,22 +352,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                         : '请填写有效学期',
                   ),
                   const SizedBox(height: 16),
-                  TextFormField(
-                    controller: date,
-                    decoration: const InputDecoration(
-                      labelText: '第1周周一',
-                      hintText: 'YYYY-MM-DD',
-                    ),
-                    keyboardType: TextInputType.datetime,
-                    validator: (v) {
-                      final value = DateTime.tryParse(v ?? '');
-                      return value != null &&
-                              value.weekday == 1 &&
-                              isoDate(value) == v
-                          ? null
-                          : '请输入有效的周一日期';
-                    },
-                  ),
+                  ImportMondayField(fieldKey: monday),
                 ],
               ),
             ),
@@ -363,7 +367,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                 if (form.currentState!.validate()) {
                   Navigator.pop(context, (
                     term.text,
-                    DateTime.parse(date.text),
+                    monday.currentState!.value!,
                   ));
                 }
               },
@@ -374,7 +378,6 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       );
     } finally {
       term.dispose();
-      date.dispose();
     }
   }
 
@@ -517,6 +520,19 @@ class _ImportPageState extends ConsumerState<ImportPage> {
         body: const Center(child: Text('当前仅 Android 已接入官方 XLS 解析。')),
       );
     }
+    final separateRoute =
+        MediaQuery.sizeOf(context).width < 360 ||
+        MediaQuery.textScalerOf(context).scale(AppType.body) > AppType.body ||
+        _showSchoolPage;
+    final route = AppRouteSelector(
+      label: _entry.label,
+      buttonKey: const ValueKey('import-route'),
+      preferLabel: separateRoute,
+      maxWidth: separateRoute
+          ? MediaQuery.sizeOf(context).width - AppSpace.xl * 2
+          : AppHeader.routeMenuMaxWidth,
+      onOpen: busy || _connecting ? null : _openEntryMenu,
+    );
     return PopScope(
       canPop: !busy,
       child: Scaffold(
@@ -530,85 +546,84 @@ class _ImportPageState extends ConsumerState<ImportPage> {
               : null,
           actions: [
             if (_authTarget == null && _showSchoolPage)
-              TextButton(
+              IconButton(
                 key: const ValueKey('import-hide-school-page'),
                 onPressed: () => setState(() => _showSchoolPage = false),
-                child: const Text('隐藏网页'),
+                tooltip: '隐藏网页',
+                icon: const AppIcon(AppIcons.close),
               ),
-            PopupMenuButton<CampusLoginTarget>(
-              icon: const AppIcon(AppIcons.moreVertical),
-              tooltip: '学校入口',
-              enabled: !busy && !_connecting,
-              onSelected: _selectEntry,
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                  value: CampusLoginTarget.vpn,
-                  child: Text('学校 WebVPN'),
-                ),
-                PopupMenuItem(
-                  value: CampusLoginTarget.portal,
-                  child: Text('数字北中医'),
-                ),
-                PopupMenuItem(
-                  value: CampusLoginTarget.teaching,
-                  child: Text('教务系统（校内）'),
-                ),
-              ],
-            ),
+            if (!separateRoute)
+              Padding(
+                padding: const EdgeInsets.only(right: AppSpace.md),
+                child: route,
+              ),
           ],
         ),
         body: SafeArea(
           child: Column(
             children: [
-              Container(
-                width: double.infinity,
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                padding: const EdgeInsets.all(AppSpace.lg),
-                child: Text(_import.status),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpace.md,
-                  vertical: AppSpace.sm,
+              if (separateRoute)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.md,
+                    ),
+                    child: route,
+                  ),
                 ),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: busy || _connecting
-                          ? null
-                          : running
-                          ? () {
-                              unawaited(_import.cancel('自动导入已暂停。'));
-                            }
-                          : _requestImport,
-                      icon: busy
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : AppIcon(
-                              running ? AppIcons.pause : AppIcons.download,
-                            ),
-                      label: Text(
-                        running
-                            ? '暂停导入'
-                            : busy
-                            ? '正在校验'
-                            : '自动导入',
+              if (_import.status.isNotEmpty)
+                Container(
+                  width: double.infinity,
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  padding: const EdgeInsets.all(AppSpace.lg),
+                  child: Text(_import.status),
+                ),
+              if (_authTarget == null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.md,
+                    vertical: AppSpace.sm,
+                  ),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: busy || _connecting
+                            ? null
+                            : running
+                            ? () {
+                                unawaited(_import.cancel('自动导入已暂停。'));
+                              }
+                            : _requestImport,
+                        icon: busy
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : AppIcon(
+                                running ? AppIcons.pause : AppIcons.download,
+                              ),
+                        label: Text(
+                          running
+                              ? '暂停导入'
+                              : busy
+                              ? '正在校验'
+                              : '自动导入',
+                        ),
                       ),
-                    ),
-                    OutlinedButton(
-                      onPressed: busy || _connecting
-                          ? null
-                          : () => _requestImport(pageRead: true),
-                      child: const Text('页面读取（备用）'),
-                    ),
-                  ],
+                      if (!running && !busy && !_connecting)
+                        TextButton(
+                          onPressed: () => _requestImport(pageRead: true),
+                          child: const Text('页面读取（备用）'),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
               Expanded(
                 child: Builder(
                   builder: (context) {
@@ -621,7 +636,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                         ? '正在导航至学期理论课表'
                         : _pageLoading || _connecting
                         ? '正在连接学校课表页面'
-                        : '学校课表页面已在后台就绪';
+                        : '课表页面已就绪';
                     return Stack(
                       fit: StackFit.expand,
                       children: [
@@ -718,6 +733,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                                   ? Center(
                                       child: AppActionButton(
                                         label: '登录校园账号',
+                                        prominent: true,
                                         icon: AppIcons.globe,
                                         onPressed:
                                             _authTarget == null ||
@@ -735,7 +751,6 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                                           running ||
                                           busy,
                                       icon: AppIcons.calendar,
-                                      badge: _entry.label,
                                       title: waitingTitle,
                                       openSchoolButtonKey: const ValueKey(
                                         'import-open-school-page',
@@ -757,4 +772,54 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       ),
     );
   }
+}
+
+/// An empty value stays empty until the user explicitly selects a Monday.
+class ImportMondayField extends StatelessWidget {
+  const ImportMondayField({super.key, required this.fieldKey});
+  final GlobalKey<FormFieldState<DateTime>> fieldKey;
+
+  @override
+  Widget build(BuildContext context) => FormField<DateTime>(
+    key: fieldKey,
+    autovalidateMode: AutovalidateMode.onUserInteraction,
+    validator: (value) => value?.weekday == DateTime.monday ? null : '请选择周一',
+    builder: (field) {
+      Future<void> chooseMonday() async {
+        final picked = await showDatePicker(
+          context: context,
+          initialDate: field.value,
+          firstDate: DateTime(2000),
+          lastDate: DateTime(2100, 12, 31),
+          initialEntryMode: DatePickerEntryMode.calendarOnly,
+          selectableDayPredicate: (date) => date.weekday == DateTime.monday,
+          helpText: '第1周周一',
+          confirmText: '选择',
+          cancelText: '取消',
+        );
+        if (field.mounted && picked != null) field.didChange(picked);
+      }
+
+      final value = field.value == null ? '选择日期' : isoDate(field.value!);
+      return Semantics(
+        button: true,
+        label: '第1周周一',
+        value: value,
+        hint: field.errorText,
+        excludeSemantics: true,
+        onTap: chooseMonday,
+        child: InkWell(
+          onTap: chooseMonday,
+          child: InputDecorator(
+            decoration: InputDecoration(
+              labelText: '第1周周一',
+              errorText: field.errorText,
+              suffixIcon: const AppIcon(AppIcons.calendar),
+            ),
+            child: Text(value),
+          ),
+        ),
+      );
+    },
+  );
 }

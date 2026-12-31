@@ -7,6 +7,7 @@ import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
 import 'package:campus_schedule/ui/auth/campus_login_page.dart';
 import 'package:campus_schedule/ui/classroom/classroom_course_page.dart';
+import 'package:campus_schedule/ui/classroom/classroom_live_panel.dart';
 import 'package:campus_schedule/ui/classroom/classroom_player_page.dart';
 import 'package:campus_schedule/ui/classroom/classroom_player_route.dart';
 import 'package:campus_schedule/ui/classroom/classroom_webview_shell.dart';
@@ -152,8 +153,13 @@ void main() {
     await _tap(tester, '直播');
     await tester.pumpAndSettle();
     expect(reader.listedDates, ['2026-09-07']);
-    expect(find.text('10:00–10:40'), findsOneWidget);
-    expect(find.text('教师甲 · 教室甲'), findsOneWidget);
+    final livePanel = find.byType(ClassroomLivePanel);
+    for (final field in ['10:00–10:40', '教师甲 · 教室甲']) {
+      expect(
+        find.descendant(of: livePanel, matching: find.text(field)),
+        findsOneWidget,
+      );
+    }
     await _tap(tester, '进入直播');
     // A second tap before the preparing frame must not open a second player.
     await _tap(tester, '进入直播');

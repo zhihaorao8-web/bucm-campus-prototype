@@ -1167,7 +1167,7 @@ void main() {
         await tester.pump();
 
         expect(platform.views, isNotEmpty);
-        await tester.tap(find.byTooltip('学校入口'));
+        await tester.tap(find.byKey(const ValueKey('import-route')));
         await tester.pumpAndSettle();
         await tester.tap(find.text('教务系统（校内）'));
         await tester.pump();

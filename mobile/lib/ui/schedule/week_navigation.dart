@@ -9,6 +9,7 @@ import '../common/app_theme.dart';
 import '../common/visual_policy.dart';
 
 class ScheduleModeSwitch extends ConsumerWidget {
+  static const width = 112.0;
   const ScheduleModeSwitch({
     super.key,
     required this.daily,
@@ -25,7 +26,7 @@ class ScheduleModeSwitch extends ConsumerWidget {
     final colors = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
     return Container(
-      width: 112,
+      width: width,
       height: 56,
       padding: const EdgeInsets.all(AppSpace.xs),
       decoration: BoxDecoration(

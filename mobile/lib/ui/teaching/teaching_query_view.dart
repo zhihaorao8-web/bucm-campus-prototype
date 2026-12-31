@@ -67,6 +67,7 @@ typedef TeachingQuerySliverResultsBuilder<T> =
       BuildContext context, {
       required TeachingQueryResult<T> result,
       required AppVisualPolicy policy,
+      required VoidCallback? onOpenOfficial,
     });
 
 typedef TeachingQuerySliverLoadingBuilder =
@@ -1128,7 +1129,14 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
             policy: policy,
           )
         : status == TeachingQueryStatus.results && sliverResultsBuilder != null
-        ? sliverResultsBuilder(context, result: _query.result!, policy: policy)
+        ? sliverResultsBuilder(
+            context,
+            result: _query.result!,
+            policy: policy,
+            onOpenOfficial: _openingOfficial || _openingLogin
+                ? null
+                : _openOfficialPage,
+          )
         : null;
     if (sliverResults != null) {
       final content = SliverMainAxisGroup(

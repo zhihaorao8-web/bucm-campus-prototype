@@ -6,6 +6,7 @@ import '../../design/app_tokens.dart';
 import '../../domain/classroom_live.dart';
 import '../common/app_controls.dart';
 import '../common/app_icons.dart';
+import '../common/app_info_disclosure.dart';
 import '../common/app_theme.dart';
 import '../common/course_surface.dart';
 import '../common/school_loading_view.dart';
@@ -278,25 +279,23 @@ class ClassroomLivePanel extends ConsumerWidget {
           children: [
             Semantics(
               liveRegion: true,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _PanelHeader(
-                    icon: AppIcons.play,
-                    title: '可进入直播',
-                    highContrast: policy.highContrast,
-                  ),
-                  const SizedBox(height: AppSpace.sm),
-                  _LiveReadyPill(highContrast: policy.highContrast),
-                ],
+              container: true,
+              explicitChildNodes: true,
+              child: _PanelHeader(
+                icon: AppIcons.play,
+                title: '可进入直播',
+                highContrast: policy.highContrast,
+                disclosure: const AppInfoDisclosure(
+                  label: '直播权限与观看范围',
+                  content:
+                      '仅限本人前台观看当日有权限的 HTTPS 直连直播。进入前会复核场次权限与学校水印配置，退到后台停止直播。',
+                ),
               ),
             ),
             if (currentSlot != null) ...[
               const SizedBox(height: AppSpace.md),
               _SlotMeta(slot: currentSlot, highContrast: policy.highContrast),
             ],
-            const SizedBox(height: AppSpace.md),
-            const _PanelSubtitle('点击观看前会复核本场权限与学校水印配置；仅支持 HTTPS 直连观看。'),
             const SizedBox(height: AppSpace.lg),
             Wrap(
               spacing: AppSpace.sm,
@@ -341,14 +340,12 @@ class ClassroomLivePanel extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _PanelHeader(
-                    icon: AppIcons.logOut,
+                    icon: AppIcons.info,
                     title: '需要登录校园账号',
                     highContrast: policy.highContrast,
                   ),
                   const SizedBox(height: AppSpace.sm),
-                  const _PanelSubtitle(
-                    '当前学校会话不可用，请完成官方登录后再查看当日直播（直播不会自动提交已保存密码）。',
-                  ),
+                  const _PanelSubtitle('本人手动认证 · 不自动提交密码'),
                 ],
               ),
             ),
@@ -360,7 +357,7 @@ class ClassroomLivePanel extends ConsumerWidget {
                 AppActionButton(
                   key: _signInKey,
                   label: '登录校园账号',
-                  icon: AppIcons.logOut,
+                  icon: AppIcons.globe,
                   prominent: true,
                   onPressed: onSignIn,
                 ),
@@ -401,7 +398,7 @@ class ClassroomLivePanel extends ConsumerWidget {
 }
 
 /// Boosts dark-mode accent contrast on dark tinted/elevated surfaces so status
-/// pills, icons and session timestamps keep WCAG AA contrast without altering
+/// icons and session timestamps keep WCAG AA contrast without altering
 /// light mode or high-contrast fallbacks (aligned with DESIGN.md dark dock tint).
 Color _liveAccent(ThemeData theme, {required bool highContrast}) {
   final colors = theme.colorScheme;
@@ -419,8 +416,10 @@ class _PanelHeader extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.highContrast,
+    this.disclosure,
   });
 
+  final AppInfoDisclosure? disclosure;
   final AppIconData icon;
   final String title;
   final bool highContrast;
@@ -458,6 +457,7 @@ class _PanelHeader extends StatelessWidget {
             ),
           ),
         ),
+        ?disclosure,
       ],
     );
   }
@@ -476,71 +476,6 @@ class _PanelSubtitle extends StatelessWidget {
       style: theme.textTheme.bodyMedium?.copyWith(
         color: theme.colorScheme.onSurfaceVariant,
         height: 1.45,
-      ),
-    );
-  }
-}
-
-/// Subtle "live is ready" status pill. The text always carries the meaning, so
-/// the dot colour is decorative and the pill degrades cleanly under high
-/// contrast without ever relying on colour alone.
-class _LiveReadyPill extends StatelessWidget {
-  const _LiveReadyPill({required this.highContrast});
-
-  final bool highContrast;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final accent = _liveAccent(theme, highContrast: highContrast);
-    final dotColor = accent;
-    final textColor = highContrast
-        ? colors.onSurface
-        : (theme.brightness == Brightness.dark
-              ? accent
-              : colors.onPrimaryContainer);
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: highContrast
-              ? colors.surfaceContainerHighest
-              : colors.primaryContainer.withValues(alpha: .65),
-          borderRadius: BorderRadius.circular(AppRadius.small),
-          border: Border.all(
-            color: highContrast
-                ? colors.outline
-                : colors.primary.withValues(alpha: .22),
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.sm,
-            vertical: 3,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(
-                  color: dotColor,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                '直播已就绪',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: textColor,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

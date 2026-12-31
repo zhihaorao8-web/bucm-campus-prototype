@@ -200,7 +200,7 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
     };
   }
 
-  String _checkSummary(AppUpdateState update) {
+  String? _checkSummary(AppUpdateState update) {
     final manifest = update.manifest;
     if (update.status == UpdateStatus.available &&
         manifest != null &&
@@ -209,28 +209,27 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
       final downloaded = formatUpdateSize(update.download.bytes);
       final total = formatUpdateSize(manifest.size);
       return switch (update.download.phase) {
-        DownloadPhase.downloading =>
-          '已下载 $downloaded / $total（$percent%），轻点查看进度',
-        DownloadPhase.paused => '已暂停在 $downloaded / $total（$percent%），轻点继续或取消',
-        DownloadPhase.verifying => '正在核对安装包完整性，轻点查看状态',
+        DownloadPhase.downloading => '已下载 $downloaded / $total（$percent%）',
+        DownloadPhase.paused => '已暂停在 $downloaded / $total（$percent%）',
+        DownloadPhase.verifying => '核对安装包完整性',
         DownloadPhase.ready => switch (update.install) {
-          InstallPhase.idle => '安装包已校验完成，轻点确认安装或清理',
-          InstallPhase.checking => '正在安装前复验安装包完整性，轻点查看状态',
-          InstallPhase.needsPermission => '需在系统设置允许本应用安装更新，轻点查看说明并授权',
-          InstallPhase.authorizing => '正在系统设置处理安装权限，轻点查看状态',
-          InstallPhase.denied => '尚未获得系统安装权限，轻点重试授权或改用浏览器下载',
-          InstallPhase.authorized => '已授予系统安装权限，轻点打开并再次确认安装',
-          InstallPhase.installing => '已交由系统安装器处理，轻点查看状态',
-          InstallPhase.cancelled => '上次安装未完成，已下载安装包仍保留，轻点继续安装',
-          InstallPhase.unavailable => '当前无法调起系统安装器，轻点重试或使用浏览器下载',
+          InstallPhase.idle => '确认安装或清理',
+          InstallPhase.checking => '安装前复验',
+          InstallPhase.needsPermission => '需系统安装授权',
+          InstallPhase.authorizing => null,
+          InstallPhase.denied => '重试授权或浏览器下载',
+          InstallPhase.authorized => '需本人再次确认安装',
+          InstallPhase.installing => '已交由系统安装器处理',
+          InstallPhase.cancelled => '安装包已保留 · 可继续',
+          InstallPhase.unavailable => '重试或浏览器下载',
         },
         DownloadPhase.networkError =>
           update.download.bytes > 0
-              ? '网络中断（已下载 $percent%），轻点打开并继续重试'
-              : '网络连接中断，轻点打开重试或改用浏览器下载',
-        DownloadPhase.invalid => '安装包校验未通过，轻点打开并重新下载',
-        DownloadPhase.storageError => '本地存储写入失败，轻点查看详情并重试',
-        DownloadPhase.idle => '轻点查看更新详情与下载方式',
+              ? '网络中断（已下载 $percent%） · 可继续'
+              : '网络异常 · 可重试',
+        DownloadPhase.invalid => '需重新下载',
+        DownloadPhase.storageError => '写入失败 · 可重试',
+        DownloadPhase.idle => '更新详情与下载',
       };
     }
     final last = update.lastCheck;
@@ -238,26 +237,23 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
         ? ''
         : ' · 上次检查 ${formatUpdateTime(last)}';
     if (update.hasBadge && manifest != null) {
-      return '轻点查看更新详情与下载方式';
+      return '更新详情与下载';
     }
     return switch (update.status) {
       UpdateStatus.loading => '正在读取更新状态…',
-      UpdateStatus.unconfigured => '当前构建未启用应用内更新，可前往下方 GitHub 发布页查看',
+      UpdateStatus.unconfigured => '当前构建未启用应用内更新',
       UpdateStatus.idle =>
-        last == null ? '轻点手动检查新版本' : '上次检查 ${formatUpdateTime(last)}',
-      UpdateStatus.checking => '正在核对更新清单，请稍候…',
+        last == null ? '手动检查' : '上次检查 ${formatUpdateTime(last)}',
+      UpdateStatus.checking => '核对更新清单',
       UpdateStatus.current => '当前已是最新版本$checkedSuffix',
-      UpdateStatus.available =>
-        update.skipped
-            ? '已跳过版本 ${update.skippedName ?? update.manifest?.versionName ?? ''}，轻点重新检查'
-            : '轻点查看更新详情',
-      UpdateStatus.networkError => '检查失败（网络异常），轻点重试$checkedSuffix',
-      UpdateStatus.invalid => '更新清单校验未通过，轻点重试',
+      UpdateStatus.available => update.skipped ? null : '更新详情',
+      UpdateStatus.networkError => '网络异常$checkedSuffix',
+      UpdateStatus.invalid => '更新清单校验未通过',
       UpdateStatus.incompatible =>
         update.manifest == null
             ? '发现新版本，但当前系统版本暂不兼容'
             : '新版本 ${update.manifest!.versionName} 需要 Android API ${update.manifest!.minSdk}（当前 API ${update.sdk}）',
-      UpdateStatus.storageError => '本地更新记录读写失败，轻点重试',
+      UpdateStatus.storageError => '更新记录读写失败',
     };
   }
 
@@ -301,10 +297,10 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
         ? false
         : update.autoEnabled;
     final autoSummary = update.status == UpdateStatus.unconfigured
-        ? '当前构建未启用应用内更新'
+        ? null
         : autoValue
-        ? '前台启动或恢复时自动检查（异常静默）'
-        : '仅在手动点击检查更新时联网核对';
+        ? '前台启动或恢复时检查'
+        : '仅手动检查';
     final showRestore =
         !downloadActive &&
         update.status != UpdateStatus.loading &&
@@ -366,19 +362,6 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
               const SizedBox(height: 8),
-              if (info.asData case final data?)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.xl,
-                    vertical: AppSpace.xs,
-                  ),
-                  child: Text(
-                    '${data.value.buildType}\n${data.value.sourceLabel}',
-                    key: const ValueKey('project-build-identity'),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: colors.onSurfaceVariant),
-                  ),
-                ),
               info.when(
                 data: (value) => Text(
                   '版本 ${value.version} (${value.build})',
@@ -469,7 +452,7 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
           Semantics(
             container: true,
             excludeSemantics: true,
-            label: '自动检查更新\n$autoSummary',
+            label: autoSummary == null ? '自动检查更新' : '自动检查更新\n$autoSummary',
             toggled: autoValue,
             enabled: canToggleAuto,
             onTap: canToggleAuto ? () => _setAutoUpdate(!autoValue) : null,
@@ -493,7 +476,7 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
               title: '恢复已跳过版本提醒',
               summary: skippedLabel.isEmpty
                   ? '重新接收已跳过版本的更新提醒'
-                  : '已跳过 $skippedLabel，轻点恢复提醒',
+                  : '版本 $skippedLabel',
               enabled: !_actionBusy && update.status != UpdateStatus.checking,
               startAction: const AppIcon(AppIcons.refresh),
               onClick: !_actionBusy && update.status != UpdateStatus.checking
@@ -506,9 +489,7 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
             AppArrowPreference(
               key: const ValueKey('project-update-archive'),
               title: '打开 GitHub 发布页',
-              summary: update.status == UpdateStatus.unconfigured
-                  ? '当前构建未启用更新，可前往浏览器查看公开发布'
-                  : '在浏览器查看历史版本与发布说明',
+              summary: '历史版本与发布说明',
               enabled: !_actionBusy,
               startAction: const AppIcon(AppIcons.globe),
               onClick: !_actionBusy ? _openArchive : null,
@@ -546,7 +527,7 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
                       const SizedBox(width: AppSpace.sm),
                       Expanded(
                         child: Text(
-                          '调试构建提醒：当前为调试包，仅检查调试构建更新，与正式发布包相互独立。',
+                          '调试包 · 仅适用调试版更新',
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(
                                 color: colors.onSecondaryContainer,
@@ -561,12 +542,32 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
             ),
           ],
         ]),
+        if (info.asData case final data?)
+          settingsGroup([
+            Material(
+              type: MaterialType.transparency,
+              child: AppExpansionTile(
+                title: const Text('构建信息'),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(AppSpace.lg),
+                    child: Text(
+                      '${data.value.buildType}\n${data.value.sourceLabel}',
+                      key: const ValueKey('project-build-identity'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: colors.onSurfaceVariant),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ]),
         if (TestDiagnostics.available) heading('测试工具'),
         if (TestDiagnostics.available)
           settingsGroup([
             AppArrowPreference(
               title: '测试诊断',
-              summary: '查看、复制或清空本次导入记录',
+              summary: '导入与播放准备记录',
               onClick: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => const TestDiagnosticsPage(),

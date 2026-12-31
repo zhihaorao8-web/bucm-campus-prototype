@@ -94,7 +94,7 @@ class TeachingGradePage extends StatelessWidget {
       scrollController: scrollController,
       contentInsets: contentInsets,
       tabController: tabController,
-      icon: AppIcons.book,
+      icon: AppIcons.grade,
       keys: _gradeKeys,
       copy: _gradeCopy,
       sessionFactory: sessionFactory ?? TeachingGradeSession.new,
@@ -145,7 +145,6 @@ class TeachingGradePage extends StatelessWidget {
             child: _GradeSectionHeader(
               title: headerTitle,
               statusLabel: '正在读取…',
-              filterLabel: filterLabel,
             ),
           ),
         ),
@@ -166,11 +165,9 @@ class TeachingGradePage extends StatelessWidget {
     BuildContext context, {
     required TeachingQueryResult<TeachingGrade> result,
     required AppVisualPolicy policy,
+    required VoidCallback? onOpenOfficial,
   }) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final selectedTerm = result.term;
-    final filterLabel = formatTeachingGradeTerm(selectedTerm);
     final headerTitle = selectedTerm.isEmpty
         ? '全部学期课程成绩'
         : '$selectedTerm 课程成绩';
@@ -201,7 +198,6 @@ class TeachingGradePage extends StatelessWidget {
           child: _GradeSectionHeader(
             title: headerTitle,
             statusLabel: '共 ${records.length} 条记录',
-            filterLabel: filterLabel,
           ),
         ),
         SliverLayoutBuilder(
@@ -209,22 +205,6 @@ class TeachingGradePage extends StatelessWidget {
               gradeCardStacked(context, constraints.crossAxisExtent)
               ? stackedList
               : inlineList,
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.xs,
-              AppSpace.md,
-              AppSpace.xs,
-              0,
-            ),
-            child: Text(
-              '以上成绩读取自学校教务页面，分数、绩点与标识均保留学校原文，不自动推算 GPA；离开页面后不留存本机记录。',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ),
         ),
       ],
     );
@@ -336,15 +316,10 @@ class _GradeRecordCard extends StatelessWidget {
 }
 
 class _GradeSectionHeader extends StatelessWidget {
-  const _GradeSectionHeader({
-    required this.title,
-    required this.statusLabel,
-    required this.filterLabel,
-  });
+  const _GradeSectionHeader({required this.title, required this.statusLabel});
 
   final String title;
   final String statusLabel;
-  final String filterLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -357,33 +332,20 @@ class _GradeSectionHeader extends StatelessWidget {
         AppSpace.xs,
         AppSpace.md,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Wrap(
+        spacing: AppSpace.sm,
+        runSpacing: AppSpace.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Wrap(
-            spacing: AppSpace.sm,
-            runSpacing: AppSpace.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(title, style: theme.textTheme.titleMedium),
-              ),
-              Text(
-                statusLabel,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: tabularTime,
-                ),
-              ),
-            ],
+          Semantics(
+            header: true,
+            child: Text(title, style: theme.textTheme.titleMedium),
           ),
-          const SizedBox(height: 2),
           Text(
-            '本次筛选：$filterLabel',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
+            statusLabel,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.primary,
+              fontWeight: FontWeight.w600,
               fontFeatures: tabularTime,
             ),
           ),

@@ -12,12 +12,16 @@ class AppRouteSelector extends ConsumerStatefulWidget {
     required this.onOpen,
     this.buttonKey,
     this.iconOnly = false,
+    this.preferLabel = false,
     this.maxWidth = AppHeader.routeMenuMaxWidth,
   }) : assert(maxWidth >= AppLayout.minTap);
   final String label;
   final ValueChanged<BuildContext>? onOpen;
   final Key? buttonKey;
   final bool iconOnly;
+
+  /// Keep the label when the parent provides an independent, flexible row.
+  final bool preferLabel;
   final double maxWidth;
   @override
   ConsumerState<AppRouteSelector> createState() => _AppRouteSelectorState();
@@ -49,9 +53,16 @@ class _AppRouteSelectorState extends ConsumerState<AppRouteSelector> {
     final compact = painter.width + 52 > maxWidth;
     final iconOnly =
         widget.iconOnly ||
-        width < 340 ||
         painter.width + 44 > maxWidth ||
-        painter.height > AppHeader.routeMenuHeight - AppSpace.xs;
+        (!widget.preferLabel &&
+            (width < 340 ||
+                painter.height > AppHeader.routeMenuHeight - AppSpace.xs));
+    final height =
+        widget.preferLabel &&
+            !iconOnly &&
+            painter.height + AppSpace.sm > AppHeader.routeMenuHeight
+        ? painter.height + AppSpace.sm
+        : AppHeader.routeMenuHeight;
     painter.dispose();
     final enabled = onOpen != null;
     final policy = AppVisualPolicy.of(
@@ -104,7 +115,7 @@ class _AppRouteSelectorState extends ConsumerState<AppRouteSelector> {
                 heightFactor: 1,
                 child: Ink(
                   key: anchorKey,
-                  height: AppHeader.routeMenuHeight,
+                  height: height,
                   decoration: ShapeDecoration(
                     color: fill,
                     shape: RoundedRectangleBorder(

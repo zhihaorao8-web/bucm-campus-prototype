@@ -181,7 +181,7 @@ void main() {
       expect(tester.widget<MiuixSwitchPreference>(toggle).enabled, isFalse);
       expect(find.text('无法确认教务查询授权状态，暂不可修改'), findsOneWidget);
       expect(tester.widget<AppArrowPreference>(clearCreds).enabled, isTrue);
-      expect(find.text('仅清除本机加密保存的账密，保留当前学校会话与离线课表'), findsOneWidget);
+      expect(find.text('保留学校会话与离线课表'), findsOneWidget);
       expect(methods, isNot(contains('takeForRecovery')));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
@@ -249,8 +249,8 @@ void main() {
       await _reveal(tester, toggle);
       expect(tester.widget<MiuixSwitchPreference>(toggle).enabled, isTrue);
       expect(tester.widget<MiuixSwitchPreference>(toggle).value, isFalse);
-      expect(find.textContaining('考试安排、课程成绩和体测查询'), findsOneWidget);
-      expect(find.textContaining('登录后仅准备学期'), findsOneWidget);
+      expect(find.text('已关闭 · 仅限前台直连'), findsOneWidget);
+      expect(find.textContaining('每次至多提交一次'), findsNothing);
 
       // Cancel confirmation dialog does not write.
       await tester.tap(toggle);
@@ -260,6 +260,9 @@ void main() {
       expect(find.textContaining('短信等学校验证仍由本人完成'), findsOneWidget);
       expect(find.textContaining('登录后仅准备可选学期'), findsOneWidget);
       expect(find.textContaining('不覆盖课表导入、通用登录或 WebVPN'), findsOneWidget);
+      expect(find.textContaining('直连考试安排、课程成绩和体测成绩'), findsOneWidget);
+      expect(find.textContaining('仅限本人前台主动直连'), findsOneWidget);
+      expect(find.textContaining('关闭开关可单独撤销'), findsOneWidget);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
 
@@ -280,10 +283,7 @@ void main() {
       expect(consentReads, greaterThan(readsBeforeEnable));
       expect(tester.widget<MiuixSwitchPreference>(toggle).value, isTrue);
       expect(tester.widget<MiuixSwitchPreference>(toggle).enabled, isTrue);
-      expect(
-        find.textContaining('已开启。仅限本人前台主动连接直连考试安排、课程成绩和体测查询'),
-        findsOneWidget,
-      );
+      expect(find.text('已开启 · 关闭仅撤销授权'), findsOneWidget);
       expect(find.text('已开启教务查询单独授权'), findsOneWidget);
 
       // Turning off revokes teaching consent alone without clearing saved credentials.

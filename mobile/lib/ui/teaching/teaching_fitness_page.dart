@@ -7,6 +7,7 @@ import '../../domain/teaching_fitness_result.dart';
 import '../../platform/campus_native_login.dart';
 import '../../platform/teaching_fitness_session.dart';
 import '../common/app_icons.dart';
+import '../common/app_key_value_row.dart';
 import '../common/app_theme.dart';
 import '../common/course_surface.dart';
 import 'teaching_query_view.dart';
@@ -87,7 +88,7 @@ class TeachingFitnessPage extends StatelessWidget {
       scrollController: scrollController,
       contentInsets: contentInsets,
       tabController: tabController,
-      icon: AppIcons.clock,
+      icon: AppIcons.fitness,
       keys: _fitnessKeys,
       copy: _fitnessCopy,
       sessionFactory: sessionFactory ?? TeachingFitnessSession.new,
@@ -103,6 +104,7 @@ class TeachingFitnessPage extends StatelessWidget {
     BuildContext context, {
     required TeachingQueryResult<TeachingFitnessResult> result,
     required AppVisualPolicy policy,
+    required VoidCallback? onOpenOfficial,
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -169,22 +171,6 @@ class TeachingFitnessPage extends StatelessWidget {
             final stacked = innerWidth < 260 || scale > 1.4;
             return stacked ? stackedList : inlineList;
           },
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.xs,
-              AppSpace.md,
-              AppSpace.xs,
-              0,
-            ),
-            child: Text(
-              '以上体测成绩读取自学校教务页面，总分、等级与单项均保留学校原文及原有单位，不自动换算或补造判定；离开页面后不留存本机记录。',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ),
         ),
       ],
     );
@@ -281,7 +267,6 @@ class _FitnessResultCard extends StatelessWidget {
             else
               _FitnessItemsList(
                 items: visibleItems,
-                stacked: stacked,
                 highContrast: highContrast,
               ),
           ],
@@ -417,14 +402,9 @@ class _FitnessEmptyItemsNotice extends StatelessWidget {
 }
 
 class _FitnessItemsList extends StatelessWidget {
-  const _FitnessItemsList({
-    required this.items,
-    required this.stacked,
-    required this.highContrast,
-  });
+  const _FitnessItemsList({required this.items, required this.highContrast});
 
   final List<MapEntry<String, String>> items;
-  final bool stacked;
   final bool highContrast;
 
   @override
@@ -457,61 +437,14 @@ class _FitnessItemsList extends StatelessWidget {
               horizontal: AppSpace.md,
               vertical: AppSpace.sm,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < items.length; i++) ...[
-                  MergeSemantics(
-                    child: stacked
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                items[i].key,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                items[i].value,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  fontFeatures: tabularTime,
-                                ),
-                              ),
-                            ],
-                          )
-                        : Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                flex: 5,
-                                child: Text(
-                                  items[i].key,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: AppSpace.sm),
-                              Expanded(
-                                flex: 4,
-                                child: Text(
-                                  items[i].value,
-                                  textAlign: TextAlign.end,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    fontFeatures: tabularTime,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+            child: AppKeyValueGroup(
+              rows: [
+                for (final item in items)
+                  AppKeyValueRow(
+                    label: item.key,
+                    value: item.value,
+                    tabular: true,
                   ),
-                  if (i < items.length - 1)
-                    Divider(height: AppSpace.md, thickness: 0.5, color: border),
-                ],
               ],
             ),
           ),

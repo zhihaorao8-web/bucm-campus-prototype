@@ -207,7 +207,9 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(probes, 0);
-        expect(find.text('尚未检查本次连接'), findsOneWidget);
+        expect(find.text('尚未检查本次连接'), findsNothing);
+        expect(find.byTooltip('重新匹配同名课程'), findsOneWidget);
+        expect(find.textContaining('更新于'), findsOneWidget);
         await tester.ensureVisible(find.text('下一页'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('下一页'));

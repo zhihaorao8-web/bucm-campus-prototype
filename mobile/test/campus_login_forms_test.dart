@@ -1118,6 +1118,20 @@ void main() {
       expect(find.text('不保存账号密码'), findsOneWidget);
       expect(smsRequests, isEmpty);
 
+      expect(
+        tester
+            .getBottomLeft(
+              find.byKey(const ValueKey('campus-mobile-captcha-image')),
+            )
+            .dy,
+        lessThan(
+          tester
+              .getTopLeft(
+                find.byKey(const ValueKey('campus-mobile-captcha-field')),
+              )
+              .dy,
+        ),
+      );
       // Invalid phone + empty captcha block SMS request.
       await tester.enterText(
         find.byKey(const ValueKey('campus-mobile-phone-field')),

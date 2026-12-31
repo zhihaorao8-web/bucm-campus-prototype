@@ -58,6 +58,7 @@ Iterable<CourseRow> scheduleDayCourseRows(
   required DateTime now,
   bool showRecordingBadges = false,
   Set<Course>? matchingCourses,
+  Set<String> disambiguateNames = const {},
 }) sync* {
   for (final (index, event) in events.indexed) {
     if (matchingCourses != null && !matchingCourses.contains(event.course)) {
@@ -65,6 +66,7 @@ Iterable<CourseRow> scheduleDayCourseRows(
     }
     yield CourseRow(
       event: event,
+      showTeacher: disambiguateNames.contains(event.course.name),
       showRecordingBadge: showRecordingBadges,
       colorIndex: index % 5,
       now: now,
@@ -78,6 +80,7 @@ class CourseRow extends ConsumerWidget {
     super.key,
     required this.event,
     this.conflict = false,
+    this.showTeacher = false,
     this.now,
     this.colorIndex = 0,
     this.hasRecordings = false,
@@ -87,6 +90,7 @@ class CourseRow extends ConsumerWidget {
   });
   final Occurrence event;
   final bool conflict;
+  final bool showTeacher;
   final bool hasRecordings, showRecordingBadge;
   final bool translucent;
 
@@ -195,6 +199,13 @@ class CourseRow extends ConsumerWidget {
                             courseLocation(event.course),
                             style: timeline ? detail : null,
                           ),
+                          if (showTeacher)
+                            Text(
+                              event.course.teacher.isEmpty
+                                  ? '学校未提供教师'
+                                  : event.course.teacher,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
                           if (conflict || (active && !timeline))
                             Padding(
                               padding: const EdgeInsets.only(top: AppSpace.sm),

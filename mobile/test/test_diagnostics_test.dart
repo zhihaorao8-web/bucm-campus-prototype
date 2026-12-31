@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/platform/test_diagnostics.dart';
 import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
+import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/settings/test_diagnostics_page.dart';
 
 void main() {
@@ -51,18 +52,19 @@ void main() {
           ),
         ],
         child: MaterialApp(
-          theme: ThemeData.dark(),
+          theme: appTheme(Brightness.dark),
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(
               context,
             ).copyWith(textScaler: const TextScaler.linear(1.6)),
-            child: child!,
+            child: MiuixThemeBridge(child: child!),
           ),
           home: TestDiagnosticsPage(diagnostics: log),
         ),
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('播放网络异常'), findsOneWidget);
     expect(find.text('复制诊断记录'), findsOneWidget);
     expect(find.text('清空记录'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -93,13 +95,27 @@ void main() {
         overrides: [
           ambientMotionEnabledProvider.overrideWithValue(false),
           currentAppearanceProvider.overrideWithValue(
-            const AppearanceSettings(),
+            // The expansion tile must paint over the opaque high-contrast card.
+            const AppearanceSettings(contrast: 1),
           ),
         ],
         child: MaterialApp(home: TestDiagnosticsPage(diagnostics: log)),
       ),
     );
+    expect(find.text('直连就绪'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.textContaining('directReady'), findsNothing);
+    await tester.tap(find.text('脱敏记录 · 1 条'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('directReady'), findsOneWidget);
+    await tester.tap(find.text('脱敏记录 · 1 条'));
+    await tester.pumpAndSettle();
+    log.record(TestEvent.catalogReady, count: 0, elapsedMs: 120);
+    await tester.pumpAndSettle();
+    expect(find.text('目录就绪'), findsOneWidget);
+    expect(find.text('0'), findsOneWidget);
+    expect(find.text('120 ms'), findsOneWidget);
+    expect(find.textContaining('directReady'), findsNothing);
     await tester.tap(find.text('复制诊断记录'));
     await tester.pumpAndSettle();
     expect(clipboard, contains('directReady'));

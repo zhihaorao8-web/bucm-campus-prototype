@@ -339,7 +339,15 @@ void main() {
       await tester.tap(find.text('深色'));
       await tester.pumpAndSettle();
       expect(repo.value.mode, ThemeMode.dark);
+      for (final title in ['课表显示', '主题与背景', '底栏与手势']) {
+        expect(find.text(title), findsOneWidget);
+      }
+      await tester.tap(find.byTooltip('定位设置分组'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('jump-底栏与手势')));
+      await tester.pumpAndSettle();
       final blur = find.byKey(const ValueKey('appearance-模糊'));
+      expect(blur.hitTestable(), findsOneWidget);
       await tester.scrollUntilVisible(
         blur,
         220,
@@ -559,8 +567,8 @@ void main() {
         ]);
         for (final (feature, expectedIcon) in [
           (PinnedDockFeature.exam, AppIcons.calendar),
-          (PinnedDockFeature.grade, AppIcons.book),
-          (PinnedDockFeature.fitness, AppIcons.clock),
+          (PinnedDockFeature.grade, AppIcons.grade),
+          (PinnedDockFeature.fitness, AppIcons.fitness),
         ]) {
           await container
               .read(appearanceProvider.notifier)

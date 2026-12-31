@@ -20,6 +20,7 @@ import 'package:campus_schedule/application/school_session_controller.dart';
 import 'package:campus_schedule/ui/common/acrylic_surface.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
 import 'package:campus_schedule/ui/common/app_icon_controls.dart';
+import 'package:campus_schedule/ui/common/app_icons.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
 import 'package:campus_schedule/ui/auth/campus_login_page.dart';
@@ -837,7 +838,7 @@ void main() {
     expect(enabled('in'), isTrue);
     await tester.tap(find.byKey(const ValueKey('library-map-zoom-fit')));
     await tester.pumpAndSettle();
-    expect(find.text('平面分布 · 双指缩放或点选座位'), findsOneWidget);
+    expect(find.text('平面分布'), findsOneWidget);
     expect(enabled('out'), isFalse);
     expect(enabled('fit'), isFalse);
     expect(controller.value, Matrix4.identity());
@@ -1248,7 +1249,20 @@ void main() {
       await tester.tap(find.text('取消预约'));
       await tester.pumpAndSettle();
       expect(find.text('确认取消预约'), findsOneWidget);
-      expect(find.textContaining('预约编号 8002').last, findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(QuietSheet),
+          matching: find.text('8002'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(QuietSheet),
+          matching: find.text('校方确认取消后释放座位'),
+        ),
+        findsOneWidget,
+      );
       await tester.tap(find.text('保留预约'));
       await tester.pumpAndSettle();
       expect(reader.cancelCalls, 0);
@@ -2830,7 +2844,7 @@ void main() {
       expect(find.textContaining('缩放'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('library-map-zoom-fit')));
       await tester.pumpAndSettle();
-      expect(find.text('平面分布 · 双指缩放或点选座位'), findsOneWidget);
+      expect(find.text('平面分布'), findsOneWidget);
 
       // Tap a seat in map -> floating selected capsule appears.
       await _tapFloorMapSeat(tester, '2N001');
@@ -2914,6 +2928,7 @@ void main() {
         find.byKey(const ValueKey('library-view-map')),
       );
       expect(mapButton.onPressed, isNull);
+      expect(mapButton.tooltip, '当前区域暂无平面坐标');
 
       // Open area drawer and filter to 三层.
       await tester.tap(find.byKey(const ValueKey('library-area-picker')));
@@ -2971,22 +2986,25 @@ void main() {
       expect(find.text('可用空档'), findsOneWidget);
 
       // Free gap 08:30–10:00 was auto-selected and fits 240m limit cleanly.
-      expect(find.text('时段可用 · 共 1 小时 30 分钟'), findsOneWidget);
-      expect(find.text('12:00–22:00'), findsOneWidget);
+      expect(find.text('共 1 小时 30 分钟'), findsOneWidget);
+      final summary = find.byKey(const ValueKey('library-time-summary'));
+      expect(tester.widget<Text>(summary).data, '08:30–10:00');
+      expect(find.text('最长 4 小时'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, '12:00–22:00'), findsOneWidget);
 
       // Picking 12:00–22:00 (10 hours) violates 4-hour max rule and disables apply CTA.
       await tester.tap(find.text('12:00–22:00'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('超过学校允许的最长时长'), findsOneWidget);
+      expect(find.text('共 10 小时 · 至少 30 分钟，最长 4 小时'), findsOneWidget);
       final blockedButton = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, '采用此时段并选中 2N024'),
+        find.widgetWithText(FilledButton, '选中 2N024'),
       );
       expect(blockedButton.onPressed, isNull);
 
       // Switching back to 08:30–10:00 makes it valid and selects 2N024 cleanly.
-      await tester.tap(find.text('08:30–10:00').last);
+      await tester.tap(find.widgetWithText(ChoiceChip, '08:30–10:00'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('采用此时段并选中 2N024'));
+      await tester.tap(find.text('选中 2N024'));
       await tester.pumpAndSettle();
 
       expect(
@@ -3316,7 +3334,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('学校接受取消后，这笔预约将释放。取消资格由学校平台确认。'), findsOneWidget);
+      expect(find.text('校方确认取消后释放座位'), findsOneWidget);
 
       await tester.tap(find.byTooltip('关闭取消确认'));
       await tester.pumpAndSettle();
@@ -4383,7 +4401,29 @@ void main() {
         (locatorRect.center.dy - viewToggleRect.center.dy).abs(),
         lessThan(8.0),
       );
-      expect(locatorRect.bottom, lessThanOrEqualTo(areaPickerRect.top));
+      expect(areaPickerRect.bottom, lessThanOrEqualTo(locatorRect.top));
+      for (final (mode, icon, tooltip) in [
+        ('map', AppIcons.map, '平面选座图'),
+        ('grid', AppIcons.grid, '紧凑网格'),
+      ]) {
+        final finder = find.byKey(ValueKey('library-view-$mode'));
+        final button = tester.widget<IconButton>(finder);
+        expect((button.icon as AppIcon).icon, icon);
+        expect(button.tooltip, tooltip);
+        expect(
+          tester.getSize(finder).shortestSide,
+          greaterThanOrEqualTo(AppLayout.minTap),
+        );
+      }
+      expect(find.text('地图'), findsNothing);
+      expect(find.text('网格'), findsNothing);
+      for (final action in ['in', 'out', 'fit']) {
+        final size = tester.getSize(
+          find.byKey(ValueKey('library-map-zoom-$action')),
+        );
+        expect(size.width, greaterThanOrEqualTo(48));
+        expect(size.height, greaterThanOrEqualTo(48));
+      }
       expect(areaPickerRect.bottom, lessThan(datePickerRect.top));
       expect(
         (todayCenterY - datePickerRect.center.dy).abs(),

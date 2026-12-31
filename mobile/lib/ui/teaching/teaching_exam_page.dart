@@ -9,6 +9,7 @@ import '../../platform/campus_native_login.dart';
 import '../../platform/teaching_exam_session.dart';
 import '../common/app_controls.dart';
 import '../common/app_icons.dart';
+import '../common/app_key_value_row.dart';
 import '../common/app_info_disclosure.dart';
 import '../common/app_theme.dart';
 import '../common/course_surface.dart';
@@ -317,9 +318,8 @@ class TeachingExamPage extends StatelessWidget {
     BuildContext context, {
     required TeachingQueryResult<TeachingExam> result,
     required AppVisualPolicy policy,
+    required VoidCallback? onOpenOfficial,
   }) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final records = result.records;
     final statuses = result.sourceStatuses;
     final failedSources = _failedExamSources(result);
@@ -338,6 +338,7 @@ class TeachingExamPage extends StatelessWidget {
           key: ValueKey('teaching-exam-card-$i'),
           index: i,
           exam: records[i],
+          onOpenOfficial: onOpenOfficial,
           highContrast: policy.highContrast,
           stacked: stacked,
         ),
@@ -369,22 +370,6 @@ class TeachingExamPage extends StatelessWidget {
               final stacked = innerWidth < 260 || scale > 1.4;
               return stacked ? stackedList : inlineList;
             },
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.xs,
-              AppSpace.md,
-              AppSpace.xs,
-              0,
-            ),
-            child: Text(
-              '以上安排读取自学校教务页面，时间保留学校原文；离开页面后不留存本机记录。',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
           ),
         ),
       ],
@@ -488,12 +473,14 @@ class _ExamRecordCard extends StatelessWidget {
     super.key,
     required this.index,
     required this.exam,
+    required this.onOpenOfficial,
     required this.highContrast,
     required this.stacked,
   });
 
   final int index;
   final TeachingExam exam;
+  final VoidCallback? onOpenOfficial;
   final bool highContrast;
   final bool stacked;
 
@@ -501,10 +488,10 @@ class _ExamRecordCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final timeText = exam.time.trim().isEmpty ? '时间待学校补充' : exam.time;
-    final details = <(String label, String value)>[
+    final timeText = exam.time.trim().isEmpty ? '时间未提供' : exam.time;
+    final details = <(String label, String? value)>[
+      ('考场', exam.room.trim().isEmpty ? null : exam.room),
       if (exam.campus.trim().isNotEmpty) ('校区', exam.campus),
-      if (exam.room.trim().isNotEmpty) ('考场', exam.room),
       if (exam.examiner.trim().isNotEmpty) ('主考', exam.examiner),
       if (exam.note.trim().isNotEmpty) ('备注', exam.note),
     ];
@@ -591,17 +578,23 @@ class _ExamRecordCard extends StatelessWidget {
                 ),
               ),
             ),
-            if (details.isNotEmpty) ...[
-              const SizedBox(height: AppSpace.md),
-              for (var i = 0; i < details.length; i++) ...[
-                _ExamFieldRow(
-                  label: details[i].$1,
-                  value: details[i].$2,
-                  stacked: stacked,
-                ),
-                if (i < details.length - 1) const SizedBox(height: AppSpace.xs),
+            const SizedBox(height: AppSpace.md),
+            AppKeyValueGroup(
+              rows: [
+                for (final (label, value) in details)
+                  AppKeyValueRow(label: label, value: value),
               ],
-            ],
+            ),
+            if (exam.room.trim().isEmpty || exam.time.trim().isEmpty)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  key: ValueKey('exam-check-official-$index'),
+                  icon: const AppIcon(AppIcons.globe, size: AppControl.icon),
+                  label: const Text('去学校页面核对'),
+                  onPressed: onOpenOfficial,
+                ),
+              ),
           ],
         ),
       ),
@@ -662,49 +655,6 @@ class _ExamCategoryBadge extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _ExamFieldRow extends StatelessWidget {
-  const _ExamFieldRow({
-    required this.label,
-    required this.value,
-    required this.stacked,
-  });
-
-  final String label;
-  final String value;
-  final bool stacked;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final labelStyle = theme.textTheme.bodySmall?.copyWith(
-      color: colors.onSurfaceVariant,
-    );
-    final valueStyle = theme.textTheme.bodyMedium?.copyWith(
-      fontFeatures: tabularTime,
-    );
-
-    if (stacked) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: labelStyle),
-          Text(value, style: valueStyle),
-        ],
-      );
-    }
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(width: 56, child: Text(label, style: labelStyle)),
-        const SizedBox(width: AppSpace.sm),
-        Expanded(child: Text(value, style: valueStyle)),
-      ],
     );
   }
 }

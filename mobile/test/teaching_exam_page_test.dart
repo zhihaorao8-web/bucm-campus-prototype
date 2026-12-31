@@ -681,7 +681,15 @@ void main() {
       expect(find.text('合成中药学'), findsOneWidget);
       expect(find.text('2099-01-14 下午场'), findsOneWidget);
       expect(find.text('校区'), findsOneWidget);
-      expect(find.text('考场'), findsOneWidget);
+      expect(find.text('考场'), findsNWidgets(2));
+      expect(
+        find.descendant(of: card1, matching: find.text('未提供')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card1, matching: find.text('去学校页面核对')),
+        findsOneWidget,
+      );
 
       await tester.tap(
         find.byKey(const ValueKey('teaching-exam-term-selector')),
@@ -1347,72 +1355,98 @@ void main() {
     },
   );
 
-  testWidgets('partial results use the shared official-page lifecycle', (
-    tester,
-  ) async {
-    const term = '2026-2027-1';
-    final session = _FakeTeachingExamSession();
-    session.onConnect = (target) async => session.emit(
-      status: TeachingExamStatus.ready,
-      target: target,
-      terms: const [term],
-      selectedTerm: term,
-    );
-    session.onQuery = (term) async => session.emit(
-      status: TeachingExamStatus.results,
-      selectedTerm: term,
-      records: [_sampleExams.first],
-      sourceStatuses: const {
-        TeachingExamCategory.early: TeachingExamStatus.results,
-        TeachingExamCategory.finalExam: TeachingExamStatus.unsupported,
+  for (final missing in [false, true]) {
+    testWidgets(
+      'partial results use the shared official-page lifecycle (missing details: $missing)',
+      (tester) async {
+        const term = '2026-2027-1';
+        final session = _FakeTeachingExamSession();
+        session.onConnect = (target) async => session.emit(
+          status: TeachingExamStatus.ready,
+          target: target,
+          terms: const [term],
+          selectedTerm: term,
+        );
+        session.onQuery = (term) async => session.emit(
+          status: TeachingExamStatus.results,
+          selectedTerm: term,
+          records: [
+            if (missing)
+              const TeachingExam(
+                course: '合成考试',
+                time: '',
+                room: '',
+                campus: '',
+                examiner: '',
+                note: '',
+                category: TeachingExamCategory.early,
+              )
+            else
+              _sampleExams.first,
+          ],
+          sourceStatuses: const {
+            TeachingExamCategory.early: TeachingExamStatus.results,
+            TeachingExamCategory.finalExam: TeachingExamStatus.unsupported,
+          },
+        );
+        final official = find.byKey(const ValueKey('fake-official-route'));
+        await tester.pumpWidget(
+          _wrapPage(
+            TeachingExamPage(
+              sessionFactory: () => session,
+              officialPageBuilder: (_, openedSession, target) {
+                expect(openedSession, same(session));
+                expect(target, CampusLoginTarget.teaching);
+                return const Scaffold(key: ValueKey('fake-official-route'));
+              },
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('teaching-exam-query-button')),
+        );
+        await tester.pumpAndSettle();
+
+        final record = find.byKey(
+          const ValueKey('teaching-exam-card-0'),
+          skipOffstage: false,
+        );
+        expect(record, findsOneWidget);
+        final openOfficial = find.descendant(
+          of: find.byKey(const ValueKey('teaching-exam-partial-failure')),
+          matching: find.byKey(const ValueKey('teaching-exam-open-official')),
+        );
+        if (missing) {
+          expect(find.text('时间未提供'), findsOneWidget);
+          expect(find.text('未提供'), findsOneWidget);
+          final check = find.text('去学校页面核对');
+          await tester.ensureVisible(check);
+          await tester.pumpAndSettle();
+          await tester.tap(check);
+        } else {
+          await tester.ensureVisible(openOfficial);
+          final open = tester.widget<AppActionButton>(openOfficial).onPressed!;
+          open();
+          open();
+        }
+        await tester.pumpAndSettle();
+
+        expect(official, findsOneWidget);
+        expect(record, findsNothing);
+        expect(session.connectCalls, [CampusLoginTarget.teaching]);
+        Navigator.of(tester.element(official)).pop();
+        await tester.pumpAndSettle();
+        expect(session.connectCalls, [
+          CampusLoginTarget.teaching,
+          CampusLoginTarget.teaching,
+        ]);
+        expect(session.queryCalls, [term]);
+        expect(record, findsNothing);
+        await tester.pumpWidget(const SizedBox());
       },
     );
-    final official = find.byKey(const ValueKey('fake-official-route'));
-    await tester.pumpWidget(
-      _wrapPage(
-        TeachingExamPage(
-          sessionFactory: () => session,
-          officialPageBuilder: (_, openedSession, target) {
-            expect(openedSession, same(session));
-            expect(target, CampusLoginTarget.teaching);
-            return const Scaffold(key: ValueKey('fake-official-route'));
-          },
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('teaching-exam-query-button')));
-    await tester.pumpAndSettle();
-
-    final record = find.byKey(
-      const ValueKey('teaching-exam-card-0'),
-      skipOffstage: false,
-    );
-    expect(record, findsOneWidget);
-    final openOfficial = find.descendant(
-      of: find.byKey(const ValueKey('teaching-exam-partial-failure')),
-      matching: find.byKey(const ValueKey('teaching-exam-open-official')),
-    );
-    await tester.ensureVisible(openOfficial);
-    final open = tester.widget<AppActionButton>(openOfficial).onPressed!;
-    open();
-    open();
-    await tester.pumpAndSettle();
-
-    expect(official, findsOneWidget);
-    expect(record, findsNothing);
-    expect(session.connectCalls, [CampusLoginTarget.teaching]);
-    Navigator.of(tester.element(official)).pop();
-    await tester.pumpAndSettle();
-    expect(session.connectCalls, [
-      CampusLoginTarget.teaching,
-      CampusLoginTarget.teaching,
-    ]);
-    expect(session.queryCalls, [term]);
-    expect(record, findsNothing);
-    await tester.pumpWidget(const SizedBox());
-  });
-
+  }
   testWidgets('partial exam login discards completion after tab deactivation', (
     tester,
   ) async {

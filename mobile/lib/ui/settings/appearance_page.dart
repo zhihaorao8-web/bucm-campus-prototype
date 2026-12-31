@@ -2,6 +2,8 @@ import '../../config/runtime_config.dart';
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../common/app_icon_controls.dart';
+import '../common/app_anchored_menu.dart';
+import '../common/app_info_disclosure.dart';
 import '../common/app_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
@@ -22,17 +24,74 @@ const accentChoices = <int, String>{
   AppPalette.amberValue: '琥珀',
 };
 const variantChoices = <DynamicSchemeVariant, String>{
-  DynamicSchemeVariant.tonalSpot: '柔和色调 · Tonal Spot',
-  DynamicSchemeVariant.fidelity: '忠实原色 · Fidelity',
-  DynamicSchemeVariant.vibrant: '鲜明 · Vibrant',
-  DynamicSchemeVariant.expressive: '活力 · Expressive',
-  DynamicSchemeVariant.neutral: '低饱和 · Neutral',
-  DynamicSchemeVariant.monochrome: '单色 · Monochrome',
+  DynamicSchemeVariant.tonalSpot: '柔和色调',
+  DynamicSchemeVariant.fidelity: '忠实原色',
+  DynamicSchemeVariant.vibrant: '鲜明',
+  DynamicSchemeVariant.expressive: '活力',
+  DynamicSchemeVariant.neutral: '低饱和',
+  DynamicSchemeVariant.monochrome: '单色',
 };
 
-class AppearancePage extends ConsumerWidget {
+class AppearancePage extends ConsumerStatefulWidget {
   const AppearancePage({super.key});
-  Future<void> save(
+  @override
+  ConsumerState<AppearancePage> createState() => _AppearancePageState();
+}
+
+class _AppearancePageState extends ConsumerState<AppearancePage> {
+  final _sections = {
+    for (final title in ['课表显示', '主题与背景', '底栏与手势']) title: GlobalKey(),
+  };
+
+  Future<void> _jump(BuildContext anchor) async {
+    final selected = await showAppAnchoredMenu<String>(
+      context: context,
+      anchorContext: anchor,
+      options: [
+        for (final title in _sections.keys)
+          AppMenuOption(
+            value: title,
+            label: title,
+            itemKey: ValueKey('jump-$title'),
+          ),
+      ],
+      selected: null,
+      barrierLabel: '关闭分组菜单',
+      alignEnd: true,
+      matchAnchorWidth: false,
+    );
+    if (!mounted || selected == null) return;
+    final target = _sections[selected]?.currentContext;
+    if (target == null || !target.mounted) return;
+    await Scrollable.ensureVisible(
+      target,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : AppMotion.navigation,
+      curve: Curves.easeOut,
+    );
+  }
+
+  Widget _heading(String title, {Widget? action}) => Semantics(
+    header: true,
+    key: _sections[title],
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.sm,
+        vertical: AppSpace.sm,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+          ),
+          ?action,
+        ],
+      ),
+    ),
+  );
+
+  static Future<void> save(
     BuildContext context,
     WidgetRef ref,
     AppearanceSettings Function(AppearanceSettings) change,
@@ -61,6 +120,11 @@ class AppearancePage extends ConsumerWidget {
         for (final entry in choices.entries)
           ListTile(
             title: Text(entry.value),
+            subtitle: switch (entry.key) {
+              DynamicSchemeVariant.tonalSpot => const Text('Tonal Spot'),
+              DynamicSchemeVariant variant => Text(variant.name),
+              _ => null,
+            },
             selected: entry.key == current,
             trailing: entry.key == current
                 ? const AppIcon(AppIcons.check)
@@ -77,7 +141,7 @@ class AppearancePage extends ConsumerWidget {
     ),
   );
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final state = ref.watch(appearanceProvider);
     final p = ref.watch(currentAppearanceProvider);
     final info = ref.watch(appInfoProvider).asData?.value;
@@ -128,239 +192,262 @@ class AppearancePage extends ConsumerWidget {
     );
     return SettingsScaffold(
       title: '外观设置',
-      children: [
-        const Center(child: ThemePhonePreview()),
-        const SizedBox(height: 32),
-        Center(
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final (mode, label) in [
-                (ThemeMode.system, '跟随系统'),
-                (ThemeMode.light, '浅色'),
-                (ThemeMode.dark, '深色'),
-              ])
-                ChoiceChip(
-                  label: Text(label),
-                  selected: p.mode == mode,
-                  onSelected: ready
-                      ? (_) => save(context, ref, (v) => v.copyWith(mode: mode))
-                      : null,
-                ),
-            ],
+      actions: [
+        Builder(
+          builder: (anchor) => IconButton(
+            tooltip: '定位设置分组',
+            icon: const AppIcon(AppIcons.grid),
+            onPressed: () => _jump(anchor),
           ),
         ),
-        const SizedBox(height: 16),
-        if (state.hasError) ...[
-          const Text('外观设置暂时无法读取，原文件已保留。'),
-          TextButton(
-            onPressed: () => ref.invalidate(appearanceProvider),
-            child: const Text('重新读取'),
-          ),
-        ],
-        settingsGroup([
-          toggle(
-            '启用 Monet 颜色',
-            info?.systemAccent != null ? '从系统壁纸提取强调色' : '当前设备未提供动态颜色，使用手动强调色',
-            AppIcons.wallpaper,
-            p.monet,
-            (v, value) => v.copyWith(monet: value),
-            enabled: info?.systemAccent != null,
-          ),
-          choice(
-            '强调色',
-            p.monet && info?.systemAccent != null
-                ? '跟随系统壁纸'
-                : accentChoices[p.accent] ?? '自定义',
-            AppIcons.pipette,
-            () async {
-              final color = await choose(
-                context,
-                '强调色',
-                accentChoices,
-                p.accent,
-              );
-              if (color != null && context.mounted) {
-                await save(context, ref, (v) => v.copyWith(accent: color));
-              }
-            },
-            enabled: !p.monet || info?.systemAccent == null,
-          ),
-          choice(
-            '色彩风格',
-            variantChoices[p.variant] ?? p.variant.name,
-            AppIcons.palette,
-            () async {
-              final variant = await choose(
-                context,
-                '色彩风格',
-                variantChoices,
-                p.variant,
-              );
-              if (variant != null && context.mounted) {
-                await save(context, ref, (v) => v.copyWith(variant: variant));
-              }
-            },
-          ),
-          const ListTile(
-            leading: AppIcon(AppIcons.palette),
-            title: Text('色彩标准'),
-            subtitle: Text('Material 3'),
-          ),
-          choice(
-            '色彩对比度',
-            p.contrast == 0
-                ? '标准'
-                : p.contrast == .5
-                ? '中对比度'
-                : '高对比度',
-            AppIcons.contrast,
-            () async {
-              final value = await choose(context, '色彩对比度', {
-                0.0: '标准',
-                .5: '中对比度',
-                1.0: '高对比度',
-              }, p.contrast);
-              if (value != null && context.mounted) {
-                await save(context, ref, (v) => v.copyWith(contrast: value));
-              }
-            },
-          ),
-        ]),
-        settingsGroup([
-          toggle(
-            '左上角极光',
-            '高对比度时关闭',
-            AppIcons.sun,
-            p.aurora,
-            (v, value) => v.copyWith(aurora: value),
-          ),
-          choice(
-            '背景主题',
-            p.aurora ? activeBackdrop.label : '关闭柔光背景时停用',
-            AppIcons.palette,
-            () async {
-              final selected = await showDialog<BackdropTheme>(
-                context: context,
-                builder: (context) => SimpleDialog(
-                  title: const Text('背景主题'),
-                  children: [
-                    for (final theme in BackdropTheme.values.where(
-                      (theme) => theme.supportsBrightness(dark),
-                    ))
-                      ListTile(
-                        leading: _BackdropThemeSwatch(theme: theme, dark: dark),
-                        title: Text(theme.label),
-                        subtitle: Text(theme.description),
-                        selected: theme == activeBackdrop,
-                        trailing: theme == activeBackdrop
-                            ? const AppIcon(AppIcons.check)
-                            : null,
-                        onTap: () => Navigator.pop(context, theme),
-                      ),
-                  ],
-                ),
-              );
-              if (selected != null && context.mounted) {
-                await save(
-                  context,
-                  ref,
-                  (v) => dark
-                      ? v.copyWith(darkBackdropTheme: selected)
-                      : v.copyWith(lightBackdropTheme: selected),
-                );
-              }
-            },
-            key: const ValueKey('appearance-backdrop-theme'),
-            enabled: p.aurora,
-          ),
-          toggle(
-            '宣纸微纹理',
-            null,
-            AppIcons.wallpaper,
-            p.paperTexture,
-            (v, value) => v.copyWith(paperTexture: value),
-          ),
-          choice(
-            '课程卡片着色',
-            p.softCards ? '柔和全底' : '极简色条',
-            AppIcons.palette,
-            () async {
-              final value = await choose(context, '课程卡片着色', {
-                false: '极简色条',
-                true: '柔和全底',
-              }, p.softCards);
-              if (value != null && context.mounted) {
-                await save(context, ref, (v) => v.copyWith(softCards: value));
-              }
-            },
-          ),
-          toggle(
-            '显示周末列',
-            '仅影响周视图',
-            AppIcons.calendarWeek,
-            p.showWeekend,
-            (v, value) => v.copyWith(showWeekend: value),
-          ),
-          toggle(
-            '在线一言',
-            '需要联网，失败时显示本地语录',
-            AppIcons.refresh,
-            p.onlineQuotes,
-            (v, value) => v.copyWith(onlineQuotes: value),
-          ),
-        ]),
-        settingsGroup([
-          toggle(
-            '模糊',
-            '顶栏与底栏',
-            AppIcons.blur,
-            p.blur,
-            (v, value) => v.copyWith(blur: value),
-          ),
-          toggle(
-            '悬浮底栏',
-            null,
-            AppIcons.dock,
-            p.floating,
-            (v, value) => v.copyWith(floating: value),
-          ),
-          toggle(
-            '液态玻璃',
-            '需要开启模糊与悬浮底栏',
-            AppIcons.droplet,
-            p.glass,
-            (v, value) => v.copyWith(glass: value),
-            enabled: p.floating && p.blur,
-          ),
-        ]),
-        settingsGroup([
-          toggle(
-            '预测性返回动画',
-            'Android 14 及以上',
-            AppIcons.swipe,
-            p.predictiveBack,
-            (v, value) => v.copyWith(predictiveBack: value),
-            enabled: (info?.sdk ?? 0) >= 34,
-          ),
-          toggle(
-            '横移返回手势',
-            '从子页面左边缘右滑',
-            AppIcons.swipe,
-            p.swipeBack,
-            (v, value) => v.copyWith(swipeBack: value),
-          ),
-          toggle(
-            '页面切换手势',
-            '横滑切换底栏页面',
-            AppIcons.swapHorizontal,
-            p.swipePages,
-            (v, value) => v.copyWith(swipePages: value),
-          ),
-          const _ScaleSetting(),
-        ]),
       ],
+      // Keep all three anchors mounted even when far outside the viewport.
+      fillChild: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Center(child: ThemePhonePreview()),
+          const SizedBox(height: AppSpace.sm),
+          Center(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (mode, label) in [
+                  (ThemeMode.system, '跟随系统'),
+                  (ThemeMode.light, '浅色'),
+                  (ThemeMode.dark, '深色'),
+                ])
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: p.mode == mode,
+                    onSelected: ready
+                        ? (_) =>
+                              save(context, ref, (v) => v.copyWith(mode: mode))
+                        : null,
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (state.hasError) ...[
+            const Text('外观设置暂时无法读取，原文件已保留。'),
+            TextButton(
+              onPressed: () => ref.invalidate(appearanceProvider),
+              child: const Text('重新读取'),
+            ),
+          ],
+          _heading('课表显示'),
+          settingsGroup([
+            choice(
+              '课程卡片着色',
+              p.softCards ? '柔和全底' : '极简色条',
+              AppIcons.palette,
+              () async {
+                final value = await choose(context, '课程卡片着色', {
+                  false: '极简色条',
+                  true: '柔和全底',
+                }, p.softCards);
+                if (value != null && context.mounted) {
+                  await save(context, ref, (v) => v.copyWith(softCards: value));
+                }
+              },
+            ),
+            toggle(
+              '显示周末列',
+              '仅影响周视图',
+              AppIcons.calendarWeek,
+              p.showWeekend,
+              (v, value) => v.copyWith(showWeekend: value),
+            ),
+            toggle(
+              '在线一言',
+              '需联网 · 离线用本地语录',
+              AppIcons.refresh,
+              p.onlineQuotes,
+              (v, value) => v.copyWith(onlineQuotes: value),
+            ),
+          ]),
+          _heading(
+            '主题与背景',
+            action: const AppInfoDisclosure(
+              label: '主题配色说明',
+              content: '配色使用 Material 3。系统支持动态取色时，开启后将跟随壁纸提取强调色（Monet）。',
+            ),
+          ),
+          settingsGroup([
+            toggle(
+              '壁纸取色',
+              info?.systemAccent != null ? '跟随系统壁纸' : '设备不支持 · 手动选色',
+              AppIcons.wallpaper,
+              p.monet,
+              (v, value) => v.copyWith(monet: value),
+              enabled: info?.systemAccent != null,
+            ),
+            choice(
+              '强调色',
+              p.monet && info?.systemAccent != null
+                  ? '跟随系统壁纸'
+                  : accentChoices[p.accent] ?? '自定义',
+              AppIcons.pipette,
+              () async {
+                final color = await choose(
+                  context,
+                  '强调色',
+                  accentChoices,
+                  p.accent,
+                );
+                if (color != null && context.mounted) {
+                  await save(context, ref, (v) => v.copyWith(accent: color));
+                }
+              },
+              enabled: !p.monet || info?.systemAccent == null,
+            ),
+            choice(
+              '色彩风格',
+              variantChoices[p.variant] ?? p.variant.name,
+              AppIcons.palette,
+              () async {
+                final variant = await choose(
+                  context,
+                  '色彩风格',
+                  variantChoices,
+                  p.variant,
+                );
+                if (variant != null && context.mounted) {
+                  await save(context, ref, (v) => v.copyWith(variant: variant));
+                }
+              },
+            ),
+            choice(
+              '色彩对比度',
+              p.contrast == 0
+                  ? '标准'
+                  : p.contrast == .5
+                  ? '中对比度'
+                  : '高对比度',
+              AppIcons.contrast,
+              () async {
+                final value = await choose(context, '色彩对比度', {
+                  0.0: '标准',
+                  .5: '中对比度',
+                  1.0: '高对比度',
+                }, p.contrast);
+                if (value != null && context.mounted) {
+                  await save(context, ref, (v) => v.copyWith(contrast: value));
+                }
+              },
+            ),
+          ]),
+          settingsGroup([
+            toggle(
+              '左上角极光',
+              '高对比度时关闭',
+              AppIcons.sun,
+              p.aurora,
+              (v, value) => v.copyWith(aurora: value),
+            ),
+            choice(
+              '背景主题',
+              p.aurora ? activeBackdrop.label : '关闭柔光背景时停用',
+              AppIcons.palette,
+              () async {
+                final selected = await showDialog<BackdropTheme>(
+                  context: context,
+                  builder: (context) => SimpleDialog(
+                    title: const Text('背景主题'),
+                    children: [
+                      for (final theme in BackdropTheme.values.where(
+                        (theme) => theme.supportsBrightness(dark),
+                      ))
+                        ListTile(
+                          leading: _BackdropThemeSwatch(
+                            theme: theme,
+                            dark: dark,
+                          ),
+                          title: Text(theme.label),
+                          subtitle: Text(theme.description),
+                          selected: theme == activeBackdrop,
+                          trailing: theme == activeBackdrop
+                              ? const AppIcon(AppIcons.check)
+                              : null,
+                          onTap: () => Navigator.pop(context, theme),
+                        ),
+                    ],
+                  ),
+                );
+                if (selected != null && context.mounted) {
+                  await save(
+                    context,
+                    ref,
+                    (v) => dark
+                        ? v.copyWith(darkBackdropTheme: selected)
+                        : v.copyWith(lightBackdropTheme: selected),
+                  );
+                }
+              },
+              key: const ValueKey('appearance-backdrop-theme'),
+              enabled: p.aurora,
+            ),
+            const _ScaleSetting(),
+            toggle(
+              '宣纸微纹理',
+              null,
+              AppIcons.wallpaper,
+              p.paperTexture,
+              (v, value) => v.copyWith(paperTexture: value),
+            ),
+          ]),
+          _heading('底栏与手势'),
+          settingsGroup([
+            toggle(
+              '模糊',
+              '顶栏与底栏',
+              AppIcons.blur,
+              p.blur,
+              (v, value) => v.copyWith(blur: value),
+            ),
+            toggle(
+              '悬浮底栏',
+              null,
+              AppIcons.dock,
+              p.floating,
+              (v, value) => v.copyWith(floating: value),
+            ),
+            toggle(
+              '液态玻璃',
+              '需要开启模糊与悬浮底栏',
+              AppIcons.droplet,
+              p.glass,
+              (v, value) => v.copyWith(glass: value),
+              enabled: p.floating && p.blur,
+            ),
+          ]),
+          settingsGroup([
+            toggle(
+              '预测性返回动画',
+              'Android 14 及以上',
+              AppIcons.swipe,
+              p.predictiveBack,
+              (v, value) => v.copyWith(predictiveBack: value),
+              enabled: (info?.sdk ?? 0) >= 34,
+            ),
+            toggle(
+              '横移返回手势',
+              '从子页面左边缘右滑',
+              AppIcons.swipe,
+              p.swipeBack,
+              (v, value) => v.copyWith(swipeBack: value),
+            ),
+            toggle(
+              '页面切换手势',
+              '横滑切换底栏页面',
+              AppIcons.swapHorizontal,
+              p.swipePages,
+              (v, value) => v.copyWith(swipePages: value),
+            ),
+          ]),
+        ],
+      ),
     );
   }
 }
@@ -396,7 +483,7 @@ class _ScaleSettingState extends ConsumerState<_ScaleSetting> {
             semanticFormatterCallback: (v) => '${(v * 100).round()}%',
             onChanged: (v) => setState(() => draft = v),
             onChangeEnd: (v) async {
-              await const AppearancePage().save(
+              await _AppearancePageState.save(
                 context,
                 ref,
                 (previous) => previous.copyWith(scale: v),
@@ -407,7 +494,7 @@ class _ScaleSettingState extends ConsumerState<_ScaleSetting> {
         ),
         if (p.scale != 1)
           TextButton(
-            onPressed: () => const AppearancePage().save(
+            onPressed: () => _AppearancePageState.save(
               context,
               ref,
               (v) => v.copyWith(scale: 1),

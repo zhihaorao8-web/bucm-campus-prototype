@@ -1,57 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../design/app_tokens.dart';
-import '../common/app_icons.dart';
 
 typedef LibraryTimeSlotSelection = ({
   TimeOfDay start,
   TimeOfDay end,
   bool selectSeat,
 });
-
-class LibrarySheetHeader extends StatelessWidget {
-  const LibrarySheetHeader({
-    super.key,
-    required this.title,
-    required this.closeTooltip,
-    required this.onClose,
-  });
-
-  final String title, closeTooltip;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Center(
-          child: Container(
-            width: 36,
-            height: 4,
-            decoration: BoxDecoration(
-              color: colors.outlineVariant,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpace.sm),
-        Row(
-          children: [
-            Expanded(child: Text(title, style: theme.textTheme.titleLarge)),
-            IconButton(
-              tooltip: closeTooltip,
-              icon: const AppIcon(AppIcons.close),
-              onPressed: onClose,
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
 
 class LibraryResponsiveSheetActions extends StatelessWidget {
   const LibraryResponsiveSheetActions({
