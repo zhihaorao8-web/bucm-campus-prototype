@@ -36,6 +36,7 @@ class _ScheduleSearchPageState extends ConsumerState<ScheduleSearchPage> {
     String? selectedTerm,
     String? term,
     List<Course> courses,
+    Set<String> disambiguateNames,
   })?
   _termCache;
   ({
@@ -56,19 +57,28 @@ class _ScheduleSearchPageState extends ConsumerState<ScheduleSearchPage> {
     super.dispose();
   }
 
-  (String?, List<Course>) _semesterCourses(ScheduleData data) {
+  (String?, List<Course>, Set<String>) _semesterCourses(ScheduleData data) {
     final selectedTerm = widget.semester;
     final cached = _termCache;
     if (cached != null &&
         identical(data.courses, cached.source) &&
         selectedTerm == cached.selectedTerm) {
-      return (cached.term, cached.courses);
+      return (cached.term, cached.courses, cached.disambiguateNames);
     }
     final term = selectedTerm ?? data.semesters.firstOrNull;
     final courses = data.courses
         .where((course) => course.semester == term)
         .toList(growable: false);
+    final teachers = <String, String>{};
+    final disambiguateNames = <String>{};
+    for (final course in courses) {
+      final teacher = course.teacher.trim();
+      if (teachers.putIfAbsent(course.name, () => teacher) != teacher) {
+        disambiguateNames.add(course.name);
+      }
+    }
     _termCache = (
+      disambiguateNames: disambiguateNames,
       source: data.courses,
       selectedTerm: selectedTerm,
       term: term,
@@ -76,7 +86,7 @@ class _ScheduleSearchPageState extends ConsumerState<ScheduleSearchPage> {
     );
     _matchCache = null;
     _dayOccurrencesCache.clear();
-    return (term, courses);
+    return (term, courses, disambiguateNames);
   }
 
   List<MapEntry<DateTime, List<Occurrence>>> _matches(
@@ -164,7 +174,7 @@ class _ScheduleSearchPageState extends ConsumerState<ScheduleSearchPage> {
   }
 
   Widget _body(ScheduleData data) {
-    final (semester, courses) = _semesterCourses(data);
+    final (semester, courses, disambiguateNames) = _semesterCourses(data);
     if (semester == null || courses.isEmpty) return _emptySchedule();
 
     final now = ref.read(schoolTimeSourceProvider)();
@@ -205,11 +215,7 @@ class _ScheduleSearchPageState extends ConsumerState<ScheduleSearchPage> {
             sliver: SliverToBoxAdapter(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('未找到匹配的课程', style: theme.textTheme.titleLarge),
-                  const SizedBox(height: AppSpace.sm),
-                  const Text('试试更短的课名'),
-                ],
+                children: [Text('未找到匹配的课程', style: theme.textTheme.titleLarge)],
               ),
             ),
           ),
@@ -247,6 +253,7 @@ class _ScheduleSearchPageState extends ConsumerState<ScheduleSearchPage> {
                       _occurrencesOn(courses, date),
                       now: now,
                       showRecordingBadges: !data.isDemo,
+                      disambiguateNames: disambiguateNames,
                       matchingCourses: matchingEvents
                           .map((event) => event.course)
                           .toSet(),
@@ -275,7 +282,7 @@ class _ScheduleSearchPageState extends ConsumerState<ScheduleSearchPage> {
       textInputAction: TextInputAction.search,
       onChanged: (_) => _queryChanged(),
       decoration: InputDecoration(
-        hintText: '输入课程名',
+        hintText: '输入部分课名',
         filled: true,
         fillColor: colors.surfaceContainerLow,
         enabledBorder: border,

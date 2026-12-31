@@ -7,6 +7,8 @@ import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/library_seat_reader.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
+import 'package:campus_schedule/ui/shell/school_clock.dart';
+import 'package:campus_schedule/ui/common/app_info_disclosure.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/shell/glass_navigation.dart';
 import 'support/sample_course.dart';
@@ -25,8 +27,10 @@ Widget app(
   LibrarySeatReader? libraryReader,
   PinnedDockFeature pinnedDockFeature = PinnedDockFeature.none,
   MemoryAppearanceRepository? appearanceRepository,
+  DateTime? now,
 }) => ProviderScope(
   overrides: [
+    if (now != null) schoolTimeSourceProvider.overrideWithValue(() => now),
     ambientMotionEnabledProvider.overrideWithValue(false),
     repositoryProvider.overrideWithValue(repo),
     appearanceRepositoryProvider.overrideWithValue(
@@ -65,6 +69,86 @@ Widget app(
 );
 
 void main() {
+  testWidgets('Today switches the active term through the week chip', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 880);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      app(
+        MemoryRepository(
+          ScheduleData(
+            courses: [
+              sample(name: '合成甲课'),
+              sample(id: 'second', name: '合成乙课', term: '2025-2026-2'),
+            ],
+          ),
+        ),
+        now: DateTime(2026, 9, 7, 9),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final focus = find.byKey(const ValueKey('today-focus'));
+    final chip = find.byKey(const ValueKey('today-select-term'));
+    expect(tester.getSize(chip).height, greaterThanOrEqualTo(48));
+    expect(
+      find.descendant(of: focus, matching: find.text('合成甲课')),
+      findsOneWidget,
+    );
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2025-2026-2 学期').hitTestable());
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: focus, matching: find.text('合成乙课')),
+      findsOneWidget,
+    );
+    expect(find.text('合成甲课'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final pinned in [PinnedDockFeature.none, PinnedDockFeature.library]) {
+    testWidgets(
+      '320dp demo shows the next day, time, entire name and location before scrolling ($pinned)',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 720);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          app(
+            MemoryRepository(const ScheduleData()),
+            scale: 1.5,
+            pinnedDockFeature: pinned,
+            now: DateTime(2026, 9, 8, 20, 30),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final preview = find.text('先体验合成示例');
+        await tester.ensureVisible(preview);
+        await tester.pumpAndSettle();
+        await tester.tap(preview);
+        await tester.pumpAndSettle();
+        final focus = find.byKey(const ValueKey('today-focus'));
+        expect(Scrollable.of(tester.element(focus)).position.pixels, 0);
+        final top = tester
+            .getRect(find.byKey(const ValueKey('topbar-0')))
+            .bottom;
+        final bottom = tester.getRect(find.byType(GlassNavigation)).top;
+        for (final label in ['明天 · 9月9日', '10:30', '示例课程：阅读讨论', '示例研讨室']) {
+          final field = find.descendant(of: focus, matching: find.text(label));
+          final rect = tester.getRect(field);
+          expect(rect.top, greaterThanOrEqualTo(top), reason: label);
+          expect(rect.bottom, lessThanOrEqualTo(bottom), reason: label);
+          expect(tester.widget<Text>(field).maxLines, isNull);
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
   testWidgets(
     'switching tabs preserves each page position without transferring scroll offset',
     (tester) async {
@@ -218,9 +302,21 @@ void main() {
         await tester.pumpWidget(app(repo, dark: dark));
         await tester.pumpAndSettle();
         expect(find.text('从学校导入课表'), findsOneWidget);
+        expect(find.text('默认不保存密码'), findsOneWidget);
+        expect(find.textContaining('本机加密保存'), findsNothing);
+        await tester.tap(find.byType(AppInfoDisclosure));
+        await tester.pumpAndSettle();
+        expect(find.text('密码保存说明'), findsOneWidget);
+        expect(
+          find.textContaining('仅在本人勾选、完成学校全部验证并匹配本次服务回跳后，才在本机加密保存一组账号密码'),
+          findsOneWidget,
+        );
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.textContaining('应用不保存你的密码'), findsNothing);
         await tester.tap(find.text('先体验合成示例'));
         await tester.pumpAndSettle();
-        expect(find.textContaining('合成示例，仅用于体验'), findsOneWidget);
+        expect(find.textContaining('合成示例 · 非本人课表'), findsOneWidget);
         expect(repo.value.courses, isEmpty);
         await tester.tap(find.text('课表').last);
         await tester.pumpAndSettle();

@@ -1,3 +1,4 @@
+import '../../design/app_shape.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/appearance_controller.dart';
@@ -71,15 +72,16 @@ class AppActionButton extends StatelessWidget {
     required this.icon,
     required this.onPressed,
     this.outlined = false,
+    this.destructive = false,
     this.prominent = false,
     this.expand = false,
     this.horizontalInset,
     this.iconSize = AppControl.icon,
-  }) : assert(!(outlined && prominent));
+  }) : assert(!((outlined || destructive) && prominent));
   final String label;
   final AppIconData icon;
   final VoidCallback? onPressed;
-  final bool outlined;
+  final bool outlined, destructive;
   final bool prominent;
   final bool expand;
   final double? horizontalInset;
@@ -90,24 +92,29 @@ class AppActionButton extends StatelessWidget {
     final padding = EdgeInsets.symmetric(
       horizontal:
           horizontalInset ??
-          (outlined ? AppControl.secondaryInset : AppControl.inset),
+          (outlined || destructive
+              ? AppControl.secondaryInset
+              : AppControl.inset),
       vertical: AppControl.verticalInset,
     );
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(AppControl.radius),
-    );
+    final shape = AppShape.rounded(AppControl.radius);
     final minimum = Size(
       expand ? double.infinity : AppLayout.minTap,
       AppLayout.minTap,
     );
     final colors = Theme.of(context).colorScheme;
-    if (outlined) {
+    if (outlined || destructive) {
       return OutlinedButton.icon(
         style: OutlinedButton.styleFrom(
           minimumSize: minimum,
           padding: padding,
           shape: shape,
-          side: BorderSide(color: colors.outlineVariant.withValues(alpha: .8)),
+          foregroundColor: destructive ? colors.error : null,
+          side: BorderSide(
+            color: destructive
+                ? colors.error
+                : colors.outlineVariant.withValues(alpha: .8),
+          ),
         ),
         onPressed: onPressed,
         icon: AppIcon(icon, size: iconSize),

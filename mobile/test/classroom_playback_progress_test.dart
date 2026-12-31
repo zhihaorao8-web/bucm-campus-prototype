@@ -638,7 +638,7 @@ void main() {
       final secondTarget = await swipeTarget();
       expect(secondTarget - firstTarget, 50000);
 
-      await tester.tap(find.text('横屏'));
+      await tester.tap(find.text('全屏'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('切换画面'));
       await tester.pumpAndSettle();

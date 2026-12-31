@@ -11,6 +11,7 @@ import '../../domain/schedule.dart';
 import '../../domain/update/update_manifest.dart';
 import 'app_controls.dart';
 import 'app_icons.dart';
+import 'app_info_disclosure.dart';
 import 'app_theme.dart';
 import 'course_surface.dart';
 import 'visual_policy.dart';
@@ -581,44 +582,51 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
               expand: true,
               onPressed: canAct ? _deferLater : null,
             );
-            final skipOrRestore = update.skipped && matchesManifest
-                ? AppActionButton(
-                    key: const ValueKey('update-sheet-restore'),
-                    label: '恢复此版本提醒',
-                    icon: AppIcons.refresh,
-                    expand: true,
-                    onPressed: canAct ? () => _restoreVersion(manifest) : null,
-                  )
-                : AppActionButton(
-                    key: const ValueKey('update-sheet-skip'),
-                    label: '跳过此版本',
-                    icon: AppIcons.close,
-                    outlined: true,
-                    expand: true,
-                    onPressed: canAct ? () => _skipVersion(manifest) : null,
-                  );
+            final restore = update.skipped && matchesManifest;
+            final secondaryStyle = TextButton.styleFrom(
+              minimumSize: const Size(AppLayout.minTap, AppLayout.minTap),
+              foregroundColor: helperColor,
+            );
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                AppActionButton(
-                  key: const ValueKey('update-sheet-start-download'),
-                  label: '下载更新',
-                  icon: AppIcons.download,
-                  prominent: true,
-                  expand: true,
-                  onPressed: canStart ? _startDownload : null,
+                buildPair(
+                  AppActionButton(
+                    key: const ValueKey('update-sheet-start-download'),
+                    label: '下载更新',
+                    icon: AppIcons.download,
+                    prominent: true,
+                    expand: true,
+                    onPressed: canStart ? _startDownload : null,
+                  ),
+                  laterButton,
+                  stackSecondary,
                 ),
-                const SizedBox(height: AppSpace.sm),
-                AppActionButton(
-                  key: const ValueKey('update-sheet-download'),
-                  label: '前往浏览器下载',
-                  icon: AppIcons.globe,
-                  expand: true,
-                  onPressed: canAct ? _openRelease : null,
+                const SizedBox(height: AppSpace.xs),
+                Wrap(
+                  alignment: WrapAlignment.spaceEvenly,
+                  children: [
+                    TextButton(
+                      key: const ValueKey('update-sheet-download'),
+                      style: secondaryStyle,
+                      onPressed: canAct ? _openRelease : null,
+                      child: const Text('浏览器下载'),
+                    ),
+                    TextButton(
+                      key: ValueKey(
+                        restore ? 'update-sheet-restore' : 'update-sheet-skip',
+                      ),
+                      style: secondaryStyle,
+                      onPressed: !canAct
+                          ? null
+                          : restore
+                          ? () => _restoreVersion(manifest)
+                          : () => _skipVersion(manifest),
+                      child: Text(restore ? '恢复此版本提醒' : '跳过此版本'),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: AppSpace.sm),
-                buildPair(laterButton, skipOrRestore, stackSecondary),
               ],
             );
           case DownloadPhase.downloading:
@@ -840,7 +848,7 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
         _NoticeStrip(
           key: const ValueKey('update-sheet-debug-notice'),
           icon: AppIcons.info,
-          text: '调试构建提醒：当前为调试包，仅接收同类型调试更新，与正式发布包相互独立。',
+          text: '调试包 · 仅适用调试版更新',
           background: colors.secondaryContainer,
           foreground: colors.onSecondaryContainer,
           highContrast: policy.highContrast,
@@ -956,14 +964,6 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
                 ],
               ),
       ),
-      const SizedBox(height: AppSpace.md),
-      Text(
-        '支持应用内下载、校验并经本人确认后交由 Android 系统安装器升级，也可通过系统浏览器打开官方发布页下载。',
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: helperColor,
-          height: 1.45,
-        ),
-      ),
       if (_inlineError case final error?) ...[
         const SizedBox(height: AppSpace.md),
         _NoticeStrip(
@@ -1040,6 +1040,12 @@ class _AppUpdateSheetState extends ConsumerState<_AppUpdateSheet> {
                     ),
                   ),
                   const SizedBox(width: AppSpace.sm),
+                  const AppInfoDisclosure(
+                    key: ValueKey('update-sheet-install-info'),
+                    label: '安装说明',
+                    content:
+                        '安装包校验通过后，经本人确认再交由 Android 系统安装器升级。也可通过浏览器从官方发布页下载。',
+                  ),
                   IconButton(
                     key: const ValueKey('update-sheet-close'),
                     tooltip: '关闭',

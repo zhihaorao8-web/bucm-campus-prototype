@@ -80,6 +80,7 @@ class ClassroomWebViewShell extends StatelessWidget {
     this.courseCenterOnly = false,
     required this.webBack,
     required this.retryCurrent,
+    this.retryLabel = '继续导入',
     required this.closeWeb,
     required this.connect,
     required this.onWebViewCreated,
@@ -106,6 +107,7 @@ class ClassroomWebViewShell extends StatelessWidget {
   final bool courseCenterOnly;
   final VoidCallback webBack;
   final VoidCallback retryCurrent;
+  final String retryLabel;
   final VoidCallback closeWeb;
   final ValueChanged<ClassroomAccess> connect;
   final Future<void> Function(ClassroomSchoolTab, InAppWebViewController)
@@ -160,7 +162,7 @@ class ClassroomWebViewShell extends StatelessWidget {
           ),
         if (!courseCenterOnly)
           IconButton(
-            tooltip: '继续导入',
+            tooltip: retryLabel,
             onPressed:
                 busy || tabs[active].purpose == ClassroomTabPurpose.playback
                 ? null
@@ -191,7 +193,7 @@ class ClassroomWebViewShell extends StatelessWidget {
             TextButton.icon(
               onPressed: retryCurrent,
               icon: const AppIcon(AppIcons.refresh),
-              label: const Text('继续导入'),
+              label: Text(retryLabel),
             ),
           Expanded(
             child: Stack(

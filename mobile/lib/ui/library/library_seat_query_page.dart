@@ -105,6 +105,11 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
   Alignment _activeZoneAnchor = Alignment.center;
   TimeOfDay? _start, _end;
   String? _selected;
+  final _capsuleKey = GlobalKey();
+  double _capsuleHeight = 0;
+  final _localScroll = ScrollController();
+  ScrollController get _seatScroll =>
+      widget.embedded ? widget.scrollController ?? _localScroll : _localScroll;
   String _searchQuery = '';
   int _bookingPage = 1, _gridSegment = -1;
   LibrarySeatStatus? _statusFilter;
@@ -250,6 +255,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
     widget.tabController?._detach(_tabRefreshCallback);
     _stopSessionListener();
     _searchController.dispose();
+    _localScroll.dispose();
     _queries.dispose();
     super.dispose();
   }
@@ -957,18 +963,9 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
           lines.add('提前预约范围：$latestText${formatLibraryDuration(earliest)}');
         }
       }
-      final cancel = rule.cancelMinutes;
-      if (cancel != null && cancel > 0) {
-        lines.add(
-          '签到提示：预约生效后 ${formatLibraryDuration(cancel)} 内未签到即视作违约 1 次，预约不再保留',
-        );
-      }
       if (rule.limitLabels.isNotEmpty) {
         lines.add('规则限制：${rule.limitLabels.join('、')}');
       }
-    }
-    if (lines.isEmpty) {
-      lines.add('适用规则：以学校平台实时校验为准');
     }
     return lines;
   }
@@ -1031,6 +1028,27 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
     );
     if (!mounted || outcome == null) return;
     setState(() => _selected = null);
+
+    if ((outcome.kind == LibrarySubmissionKind.uncertain ||
+            outcome.kind == LibrarySubmissionKind.submittedUnverified) &&
+        widget.active &&
+        !_showBookings &&
+        _seatScroll.hasClients) {
+      _seatScroll.jumpTo(_seatScroll.position.minScrollExtent);
+    }
+  }
+
+  // Measure the rendered switcher, including wrapped text and the outgoing
+  // capsule. Layout notifications must not rebuild the list during layout.
+  bool _onCapsuleResize(SizeChangedLayoutNotification notification) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final height = _capsuleKey.currentContext?.size?.height;
+      if (height != null && height != _capsuleHeight) {
+        setState(() => _capsuleHeight = height);
+      }
+    });
+    return false;
   }
 
   @override
@@ -1277,10 +1295,10 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
         _level == LibrarySelectionLevel.areaSeats &&
         selectedSeat != null &&
         hasValidRange;
-    final extraCapsuleSpace = showCapsule ? 108.0 : 0.0;
-    final bottomInset =
-        (widget.embedded ? insets.bottom + AppSpace.xxl : AppSpace.xxl) +
-        extraCapsuleSpace;
+    final capsuleBottom = widget.embedded ? insets.bottom : AppSpace.md;
+    final bottomInset = showCapsule
+        ? capsuleBottom + _capsuleHeight + AppSpace.sm
+        : (widget.embedded ? insets.bottom : 0.0) + AppSpace.xxl;
     final hasBottomList = _showBookings && bookingWidgets.isNotEmpty;
 
     Widget buildGridSection() => Column(
@@ -1388,12 +1406,10 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
                 date: _date,
                 activeZoneSlot: _activeZoneSlot,
                 busy: _busy,
-                area: _area,
                 statusFilter: _statusFilter,
                 selectSeatDate: _selectSeatDate,
                 onMapChanged: (value) => setState(() => _mapView = value),
                 backToFloorMap: _backToFloorMap,
-                chooseArea: _chooseArea,
                 chooseDate: _chooseDate,
                 chooseTimeSlot: _chooseTimeSlot,
                 toggleStatusFilter: _toggleStatusFilter,
@@ -1451,7 +1467,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
           : PageStorageKey(
               _showBookings ? 'library_bookings' : 'library_seats',
             ),
-      controller: widget.embedded ? widget.scrollController : null,
+      controller: _seatScroll,
       slivers: [
         if (widget.embedded)
           PinnedHeaderSliver(child: SizedBox(height: insets.top)),
@@ -1660,11 +1676,17 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
                     level: _level,
                     floorName: currentFloorGroup?.floor ?? _selectedFloor,
                     areaName: _area?.name,
+                    onChooseArea: switch (_queries.areas) {
+                      final areas? when areas.isNotEmpty => () => _chooseArea(
+                        areas,
+                      ),
+                      _ => null,
+                    },
                     busy: _busy,
                     onSelectFloors: _backToFloors,
                     onSelectFloorMap: _backToFloorMap,
                   ),
-                  const SizedBox(height: AppSpace.md),
+                  const SizedBox(height: AppSpace.sm),
                 ],
                 LibrarySpatialLevelTransition(
                   level: _level.index,
@@ -1699,59 +1721,71 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
         Positioned(
           left: AppSpace.lg + insets.left,
           right: AppSpace.lg + insets.right,
-          bottom: widget.embedded ? insets.bottom : AppSpace.md,
-          child: IgnorePointer(
-            ignoring: !showCapsule,
-            child: AnimatedSwitcher(
-              duration: reduced ? Duration.zero : AppMotion.contentEnter,
-              reverseDuration: reduced ? Duration.zero : AppMotion.contentExit,
-              switchInCurve: AppMotion.navigationCurve,
-              switchOutCurve: AppMotion.navigationCurve,
-              layoutBuilder: (currentChild, previousChildren) => Stack(
-                alignment: Alignment.bottomCenter,
-                children: [
-                  for (final prev in previousChildren)
-                    ExcludeSemantics(
-                      child: ExcludeFocus(child: IgnorePointer(child: prev)),
-                    ),
-                  ?currentChild,
-                ],
-              ),
-              transitionBuilder: (child, animation) => reduced
-                  ? child
-                  : FadeTransition(
-                      opacity: animation,
-                      child: BackdropSuspensionAnimation(
-                        animation: animation,
-                        child: SlideTransition(
-                          position: Tween<Offset>(
-                            begin: const Offset(0, 0.14),
-                            end: Offset.zero,
-                          ).animate(animation),
-                          child: ScaleTransition(
-                            scale: Tween<double>(
-                              begin: 0.95,
-                              end: 1.0,
-                            ).animate(animation),
-                            alignment: Alignment.bottomCenter,
-                            child: child,
+          bottom: capsuleBottom,
+          child: NotificationListener<SizeChangedLayoutNotification>(
+            onNotification: _onCapsuleResize,
+            child: SizeChangedLayoutNotifier(
+              key: _capsuleKey,
+              child: IgnorePointer(
+                ignoring: !showCapsule,
+                child: AnimatedSwitcher(
+                  duration: reduced ? Duration.zero : AppMotion.contentEnter,
+                  reverseDuration: reduced
+                      ? Duration.zero
+                      : AppMotion.contentExit,
+                  switchInCurve: AppMotion.navigationCurve,
+                  switchOutCurve: AppMotion.navigationCurve,
+                  layoutBuilder: (currentChild, previousChildren) => Stack(
+                    alignment: Alignment.bottomCenter,
+                    children: [
+                      for (final prev in previousChildren)
+                        ExcludeSemantics(
+                          child: ExcludeFocus(
+                            child: IgnorePointer(child: prev),
                           ),
                         ),
-                      ),
-                    ),
-              child: showCapsule
-                  ? LibrarySelectedSeatCapsule(
-                      seat: selectedSeat,
-                      start: start,
-                      end: end,
-                      area: _area,
-                      date: _date,
-                      busy: _busy,
-                      clear: () => setState(() => _selected = null),
-                      confirm: () =>
-                          _confirmReservation(selectedSeat, start, end),
-                    )
-                  : const SizedBox.shrink(key: ValueKey('library-no-capsule')),
+                      ?currentChild,
+                    ],
+                  ),
+                  transitionBuilder: (child, animation) => reduced
+                      ? child
+                      : FadeTransition(
+                          opacity: animation,
+                          child: BackdropSuspensionAnimation(
+                            animation: animation,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: const Offset(0, 0.14),
+                                end: Offset.zero,
+                              ).animate(animation),
+                              child: ScaleTransition(
+                                scale: Tween<double>(
+                                  begin: 0.95,
+                                  end: 1.0,
+                                ).animate(animation),
+                                alignment: Alignment.bottomCenter,
+                                child: child,
+                              ),
+                            ),
+                          ),
+                        ),
+                  child: showCapsule
+                      ? LibrarySelectedSeatCapsule(
+                          seat: selectedSeat,
+                          start: start,
+                          end: end,
+                          area: _area,
+                          date: _date,
+                          busy: _busy,
+                          clear: () => setState(() => _selected = null),
+                          confirm: () =>
+                              _confirmReservation(selectedSeat, start, end),
+                        )
+                      : const SizedBox.shrink(
+                          key: ValueKey('library-no-capsule'),
+                        ),
+                ),
+              ),
             ),
           ),
         ),

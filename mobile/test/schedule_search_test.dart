@@ -133,6 +133,8 @@ void main() {
     await _search(tester, '结构');
     final searchCards = tester.widgetList<CourseRow>(_searchCards).toList();
     expect(searchCards.map(cardDetails), dayCards.map(cardDetails));
+    expect(find.text('示例教师甲'), findsNWidgets(2));
+    expect(find.text('示例教师乙'), findsOneWidget);
 
     final lastCard = find.byWidget(searchCards.last);
     await tester.ensureVisible(lastCard);
@@ -147,6 +149,9 @@ void main() {
     expect(details.course.id, 'same-name');
     expect(details.course.teacher, '示例教师乙');
     expect(details.date, DateTime(2026, 9, 12));
+    expect(find.text('13:30–15:00'), findsOneWidget);
+    expect(find.text('示例教室 202'), findsOneWidget);
+    expect(find.text('周次与课程详情'), findsOneWidget);
     Navigator.of(tester.element(detailsFinder)).pop();
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(_searchInput).controller?.text, '结构');
@@ -277,6 +282,9 @@ void main() {
       dark: true,
       scale: 2,
     );
+    final term = tester.getRect(find.byType(DropdownButton<String>));
+    final mode = tester.getRect(find.byType(ScheduleModeSwitch));
+    expect(mode.top, greaterThanOrEqualTo(term.bottom));
     await _openSearch(tester);
     await _search(tester, '结构');
     tester.view.viewInsets = const FakeViewPadding(bottom: 244);

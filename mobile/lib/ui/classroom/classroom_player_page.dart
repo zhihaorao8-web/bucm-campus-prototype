@@ -1,5 +1,6 @@
 import '../../design/app_tokens.dart';
 import '../common/app_icons.dart';
+import '../common/app_info_disclosure.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show listEquals;
@@ -1247,7 +1248,7 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
                 TextButton.icon(
                   onPressed: changingFullscreen ? null : toggleFullscreen,
                   icon: const AppIcon(AppIcons.fullscreen),
-                  label: const Text('横屏'),
+                  label: const Text('全屏'),
                   style: TextButton.styleFrom(minimumSize: const Size(64, 48)),
                 ),
               ],
@@ -1305,13 +1306,32 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
                         ),
                         controls(context),
                         Padding(
-                          padding: const EdgeInsets.all(AppSpace.lg),
-                          child: Text(
-                            player.state.live
-                                ? _hasOtherStream(player.state)
-                                      ? '单指拖动、双指缩放小窗，点按可交换主画面。退到后台将停止直播；学校观看记录尚未接入。'
-                                      : '退到后台将停止直播；学校观看记录尚未接入。'
-                                : '左右滑动主画面调整进度，松手跳转；单指拖动、双指缩放小窗，点按可交换主画面。学校观看记录尚未接入，本地播放不代表学校记录已更新。',
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpace.lg,
+                            vertical: AppSpace.sm,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  player.state.live
+                                      ? '退后台停止 · 未上报'
+                                      : '进度仅存本机，未上报',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ),
+                              AppInfoDisclosure(
+                                label: '播放帮助',
+                                content: [
+                                  if (!player.state.live) '左右滑动主画面调整进度，松手跳转。',
+                                  if (_hasOtherStream(player.state))
+                                    '单指拖动、双指缩放小窗，点按可交换主画面。',
+                                  if (player.state.live)
+                                    '点击「回到实时」返回当前直播进度，退到后台将停止直播。',
+                                  '学校观看记录尚未接入。本机进度不代表学校观看记录。',
+                                ].join('\n'),
+                              ),
+                            ],
                           ),
                         ),
                       ],

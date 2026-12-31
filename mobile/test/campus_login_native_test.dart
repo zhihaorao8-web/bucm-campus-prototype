@@ -331,7 +331,10 @@ Future<void> _submitPassword(
     );
     await tester.pump();
   }
-  await tester.tap(find.byKey(const ValueKey('campus-password-submit')));
+  final submit = find.byKey(const ValueKey('campus-password-submit'));
+  await tester.ensureVisible(submit);
+  await tester.pump();
+  await tester.tap(submit);
   await tester.pump();
 }
 
@@ -893,7 +896,10 @@ void main() {
         find.byKey(const ValueKey('campus-password-remember-checkbox')),
       );
       await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('campus-password-submit')));
+      final submit = find.byKey(const ValueKey('campus-password-submit'));
+      await tester.ensureVisible(submit);
+      await tester.pump();
+      await tester.tap(submit);
       await tester.pump();
 
       view.controller.ready = true;
@@ -1015,7 +1021,10 @@ void main() {
         find.byKey(const ValueKey('campus-password-password-field')),
         _syntheticNewPassword,
       );
-      await tester.tap(find.byKey(const ValueKey('campus-password-submit')));
+      final submit = find.byKey(const ValueKey('campus-password-submit'));
+      await tester.ensureVisible(submit);
+      await tester.pump();
+      await tester.tap(submit);
       await tester.pump();
       view.controller.ready = true;
       view.visit(_teachingReturn);
@@ -2309,10 +2318,11 @@ void main() {
     await tester.pump();
     expect(await revoked, isTrue);
     expect(submits, 0);
-    expect(
-      mocks.credentialCalls.map((call) => call.method),
-      ['teachingConsent', 'takeForRecovery', 'setTeachingConsent'],
-    );
+    expect(mocks.credentialCalls.map((call) => call.method), [
+      'teachingConsent',
+      'takeForRecovery',
+      'setTeachingConsent',
+    ]);
     expect(mocks.credentialCalls.last.arguments, {
       'enabled': false,
       'generation': 4,
@@ -5606,271 +5616,254 @@ void main() {
           allowsNextRecovery: false,
         ),
       ]) {
-    testWidgets(
-      scenario.name,
-      (tester) async {
-        final platform = _installWebPlatform();
-        final mocks = _installChannelMocks();
-        _registerLifecycleTearDown(tester);
-        final saveStarted = Completer<void>();
-        final saveGate = Completer<void>();
-        addTearDown(() async {
-          mocks.setHandler(null);
-          await CampusNativeLogin.clear();
-        });
-        addTearDown(() {
-          if (!saveGate.isCompleted) saveGate.complete();
-        });
-
+    testWidgets(scenario.name, (tester) async {
+      final platform = _installWebPlatform();
+      final mocks = _installChannelMocks();
+      _registerLifecycleTearDown(tester);
+      final saveStarted = Completer<void>();
+      final saveGate = Completer<void>();
+      addTearDown(() async {
+        mocks.setHandler(null);
         await CampusNativeLogin.clear();
-        mocks.credentialCalls.clear();
+      });
+      addTearDown(() {
+        if (!saveGate.isCompleted) saveGate.complete();
+      });
 
-        var nativeSaved = scenario.initialNativeSaved;
-        var staleThrows = 0;
-        AppLifecycleState? saveReplyLifecycle;
-        mocks.setHandler((call) async {
-          if (call.method == 'save') {
-            if (!saveStarted.isCompleted) saveStarted.complete();
-            await saveGate.future;
-            saveReplyLifecycle = WidgetsBinding.instance.lifecycleState;
-            if (scenario.marksNativeSaved) nativeSaved = true;
-            staleThrows++;
-            throw PlatformException(
-              code: 'CREDENTIAL_STALE',
-              message: '登录状态已变更',
-              details: scenario.details,
-            );
-          }
-          if (nativeSaved && call.method == 'takeForRecovery') {
-            return {
-              'account': _syntheticAccount,
-              'password': _syntheticPassword,
-              'reservation': scenario.reservation,
-            };
-          }
-          if (call.method == 'hasSaved' || call.method == 'hasReadySaved') {
-            return nativeSaved;
-          }
-          if (call.method == 'confirmRecovery' ||
-              call.method == 'releaseUnsubmitted') {
-            return true;
-          }
-          return null;
-        });
+      await CampusNativeLogin.clear();
+      mocks.credentialCalls.clear();
 
-        final changesBeforeSave = CampusNativeLogin.changes.value;
-        final outcomes = <bool>[];
-        final view = await _openPage(tester, platform, outcomes);
-        var initialSubmits = 0;
-        view.controller.executeAsync = (_, args) {
-          if (args['account'] != null) {
-            initialSubmits++;
-            return true;
-          }
-          return {'form': 'password', 'error': 'none'};
-        };
+      var nativeSaved = scenario.initialNativeSaved;
+      var staleThrows = 0;
+      AppLifecycleState? saveReplyLifecycle;
+      mocks.setHandler((call) async {
+        if (call.method == 'save') {
+          if (!saveStarted.isCompleted) saveStarted.complete();
+          await saveGate.future;
+          saveReplyLifecycle = WidgetsBinding.instance.lifecycleState;
+          if (scenario.marksNativeSaved) nativeSaved = true;
+          staleThrows++;
+          throw PlatformException(
+            code: 'CREDENTIAL_STALE',
+            message: '登录状态已变更',
+            details: scenario.details,
+          );
+        }
+        if (nativeSaved && call.method == 'takeForRecovery') {
+          return {
+            'account': _syntheticAccount,
+            'password': _syntheticPassword,
+            'reservation': scenario.reservation,
+          };
+        }
+        if (call.method == 'hasSaved' || call.method == 'hasReadySaved') {
+          return nativeSaved;
+        }
+        if (call.method == 'confirmRecovery' ||
+            call.method == 'releaseUnsubmitted') {
+          return true;
+        }
+        return null;
+      });
 
-        view.visit(_teachingCas);
-        await tester.pumpAndSettle();
-        await _submitPassword(tester, remember: true);
-        expect(initialSubmits, 1);
+      final changesBeforeSave = CampusNativeLogin.changes.value;
+      final outcomes = <bool>[];
+      final view = await _openPage(tester, platform, outcomes);
+      var initialSubmits = 0;
+      view.controller.executeAsync = (_, args) {
+        if (args['account'] != null) {
+          initialSubmits++;
+          return true;
+        }
+        return {'form': 'password', 'error': 'none'};
+      };
 
-        // Foreground service return issues native save; background before reply.
-        view.controller.ready = true;
-        view.visit(_teachingReturn);
-        await tester.pump();
-        await saveStarted.future;
+      view.visit(_teachingCas);
+      await tester.pumpAndSettle();
+      await _submitPassword(tester, remember: true);
+      expect(initialSubmits, 1);
 
-        tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.inactive,
-        );
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-        await tester.pump();
+      // Foreground service return issues native save; background before reply.
+      view.controller.ready = true;
+      view.visit(_teachingReturn);
+      await tester.pump();
+      await saveStarted.future;
 
-        saveGate.complete();
-        await tester.pump();
-        await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
 
-        // In background: simulated save threw CREDENTIAL_STALE with expected
-        // receipt, with no pop, no notice, no credential read, and no submit.
-        final saveCalls = mocks.credentialCalls
-            .where((c) => c.method == 'save')
-            .toList();
-        expect(saveCalls, hasLength(1));
-        expect(saveCalls.single.arguments, {
-          'account': _syntheticAccount,
-          'password': _syntheticPassword,
-        });
-        expect(staleThrows, 1);
-        expect(saveReplyLifecycle, AppLifecycleState.paused);
-        expect(
-          CampusNativeLogin.changes.value,
-          changesBeforeSave + scenario.expectedChangesDelta,
-        );
-        expect(outcomes, isEmpty);
-        expect(find.byType(CampusLoginPage), findsOneWidget);
+      saveGate.complete();
+      await tester.pump();
+      await tester.pump();
+
+      // In background: simulated save threw CREDENTIAL_STALE with expected
+      // receipt, with no pop, no notice, no credential read, and no submit.
+      final saveCalls = mocks.credentialCalls
+          .where((c) => c.method == 'save')
+          .toList();
+      expect(saveCalls, hasLength(1));
+      expect(saveCalls.single.arguments, {
+        'account': _syntheticAccount,
+        'password': _syntheticPassword,
+      });
+      expect(staleThrows, 1);
+      expect(saveReplyLifecycle, AppLifecycleState.paused);
+      expect(
+        CampusNativeLogin.changes.value,
+        changesBeforeSave + scenario.expectedChangesDelta,
+      );
+      expect(outcomes, isEmpty);
+      expect(find.byType(CampusLoginPage), findsOneWidget);
+      expect(find.textContaining('已登录'), findsNothing);
+      expect(find.text('已登录，未能在本机保存校园账号密码。'), findsNothing);
+      expect(find.text('已登录，校园账号密码未保存。'), findsNothing);
+      expect(find.text('已登录，暂无法确认校园账号密码是否已保存。'), findsNothing);
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
+        isEmpty,
+      );
+      expect(initialSubmits, 1);
+
+      // Resuming to foreground finishes once with the expected notice state.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(outcomes, [true]);
+      expect(find.byType(CampusLoginPage), findsNothing);
+      if (scenario.expectedResumeNotice case final notice?) {
+        expect(find.text(notice), findsOneWidget);
+        for (final other in const [
+          '已登录，未能在本机保存校园账号密码。',
+          '已登录，校园账号密码未保存。',
+          '已登录，暂无法确认校园账号密码是否已保存。',
+        ]) {
+          if (other != notice) expect(find.text(other), findsNothing);
+        }
+      } else {
         expect(find.textContaining('已登录'), findsNothing);
         expect(find.text('已登录，未能在本机保存校园账号密码。'), findsNothing);
         expect(find.text('已登录，校园账号密码未保存。'), findsNothing);
         expect(find.text('已登录，暂无法确认校园账号密码是否已保存。'), findsNothing);
+      }
+      expect(
+        CampusNativeLogin.changes.value,
+        changesBeforeSave + scenario.expectedChangesDelta,
+      );
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'save'),
+        hasLength(1),
+      );
+      expect(
+        mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
+        isEmpty,
+      );
+
+      if (!scenario.allowsNextRecovery) {
+        // Reading hasSaved must not unlock unconfirmed mutation protection.
+        expect(await CampusNativeLogin.hasSaved(), isTrue);
+      }
+
+      // Next independent foreground library login verifies recovery unlock vs
+      // conservative lock and single-submit contract.
+      mocks.credentialCalls.clear();
+      final recoveryOutcomes = <bool>[];
+      final recoveryView = await _openPage(
+        tester,
+        platform,
+        recoveryOutcomes,
+        target: CampusLoginTarget.library,
+        recoverSavedCredentials: true,
+      );
+      var recoverySubmits = 0;
+      ({String? account, String? password})? submittedPair;
+      recoveryView.controller.execute = (source) =>
+          _recoveryExecute(recoveryView, source);
+      recoveryView.controller.executeAsync = (body, args) {
+        if (body.contains('/ic-web/seatMenu')) {
+          return recoveryView.controller.ready;
+        }
+        if (args['account'] != null) {
+          recoverySubmits++;
+          submittedPair = (
+            account: args['account'] as String?,
+            password: args['password'] as String?,
+          );
+          return true;
+        }
+        return {'form': 'password', 'error': 'none'};
+      };
+
+      recoveryView.visit(_libraryCas);
+      if (scenario.allowsNextRecovery) {
+        await tester.pump();
+        await tester.pump();
+        await tester.pump();
+
+        final takeCalls = mocks.credentialCalls
+            .where((c) => c.method == 'takeForRecovery')
+            .toList();
+        expect(takeCalls, hasLength(1));
+        expect(takeCalls.single.arguments, {
+          'address': _libraryCas,
+          'target': CampusLoginTarget.library.name,
+        });
+        expect(recoverySubmits, 1);
+        expect(submittedPair, (
+          account: _syntheticAccount,
+          password: _syntheticPassword,
+        ));
+        expect(
+          find.byKey(const ValueKey('campus-login-password-form')),
+          findsNothing,
+        );
+        final tree = tester
+            .element(find.byType(CampusLoginPage))
+            .toStringDeep();
+        expect(tree, isNot(contains(_syntheticAccount)));
+        expect(tree, isNot(contains(_syntheticPassword)));
+
+        recoveryView.controller.ready = true;
+        await _visitDestinationAndSettle(tester, recoveryView, _libraryReturn);
+
+        expect(recoveryOutcomes, [true]);
+        expect(find.byType(CampusLoginPage), findsNothing);
         expect(
           mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
-          isEmpty,
-        );
-        expect(initialSubmits, 1);
-
-        // Resuming to foreground finishes once with the expected notice state.
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-        tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.inactive,
-        );
-        tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.resumed,
-        );
-        await tester.pumpAndSettle();
-
-        expect(outcomes, [true]);
-        expect(find.byType(CampusLoginPage), findsNothing);
-        if (scenario.expectedResumeNotice case final notice?) {
-          expect(find.text(notice), findsOneWidget);
-          for (final other in const [
-            '已登录，未能在本机保存校园账号密码。',
-            '已登录，校园账号密码未保存。',
-            '已登录，暂无法确认校园账号密码是否已保存。',
-          ]) {
-            if (other != notice) expect(find.text(other), findsNothing);
-          }
-        } else {
-          expect(find.textContaining('已登录'), findsNothing);
-          expect(find.text('已登录，未能在本机保存校园账号密码。'), findsNothing);
-          expect(find.text('已登录，校园账号密码未保存。'), findsNothing);
-          expect(find.text('已登录，暂无法确认校园账号密码是否已保存。'), findsNothing);
-        }
-        expect(
-          CampusNativeLogin.changes.value,
-          changesBeforeSave + scenario.expectedChangesDelta,
-        );
-        expect(
-          mocks.credentialCalls.where((c) => c.method == 'save'),
           hasLength(1),
         );
+        expect(recoverySubmits, 1);
+        final confirmCalls = mocks.credentialCalls
+            .where((c) => c.method == 'confirmRecovery')
+            .toList();
+        expect(confirmCalls, hasLength(1));
+        expect(confirmCalls.single.arguments, {
+          'reservation': scenario.reservation,
+        });
+        expect(mocks.credentialCalls.where((c) => c.method == 'save'), isEmpty);
+      } else {
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('campus-login-password-form')),
+          findsOneWidget,
+        );
         expect(
           mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
           isEmpty,
         );
+        expect(recoverySubmits, 0);
+        expect(submittedPair, isNull);
 
-        if (!scenario.allowsNextRecovery) {
-          // Reading hasSaved must not unlock unconfirmed mutation protection.
-          expect(await CampusNativeLogin.hasSaved(), isTrue);
-        }
-
-        // Next independent foreground library login verifies recovery unlock vs
-        // conservative lock and single-submit contract.
-        mocks.credentialCalls.clear();
-        final recoveryOutcomes = <bool>[];
-        final recoveryView = await _openPage(
-          tester,
-          platform,
-          recoveryOutcomes,
-          target: CampusLoginTarget.library,
-          recoverSavedCredentials: true,
-        );
-        var recoverySubmits = 0;
-        ({String? account, String? password})? submittedPair;
-        recoveryView.controller.execute = (source) =>
-            _recoveryExecute(recoveryView, source);
-        recoveryView.controller.executeAsync = (body, args) {
-          if (body.contains('/ic-web/seatMenu')) {
-            return recoveryView.controller.ready;
-          }
-          if (args['account'] != null) {
-            recoverySubmits++;
-            submittedPair = (
-              account: args['account'] as String?,
-              password: args['password'] as String?,
-            );
-            return true;
-          }
-          return {'form': 'password', 'error': 'none'};
-        };
-
-        recoveryView.visit(_libraryCas);
-        if (scenario.allowsNextRecovery) {
-          await tester.pump();
-          await tester.pump();
-          await tester.pump();
-
-          final takeCalls = mocks.credentialCalls
-              .where((c) => c.method == 'takeForRecovery')
-              .toList();
-          expect(takeCalls, hasLength(1));
-          expect(takeCalls.single.arguments, {
-            'address': _libraryCas,
-            'target': CampusLoginTarget.library.name,
-          });
-          expect(recoverySubmits, 1);
-          expect(submittedPair, (
-            account: _syntheticAccount,
-            password: _syntheticPassword,
-          ));
-          expect(
-            find.byKey(const ValueKey('campus-login-password-form')),
-            findsNothing,
-          );
-          final tree = tester
-              .element(find.byType(CampusLoginPage))
-              .toStringDeep();
-          expect(tree, isNot(contains(_syntheticAccount)));
-          expect(tree, isNot(contains(_syntheticPassword)));
-
-          recoveryView.controller.ready = true;
-          await _visitDestinationAndSettle(
-            tester,
-            recoveryView,
-            _libraryReturn,
-          );
-
-          expect(recoveryOutcomes, [true]);
-          expect(find.byType(CampusLoginPage), findsNothing);
-          expect(
-            mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
-            hasLength(1),
-          );
-          expect(recoverySubmits, 1);
-          final confirmCalls = mocks.credentialCalls
-              .where((c) => c.method == 'confirmRecovery')
-              .toList();
-          expect(confirmCalls, hasLength(1));
-          expect(confirmCalls.single.arguments, {
-            'reservation': scenario.reservation,
-          });
-          expect(
-            mocks.credentialCalls.where((c) => c.method == 'save'),
-            isEmpty,
-          );
-        } else {
-          await tester.pumpAndSettle();
-
-          expect(
-            find.byKey(const ValueKey('campus-login-password-form')),
-            findsOneWidget,
-          );
-          expect(
-            mocks.credentialCalls.where((c) => c.method == 'takeForRecovery'),
-            isEmpty,
-          );
-          expect(recoverySubmits, 0);
-          expect(submittedPair, isNull);
-
-          await tester.binding.handlePopRoute();
-          await tester.pumpAndSettle();
-          expect(recoveryOutcomes, [false]);
-          expect(find.byType(CampusLoginPage), findsNothing);
-        }
-      },
-      variant: TargetPlatformVariant.only(TargetPlatform.android),
-    );
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(recoveryOutcomes, [false]);
+        expect(find.byType(CampusLoginPage), findsNothing);
+      }
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
   }
 
   Future<

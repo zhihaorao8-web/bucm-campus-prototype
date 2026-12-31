@@ -1,6 +1,58 @@
 # 当前验证概览
 
-更新：2026-12-31。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。本页保留当前进行中工作、0.68、0.67 和 0.66 发布验证记录，更早历史见[历史验证归档索引](#历史验证归档索引)与[归档总索引](archive/INDEX.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+更新：2027-01-01。当前任务见[开发进度](DEVELOPMENT_PLAN.md)，业务规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。本页保留当前进行中工作、0.68、0.67 和 0.66 发布验证记录，更早历史见[历史验证归档索引](#历史验证归档索引)与[归档总索引](archive/INDEX.md)。下方按日期保留的实施记录只说明当时状态；“待审核/未合入/未发布”等历史用语不覆盖本概览。
+
+## UI 专项合入
+
+2027-01-01，用户在收到 UI 分支 Debug 预览包后反馈审核通过，授权合入 `main`。该包为 `fd2a14c` 的 0.68（28），正常包名，开启目录直取与测试诊断。构建时将生成目录中的图标清单换行与 Git 原文对齐后重新打包。签名、源码标识、三种 ABI 的 Debug 引擎、76 项资源及 ZIP 完整性通过，SHA-256 为 `75c539aef4e84e1e8bd06191762e7c18424360db81d30f86764d733e9bb42bd0`。未逐项记录设备场景。
+
+该预览早于本分支与主线 `0764f10` 的集成。学校网页退场修复的独立真机反馈见[原验证记录](#学校网页退场闪现)。集成后复验课表导入、登录表单、原生登录、录播恢复、座位查询与考试页面 6 组 Flutter 测试，262 项通过。相对主线变更的 103 个 Dart 文件格式检查及文档链接检查通过。合并后的代码尚未单独实机验收，真实校方业务覆盖范围不变。
+
+[PR #55](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/55) 首轮检查在导航顶栏渐变测试失败。本地复现当日合成课表不足一屏，最大滚动距离为 0。改用同一固定校时与每日六节课样本，保留原渐变距离和操作列表复用断言，并验证折叠切页前确实已滚动。仅调整测试，导航文件格式及静态分析通过，30 项通过、1 项着色器环境限制跳过。PR 与主线检查结果分别以对应提交的 GitHub Actions 为准。
+
+## UI 专项第三批次
+
+审核反馈复验：座位页恢复原地图和网格图标，保留 48dp 热区、选中语义与无坐标禁用提示。两个相关 Dart 文件格式和静态分析通过，`library_seat_queries` 101 项通过，已更新 C 组 6 对合成图。
+
+2026-12-31，在 `00835ce` 基线上完成 06、08–20。保留今日页方案 B、默认五列与既有成绩骨架屏。用户已审核通过第三批次，包含下述验证结果及座位页图标调整。
+
+- Flutter 3.47.9 主机检查。58 个变更 Dart 文件格式通过。`python -B scripts/check.py --changed --base 00835ce` 先核对 dry-run，再使用锁定 SDK 执行。全工程分析无问题，84 组默认 Flutter 测试 1050 通过、16 条件跳过、0 失败，2 组直连目录测试另有 25 通过。默认跳过项涉及单独启用的直连目录、抓图开关及主机不支持的着色器滤镜。70 项工具测试、5 组 Java、16 组 Node、文档、52 个离线 SVG 与合成样本检查通过。
+- 回归覆盖周一选择和登录后手动导入、日期与课次、同名教师区分、考试缺值时跳转与返回不自动查询、预约取消关闭零写入、地图控件热区、直播手动登录及播放帮助、清理范围和更新状态。高对比度展开项用透明 Material 承载点击反馈。未改学校接口、凭据存储或应用版本。
+- 仓库外隔离渲染前后各 30 张，中文字体，2 倍输出。对照页在本机文档目录 `XiaoXing-Pen/Batch3/index.html`，A–E 为 5 张分组长图。抽样包含 320dp 大字、360dp 时段与取消、390dp 浅深色和 400dp 直播。窄周表仍可能缩略长课名，可点日期查看完整列表。图形码和视频均用合成占位。
+- 未构建 APK，未实测模拟器、真机 Impeller、TalkBack、横屏小窗与视频水印或真实校方服务。当前无可用 Stitch Loop 巡检工具，云端建议待复核。
+
+## 今日首页方案 B
+
+2026-12-31，基于 `32d040f` 修复时间线圆点偏上。旧版在普通课程行偏上 10dp，窄屏大字和长课名也能复现。调整后，已结束、进行中、未开始和单门长课名的中心坐标断言通过。复核 400dp 合成课表的 Flutter 渲染前后对照，首尾连线到圆点为止。两个改动 Dart 文件格式和静态分析通过，`today_focus`、`recording_badge`、`ui`、`course_interaction` 四组 40 项测试通过。未做设备验证，Stitch Loop 工具仍不可用。
+
+2026-12-31，在 `4db420f` 上按 Pen 方案 B 调整今日页。使用 Flutter 3.47.9 和合成课表，修改前后均以 10 月 14 日 10:30 为固定时间，导出 400dp 浅色、深色、深色高对比度及 320dp 1.5 倍字号、2 倍字号高对比度的中文预览。对照页在仓库外，未引入课表或字体文件。
+
+- 11 个改动 Dart 文件通过格式检查。`python scripts/check.py --changed --base HEAD` 以修改前的 `4db420f` 为基线，静态分析无问题。日期与星期分列后已更新跨日断言并复跑 27 个相关测试文件，425 通过、1 跳过、0 失败。主机不支持着色器滤镜，跳过底栏抬升透镜专项。
+- 覆盖同排标题与大字回退、学期切换、语录刷新和高对比度、时间线与详情、录播角标及应用恢复。未运行 Android 模拟器、真机、TalkBack 或真实学校验证。当前客户端无 Stitch Loop 巡检工具，云端建议待复核。未合入、未发版。
+
+## UI 专项第二批次（01–05）与零解释文案精简
+
+2026-12-31，基于 `f81c388` 在分支 `zhihaorao8-web/audit-app-wide-ui` 完成第二批次（`01–05`）实施、零解释性文案精简、主机合成回归与修改前后高清视觉对比：
+
+- **规范与静态检查**：同步更新 [DESIGN.md](../DESIGN.md#文案分级与合规零解释性文案原则) 与 [AGENTS.md](../AGENTS.md) 确立「零解释性文案原则」；31 个改动 Dart 文件 `dart format`、`dart analyze` 与全量 `flutter analyze --no-pub` 均零问题（退出 0）；`git diff --check` 与 `python -B scripts/check.py --changed --base f81c388 --dry-run` 均退出 0；`python -B scripts/check.py --module docs --module tooling` 通过（70/70 工具测试、全部本地路径与标题链接、图标与合成检查）。
+- **主机 Flutter 合成回归**：锁定 Flutter 3.47.9 SDK 跑通 `check.py --changed --base f81c388` 覆盖的全部 55 组 Flutter 测试——36 组定向核心测试 **557 通过 / 9 跳过 / 0 失败**（含登录 `(i)` 与独立 `CustomSemanticsAction` 不误勾选保存、无规则隐藏标题仍保签到风险、教务手动查询与成绩骨架屏 A、预约零自动重发等断言），补跑 19 组消费方测试 **234/234 通过**；开启 `CAMPUS_DIRECT_CATALOG=true` 的 2 组直连目录测试 **25 通过**。跳过项仅为主机未开 `CAPTURE_PREVIEW` 与无 GPU Shader 滤镜。
+- **修改前后合成视觉对照（仓库外）**：离线渲染 `f81c388` 与当前工作区共 25 组合成场景（真实中文字体 `msyh.ttc`，2.0× DPR），两轮生成并经视觉审查通过 5 张高清对照图（`compare-01-today.png` 至 `compare-05-reservation.png`，覆盖 320dp 1.5×/2.0×、360dp/390dp、浅深色与高对比度，0 阻断缺陷、零方块字/缺失图标/重叠截断），全部临时工作树与抓图脚本已清理，未入库。
+- **范围边界与未验项**：`teaching_grade_skeleton.dart`、`app_icons.g.dart`、`liquid_glass.frag` 及凭据存储/校方协议均未改动；未构建 APK、未执行 Android 模拟器/真机 Impeller 与 TalkBack 实测，未访问真实学校，Stitch Loop 云端建议待复核。
+
+## UI 专项第一批次公共底座与 320dp 顶栏
+
+2026-12-30，基于 `a0de19c` 在分支 `zhihaorao8-web/audit-app-wide-ui` 完成第一批次（`F1–F5` 公共底座 + 320dp 大字公共顶栏）实现、视觉审阅微调与主机合成回归：
+
+- **静态分析与脚本登记**：41 个改动/新增 Dart 文件 `dart format`、`dart analyze` 零问题（退出 0）；4 个新增单测（`app_semantic_colors_test`、`app_common_components_test`、`app_header_layout_test`、`adaptive_top_bar_test`）已登记至 `scripts/check_plan.py`；`python -B scripts/check.py --changed --base a0de19c --dry-run` 退出 0（`unassigned 0` / `missing 0`）；`python -B scripts/check.py --module docs --module tooling` 通过（70/70 工具测试、1,282+ 本地路径、477+ 标题链接、图标与合成检查）；`git diff --check` 退出 0；`mobile/lib/ui/` 内 `Color(0x...)` 清零。
+- **主机 Flutter 合成回归**：使用锁定 Flutter 3.47.9 SDK 执行 18 组核心测试（326 通过、0 失败、2 跳过，为主机未开 `CAPTURE_PREVIEW` 与无 GPU Shader 滤镜）及 14 组受影响 UI/消费方测试（初跑定位并修复 `weekday_tabs_test`、`week_stack_test`、`campus_login_native_test` 后 79/79 全绿）；视觉审阅 4 项微调（`AppInfoDisclosure` 浅/深/高对比表面与描边、`AppToneColors.accent` 深色无容器成功绿 `#5EE0A8`、`AppHeaderLayout` 1.5× 4+2 均衡折行避孤字与折叠底距 12dp、`AppKeyValueGroup` 堆叠 4/12dp 层次）后复跑 7 组定向测试 172/172 全部通过。
+- **修改前后合成视觉对照（仓库外）**：以隔离分离 worktree 离线渲染 `a0de19c` 与当前实现同组合成数据（真实中文字体 `msyh.ttc`），完成 3 张高清对照图（320dp 顶栏、窄屏边距/连续圆角/深色语义色、浅深高对比公共组件全景）两轮目视复验通过，临时 worktree 与抓图脚本均已清理。
+- **范围边界与未验项**：保护待审项 `teaching_grade_skeleton.dart` / `teaching_grade_page.dart`、`app_icons.g.dart`、`liquid_glass.frag` 未改动；未构建 APK、未执行 Android 模拟器/真机 Impeller 与 TalkBack 实测，未访问真实学校，Stitch Loop 云端建议待复核。
+
+## 课程成绩查询骨架屏
+
+2026-12-30，基于 `58083c0`。在 `mobile/` 使用 `flutter test --no-pub` 运行 `teaching_grade_page`、`teaching_grade_session`、`teaching_exam_page`、`teaching_fitness_page`、`teaching_recovery` 和 `school_loading_view` 六组测试，61 项全部通过。五个改动 Dart 文件的格式检查、教务界面目录及相关参数和测试的定向静态分析通过。覆盖准备学期、单学期与全部学期、取消、结果替换、底栏切走、读屏语义、触控尺寸和停用动画。
+
+使用隔离副本、中文测试字体和合成会话对照浅深色、320dp 大字及高对比减动效，验证查询失败后手动重试并收到空记录。缩短窄屏大字下的操作文案后，390dp 浅色与深色、320dp 1.5 倍和 2 倍字号四组全部学期样本的首张骨架与结果卡顶部均对齐。间隔 250ms 截帧，浅深色流光变化，减动效样本两帧相同。320dp 大字下原有顶栏标题可能被裁切或省略，本次未调整公共顶栏。未做 Android 构建、模拟器、真机或真实学校验收。Stitch Loop 工具不可用，云端建议待复核。
 
 ## 学校网页退场闪现
 

@@ -9,6 +9,8 @@ import '../../platform/campus_native_login.dart';
 import '../../platform/teaching_exam_session.dart';
 import '../common/app_controls.dart';
 import '../common/app_icons.dart';
+import '../common/app_key_value_row.dart';
+import '../common/app_info_disclosure.dart';
 import '../common/app_theme.dart';
 import '../common/course_surface.dart';
 import '../common/visual_policy.dart';
@@ -45,24 +47,14 @@ final _examCopy = TeachingQueryCopy(
   loginReason: '登录后返回考试安排查询',
   loginCancelledNotice: '已取消登录，未发起考试查询',
   loginSuccessNotice: '校园账号登录成功，正在准备可选学期',
-  loadingConnectSubtitle: '正在准备学校可选学期，不会自动提交考试查询。',
-  loadingQuerySubtitle: '正在读取学校官方考试安排，请稍候。',
   loadingQueryTitle: (termLabel) => '正在查询 $termLabel 考试安排',
   idleTitle: '准备考试安排查询',
-  idleDetail: '默认使用校园网直连，校外可在右上角切换学校 WebVPN。连接后仅获取学校可选学期，点击「查询考试安排」后才会读取考试安排。',
+  idleDetail: '连接后仅获取可选学期。查询须由本人发起，结果不保存在本机。',
   readyTitle: (termLabel) =>
       termLabel == null ? '已获取可选学期' : '已就绪 · $termLabel 学期',
-  readyDetail: (targetLabel, termCount) =>
-      '已从$targetLabel获取 $termCount 个可选学期，点击「查询考试安排」读取学校安排。',
   loginDetail: (targetLabel) =>
       '当前$targetLabel会话需要本人完成学校官方认证。登录返回后仅重新准备可选学期，不会自动发起考试查询。',
   emptyTitle: '没有考试安排',
-  emptyDetail: (termLabel) =>
-      '$termLabel 学期未查询到提前考试或期末考试安排。如需核对，可切换其他学期后重新查询，或打开学校页面确认。',
-  unavailableDetail: (targetLabel) =>
-      '连接$targetLabel失败或响应超时，请检查网络连接；校外可在右上角切换学校 WebVPN 后重试。',
-  unsupportedTitle: '暂时无法读取该学校页面',
-  unsupportedDetail: '当前学校页面结构、表头或分页状态无法完整读取，已停止自动解析。请打开学校页面直接查看学校原始考试安排。',
 );
 
 String _examCategoryLabel(TeachingExamCategory category) => switch (category) {
@@ -215,28 +207,33 @@ class TeachingExamPage extends StatelessWidget {
           (entry) => entry.$2 == TeachingExamStatus.unsupported,
         );
 
-    final String detail;
-    if (emptySources.isNotEmpty) {
-      detail =
-          '${emptySources.join('、')}返回空记录，但$failedSummary，结果不完整，无法确认本学期考试情况。请打开学校页面确认或稍后重试。';
-    } else {
-      detail = '$failedSummary，本次未能读取到可用考试安排。请打开学校页面确认或重试。';
-    }
+    final detail = [
+      if (emptySources.isNotEmpty) "${emptySources.join('、')}无记录",
+      failedSummary,
+    ].join(' · ');
+    final targetLabel = teachingTargetLabel(target);
 
     if (hasLoginFailure) {
       return TeachingQueryCustomNotice(
         includesOfficialAction: true,
+        requiresLogin: true,
         child: TeachingQueryNoticeCard(
           cardKey: _examKeys.loginCard,
           icon: AppIcons.info,
           errorTone: true,
-          title: '部分或全部考试来源需要登录',
-          detail: detail,
+          title: '需要登录校园账号',
+          detail: '$targetLabel · $detail',
+          infoDisclosure: AppInfoDisclosure(
+            label: '登录说明',
+            content: _examCopy.loginDetail(targetLabel),
+          ),
           actions: [
             AppActionButton(
               key: _examKeys.loginButton,
               label: '登录校园账号',
               icon: AppIcons.globe,
+              prominent: true,
+              expand: true,
               onPressed: isBusy ? null : onLogin,
             ),
             AppActionButton(
@@ -258,14 +255,14 @@ class TeachingExamPage extends StatelessWidget {
           cardKey: _examKeys.unsupportedCard,
           icon: AppIcons.info,
           errorTone: true,
-          title: '部分或全部考试页面暂无法读取',
-          detail: detail,
+          title: '暂不支持解析此页面',
+          detail: '$detail · 请打开学校页面查看',
           actions: [
             AppActionButton(
               key: _examKeys.openOfficial,
               label: '打开学校页面',
               icon: AppIcons.globe,
-              outlined: false,
+              prominent: true,
               onPressed: onOpenOfficial,
             ),
             AppActionButton(
@@ -286,14 +283,15 @@ class TeachingExamPage extends StatelessWidget {
         cardKey: _examKeys.unavailableCard,
         icon: AppIcons.info,
         errorTone: true,
-        title: '未能完整读取考试安排',
-        detail: detail,
+        title: canRetryQuery ? '本次查询未完成' : '连接失败',
+        detail: '$targetLabel · $detail',
         actions: [
           if (canRetryQuery)
             AppActionButton(
               key: _examKeys.retryQuery,
               label: '重试查询',
               icon: AppIcons.refresh,
+              prominent: true,
               onPressed: isBusy ? null : onQuery,
             ),
           AppActionButton(
@@ -301,6 +299,7 @@ class TeachingExamPage extends StatelessWidget {
             label: '重新连接',
             icon: AppIcons.sync,
             outlined: canRetryQuery,
+            prominent: !canRetryQuery,
             onPressed: isBusy ? null : onReconnect,
           ),
           AppActionButton(
@@ -319,9 +318,8 @@ class TeachingExamPage extends StatelessWidget {
     BuildContext context, {
     required TeachingQueryResult<TeachingExam> result,
     required AppVisualPolicy policy,
+    required VoidCallback? onOpenOfficial,
   }) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final records = result.records;
     final statuses = result.sourceStatuses;
     final failedSources = _failedExamSources(result);
@@ -340,6 +338,7 @@ class TeachingExamPage extends StatelessWidget {
           key: ValueKey('teaching-exam-card-$i'),
           index: i,
           exam: records[i],
+          onOpenOfficial: onOpenOfficial,
           highContrast: policy.highContrast,
           stacked: stacked,
         ),
@@ -371,22 +370,6 @@ class TeachingExamPage extends StatelessWidget {
               final stacked = innerWidth < 260 || scale > 1.4;
               return stacked ? stackedList : inlineList;
             },
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.xs,
-              AppSpace.md,
-              AppSpace.xs,
-              0,
-            ),
-            child: Text(
-              '以上安排读取自学校教务页面，时间保留学校原文；离开页面后不留存本机记录。',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
           ),
         ),
       ],
@@ -464,7 +447,7 @@ class TeachingExamPage extends StatelessWidget {
       icon: AppIcons.info,
       errorTone: true,
       title: '部分考试安排未能读取',
-      detail: '$failedText未读取成功，下方仅展示已获取的$availableText。请打开学校页面核对完整考试安排。',
+      detail: '$failedText · 仅显示$availableText',
       actions: [
         if (needsLogin)
           AppActionButton(
@@ -490,12 +473,14 @@ class _ExamRecordCard extends StatelessWidget {
     super.key,
     required this.index,
     required this.exam,
+    required this.onOpenOfficial,
     required this.highContrast,
     required this.stacked,
   });
 
   final int index;
   final TeachingExam exam;
+  final VoidCallback? onOpenOfficial;
   final bool highContrast;
   final bool stacked;
 
@@ -503,10 +488,10 @@ class _ExamRecordCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final timeText = exam.time.trim().isEmpty ? '时间待学校补充' : exam.time;
-    final details = <(String label, String value)>[
+    final timeText = exam.time.trim().isEmpty ? '时间未提供' : exam.time;
+    final details = <(String label, String? value)>[
+      ('考场', exam.room.trim().isEmpty ? null : exam.room),
       if (exam.campus.trim().isNotEmpty) ('校区', exam.campus),
-      if (exam.room.trim().isNotEmpty) ('考场', exam.room),
       if (exam.examiner.trim().isNotEmpty) ('主考', exam.examiner),
       if (exam.note.trim().isNotEmpty) ('备注', exam.note),
     ];
@@ -593,17 +578,23 @@ class _ExamRecordCard extends StatelessWidget {
                 ),
               ),
             ),
-            if (details.isNotEmpty) ...[
-              const SizedBox(height: AppSpace.md),
-              for (var i = 0; i < details.length; i++) ...[
-                _ExamFieldRow(
-                  label: details[i].$1,
-                  value: details[i].$2,
-                  stacked: stacked,
-                ),
-                if (i < details.length - 1) const SizedBox(height: AppSpace.xs),
+            const SizedBox(height: AppSpace.md),
+            AppKeyValueGroup(
+              rows: [
+                for (final (label, value) in details)
+                  AppKeyValueRow(label: label, value: value),
               ],
-            ],
+            ),
+            if (exam.room.trim().isEmpty || exam.time.trim().isEmpty)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  key: ValueKey('exam-check-official-$index'),
+                  icon: const AppIcon(AppIcons.globe, size: AppControl.icon),
+                  label: const Text('去学校页面核对'),
+                  onPressed: onOpenOfficial,
+                ),
+              ),
           ],
         ),
       ),
@@ -664,49 +655,6 @@ class _ExamCategoryBadge extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _ExamFieldRow extends StatelessWidget {
-  const _ExamFieldRow({
-    required this.label,
-    required this.value,
-    required this.stacked,
-  });
-
-  final String label;
-  final String value;
-  final bool stacked;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final labelStyle = theme.textTheme.bodySmall?.copyWith(
-      color: colors.onSurfaceVariant,
-    );
-    final valueStyle = theme.textTheme.bodyMedium?.copyWith(
-      fontFeatures: tabularTime,
-    );
-
-    if (stacked) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: labelStyle),
-          Text(value, style: valueStyle),
-        ],
-      );
-    }
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(width: 56, child: Text(label, style: labelStyle)),
-        const SizedBox(width: AppSpace.sm),
-        Expanded(child: Text(value, style: valueStyle)),
-      ],
     );
   }
 }

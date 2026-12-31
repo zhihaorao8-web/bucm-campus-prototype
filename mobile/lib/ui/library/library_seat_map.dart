@@ -618,7 +618,7 @@ class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap> {
                       Text(
                         zoom.showPercent
                             ? '平面分布 · 缩放 ${zoom.percent}%'
-                            : '平面分布 · 双指缩放或点选座位',
+                            : '平面分布',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
                           fontFeatures: tabularTime,
@@ -634,8 +634,8 @@ class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap> {
                               key: const ValueKey('library-map-zoom-in'),
                               tooltip: '放大平面图',
                               constraints: const BoxConstraints(
-                                minWidth: 40,
-                                minHeight: 40,
+                                minWidth: AppLayout.minTap,
+                                minHeight: AppLayout.minTap,
                               ),
                               padding: EdgeInsets.zero,
                               icon: const AppIcon(
@@ -650,8 +650,8 @@ class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap> {
                               key: const ValueKey('library-map-zoom-out'),
                               tooltip: '缩小平面图',
                               constraints: const BoxConstraints(
-                                minWidth: 40,
-                                minHeight: 40,
+                                minWidth: AppLayout.minTap,
+                                minHeight: AppLayout.minTap,
                               ),
                               padding: EdgeInsets.zero,
                               icon: const AppIcon(
@@ -666,8 +666,8 @@ class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap> {
                               key: const ValueKey('library-map-zoom-fit'),
                               tooltip: '重置视图',
                               constraints: const BoxConstraints(
-                                minWidth: 40,
-                                minHeight: 40,
+                                minWidth: AppLayout.minTap,
+                                minHeight: AppLayout.minTap,
                               ),
                               padding: EdgeInsets.zero,
                               icon: const AppIcon(

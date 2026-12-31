@@ -1,6 +1,6 @@
 # 界面与交互开发规范
 
-更新：2026-12-22。适用当前Flutter Android课表、本科教务查询、轻新课堂录播及直连直播、图书馆座位预约，保留0.3已验收的MIUIX结构、柔光亚克力和B1标题。本文是当前组件规范；需求见[PROJECT_BRIEF](docs/PROJECT_BRIEF.md)，公共计算见[ARCHITECTURE](docs/ARCHITECTURE.md)，验证证据见[STATUS](docs/STATUS.md)，独有模拟器采样见[UI验证](docs/research/UI_VALIDATION.md)。旧UI计划已精简，不覆盖本文。
+更新：2026-12-30。适用当前Flutter Android课表、本科教务查询、轻新课堂录播及直连直播、图书馆座位预约，保留0.3已验收的MIUIX结构、柔光亚克力和B1标题。本文是当前组件规范；需求见[PROJECT_BRIEF](docs/PROJECT_BRIEF.md)，公共计算见[ARCHITECTURE](docs/ARCHITECTURE.md)，验证证据见[STATUS](docs/STATUS.md)，独有模拟器采样见[UI验证](docs/research/UI_VALIDATION.md)。旧UI计划已精简，不覆盖本文。
 
 ## 开发顺序与参数来源
 
@@ -14,7 +14,50 @@
 | 主题语义 | [app_theme.dart](mobile/lib/ui/common/app_theme.dart) | 正文、表面、主操作、异常优先使用Theme.colorScheme/textTheme；MIUIX经MiuixThemeBridge同步 |
 | 系统/偏好策略 | [visual_policy.dart](mobile/lib/ui/common/visual_policy.dart) | AppVisualPolicy统一高对比度、减少动画、透明材质与底栏模糊条件；不在页面重抄组合判断 |
 
-常用间距为4/8/12/16/24/32，保留已有6/10/20及具名18/22组件内边距；主内容左右24、设置子页16，底部32叠加安全区。字阶正文16、辅助14、标题17/22、普通页标题34/30、今日焦点时间38；窄周表9/10与B1展开标题40有独立用途。系统字号继续生效，不为塞入文字关闭缩放。
+常用间距为 4/8/12/16/20/24/32dp。主内容按安全可用宽度调用 `AppLayout.pageHorizontalInset`，≤360dp 左右 16，其余 24，设置子页固定 16，底部 32 叠加安全区。字阶正文16、辅助14、标题17/22、普通页标题34/30、今日焦点时间38；窄周表9/10与B1展开标题40有独立用途。系统字号继续生效，不为塞入文字关闭缩放。
+
+## 三层令牌与组件语义
+
+1. 基础层由 `AppPalette`、背景色板及 `AppSpace`、`AppRadius` 等尺度组成。固定色值只在 design 层定义，校方数据与用户动态色不硬编码。
+2. 语义层由 `appTheme` 注册 [AppSemanticColors](mobile/lib/design/app_semantic_colors.dart)。`info/warning/success/danger` 提供深浅两套容器、前景、描边、弱化文字。页面用 `appToneOf` 配合 `AppVisualPolicy` 取色。带语义容器用 `container` 和 `foreground`，直接绘在页面或抽屉底色上的状态文字与图标用 `accent`，高对比度回落到 `onSurface`。高对比度使用实底和清晰描边，状态同时有文字与语义，正文和次要文字对底目标至少 4.5:1，有意义的边界至少 3:1。
+3. 组件层使用 `AppControl`、`AppHeader`、`AppSheetHandle`、`AppSurface`、`AppLiquidGlass`。按钮和输入沿用 Material 与 MIUIX 共用主题，控件不自行推断认证、忙碌或请求状态。
+
+### 组件选型 Do / Don't
+
+| 场景 | Do | Don't |
+|---|---|---|
+| 按钮层级 | 每阶段至多一个可用的 `prominent` 主操作，`tonal` 给常规/恢复，`outlined` 给替代/取消，`destructive` 明示危险对象。宽度由 `expand` 单独决定 | 不让未来步骤的禁用按钮压在当前可用操作上，不把不可逆操作设为默认焦点 |
+| 核对与提交 | 「核对预约」→「提交预约」，「预览课表」→「确认导入」。真实写操作前展示对象、范围和后果 | 预览/核对步骤禁用「确认」字样，不在查看或重试时隐式提交 |
+| 当前图标语义 | 校园/直播登录复用 `AppIcons.globe`，退出用 `AppIcons.logOut`，图书馆用 `AppIcons.book`，考试用 `AppIcons.calendar`，成绩用 `AppIcons.grade`，体测用 `AppIcons.fitness`。操作保留可读名称 | 登录与退出不得共用离开箭头，不以图标或颜色单独表达状态 |
+| 常驻数据 | `AppKeyValueRow` / `AppKeyValueGroup` 展示关键值，按组对齐，标签上限 40%，内宽不足 260 或 ≤320 且正文 16 放大到 ≥24 时自动上下排，长值换行 | 不用 0 代替缺失，不把数值 0 误标为「未提供」，不可用与缺失分开 |
+| 提示与披露 | `AppInlineAlert` 仅就近呈现单行短词状态或不可逆风险，常规四边 12，单行紧凑态横 12 纵 8。合规边界、授权条件、使用范围与术语统一收进 `AppInfoDisclosure` 的 `(i)` 轻弹层，长文用 `QuietSheet`，破坏性操作单独确认 | 禁止在页面正文平铺多行解释性文字、操作旁白或流程复述；重要条件不得依赖悬停或短暂通知 |
+| 结构化输入 | 日期用 Picker，少量互斥值用分段，学期与枚举用锚定菜单，线路用 `AppRouteSelector` 和 `showAppRouteMenu<T>` 任意项列表 | 不要求手填固定格式、枚举编码，不把空串学期当作取消 |
+| 数据状态 | 等待显示当前阶段，成绩手动查询使用原流光骨架，完成后区分空结果、单字段缺失、可确认范围内的部分失败与不可用原因 | 不把请求失败、分页不全显示为无结果，不将成绩骨架扩大到连接或认证阶段 |
+
+### 间距、等距内缩与连续圆角
+
+同一层只设置一次外边距。卡片、表单块和弹窗通常四边对称 16，宽松焦点块 20。相关元素间 4/8、行间 12、组间 16/24。紧凑间隔 8、控件内距 12、紧凑卡片 16、焦点内距 20、次要按钮内距 12。所有常规操作热区至少 48×48dp，周表密集网格按领域特例提供替代入口。底栏光学内距 `AppLiquidGlass.dockInnerInset` 保留 6，不影响弹簧、透镜和密集绘图几何。字阶、发丝线与绘图坐标不套用间距阶梯。
+
+- 圆角阶梯 xs 8、sm 12、md 16、lg 20、card 24、focus/sheet 28、pill 999。按钮和输入 16。相邻同心轮廓用 `AppRadius.concentric(outer, inset, min: 8)`，结果为 max(8, outer − inset)。卡片 24 减 16 得 8、减 12 得 12，焦点卡 28 减 16 得 12，分段 20 减 4 得 16。40 减 8 得 32 是通用示例，底栏实际使用独立光学参数。
+- [AppShape](mobile/lib/design/app_shape.dart) 共用原生 RoundedSuperellipseBorder 和 ClipRSuperellipse。QuietCard、普通 AcrylicSurface、AppActionButton、QuietSheet 和全局 BottomSheet 顶角、Dialog、AppInlineAlert 使用连续圆角。阴影、描边与必要裁剪保持同形，普通列表只装饰，不逐卡增加裁剪或模糊。
+- OutlineInputBorder 保留浮动标签缺口。周格、座位、绘图微几何和所有液态玻璃表面及回退态保留普通 RRect。液态玻璃的距离函数、法线、高光和折射都依赖普通圆角，不能仅换外层裁剪。
+- 新抽屉在 `showQuietSheet` 的 `headerBuilder` 使用 `AppSheetHeader`，关闭热区固定右上，正文独立滚动。默认唯一拖动条 36×4、半径 2，顶底各 8，标题区水平 16。已有拖动条的调用方迁移时移除旧绘制或指定 `showDragHandle: false`，不重复叠加。
+
+### 文案分级与合规（零解释性文案原则）
+
+页面**禁止堆砌辅助解释句、操作旁白、流程复述或原理说明段落**。常驻界面只保留核心标题、状态短词、关键数据键值与当前可执行操作；避免口语、营销表达和重复摘要。
+
+- **边界收口方式**：必要的合规边界、授权条件、保存范围、撤回路径与补充规则不得平铺为页面多行段落，统一收进就近的 `(i)` `AppInfoDisclosure` 轻浮层（或操作前确认抽屉）；确需页面常驻提示时，仅保留 **1 行极简短词标签**（如「默认不保存 · 教务须单独授权」「不保存账号密码」「未自动重发」）。
+- **风险与后果直陈**：不可逆操作或违约/重复提交风险（如签到违约、清空/取消确认、提交结果未确认）保留 1 行就近短词提示，不展开为长段解释。
+- **须覆盖的合规内核（页面一行短词 + `(i)` 浮层/确认抽屉承接细则）**：
+  - 保存密码默认关闭。仅本人主动勾选、完成全部验证并匹配本次服务回跳后，才在本机加密保存一组账密，手机号登录不保存；默认仅供本人前台查看录播或图书馆座位时按需使用。
+  - 教务须另行授权，默认关闭。仅本人前台主动直连考试、成绩、体测时按需尝试一次，额外验证由本人完成；登录后只准备学期，仍须手动查询。课表、通用登录、WebVPN 不适用。
+  - 图书馆提交前展示日期、时段、座位、实际签到要求和违约后果；结果不明先核对记录，不自动重发。
+  - 续播进度仅保存在本机，不代表学校观看记录。直播仅限本人前台观看有权限的当日场次，需要认证时由本人手动完成。
+
+### 320dp 自适应顶栏
+
+`AppAdaptiveTopBar` 在正常可容纳时沿用 MIUIX。字号、行高或可用宽度不满足单行条件时，`AppHeaderLayout` 按系统 TextScaler、语言、文字方向、安全区和两端操作测量，展开题可换行，折叠题必要时独占操作下方一行。保留返回、线路和固定图钉热区，单一标题语义、原滚动行为和雾化策略，减动画时直接交接。B1 按实际字形尺寸和操作分区判断，能完整显示即保留，裁切或重叠时才回退同名系统标题。课堂 `QuietSliverAppBar` 在 flexibleSpace 中绘制标题以保留完整系统字号、返回与完成。合成验收见 `app_header_layout`、`adaptive_top_bar`、`artistic_title`、`app_common_components` 与 `app_semantic_colors`。
 
 固定十六进制配色集中于design目录，UI读取语义颜色/色板；系统Monet、用户选择的颜色和算法扩展课程色可动态生成。绘图控制点、媒体视口比例、文字测量和密集周表几何留在对应实现；不得把这些不同用途的值机械合成全局常量。超时、存储路径、分页和账号状态属于D阶段业务配置，不放进视觉令牌。
 
@@ -33,11 +76,11 @@
 | 课程按压/跳转 | CoursePressable、CourseCardLink、CourseDetailsRoute | 接触反馈；移动/取消释放；同一入口防重复打开；每个可见实例独立Hero身份 | course_interaction |
 | 课程信息/冲突抽屉 | showQuietSheet、QuietSheet | 长内容滚动，安全区/关闭/系统返回可用；优先显示仅本次生效，不写回学校课表 | settings、week_stack |
 | 维护/连接恢复 | AppActionButton、ClassroomConnectionCard、showAppNotice | 主操作默认 tonal、次操作 outline，支持 `prominent`（Filled primary 主查询）、`expand` 铺满容器与 `destructive`（outlined 语义红危险/移除按钮），统一圆角/内边距/48dp最小高度；Wrap允许换行；`showAppNotice` 统一悬浮提示并避让悬浮底栏，成功态带语义图标 | classroom_ui_polish、classroom_connection、settings |
-| 校园账号登录 | `CampusLoginPage`、`CampusLoginContent`、`CampusPasswordForm`、`CampusSmsForm`、`CampusQrForm`、`CampusMobileForm`、官方 WebView | 顶部显示发起原因和学校来源。直连 CAS 账号密码流程由 `CampusLoginContent` 保持 WebView 存活并隔离覆盖层焦点/语义/触控；`CampusPasswordForm` 默认不勾选「保存账号密码」（仅保留单个保存勾选，说明默认仅用于查看录播或图书馆座位、教务查询默认不启用须在「隐私与数据」单独授权后才可用于本人前台主动直连且登录后仅准备学期）、支持显隐切换、错误保留账号清空密码与控件诊断脱敏；遇短信二次验证时隐藏方式标签切至 `CampusSmsForm`（6 位数字、仅在官方返回时展示脱敏手机号与发送提示、`onRequestCode` 可空、取消退出）；`CampusQrForm` 在深浅色下均采用纯白二维码承载区、覆盖载入/就绪/过期刷新/保存中/保存失败/客户端未安装或唤起失败回退提示，仅用户点击「保存二维码」时导出至系统相册并拉起企业微信/微信、保持原认证 WebView 存活且切换/取消/完成时清除二维码；`CampusMobileForm` 采用脱敏控制器、纯白图形验证码承载区与轻点/按钮刷新、本人主动发起发送且遵循校方倒计时与状态（不保存账密，遇多账号选择时退回官方页）；提供「打开学校官方页面」兜底及等待态。前台直连录播、图书馆或已单独授权的直连教务查询尝试保存凭据时沿用等待态，错密后显示原生密码表单和错误提示，遇短信继续复用本次验证页。WebVPN 沿用官方扫码；同域 HTTP 跳转由 `upgradeSameHostHttps` 改写；目标服务可用后自动关闭并由 `showAppNotice` 提示成功（已登录但保存失败时另作提示） | `campus_login_forms`、`campus_login_native`、`settings` 合成测试覆盖 320 窄屏、深浅色、2.0x 大字、高对比度、错误/过期/取消/退后台及官方回退；Android 设备/真实学校另验 |
+| 校园账号登录 | `CampusLoginPage`、`CampusLoginContent`、`CampusPasswordForm`、`CampusSmsForm`、`CampusQrForm`、`CampusMobileForm`、官方 WebView | 顶部显示发起原因和学校来源。直连 CAS 账号密码流程由 `CampusLoginContent` 保持 WebView 存活并隔离覆盖层焦点/语义/触控；`CampusPasswordForm` 默认不勾选「保存账号密码」（勾选项内仅保留一行短词「默认不保存 · 教务须单独授权」，完整保存范围、教务单独授权及撤销边界收进右侧 `(i)` `AppInfoDisclosure`）、支持显隐切换、错误保留账号清空密码与控件诊断脱敏；遇短信二次验证时隐藏方式标签切至 `CampusSmsForm`（6 位数字、仅在官方返回时展示脱敏手机号与发送提示、`onRequestCode` 可空、取消退出）；`CampusQrForm` 在深浅色下均采用纯白二维码承载区、覆盖载入/就绪/过期刷新/保存中/保存失败/客户端未安装或唤起失败回退提示，仅用户点击「保存二维码」时导出至系统相册并拉起企业微信/微信、保持原认证 WebView 存活且切换/取消/完成时清除二维码；`CampusMobileForm` 采用脱敏控制器、纯白图形验证码承载区与轻点/按钮刷新、本人主动发起发送且遵循校方倒计时与状态（不保存账密，遇多账号选择时退回官方页）；提供「打开学校官方页面」兜底及等待态。前台直连录播、图书馆或已单独授权的直连教务查询尝试保存凭据时沿用等待态，错密后显示原生密码表单和错误提示，遇短信继续复用本次验证页。WebVPN 沿用官方扫码；同域 HTTP 跳转由 `upgradeSameHostHttps` 改写；目标服务可用后自动关闭并由 `showAppNotice` 提示成功（已登录但保存失败时另作提示） | `campus_login_forms`、`campus_login_native`、`settings` 合成测试覆盖 320 窄屏、深浅色、2.0x 大字、高对比度、错误/过期/取消/退后台及官方回退；Android 设备/真实学校另验 |
 | 图书馆认证后查单 | 图书馆查询页、`showAppNotice`、“我的预约” | 普通查询沿用当时页面。预约中断后认证成功，打开请求日期所在周的“我的预约”；取消中断后刷新原预约列表。用户关闭登录时保留中断提示，恢复过程只读。 | `library_seat_queries` 核对查询范围及预约和取消请求次数 |
 | 录播认证后恢复 | `CampusLoginPage`、`ClassroomConnectionCard`、录播时间线 | 用户点播遇到认证时保留原课时并说明登录后继续观看。直连按轻新课堂目录就绪返回，WebVPN 沿用校方扫码。返回后重新读取原来源和课时。取消或权限失效时回到课程并显示原因。 | `classroom_name_merge`、`classroom_preparation` 与 `auth-recovery` |
 | 图书馆官方认证与回退入口（已实现） | 「更多 → 图书馆座位预约」独立页或已固定到底栏第 3 席的嵌入式「图书馆」一级页、`LibrarySeatReader.tryReuseCampusSession`、`CampusLoginTarget.library`、`LibrarySeatPage` | 需要认证时点击「登录校园账号」先无弹窗静默复用 CAS 会话并立即拉取座位状态；仍需本人认证时打开自动关闭型 `CampusLoginPage`（`CampusLoginTarget.library` 在 `/ic-web/seatMenu` 就绪后立即返回），成功后通过 `showAppNotice` 明确提醒并只读刷新（0 次自动写重试）。顶栏及异常卡继续保留显式「打开学校预约网页」进入 `LibrarySeatPage` 回退；示例模式下无论独立入口或嵌入式一级页均保持零学校请求 | 合成测试覆盖静默复用、官方页自动关闭、取消及中断零重发；Android 真机与模拟器核对 |
-| 图书馆原生预约界面 | 内嵌一级页（已固定时）与今日/课表共用 `MiuixTopAppBar` 高度（`AppType.artisticHeader`）、B1艺术标题（`MacintoshHelloHeaderOverlay`，折叠后回退系统字体）及 `AppShell` 惰性加载；从「更多」亦可进入独立 `LibrarySeatQueryPage`；三级渐进空间选座组件（`ui/library/library_floor_overview.dart` 桶导出：`LibraryFloorListView`、`LibraryFloorListSkeleton`、`LibraryFloorMiniPreview`、`LibraryFloorSchematicView`、`LibrarySpatialBreadcrumbBar`、`LibrarySpatialLocatorPill`、`LibrarySpatialLevelTransition`、`LibrarySeatViewModeTransition`）；第三级选座双视图（`LibrarySeatFloorMap`、`LibrarySeatGridRow`、`LibrarySeatPalette`、`LibrarySeatLoadingSkeleton`、`AppSectionSwitch`）、三分组紧凑筛选卡与可点状态图例、选区/时段/确认与取消 `QuietSheet`（`showLibraryAreaSheet`、`showLibraryTimeSlotSheet`、`showLibraryConfirmReservationSheet`、`showLibraryConfirmCancelSheet`）、悬浮选中胶囊与“我的预约”焦点票卡（`AcrylicSurface`、`LibraryBookingFocusTicket`、`LibraryBookingHistoryRow`、`LibraryBookingsControlsCard`） | L1（楼层）仅先拉取 `/ic-web/seatMenu` 分层展示可用楼层与方位缩略图；L2（楼层平面示意图）按二层独立绘出与 3–5 层同东北方位的 `北区`（`libraryNorthZoneRect`）及周边未标明非选座轮廓，3–5 层绘出 `西A`/`西B`/连续 L 形 `西C`（双触控区 `library-zone-westC-east` 与 `library-zone-westC-south`）/`北区`/`南区` 与 `中庭`、`↑ 北` 及北侧未标明非选座轮廓；L3（区域具体座位）进入后按需拉取座位清单并采用等比映射（`schoolCanvasAspect = 1.72` 与 `computeLibraryFloorMapLayout` 保真呈现长条及混合圆桌布局、无挤压方席与统一居中缩放显号、切区复位 `1.0x`），无坐标回落可搜分段网格；顶栏 `LibrarySpatialBreadcrumbBar` 三段与分隔符统一垂直居中对齐；控制区按“空间定位与视图 / 预约日期与时段（统一 `AppRadius.small` 与 `38dp` 高度）/ 席位统计与`仅看空闲`筛选”三组以细分隔线清晰分区；`LibrarySpatialLocatorPill`、`BreadcrumbBar` 与 `PopScope` 支持逐级返回（L3→L2→L1）；`QuietSheet` 承担规则提示与防连点确认，合成示例模式下不发起学校请求 | 按[验证证据](docs/archive/STATUS_0.1_0.4.md#2026-11-20-图书馆座位预约真实验收)与[架构索引](docs/ARCHITECTURE.md)分别验收查询、提交、取消及空间视图 |
+| 图书馆原生预约界面 | 内嵌一级页（已固定时）与课表共用 `MiuixTopAppBar` 高度（`AppType.artisticHeader`）、B1艺术标题（`MacintoshHelloHeaderOverlay`，折叠后回退系统字体）及 `AppShell` 惰性加载；从「更多」亦可进入独立 `LibrarySeatQueryPage`；三级渐进空间选座组件（`ui/library/library_floor_overview.dart` 桶导出：`LibraryFloorListView`、`LibraryFloorListSkeleton`、`LibraryFloorMiniPreview`、`LibraryFloorSchematicView`、`LibrarySpatialBreadcrumbBar`、`LibrarySpatialLocatorPill`、`LibrarySpatialLevelTransition`、`LibrarySeatViewModeTransition`）；第三级选座双视图（`LibrarySeatFloorMap`、`LibrarySeatGridRow`、`LibrarySeatPalette`、`LibrarySeatLoadingSkeleton`、`AppSectionSwitch`）、三分组紧凑筛选卡与可点状态图例、选区/时段/确认与取消 `QuietSheet`（`showLibraryAreaSheet`、`showLibraryTimeSlotSheet`、`showLibraryConfirmReservationSheet`、`showLibraryConfirmCancelSheet`）、悬浮选中胶囊与“我的预约”焦点票卡（`AcrylicSurface`、`LibraryBookingFocusTicket`、`LibraryBookingHistoryRow`、`LibraryBookingsControlsCard`） | L1（楼层）仅先拉取 `/ic-web/seatMenu` 分层展示可用楼层与方位缩略图；L2（楼层平面示意图）按二层独立绘出与 3–5 层同东北方位的 `北区`（`libraryNorthZoneRect`）及周边未标明非选座轮廓，3–5 层绘出 `西A`/`西B`/连续 L 形 `西C`（双触控区 `library-zone-westC-east` 与 `library-zone-westC-south`）/`北区`/`南区` 与 `中庭`、`↑ 北` 及北侧未标明非选座轮廓；L3（区域具体座位）进入后按需拉取座位清单并采用等比映射（`schoolCanvasAspect = 1.72` 与 `computeLibraryFloorMapLayout` 保真呈现长条及混合圆桌布局、无挤压方席与统一居中缩放显号、切区复位 `1.0x`），无坐标回落可搜分段网格；顶栏 `LibrarySpatialBreadcrumbBar` 三段与分隔符统一垂直居中对齐；控制区按“空间定位与视图 / 预约日期与时段（统一 `AppRadius.small` 与 `38dp` 高度）/ 席位统计与`仅看空闲`筛选”三组以细分隔线清晰分区；`LibrarySpatialLocatorPill`、`BreadcrumbBar` 与 `PopScope` 支持逐级返回（L3→L2→L1）；`QuietSheet` 承担规则提示与防连点确认，合成示例模式下不发起学校请求 | 按[验证证据](docs/archive/STATUS_0.1_0.4.md#2026-11-20-图书馆座位预约真实验收)与[架构索引](docs/ARCHITECTURE.md)分别验收查询、提交、取消及空间视图 |
 | 考试安排查询 | 「更多 → 校园服务与教务查询」合卡内单一 `AppArrowPreference` 入口（`考试安排查询`）或固定到底栏第 3 席「考试」的嵌入式一级页、`TeachingExamPage`、统一共享 `TeachingQueryView`（`embedded`/`active`/`scrollController`/`contentInsets`/`TeachingQueryTabController`、`TeachingQueryRouteMenuAction`、`SettingsScaffold`、`QuietCard`、`SchoolPageLoadingView`、`AppActionButton`、`showAppNotice`、`TeachingQueryOfficialPage` / `TeachingExamOfficialPage`、`TeachingTermSelector`、`showTeachingAnchoredMenu`、`showTeachingTermPopover`、`TeachingQueryNoticeCard`、`openCampusLogin`） | 三页统一布局：默认「校园网直连」与「学校 WebVPN」置于顶栏可达的锚定气泡菜单（忙碌时禁用，筛选卡收起后仍可直接切换；嵌入态经 `TeachingQueryRouteMenuAction` 与主壳顶栏同步）；学期选择采用锚定控件、屏幕内自动避让与可滚动紧凑气泡菜单（保留选中态、键盘方向键/Escape/系统返回/焦点恢复与语义）；两类共享锚定气泡在浅色、深色与高对比度下均不绘制外框描边，仅以主题表面底色、圆角与阴影区分层级，并保留标题分隔线、触发器边框及内部选项选中与高对比焦点边界；首次点击主操作「查询考试安排」前将学期控件与突出主查询按钮在可用视口中部呈现，首次查询后缩为页顶紧凑卡（卡内仅留学期选择与查询按钮，切换学期/线路清旧结果且保持紧凑，离页重置；减少动画下即时切换）；次要「打开学校页面」在正常页以低权重文字按钮置于筛选卡外，读取失败或部分失败时移至错误提示旁。嵌入态显式关闭 `autoConnect` 并按需创建 `session`：预建、偏好恢复、固定、横滑经过与切入选中均保持 0 自动连接/查询/认证，须本人点击「连接教务系统」准备学期后再手动点击「查询考试安排」；切换线路仅由本人操作触发并清空旧结果；离页、替换或移除立即销毁 `session` 并使结果、认证返回与在途异步失效，重入恢复初始闲置态；独立页继续保留 `autoConnect`、学期准备与官方回退；仅在本人前台主动直连且「隐私与数据」已开启教务查询单独授权、复用会话失败需登录时触发单次恢复（登录后仅准备学期、不自动查询；WebVPN 与未授权时保持 `recoverSavedCredentials: false`）。消费 `TeachingExam.category` 与 `sourceStatuses`：每卡标明「提前考试」或「期末考试」并按返回序展示原文时间；某类失败而另一类有结果时保持 `results` 并在列表上方提示具体失败来源与校方页入口；两类均空显示「没有考试安排」（不用未发布）；无记录且存在失败来源时明确失败来源，不提示整体无考试；认证回跳仅 `connect`（0 次自动查询），官方页限定 `allowsNavigation`，合成示例零请求 | `teaching_exam_page`、`pinned_dock_preference`、`integration_test/pinned_dock_teaching` 合成验收独立与嵌入双入口、零自动联网/查询/认证、离页/替换/移除失效、居中到紧凑置顶、无外框锚定气泡、线路改名与切换、双类型标志与部分失败容错、认证回跳、官方页隔离及 320dp/1.5x/2.0x/浅深色/减少动画/高对比降级；Android 模拟器与真实学校另验 |
 | 课程成绩查询 | 「更多」与「考试安排查询」邻近合卡的单一 `AppArrowPreference` 入口或固定到底栏第 3 席「成绩」的嵌入式一级页、`TeachingGradePage`，复用统一 `TeachingQueryView`（含 `embedded`/`active`/`scrollController`/`contentInsets`/`TeachingQueryTabController`、`TeachingQueryRouteMenuAction`）、`SettingsScaffold`、`QuietCard`、`SchoolPageLoadingView`、`AppActionButton`、`showAppNotice`、`openCampusLogin`（未授权与 WebVPN 保持 `recoverSavedCredentials: false`，已单独授权且本人前台直连时单次恢复后仅准备学期）及共享 `TeachingQueryOfficialPage` / `TeachingTermSelector` / `showTeachingAnchoredMenu` / `showTeachingTermPopover` / `TeachingQueryNoticeCard` | 默认「校园网直连」并经顶栏锚定菜单切换「学校 WebVPN」（嵌入态复用顶栏 `TeachingQueryRouteMenuAction`）；独立页进入、切线、登录回跳与官方页返回仅 `connect` 准备学期（0 次自动查询）；嵌入态关闭 `autoConnect`、按需创建 `session`，切入/经过/恢复/重入均 0 自动连接/查询/认证，须本人点击「连接教务系统」后手动查询，离页/替换/移除立即销毁 `session` 并丢弃迟到结果与认证返回；复用首查前中部主卡→首查后页顶两控件紧凑卡布局，紧凑气泡菜单保留空字符串 `''` 对应「全部学期」且与未准备 `null` 区分；切学期/线路、取消或退出登录立即隐藏旧结果；独立与嵌入页在原滚动容器按视口构建成绩卡片，课程顺序作为无障碍索引，查询控件、结果标题与页脚不计入成绩索引；卡片保留 `score`、`originalScore`、`credit`、`gradePoint`、`examNature`、`mark`（成绩标识）与可选 `retakeTerm` 原文（区分真实 `'0'` 与空值「未填写」，不自动换算或推算 GPA）；遇到无法可靠判断完整分页或页面结构变化时进入 `unsupported` 并引导错误区旁「打开学校页面」，不展示部分样本 | `teaching_grade_page`、`pinned_dock_preference`、`integration_test/pinned_dock_teaching` 合成验收独立与嵌入双入口、零自动联网/查询/认证、离页/替换/移除失效、居中到紧凑置顶、锚定气泡、`''` 全部学期查询、零分/缺失/学校标识/补重学期、未认证与切线清结果、官方页隔离及 320dp/1.5x/2.0x/浅深色/减少动画/高对比降级；Android 模拟器与真实学校另验 |
 | 体测成绩查询 | 「更多」本科教务查询合卡内与课程成绩邻近的单一 `AppArrowPreference` 入口或固定到底栏第 3 席「体测」的嵌入式一级页、`TeachingFitnessPage`，复用统一 `TeachingQueryView`（含 `embedded`/`active`/`scrollController`/`contentInsets`/`TeachingQueryTabController`、`TeachingQueryRouteMenuAction`）、`TeachingQueryOfficialPage`、`TeachingTermSelector`、`showTeachingAnchoredMenu`、`showTeachingTermPopover`、`TeachingQueryNoticeCard`、`SettingsScaffold`、`QuietCard`、`SchoolPageLoadingView`、`AppActionButton`、`showAppNotice`、`openCampusLogin`（未授权与 WebVPN 保持 `recoverSavedCredentials: false`，已单独授权且本人前台直连时单次恢复后仅准备学期）及既有 `AppIcons.clock` | 默认「校园网直连」、备顶栏菜单切换「学校 WebVPN」（嵌入态复用顶栏 `TeachingQueryRouteMenuAction`）；独立页进入、切线、登录回跳与官方页返回仅 `connect` 准备可选校方学期（无空字符串「全部学期」，无独立体测计划筛选，0 次自动查询）；嵌入态关闭 `autoConnect`、按需创建 `session`，切入/经过/恢复/重入均 0 自动连接/查询/认证，须本人点击「连接教务系统」后手动查询，离页/替换/移除立即销毁 `session` 并丢弃迟到结果与认证返回；复用首查前中部主卡→首查后页顶两控件紧凑卡布局与紧凑气泡学期选择；取消、离页、切学期/线路或学校会话变化立即隐藏旧结果并拒绝迟到响应；保留同学期多条计划记录，每卡展示计划原文、学期、总分与等级（区分真实 `'0'` 与空值「未填写」，不补造单位或及格判定）；`items` 仅展示有值的官方项目标签与原值及原文所含单位（保留 `'0'`、`'缺测'`、`'免测'`），无单项时展示简短提示；区分确切空结果（「未查询到体测成绩」，不显示未发布）、连接失败与结构不支持（拒绝展示部分样本并突出错误区「打开学校页面」）；合成示例零学校请求 | `teaching_fitness_page`、`pinned_dock_preference`、`integration_test/pinned_dock_teaching` 合成验收独立与嵌入双入口、零自动联网/查询/认证、离页/替换/移除失效、入口往返、居中到紧凑置顶、锚定气泡、切线/切学期/会话变更与迟到响应拒绝、登录后 0 次自动查询、零分/空值/同学期多计划、单项为空与有值原单位、空/失败/不支持/官方页隔离及 320dp/1.5x/2.0x/浅深色/减少动画/高对比降级；Android 模拟器与真实学校另验 |
@@ -53,6 +96,8 @@ AppActionButton的busy/权限决定仍由调用方传onPressed。等待时禁用
 **高对比座位平面图**遵循 `AppVisualPolicy`。系统开启高对比，或应用内「色彩对比度」选择中对比度、高对比度时，使用形状区分可见、未选中的座位。空闲用空框，半空闲用底部横条，使用中用实心圆点，不开放用叉号，仅查看用双框。小格隐藏座号时仍保留标记，放大后给座号留出空间。选中填充、键盘焦点描边、筛选隐藏的虚线占位各自独立。
 
 地图下方的图例复用座位标记和 `LibrarySeatPalette.statusLabel`，随宽度和字号换行，仅作说明。筛选仍使用上方的统计控件。普通模式、文字列表、点击区域和读屏状态名称保持原有规则。
+
+课程成绩独立页与底栏页仅在手动查询时展示骨架。标题与筛选信息沿用结果区布局，记录数位置显示「正在读取…」。保留至少 48dp 的「取消查询」「打开学校页面」。窄屏大字下可显示「取消」「学校页面」，保留完整读屏标签。占位与成绩卡共用 `GradeRecordCardShell` 和换行断点，不预填分数、条数或补重学期。由 `TeachingGradeSkeletonScope` 统一驱动 `AppMotion.shimmer`，仅占位形状流光。减少动画或停用 `TickerMode` 时静态显示。标题区域播报一次查询状态，占位不计入成绩索引。
 
 学校网页加载统一复用 `SchoolPageLoadingView`，用于校园登录、教务导入、录播连接及图书馆网页入口。系统减少动画时显示静态图案，窄屏和大字下保留状态文案和可操作按钮。
 
@@ -91,7 +136,16 @@ AppActionButton的busy/权限决定仍由调用方传onPressed。等待时禁用
 
 ## 页面与领域特例
 
-- 今日：教学周、此刻/下一节、分段进度、时间轴；真实空档≥10分钟显示休息，重叠课程中不造休息。语录默认24条离线内容，在线一言默认关闭、失败回退。B1用于今日/课表/图书馆展开标题（切页可见时播放1350ms描边），折叠标题、「更多」、「应用设置」及嵌入式「考试/成绩/体测」用系统字体。
+- 课表导入复用 `AppRouteSelector`。窄屏或大字时独占一行并开启 `preferLabel`，根据字高增高胶囊。第 1 周起点由本人选择周一，登录返回后须再次点击导入。
+- 周表日期是日课表入口。同名不同教师的搜索结果用 `CourseRow.showTeacher` 区分。详情仅在传入日期与课次匹配时展示当日分段和地点。
+- 考试时间和考场缺失时明确标出缺值并提供学校页面核对入口。成绩加载与结果共用标题，体测单项复用 `AppKeyValueGroup`，保留学校原始单位。
+- 座位层从面包屑切换区域。平面图与紧凑网格使用 `AppIcons.map` 和 `AppIcons.grid` 切换，保留提示和选中语义。切换按钮与地图工具热区至少 48dp。时段抽屉保留所选起止时间与总时长，选时段或座位均不提交预约。
+- 有录播目录时用 `ClassroomConnectionCard.compactDirectory` 收起常规状态，保留更新时间和维护操作，异常仍显示恢复入口。播放器统一使用「全屏」，手势收进播放帮助，保留本机记录与直播前台限制。
+- 外观按课表显示、主题与背景、底栏与手势分组。隐私确认分列清除和保留范围。构建信息与测试诊断原始脱敏记录按需展开，后者仅测试构建可用。
+
+- 今日采用方案 B。常规宽度下，B1 与同步、设置同排，下面依次为日期／星期／教学周、引文、亚克力焦点卡和今日安排。多学期时点教学周胶囊选择学期，沿用 `showAppAnchoredMenu`，触控区至少 48dp。可用宽度不超过 360dp 且正文放大，或正文达到 24dp 时，焦点卡优先于日期和引文。顶栏放不下时回退到原有分行布局。
+- `TodayQuoteBanner` 常规模式以竖线和无底引文呈现，高对比度使用不透明底色与描边。保留离线 24 条、在线一言默认关闭和失败回退。焦点卡显示此刻或下一节、教室与分段进度，进度下方的结束时间与剩余时间可换行。`CourseRow.timeline` 仅供今日时间线使用，圆点与对应课程卡垂直居中，连线仅贯穿首尾圆点，单门课不画连线。状态由节点形状和读屏标签表达，冲突与录播标记保留。真实空档至少 10 分钟才显示休息，重叠课程中不造休息。
+- 今日、课表和图书馆展开标题用 B1（切页可见时播放 1350ms 描边），折叠标题、「更多」、「应用设置」及嵌入式「考试/成绩/体测」用系统字体。
 - 课表：默认工作日五列同屏，可选周末七列；日/今日始终能读周末数据。五个教学时段与压缩休息条保留，默认不横滚；矮屏/大字可纵向展开。密集格宽度可能小于48，保留完整语义和日视图大尺寸替代入口，不用扩大列宽破坏布局。
 - 学期内找课从课表顶栏进入，显示当前学期。结果按日期列出，复用日视图 `CourseRow`、冲突标记和详情入口。大字下时间列按文字宽度扩展，课程名可换行，结果可在键盘上方滚动。
 - 冲突：按真实时间端点分片层叠，+N展开全部课程；相邻错色是展示分配，不代表课程身份，不写学校数据。详情保留教师、地点、周次/节次、授课分段与来源原文。
@@ -106,7 +160,7 @@ AppActionButton的busy/权限决定仍由调用方传onPressed。等待时禁用
 
 ## 图标资源与开发使用
 
-50个功能图标已统一为IconMCP离线outline SVG（24px、1.75描边、radius 2）；按主题/实际尺寸绘制，操作保留触控区与语义。新增图标可用已配置MCP的search_icons/get_icon检索并本地打包，不在运行时依赖MCP或下载图标。来源、摘要与许可见[ICON_SYSTEM](docs/ICON_SYSTEM.md)和[THIRD_PARTY](docs/THIRD_PARTY.md)；启动品牌图与学校网页图标不随功能图标替换。
+52个功能图标已统一为IconMCP离线outline SVG（24px、1.75描边、radius 2）；按主题/实际尺寸绘制，操作保留触控区与语义。新增图标可用已配置MCP的search_icons/get_icon检索并本地打包，不在运行时依赖MCP或下载图标。来源、摘要与许可见[ICON_SYSTEM](docs/ICON_SYSTEM.md)和[THIRD_PARTY](docs/THIRD_PARTY.md)；启动品牌图与学校网页图标不随功能图标替换。
 
 ## Stitch 辅助设计与原型边界
 

@@ -7,6 +7,7 @@ import '../../domain/teaching_fitness_result.dart';
 import '../../platform/campus_native_login.dart';
 import '../../platform/teaching_fitness_session.dart';
 import '../common/app_icons.dart';
+import '../common/app_key_value_row.dart';
 import '../common/app_theme.dart';
 import '../common/course_surface.dart';
 import 'teaching_query_view.dart';
@@ -35,25 +36,14 @@ final _fitnessCopy = TeachingQueryCopy(
   loginReason: '登录后返回体测成绩查询',
   loginCancelledNotice: '已取消登录，未发起体测查询',
   loginSuccessNotice: '校园账号登录成功，正在准备可选学期',
-  loadingConnectSubtitle: '正在准备学校可选学期，不会自动提交体测查询。',
-  loadingQuerySubtitle: '正在读取学校官方体测成绩记录，请稍候。',
   loadingQueryTitle: (termLabel) => '正在查询 $termLabel 体测成绩',
   idleTitle: '准备体测成绩查询',
-  idleDetail: '默认使用校园网直连，校外可在右上角切换学校 WebVPN。连接后仅获取学校可选学期，点击「查询体测成绩」后才会读取体测记录。',
+  idleDetail: '连接后仅获取可选学期。查询须由本人发起，结果不保存在本机。',
   readyTitle: (termLabel) =>
       termLabel == null ? '已获取可选学期' : '已就绪 · $termLabel 学期',
-  readyDetail: (targetLabel, termCount) =>
-      '已从$targetLabel获取 $termCount 个可选学期，点击「查询体测成绩」读取学校记录。',
   loginDetail: (targetLabel) =>
       '当前$targetLabel会话需要本人完成学校官方认证。登录返回后仅重新准备可选学期，不会自动发起体测查询。',
   emptyTitle: '未查询到体测成绩',
-  emptyDetail: (termLabel) =>
-      '$termLabel 学期在学校页面返回空记录。如需核对，可切换其他学期后重新查询，或打开学校页面确认。',
-  unavailableDetail: (targetLabel) =>
-      '连接$targetLabel失败或响应超时，请检查网络连接；校外可在右上角切换学校 WebVPN 后重试。',
-  unsupportedTitle: '暂时无法完整读取该学校页面',
-  unsupportedDetail:
-      '当前学校页面结构、表头或状态无法可靠完整读取，已停止自动解析，不会展示部分样本。请打开学校页面直接查看学校原始体测成绩。',
 );
 
 /// Read-only undergraduate physical fitness query page backed by
@@ -98,7 +88,7 @@ class TeachingFitnessPage extends StatelessWidget {
       scrollController: scrollController,
       contentInsets: contentInsets,
       tabController: tabController,
-      icon: AppIcons.clock,
+      icon: AppIcons.fitness,
       keys: _fitnessKeys,
       copy: _fitnessCopy,
       sessionFactory: sessionFactory ?? TeachingFitnessSession.new,
@@ -114,6 +104,7 @@ class TeachingFitnessPage extends StatelessWidget {
     BuildContext context, {
     required TeachingQueryResult<TeachingFitnessResult> result,
     required AppVisualPolicy policy,
+    required VoidCallback? onOpenOfficial,
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -180,22 +171,6 @@ class TeachingFitnessPage extends StatelessWidget {
             final stacked = innerWidth < 260 || scale > 1.4;
             return stacked ? stackedList : inlineList;
           },
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.xs,
-              AppSpace.md,
-              AppSpace.xs,
-              0,
-            ),
-            child: Text(
-              '以上体测成绩读取自学校教务页面，总分、等级与单项均保留学校原文及原有单位，不自动换算或补造判定；离开页面后不留存本机记录。',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ),
         ),
       ],
     );
@@ -292,7 +267,6 @@ class _FitnessResultCard extends StatelessWidget {
             else
               _FitnessItemsList(
                 items: visibleItems,
-                stacked: stacked,
                 highContrast: highContrast,
               ),
           ],
@@ -428,14 +402,9 @@ class _FitnessEmptyItemsNotice extends StatelessWidget {
 }
 
 class _FitnessItemsList extends StatelessWidget {
-  const _FitnessItemsList({
-    required this.items,
-    required this.stacked,
-    required this.highContrast,
-  });
+  const _FitnessItemsList({required this.items, required this.highContrast});
 
   final List<MapEntry<String, String>> items;
-  final bool stacked;
   final bool highContrast;
 
   @override
@@ -468,61 +437,14 @@ class _FitnessItemsList extends StatelessWidget {
               horizontal: AppSpace.md,
               vertical: AppSpace.sm,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < items.length; i++) ...[
-                  MergeSemantics(
-                    child: stacked
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                items[i].key,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                items[i].value,
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                  fontFeatures: tabularTime,
-                                ),
-                              ),
-                            ],
-                          )
-                        : Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                flex: 5,
-                                child: Text(
-                                  items[i].key,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: AppSpace.sm),
-                              Expanded(
-                                flex: 4,
-                                child: Text(
-                                  items[i].value,
-                                  textAlign: TextAlign.end,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    fontFeatures: tabularTime,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+            child: AppKeyValueGroup(
+              rows: [
+                for (final item in items)
+                  AppKeyValueRow(
+                    label: item.key,
+                    value: item.value,
+                    tabular: true,
                   ),
-                  if (i < items.length - 1)
-                    Divider(height: AppSpace.md, thickness: 0.5, color: border),
-                ],
               ],
             ),
           ),

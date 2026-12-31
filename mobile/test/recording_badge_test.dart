@@ -310,7 +310,14 @@ void main() {
 
     now = DateTime(2026, 9, 8, 9);
     await tester.pump(const Duration(seconds: 30));
-    expect(find.textContaining('9月8日，星期'), findsOneWidget);
+    expect(
+      find.descendant(of: today, matching: find.text('9月8日')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: today, matching: find.text('星期二')),
+      findsOneWidget,
+    );
     expect(tester.widget(pager), same(initialPager));
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
@@ -324,7 +331,14 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
-    expect(find.textContaining('9月9日，星期'), findsOneWidget);
+    expect(
+      find.descendant(of: today, matching: find.text('9月9日')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: today, matching: find.text('星期三')),
+      findsOneWidget,
+    );
     expect(tester.widget(pager), same(initialPager));
     await tester.pumpWidget(const SizedBox());
   });

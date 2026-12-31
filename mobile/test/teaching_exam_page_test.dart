@@ -1,3 +1,5 @@
+import 'package:campus_schedule/ui/common/app_adaptive_top_bar.dart';
+import 'package:campus_schedule/design/app_tokens.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
 
@@ -12,6 +14,7 @@ import 'package:campus_schedule/platform/campus_native_login.dart';
 import 'package:campus_schedule/platform/session_epoch_guard.dart';
 import 'package:campus_schedule/platform/teaching_exam_session.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
+import 'package:campus_schedule/ui/common/app_info_disclosure.dart';
 import 'package:campus_schedule/ui/common/app_icon_controls.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
@@ -24,7 +27,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -369,7 +371,7 @@ void main() {
       final controlsFinder = find.byKey(
         const ValueKey('teaching-exam-controls'),
       );
-      final topBarRect = tester.getRect(find.byType(MiuixTopAppBar));
+      final topBarRect = tester.getRect(find.byType(AppAdaptiveTopBar));
       final controlsRect = tester.getRect(controlsFinder);
       expect(controlsRect.top, greaterThan(topBarRect.bottom + 80));
       expect(
@@ -491,6 +493,27 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('准备考试安排查询'), findsOneWidget);
+      expect(find.text('线路 · 校园网直连'), findsOneWidget);
+      expect(find.textContaining('连接后仅获取可选学期'), findsNothing);
+      await tester.tap(find.byType(AppInfoDisclosure));
+      await tester.pumpAndSettle();
+      expect(find.text('查询说明'), findsOneWidget);
+      expect(find.textContaining('查询须由本人发起，结果不保存在本机'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('teaching-exam-term-selector')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('teaching-exam-query-button')),
+        findsNothing,
+      );
+      final connect = tester.widget<AppActionButton>(
+        find.byKey(const ValueKey('teaching-exam-connect-button')),
+      );
+      expect(connect.prominent, isTrue);
+      expect(connect.onPressed, isNotNull);
       expect(session.connectCalls, isEmpty);
       expect(session.queryCalls, isEmpty);
       final idleBeforeTop = tester
@@ -507,6 +530,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(SchoolPageLoadingView), findsOneWidget);
+      expect(find.text('获取可选学期'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('teaching-exam-open-official')),
         findsOneWidget,
@@ -542,6 +566,13 @@ void main() {
         find.byKey(const ValueKey('teaching-exam-ready-card')),
         findsOneWidget,
       );
+      expect(find.textContaining('个可选学期。'), findsNothing);
+      expect(find.textContaining('仅本人点击查询'), findsNothing);
+      await tester.tap(find.byType(AppInfoDisclosure));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('仅本人点击查询，不保存在本机；包含提前与期末考试'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       expect(session.queryCalls, isEmpty);
 
       final controlsFinder = find.byKey(
@@ -558,6 +589,7 @@ void main() {
 
       expect(session.queryCalls, ['2026-2027-1']);
       expect(find.text('正在查询 2026-2027-1 考试安排'), findsOneWidget);
+      expect(find.text('读取官方记录'), findsOneWidget);
       expect(tester.widget<AppActionButton>(queryButton).onPressed, isNull);
       final routeMenu = find.byKey(const ValueKey('teaching-exam-route-menu'));
       expect(tester.widget<InkWell>(routeMenu).onTap, isNull);
@@ -649,7 +681,15 @@ void main() {
       expect(find.text('合成中药学'), findsOneWidget);
       expect(find.text('2099-01-14 下午场'), findsOneWidget);
       expect(find.text('校区'), findsOneWidget);
-      expect(find.text('考场'), findsOneWidget);
+      expect(find.text('考场'), findsNWidgets(2));
+      expect(
+        find.descendant(of: card1, matching: find.text('未提供')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: card1, matching: find.text('去学校页面核对')),
+        findsOneWidget,
+      );
 
       await tester.tap(
         find.byKey(const ValueKey('teaching-exam-term-selector')),
@@ -1297,7 +1337,7 @@ void main() {
         sourceStatuses: const {},
       );
       await tester.pumpAndSettle();
-      expect(find.text('暂时无法连接学校服务'), findsOneWidget);
+      expect(find.text('连接失败'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('teaching-exam-retry-query')),
         findsNothing,
@@ -1315,72 +1355,98 @@ void main() {
     },
   );
 
-  testWidgets('partial results use the shared official-page lifecycle', (
-    tester,
-  ) async {
-    const term = '2026-2027-1';
-    final session = _FakeTeachingExamSession();
-    session.onConnect = (target) async => session.emit(
-      status: TeachingExamStatus.ready,
-      target: target,
-      terms: const [term],
-      selectedTerm: term,
-    );
-    session.onQuery = (term) async => session.emit(
-      status: TeachingExamStatus.results,
-      selectedTerm: term,
-      records: [_sampleExams.first],
-      sourceStatuses: const {
-        TeachingExamCategory.early: TeachingExamStatus.results,
-        TeachingExamCategory.finalExam: TeachingExamStatus.unsupported,
+  for (final missing in [false, true]) {
+    testWidgets(
+      'partial results use the shared official-page lifecycle (missing details: $missing)',
+      (tester) async {
+        const term = '2026-2027-1';
+        final session = _FakeTeachingExamSession();
+        session.onConnect = (target) async => session.emit(
+          status: TeachingExamStatus.ready,
+          target: target,
+          terms: const [term],
+          selectedTerm: term,
+        );
+        session.onQuery = (term) async => session.emit(
+          status: TeachingExamStatus.results,
+          selectedTerm: term,
+          records: [
+            if (missing)
+              const TeachingExam(
+                course: '合成考试',
+                time: '',
+                room: '',
+                campus: '',
+                examiner: '',
+                note: '',
+                category: TeachingExamCategory.early,
+              )
+            else
+              _sampleExams.first,
+          ],
+          sourceStatuses: const {
+            TeachingExamCategory.early: TeachingExamStatus.results,
+            TeachingExamCategory.finalExam: TeachingExamStatus.unsupported,
+          },
+        );
+        final official = find.byKey(const ValueKey('fake-official-route'));
+        await tester.pumpWidget(
+          _wrapPage(
+            TeachingExamPage(
+              sessionFactory: () => session,
+              officialPageBuilder: (_, openedSession, target) {
+                expect(openedSession, same(session));
+                expect(target, CampusLoginTarget.teaching);
+                return const Scaffold(key: ValueKey('fake-official-route'));
+              },
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('teaching-exam-query-button')),
+        );
+        await tester.pumpAndSettle();
+
+        final record = find.byKey(
+          const ValueKey('teaching-exam-card-0'),
+          skipOffstage: false,
+        );
+        expect(record, findsOneWidget);
+        final openOfficial = find.descendant(
+          of: find.byKey(const ValueKey('teaching-exam-partial-failure')),
+          matching: find.byKey(const ValueKey('teaching-exam-open-official')),
+        );
+        if (missing) {
+          expect(find.text('时间未提供'), findsOneWidget);
+          expect(find.text('未提供'), findsOneWidget);
+          final check = find.text('去学校页面核对');
+          await tester.ensureVisible(check);
+          await tester.pumpAndSettle();
+          await tester.tap(check);
+        } else {
+          await tester.ensureVisible(openOfficial);
+          final open = tester.widget<AppActionButton>(openOfficial).onPressed!;
+          open();
+          open();
+        }
+        await tester.pumpAndSettle();
+
+        expect(official, findsOneWidget);
+        expect(record, findsNothing);
+        expect(session.connectCalls, [CampusLoginTarget.teaching]);
+        Navigator.of(tester.element(official)).pop();
+        await tester.pumpAndSettle();
+        expect(session.connectCalls, [
+          CampusLoginTarget.teaching,
+          CampusLoginTarget.teaching,
+        ]);
+        expect(session.queryCalls, [term]);
+        expect(record, findsNothing);
+        await tester.pumpWidget(const SizedBox());
       },
     );
-    final official = find.byKey(const ValueKey('fake-official-route'));
-    await tester.pumpWidget(
-      _wrapPage(
-        TeachingExamPage(
-          sessionFactory: () => session,
-          officialPageBuilder: (_, openedSession, target) {
-            expect(openedSession, same(session));
-            expect(target, CampusLoginTarget.teaching);
-            return const Scaffold(key: ValueKey('fake-official-route'));
-          },
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('teaching-exam-query-button')));
-    await tester.pumpAndSettle();
-
-    final record = find.byKey(
-      const ValueKey('teaching-exam-card-0'),
-      skipOffstage: false,
-    );
-    expect(record, findsOneWidget);
-    final openOfficial = find.descendant(
-      of: find.byKey(const ValueKey('teaching-exam-partial-failure')),
-      matching: find.byKey(const ValueKey('teaching-exam-open-official')),
-    );
-    await tester.ensureVisible(openOfficial);
-    final open = tester.widget<AppActionButton>(openOfficial).onPressed!;
-    open();
-    open();
-    await tester.pumpAndSettle();
-
-    expect(official, findsOneWidget);
-    expect(record, findsNothing);
-    expect(session.connectCalls, [CampusLoginTarget.teaching]);
-    Navigator.of(tester.element(official)).pop();
-    await tester.pumpAndSettle();
-    expect(session.connectCalls, [
-      CampusLoginTarget.teaching,
-      CampusLoginTarget.teaching,
-    ]);
-    expect(session.queryCalls, [term]);
-    expect(record, findsNothing);
-    await tester.pumpWidget(const SizedBox());
-  });
-
+  }
   testWidgets('partial exam login discards completion after tab deactivation', (
     tester,
   ) async {
@@ -1574,6 +1640,8 @@ void main() {
       await tester.tap(queryButtonFinder);
       await tester.pumpAndSettle();
       expect(unavailableCardFinder, findsOneWidget);
+      expect(queryButtonFinder, findsNothing);
+      expect(selectorFinder, findsOneWidget);
       expect(
         find.descendant(
           of: unavailableCardFinder,
@@ -1608,6 +1676,8 @@ void main() {
       await tester.tap(queryButtonFinder);
       await tester.pumpAndSettle();
       expect(unsupportedCardFinder, findsOneWidget);
+      expect(queryButtonFinder, findsNothing);
+      expect(selectorFinder, findsOneWidget);
       expect(
         find.descendant(
           of: unsupportedCardFinder,
@@ -1626,7 +1696,7 @@ void main() {
       expect(tester.getRect(controlsFinder).top, closeTo(compactTop, 2));
       expect(session.queryCalls, ['2026-2027-1', '2025-2026-2']);
 
-      // 5) Auth-level (login) query error stays preserved and term picker remains disabled.
+      // A login requirement cannot be cleared by switching terms.
       await tester.tap(queryButtonFinder);
       await tester.pumpAndSettle();
       expect(loginCardFinder, findsOneWidget);
@@ -1643,8 +1713,8 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.tap(selectorFinder);
-      await tester.pumpAndSettle();
+      expect(selectorFinder, findsNothing);
+      expect(queryButtonFinder, findsNothing);
       expect(menuFinder, findsNothing);
       expect(loginCardFinder, findsOneWidget);
 
@@ -1654,11 +1724,11 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('teaching-exam-target-vpn')));
       await tester.pumpAndSettle();
       expect(unavailableCardFinder, findsOneWidget);
-      expect(find.text('暂时无法连接学校服务'), findsOneWidget);
-      await tester.tap(selectorFinder);
-      await tester.pumpAndSettle();
+      expect(find.text('连接失败'), findsOneWidget);
+      expect(selectorFinder, findsNothing);
+      expect(queryButtonFinder, findsNothing);
       expect(menuFinder, findsNothing);
-      expect(find.text('暂时无法连接学校服务'), findsOneWidget);
+      expect(find.text('连接失败'), findsOneWidget);
       expect(find.text('本科考试安排'), findsNothing);
       expect(session.queryCalls, ['2026-2027-1', '2025-2026-2', '2026-2027-1']);
 
@@ -1731,7 +1801,24 @@ void main() {
           findsOneWidget,
         );
         expect(session.connectCalls, [target]);
-
+        expect(
+          tester
+              .widget<AppActionButton>(
+                find.byKey(const ValueKey('teaching-exam-login-button')),
+              )
+              .expand,
+          isTrue,
+        );
+        await tester.tap(find.byType(AppInfoDisclosure));
+        await tester.pumpAndSettle();
+        expect(find.text('登录说明'), findsOneWidget);
+        expect(
+          find.textContaining('登录返回后仅重新准备可选学期，不会自动发起考试查询'),
+          findsOneWidget,
+        );
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(session.queryCalls, isEmpty);
         await tester.tap(
           find.byKey(const ValueKey('teaching-exam-login-button')),
         );
@@ -2125,26 +2212,26 @@ void main() {
         await tester.pumpAndSettle();
 
         final expectedTranslucent = scenario.blur && !scenario.hc;
-        final topBar = tester.widget<MiuixTopAppBar>(
-          find.byType(MiuixTopAppBar),
+        final topBar = tester.widget<AppAdaptiveTopBar>(
+          find.byType(AppAdaptiveTopBar),
         );
         expect(topBar.blurred, expectedTranslucent);
 
         final surface = find.byType(CourseSurface).first;
-        final box =
-            tester
-                    .widget<DecoratedBox>(
-                      find
-                          .descendant(
-                            of: surface,
-                            matching: find.byType(DecoratedBox),
-                          )
-                          .first,
-                    )
-                    .decoration
-                as BoxDecoration;
-        expect(box.gradient != null, expectedTranslucent);
-        expect(box.color != null, !expectedTranslucent);
+        final box = tester
+            .widget<DecoratedBox>(
+              find
+                  .descendant(of: surface, matching: find.byType(DecoratedBox))
+                  .first,
+            )
+            .decoration;
+        final (gradient, color) = switch (box) {
+          ShapeDecoration d => (d.gradient, d.color),
+          BoxDecoration d => (d.gradient, d.color),
+          _ => throw StateError('Unexpected course surface'),
+        };
+        expect(gradient != null, expectedTranslucent);
+        expect(color != null, !expectedTranslucent);
 
         for (final key in const [
           ValueKey('teaching-exam-route-menu'),
@@ -2849,7 +2936,10 @@ void main() {
         final popup = find.byKey(
           const ValueKey('teaching-exam-route-menu-popup'),
         );
-        expect(tester.getRect(popup).top, closeTo(visualRect.bottom + 6, 1));
+        expect(
+          tester.getRect(popup).top,
+          closeTo(visualRect.bottom + AppSpace.sm, 1),
+        );
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         final connectBtn = find.byKey(

@@ -1,3 +1,4 @@
+import 'package:campus_schedule/ui/common/app_adaptive_top_bar.dart';
 import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'dart:async';
 import 'dart:io';
@@ -23,6 +24,7 @@ import 'package:campus_schedule/ui/auth/campus_login_page.dart';
 import 'package:campus_schedule/ui/common/acrylic_surface.dart';
 import 'package:campus_schedule/ui/common/app_icon_controls.dart';
 import 'package:campus_schedule/ui/common/app_icons.dart';
+import 'package:campus_schedule/ui/common/app_info_disclosure.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/common/course_surface.dart';
 import 'package:campus_schedule/ui/settings/app_settings_page.dart';
@@ -311,7 +313,7 @@ void main() {
         );
         final importer = platform.views.single;
         final controller = importer.controller;
-        await tester.tap(find.byTooltip('学校入口'));
+        await tester.tap(find.byKey(const ValueKey('import-route')));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
         await tester.tap(find.text('教务系统（校内）'));
@@ -324,7 +326,9 @@ void main() {
         expect(controller.loads, [teaching.entry]);
         importer.visit(cas);
         await tester.pumpAndSettle();
-        final action = find.text(pageRead ? '页面读取（备用）' : '自动导入');
+        expect(find.text('自动导入'), findsNothing);
+        expect(find.text('页面读取（备用）'), findsNothing);
+        final action = find.text('登录校园账号');
         await tester.tap(action);
         await tester.pump();
         platform.views.last.visit(cas);
@@ -360,7 +364,7 @@ void main() {
                 ? {'full': false, 'refreshing': true}
                 : {'state': 'waiting'};
           };
-          await tester.tap(action);
+          await tester.tap(find.text(pageRead ? '页面读取（备用）' : '自动导入'));
           await operation.future.timeout(const Duration(seconds: 5));
         });
         await tester.pump();
@@ -392,8 +396,8 @@ void main() {
     view.controller.execute = (source) => source == campusVpnLoginScript;
     view.visit(CampusLoginTarget.vpn.entry, loaded: false);
     await tester.pumpAndSettle();
-    expect(find.text('需要登录校园账号后继续。'), findsOneWidget);
-    await tester.tap(find.text('页面读取（备用）'));
+    expect(find.text('需要登录'), findsOneWidget);
+    await tester.tap(find.text('登录校园账号'));
     await tester.pump();
     platform.views.last.visit('https://webvpn.bucm.edu.cn/login');
     await tester.pumpAndSettle();
@@ -484,7 +488,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       final importer = platform.views.single;
       final controller = importer.controller;
-      await tester.tap(find.byTooltip('学校入口'));
+      await tester.tap(find.byKey(const ValueKey('import-route')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       await tester.tap(find.text('教务系统（校内）'));
@@ -493,7 +497,7 @@ void main() {
       const teaching = CampusLoginTarget.teaching;
       importer.visit('https://cas.bucm.edu.cn/cas/login');
       await tester.pumpAndSettle();
-      await tester.tap(find.text('页面读取（备用）'));
+      await tester.tap(find.text('登录校园账号'));
       await tester.pump();
       final login = platform.views.last;
       login.controller.ready = true;
@@ -511,7 +515,7 @@ void main() {
 
       importer.params.onLoadStop?.call(importer.web, WebUri(teaching.entry));
       await tester.pumpAndSettle();
-      expect(find.text('已返回学校页面。'), findsOneWidget);
+      expect(find.text('已登录 · 请再次点击导入'), findsOneWidget);
       expect(controller.scripts, isEmpty);
       await tester.pumpWidget(const SizedBox());
     },
@@ -582,7 +586,7 @@ void main() {
               'setting $i; focused: ${nodes.indexWhere((node) => node.hasFocus)}',
         );
         final tile = tester.getRect(find.byKey(ValueKey('focus-setting-$i')));
-        final header = tester.getRect(find.byType(MiuixTopAppBar));
+        final header = tester.getRect(find.byType(AppAdaptiveTopBar));
         expect(tile.top, greaterThanOrEqualTo(header.bottom - .5));
         expect(tile.bottom, lessThanOrEqualTo(700.5));
       }
@@ -618,7 +622,7 @@ void main() {
       final header = tester.getRect(
         find.descendant(
           of: find.byType(AppSettingsPage),
-          matching: find.byType(MiuixTopAppBar),
+          matching: find.byType(AppAdaptiveTopBar),
         ),
       );
       expect(
@@ -678,8 +682,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final header = find.byType(MiuixTopAppBar);
-      expect(tester.widget<MiuixTopAppBar>(header).blurred, mode == 'glass');
+      final header = find.byType(AppAdaptiveTopBar);
+      expect(tester.widget<AppAdaptiveTopBar>(header).blurred, mode == 'glass');
       final surface = find.byType(CourseSurface).first;
       final decoration =
           tester
@@ -692,31 +696,31 @@ void main() {
                         .first,
                   )
                   .decoration
-              as BoxDecoration;
+              as ShapeDecoration;
       expect(decoration.gradient != null, mode == 'glass');
       expect(
-        tester.widget<MiuixTopAppBar>(header).blurTintAlpha,
+        tester.widget<AppAdaptiveTopBar>(header).blurTintAlpha,
         closeTo(.04, .001),
       );
       scroll.jumpTo(40);
       await tester.pumpAndSettle();
-      final midpoint = tester.widget<MiuixTopAppBar>(header);
+      final midpoint = tester.widget<AppAdaptiveTopBar>(header);
       expect(midpoint.blurTintAlpha, closeTo(.42, .001));
       scroll.jumpTo(41);
       await tester.pumpAndSettle();
-      expect(tester.widget<MiuixTopAppBar>(header), same(midpoint));
+      expect(tester.widget<AppAdaptiveTopBar>(header), same(midpoint));
 
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
       await tester.pumpAndSettle();
-      final saturated = tester.widget<MiuixTopAppBar>(header);
+      final saturated = tester.widget<AppAdaptiveTopBar>(header);
       expect(saturated.blurTintAlpha, closeTo(.8, .001));
       scroll.jumpTo(100);
       await tester.pumpAndSettle();
-      expect(tester.widget<MiuixTopAppBar>(header), same(saturated));
+      expect(tester.widget<AppAdaptiveTopBar>(header), same(saturated));
       scroll.jumpTo(0);
       await tester.pumpAndSettle();
       expect(
-        tester.widget<MiuixTopAppBar>(header).blurTintAlpha,
+        tester.widget<AppAdaptiveTopBar>(header).blurTintAlpha,
         closeTo(.04, .001),
       );
       expect(tester.takeException(), isNull);
@@ -833,10 +837,21 @@ void main() {
         find.byKey(const ValueKey('settings-route-隐私与数据')),
         findsOneWidget,
       );
+      expect(find.text('默认不保存密码 · 凭据仅存本机'), findsOneWidget);
+      expect(find.textContaining('本次服务回跳'), findsNothing);
+      await tester.tap(find.byType(AppInfoDisclosure));
+      await tester.pumpAndSettle();
+      expect(find.text('凭据与授权说明'), findsOneWidget);
       expect(
-        find.text('勾选「保存账号密码」并完成学校全部验证后，账号密码才会加密保存在本机。课表与凭据不会上传。'),
+        find.textContaining(
+          '默认不保存密码；仅在本人勾选、完成学校全部验证并匹配本次服务回跳后，在本机加密保存一组账号密码，手机号登录不保存账号密码。',
+        ),
         findsOneWidget,
       );
+      expect(find.textContaining('课表与凭据不会上传至开发者服务器'), findsOneWidget);
+      expect(find.textContaining('教务查询须单独授权'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
       expect(find.text('学校会话'), findsOneWidget);
       expect(find.text('本地数据'), findsOneWidget);
       final credentialsControl = find.descendant(
@@ -855,13 +870,16 @@ void main() {
         tester.widget<MiuixBasicComponent>(credentialsControl).enabled,
         isTrue,
       );
-      expect(find.text('仅清除本机加密保存的账密，保留当前学校会话与离线课表'), findsOneWidget);
+      expect(find.text('保留学校会话与离线课表'), findsOneWidget);
 
       await reveal(tester, find.text('退出学校会话'));
       await tester.tap(find.text('退出学校会话'));
       await tester.pumpAndSettle();
       expect(find.text('退出学校会话？'), findsOneWidget);
-      expect(find.textContaining('离线课表继续保留'), findsOneWidget);
+      expect(find.text('将清除'), findsOneWidget);
+      expect(find.textContaining('录播目录和本机观看进度'), findsOneWidget);
+      expect(find.text('会保留'), findsOneWidget);
+      expect(find.text('离线课表'), findsOneWidget);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(sessionClears, 0);
@@ -974,7 +992,8 @@ void main() {
       await tester.tap(find.text('清空本地课表'));
       await tester.pumpAndSettle();
       expect(find.text('清空本地课表？'), findsOneWidget);
-      expect(find.textContaining('不会退出学校会话'), findsOneWidget);
+      expect(find.text('本机所有学期的课表'), findsOneWidget);
+      expect(find.text('学校会话和已保存的校园账号密码'), findsOneWidget);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(repo.value.courses.length, 1);
@@ -1058,7 +1077,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('合成应用名称'), findsOneWidget);
       expect(find.text('版本 9.9-test (99)'), findsOneWidget);
-      expect(find.text('调试构建\n源码未知'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('project-build-identity')),
+        findsNothing,
+      );
       final icon = find.byKey(const ValueKey('project-app-icon'));
       await tester.runAsync(
         () => precacheImage(
@@ -1082,6 +1104,10 @@ void main() {
             .dx,
         closeTo(195, 1),
       );
+      await reveal(tester, find.text('构建信息'));
+      await tester.tap(find.text('构建信息'));
+      await tester.pumpAndSettle();
+      expect(find.text('调试构建\n源码未知'), findsOneWidget);
       await reveal(tester, find.text(developerName));
       final avatar = find.byKey(const ValueKey('developer-avatar'));
       await tester.runAsync(
@@ -1395,7 +1421,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
       await reveal(tester, syncCard);
-      expect(find.text('退出示例后可通过学校官方页面登录'), findsOneWidget);
+      expect(find.text('示例模式 · 校园服务不可用'), findsOneWidget);
       expect(find.text('退出示例后导入本人课表'), findsOneWidget);
       expect(find.text('请先退出示例'), findsOneWidget);
       expect(rowEnabled('more-campus-login'), isFalse);
@@ -1801,8 +1827,11 @@ void main() {
         await tester.pumpAndSettle();
 
         final expectedTranslucent = scenario.blur && !scenario.hc;
-        final topBar = tester.widget<MiuixTopAppBar>(
-          find.byKey(const ValueKey('topbar-3')),
+        final topBar = tester.widget<AppAdaptiveTopBar>(
+          find.ancestor(
+            of: find.byKey(const ValueKey('topbar-3')),
+            matching: find.byType(AppAdaptiveTopBar),
+          ),
         );
         expect(topBar.blurred, expectedTranslucent);
 
@@ -1823,7 +1852,7 @@ void main() {
                           .first,
                     )
                     .decoration
-                as BoxDecoration;
+                as ShapeDecoration;
         expect(moreBox.gradient != null, expectedTranslucent);
         expect(moreBox.color != null, !expectedTranslucent);
 
@@ -1843,10 +1872,10 @@ void main() {
         await tester.pumpAndSettle();
         final settingsTopBar = find.descendant(
           of: find.byType(AppSettingsPage),
-          matching: find.byType(MiuixTopAppBar),
+          matching: find.byType(AppAdaptiveTopBar),
         );
         expect(
-          tester.widget<MiuixTopAppBar>(settingsTopBar).blurred,
+          tester.widget<AppAdaptiveTopBar>(settingsTopBar).blurred,
           expectedTranslucent,
         );
         final surface = find
@@ -1866,7 +1895,7 @@ void main() {
                           .first,
                     )
                     .decoration
-                as BoxDecoration;
+                as ShapeDecoration;
         expect(box.gradient != null, expectedTranslucent);
         expect(box.color != null, !expectedTranslucent);
 
@@ -1978,12 +2007,13 @@ void main() {
             .titleColor,
         isNull,
       );
-      expect(find.text('仅清除本机加密保存的账密，保留当前学校会话与离线课表'), findsOneWidget);
+      expect(find.text('保留学校会话与离线课表'), findsOneWidget);
 
       await tester.tap(credRow);
       await tester.pumpAndSettle();
       expect(find.text('清除已保存的校园账号密码？'), findsOneWidget);
-      expect(find.textContaining('不会退出当前学校会话'), findsOneWidget);
+      expect(find.textContaining('关联的教务查询授权'), findsOneWidget);
+      expect(find.text('当前学校会话、离线课表'), findsOneWidget);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(credentialClears, 0);

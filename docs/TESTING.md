@@ -146,6 +146,8 @@ java -cp build/p2-classes cn.bucm.campus_schedule.CredentialRecoveryTest
 
 ## 可选合成预览与设备专项
 
+课程成绩等待态在 `mobile/` 运行 `flutter test --no-pub test/teaching_grade_page_test.dart`。检查独立页和底栏入口，区分准备学期与手动查询，覆盖全部学期、取消、返回结果及异常退出。窄屏大字下核对操作可达，减少动画时检查静态占位。共用查询视图变更时加跑考试、体测与教务恢复测试。合成数据不代表真实学校验收。
+
 预览：在mobile目录运行`flutter test --no-pub test/preview_capture_test.dart --dart-define=CAPTURE_PREVIEW=true`，需要该测试约定的本机字体，只生成合成图。不会用截图存在代替目检或真机体验。
 
 方法通道按[隔离模拟器要求](#分层与触发条件)执行。R8 XLS 使用 `connectedReleaseAndroidTest -PcampusReleaseParserTest=true` 隔离目标。`scripts/check_native_media.py` 运行 16 项原生媒体检查，覆盖录播、小窗 HLS 档位与合成直播起播、[状态同步和校时退避](PLAYER.md#直播状态同步)、[多路直播容错](PLAYER.md#多路直播容错)和下播。完整参数、设备限制和隔离后重建正常包名规则见 [FLUTTER](FLUTTER.md#原生合成媒体检查)。

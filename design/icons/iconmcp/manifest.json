@@ -312,6 +312,18 @@
       "sha256": "30cd36bc2defb536198a5a3c9810bd5135ee70858fa8da0a2c4f5dd5b7d1c935",
       "label": "Pushpin",
       "set": "interface"
+    },
+    "grade": {
+      "name": "file-check",
+      "sha256": "efab4136e6fa77be32c3b4ab15df50c151010f0831dd3e878d762e221d429707",
+      "label": "File check",
+      "set": "files"
+    },
+    "fitness": {
+      "name": "running",
+      "sha256": "b4362b91c7ca22c84996cbfe4d0f709d0cf3c8535cdfbd190f8f74d7e4facc40",
+      "label": "Running",
+      "set": "health"
     }
   },
   "materialAliases": {

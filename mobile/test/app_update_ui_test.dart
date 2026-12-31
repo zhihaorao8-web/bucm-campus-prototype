@@ -354,7 +354,26 @@ void main() {
         expect(find.text('新增应用内更新检查提示'), findsOneWidget);
         expect(find.text('优化更新日志阅读与大字排版'), findsOneWidget);
         expect(find.text('修复部分极端窄屏文字折行问题'), findsOneWidget);
+        expect(find.textContaining('Android 系统安装器升级'), findsNothing);
+        await tester.tap(
+          find.byKey(const ValueKey('update-sheet-install-info')),
+        );
+        await tester.pumpAndSettle();
         expect(find.textContaining('Android 系统安装器升级'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('跳过此版本'), findsOneWidget);
+        expect(find.text('浏览器下载'), findsOneWidget);
+        expect(
+          tester
+              .getTopLeft(find.byKey(const ValueKey('update-sheet-later')))
+              .dy,
+          lessThan(
+            tester
+                .getTopLeft(find.byKey(const ValueKey('update-sheet-download')))
+                .dy,
+          ),
+        );
         expect(
           find.byKey(const ValueKey('update-sheet-start-download')),
           findsOneWidget,
@@ -871,6 +890,7 @@ void main() {
       final checkRow = find.byKey(const ValueKey('project-update-check'));
       await _reveal(tester, checkRow);
       expect(tester.widget<AppArrowPreference>(checkRow).enabled, isFalse);
+      expect(find.textContaining('未启用'), findsOneWidget);
       final autoSwitch = find.byKey(const ValueKey('project-update-auto'));
       expect(tester.widget<MiuixSwitchPreference>(autoSwitch).enabled, isFalse);
       expect(tester.widget<MiuixSwitchPreference>(autoSwitch).value, isFalse);

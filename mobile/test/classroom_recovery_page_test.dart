@@ -318,8 +318,8 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       await open(tester, failure: ProbeState.unavailable, textScale: 1.5);
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('继续导入'), 180);
-      expect(find.text('继续导入'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('重试这门课'), 180);
+      expect(find.text('重试这门课'), findsOneWidget);
       final openButton = find.text('打开学校页面');
       await tester.scrollUntilVisible(openButton.hitTestable(), 120);
       await tester.pumpAndSettle();
@@ -580,16 +580,19 @@ void main() {
     },
   );
 
-  testWidgets('认证等待→门户超时→继续导入→后台暂停恢复→未知路径提示', (tester) async {
+  testWidgets('认证等待→门户超时→重试这门课→后台暂停恢复→未知路径提示', (tester) async {
     final controller = await open(tester);
     await tick(tester, 32);
     expect(find.textContaining('请在学校官方页面完成认证'), findsOneWidget);
     expect(controller.reads, greaterThan(40));
+    expect(find.text('重试这门课'), findsNothing);
+    expect(find.text('跳过，继续下一门'), findsNothing);
+    expect(find.text('打开学校页面'), findsOneWidget);
     controller.state = 'waiting'; // Login completed without a top-frame event.
     await tick(tester, 23);
     expect(find.textContaining('尚未从 WebVPN 进入教学平台'), findsOneWidget);
-    await tester.ensureVisible(find.text('继续导入'));
-    await tester.tap(find.text('继续导入'));
+    await tester.ensureVisible(find.text('重试这门课'));
+    await tester.tap(find.text('重试这门课'));
     await tester.pump();
     await tick(tester);
     expect(controller.commands, everyElement('snapshot'));
@@ -604,8 +607,8 @@ void main() {
     expect(find.textContaining('当前页面不属于已支持的学校入口路径'), findsOneWidget);
     expect(controller.commands, everyElement('snapshot'));
     controller.snapshotState = 'loading'; // Trusted SPA not initialized yet.
-    await tester.ensureVisible(find.text('继续导入'));
-    await tester.tap(find.text('继续导入'));
+    await tester.ensureVisible(find.text('重试这门课'));
+    await tester.tap(find.text('重试这门课'));
     await tester.pump();
     await tick(tester, 23);
     expect(find.textContaining('课程数据读取超时'), findsOneWidget);
@@ -698,7 +701,9 @@ void main() {
         expect(find.text('学校官方页面'), findsOneWidget);
         final refreshButton = tester.widget<IconButton>(
           find.byWidgetPredicate(
-            (widget) => widget is IconButton && widget.tooltip == '继续导入',
+            (widget) =>
+                widget is IconButton &&
+                widget.tooltip == (bulk ? '重试这门课' : '继续导入'),
           ),
         );
         expect(refreshButton.onPressed, isNotNull);
@@ -736,7 +741,7 @@ void main() {
         await tester.pump();
         final refreshButton = tester.widget<IconButton>(
           find.byWidgetPredicate(
-            (widget) => widget is IconButton && widget.tooltip == '继续导入',
+            (widget) => widget is IconButton && widget.tooltip == '重试这门课',
           ),
         );
         expect(refreshButton.onPressed, isNotNull);
@@ -783,7 +788,7 @@ void main() {
       }
       expect(controller.reads, greaterThan(0));
       expect(find.textContaining('尚未从 WebVPN 进入教学平台'), findsOneWidget);
-      expect(find.text('继续导入'), findsOneWidget);
+      expect(find.text('重试这门课'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
@@ -828,7 +833,7 @@ void main() {
       }
       await tester.pump();
       expect(find.textContaining('学校页面加载超时'), findsOneWidget);
-      expect(find.text('继续导入'), findsOneWidget);
+      expect(find.text('重试这门课'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
@@ -848,7 +853,7 @@ void main() {
       await tick(tester, 17);
       expect(find.textContaining('学校页面加载超时'), findsOneWidget);
 
-      final retryButton = find.text('继续导入');
+      final retryButton = find.text('重试这门课');
       await tester.ensureVisible(retryButton);
       await tester.tap(retryButton);
       await tester.pump();
@@ -857,10 +862,10 @@ void main() {
 
       await tick(tester, 17);
       expect(find.textContaining('学校页面加载超时'), findsOneWidget);
-      expect(find.text('继续导入'), findsOneWidget);
+      expect(find.text('重试这门课'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('继续导入'));
-      await tester.tap(find.text('继续导入'));
+      await tester.ensureVisible(find.text('重试这门课'));
+      await tester.tap(find.text('重试这门课'));
       await tester.pump();
       expect(controller.reloads, 2);
       expect(find.textContaining('正在重新加载学校页面'), findsOneWidget);
@@ -873,7 +878,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tick(tester, 17);
       expect(find.textContaining('课程数据读取超时'), findsOneWidget);
-      expect(find.text('继续导入'), findsOneWidget);
+      expect(find.text('重试这门课'), findsOneWidget);
       await tick(tester, 18);
       expect(find.textContaining('学校页面加载超时'), findsNothing);
 
@@ -899,11 +904,11 @@ void main() {
     await tester.pump();
     expect(controller.created, isFalse);
     expect(find.textContaining('学校网页组件未能初始化'), findsOneWidget);
-    expect(find.text('继续导入'), findsOneWidget);
+    expect(find.text('重试这门课'), findsOneWidget);
 
     debugWebViewPrepareHandler = () async {};
-    await tester.ensureVisible(find.text('继续导入'));
-    await tester.tap(find.text('继续导入'));
+    await tester.ensureVisible(find.text('重试这门课'));
+    await tester.tap(find.text('重试这门课'));
     for (var i = 0; i < 4; i++) {
       await tester.pump();
     }
@@ -1076,14 +1081,14 @@ void main() {
       await tick(tester, 11);
       expect(controller.keepAliveChanges, 2);
       expect(find.textContaining('尚未进入课程平台'), findsOneWidget);
-      expect(find.text('继续导入'), findsOneWidget);
+      expect(find.text('重试这门课'), findsOneWidget);
 
       await tester.ensureVisible(find.text('打开学校页面'));
       await tester.tap(find.text('打开学校页面'));
       await tester.pump();
       final refreshButton = tester.widget<IconButton>(
         find.byWidgetPredicate(
-          (widget) => widget is IconButton && widget.tooltip == '继续导入',
+          (widget) => widget is IconButton && widget.tooltip == '重试这门课',
         ),
       );
       expect(refreshButton.onPressed, isNotNull);
@@ -1188,7 +1193,7 @@ void main() {
           expect(controller.entryCalls, 1);
         }
         expect(find.textContaining('尚未进入课程平台'), findsOneWidget);
-        expect(find.text('继续导入'), findsOneWidget);
+        expect(find.text('重试这门课'), findsOneWidget);
 
         await tester.pumpWidget(const SizedBox());
         await tester.pump();

@@ -6,13 +6,14 @@ import '../../data/classroom_library.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/classroom.dart';
 import '../../domain/schedule.dart';
-import '../common/app_icon_controls.dart';
 import '../common/app_icons.dart';
+import '../common/app_theme.dart' show tabularTime;
 import 'classroom_connection_card.dart';
 import 'classroom_live_panel.dart';
 import 'classroom_recording_timeline.dart';
 import '../common/app_section_switch.dart';
 import '../common/course_interaction.dart';
+import '../common/course_information_sheet.dart';
 import '../common/course_surface.dart';
 import '../common/quiet_backdrop.dart';
 import '../common/school_loading_view.dart';
@@ -94,11 +95,21 @@ class ClassroomNativeView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final local = localCourse;
+    final selectedDate = date;
+    final hasLesson = selectedDate != null && local.occursOn(selectedDate);
     final candidates = (catalog ?? []).where((c) => c.matches(local)).toList()
       ..sort(
         (a, b) =>
             (b.matches(local) ? 1 : 0).compareTo(a.matches(local) ? 1 : 0),
       );
+    final showDirectory =
+        archive != null &&
+        recordings != null &&
+        !busy &&
+        !loading &&
+        !collecting &&
+        (connectionStatus.phase == ClassroomConnectionPhase.idle ||
+            connectionStatus.phase == ClassroomConnectionPhase.updated);
     return QuietBackdrop(
       tab: 1,
       child: Scaffold(
@@ -109,13 +120,9 @@ class ClassroomNativeView extends StatelessWidget {
           slivers: [
             QuietSliverAppBar(
               scroll: scroll,
-              title: const Text('课程课堂'),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('完成'),
-                ),
-              ],
+              title: '课程课堂',
+              actionLabel: '完成',
+              action: () => Navigator.pop(context),
             ),
             SliverSafeArea(
               top: false,
@@ -137,41 +144,51 @@ class ClassroomNativeView extends StatelessWidget {
                                   context,
                                 ).textTheme.headlineSmall,
                               ),
-                              const SizedBox(height: 8),
-                              Text(
-                                local.teacher.isEmpty
-                                    ? '学校未提供教师'
-                                    : local.teacher,
-                              ),
-                              Text(local.semester),
-                              Material(
-                                type: MaterialType.transparency,
-                                child: AppExpansionTile(
-                                  tilePadding: EdgeInsets.zero,
-                                  title: const Text('课程信息'),
+                              const SizedBox(height: AppSpace.sm),
+                              if (hasLesson) ...[
+                                Wrap(
+                                  spacing: AppSpace.sm,
+                                  runSpacing: AppSpace.xs,
                                   children: [
                                     Text(
-                                      local.segments
-                                          .map(
-                                            (segment) =>
-                                                '${segment.start}–${segment.end}',
-                                          )
-                                          .join(' · '),
+                                      '${shortDate(selectedDate)} 周${weekdays[selectedDate.weekday - 1]}',
                                     ),
-                                    Text(
-                                      local.place.isEmpty
-                                          ? '学校未提供地点'
-                                          : local.place,
-                                    ),
-                                    Text(
-                                      '第${local.weeks}周 · 第${local.periods.join('、')}节',
-                                    ),
-                                    TextButton(
-                                      onPressed: onDetails,
-                                      child: const Text('查看完整课程信息'),
-                                    ),
+                                    for (final segment in local.segments)
+                                      Text(
+                                        '${segment.start}–${segment.end}',
+                                        style: const TextStyle(
+                                          fontFeatures: tabularTime,
+                                        ),
+                                      ),
                                   ],
                                 ),
+                                Text(
+                                  courseLocation(local),
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.titleMedium,
+                                ),
+                                const SizedBox(height: AppSpace.xs),
+                              ],
+                              Wrap(
+                                spacing: AppSpace.sm,
+                                children: [
+                                  Text(
+                                    local.teacher.isEmpty
+                                        ? '学校未提供教师'
+                                        : local.teacher,
+                                  ),
+                                  Text(local.semester),
+                                ],
+                              ),
+                              TextButton.icon(
+                                onPressed: onDetails,
+                                icon: const AppIcon(
+                                  AppIcons.chevronRight,
+                                  size: AppControl.icon,
+                                ),
+                                iconAlignment: IconAlignment.end,
+                                label: const Text('周次与课程详情'),
                               ),
                             ],
                           ),
@@ -205,8 +222,9 @@ class ClassroomNativeView extends StatelessWidget {
                         else
                           ClassroomConnectionCard(
                             status: connectionStatus,
+                            compactDirectory: showDirectory,
                             directoryLabel: archive != null
-                                ? '已导入的录播列表 · 更新于 ${schoolTimestamp(archive!.importedAt)} · 可刷新'
+                                ? '更新于 ${schoolTimestamp(archive!.importedAt)}'
                                 : recordings != null
                                 ? '本次读取的录播列表 · 尚未保存完整目录'
                                 : '尚未导入录播目录',
@@ -215,8 +233,8 @@ class ClassroomNativeView extends StatelessWidget {
                                 ? null
                                 : archive != null
                                 ? (archive!.nameMatched
-                                      ? '已按名称合并 ${archive!.courses.length} 门学校课程（按日期汇总）'
-                                      : '旧目录尚未汇总同名课程，请刷新录播或统一导入。')
+                                      ? '已按名称合并 ${archive!.courses.length} 门'
+                                      : '旧目录 · 同名课程未汇总')
                                 : '当前回放来源：${recordings!.course.name} · ${recordings!.course.teacher}',
                             dateHintLabel:
                                 recordings != null &&

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/ui/common/acrylic_surface.dart';
+import 'package:campus_schedule/ui/common/course_surface.dart';
 import 'package:campus_schedule/ui/common/liquid_glass_surface.dart';
 import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'package:campus_schedule/ui/schedule/today_focus.dart';
@@ -65,6 +66,35 @@ void main() {
       );
     },
   );
+  testWidgets('a single timeline marker follows a wrapping course name', (
+    tester,
+  ) async {
+    final lesson = Occurrence(
+      sample(name: '中医基础理论与临床应用综合实践课程'),
+      const TeachingSegment('13:30', '15:00'),
+      date,
+    );
+    await tester.pumpWidget(
+      frame(
+        SizedBox(
+          width: 288,
+          child: TodayCourseTimeline(events: [lesson], now: date),
+        ),
+        large: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final marker = find.byKey(
+      ValueKey('timeline-${lesson.course.id}-13:30-未开始'),
+    );
+    expect(tester.getSize(find.byType(CourseSurface)).height, greaterThan(100));
+    expect(
+      tester.getCenter(marker).dy,
+      closeTo(tester.getCenter(find.byType(CourseSurface)).dy, .01),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   for (final large in [false, true]) {
     testWidgets(
       'focus and timeline states remain usable ${large ? 'small dark large' : 'light'}',
@@ -105,12 +135,23 @@ void main() {
               .value,
           .5,
         );
-        for (final value in [
+        final cards = find.descendant(
+          of: find.byType(TodayCourseTimeline),
+          matching: find.byType(CourseSurface),
+        );
+        expect(cards, findsNWidgets(3));
+        for (final (index, value) in [
           'past-10:30-已结束',
           'a-13:30-进行中',
           'future-18:00-未开始',
-        ]) {
-          expect(find.byKey(ValueKey('timeline-$value')), findsOneWidget);
+        ].indexed) {
+          final marker = find.byKey(ValueKey('timeline-$value'));
+          expect(marker, findsOneWidget);
+          expect(
+            tester.getCenter(marker).dy,
+            closeTo(tester.getCenter(cards.at(index)).dy, .01),
+            reason: value,
+          );
         }
         expect(find.text('午休 · 12:00–13:30'), findsOneWidget);
         await tester.pumpWidget(

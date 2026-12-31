@@ -8,6 +8,7 @@ import '../../platform/campus_native_login.dart';
 import '../common/app_controls.dart';
 import '../common/app_icon_controls.dart';
 import '../common/app_icons.dart';
+import '../common/app_info_disclosure.dart';
 import 'settings_scaffold.dart';
 
 /// Privacy boundary explanation and independent local cleanup confirmations.
@@ -124,7 +125,7 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
 
   Future<bool> _confirm({
     required String title,
-    required String detail,
+    required List<(String, String)> details,
     required String confirmLabel,
     bool destructive = false,
   }) async =>
@@ -132,7 +133,27 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
         context: context,
         builder: (context) => AlertDialog(
           title: Text(title),
-          content: SingleChildScrollView(child: Text(detail)),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (index, (label, value)) in details.indexed) ...[
+                if (index > 0) const SizedBox(height: AppSpace.lg),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    label,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpace.xs),
+                Text(value),
+              ],
+            ],
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -168,7 +189,10 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
   Future<void> _clearSession() async {
     if (!await _confirm(
       title: '退出学校会话？',
-      detail: '将清除学校网页会话、已保存的校园账号密码、已导入的录播目录和本机观看进度，离线课表继续保留。',
+      details: const [
+        ('将清除', '学校网页会话、已保存的校园账号密码、教务查询授权、录播目录和本机观看进度'),
+        ('会保留', '离线课表'),
+      ],
       confirmLabel: '确认退出',
     )) {
       return;
@@ -208,7 +232,10 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
   Future<void> _clearCredentials() async {
     if (!await _confirm(
       title: '清除已保存的校园账号密码？',
-      detail: '将删除本机加密保存的校园账号密码，不会退出当前学校会话，也不会删除离线课表。',
+      details: const [
+        ('将清除', '本机加密保存的校园账号密码及关联的教务查询授权'),
+        ('会保留', '当前学校会话、离线课表'),
+      ],
       confirmLabel: '确认清除',
     )) {
       return;
@@ -245,9 +272,12 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
       setState(() => _confirmingTeachingConsent = true);
       final confirmed = await _confirm(
         title: '开启教务查询单独授权？',
-        detail:
-            '仅限本人在前台主动连接直连考试安排、课程成绩和体测成绩时使用当前已保存的校园账号密码，每次至多提交一次，短信等学校验证仍由本人完成，登录后仅准备可选学期，不覆盖课表导入、通用登录或 WebVPN。\n\n'
-            '清除、替换已保存账密或退出学校会话后需重新授权，可随时关闭单独撤销。',
+        details: const [
+          ('适用查询', '直连考试安排、课程成绩和体测成绩。不覆盖课表导入、通用登录或 WebVPN。'),
+          ('触发条件', '仅限本人前台主动直连，现有会话与学校单点登录均不可用时，使用当前已保存的校园账号密码，每次至多提交一次。'),
+          ('本人验证', '短信等学校验证仍由本人完成。登录后仅准备可选学期，查询需本人点击。'),
+          ('撤销授权', '关闭开关可单独撤销，保留已保存的账密。清除、替换账密或退出学校会话后需重新授权。'),
+        ],
         confirmLabel: '确认授权',
       );
       if (!mounted) return;
@@ -332,7 +362,7 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
   Future<void> _clearSchedule() async {
     if (!await _confirm(
       title: '清空本地课表？',
-      detail: '将删除本机保存的所有学期课程。之后可以重新从学校导入，不会退出学校会话。',
+      details: const [('将清除', '本机所有学期的课表'), ('会保留', '学校会话和已保存的校园账号密码')],
       confirmLabel: '确认清空',
       destructive: true,
     )) {
@@ -369,7 +399,7 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
     } else if (teachingConsent == null) {
       teachingConsentSummary = '无法确认教务查询授权状态，暂不可修改';
     } else if (!teachingConsent.hasSaved) {
-      teachingConsentSummary = '需先勾选保存校园账号密码，才可为考试安排、课程成绩和体测直连查询单独授权';
+      teachingConsentSummary = '需先保存校园账号密码';
     } else if (teachingConsent.enabled) {
       teachingConsentSummary =
           '已开启。仅限本人前台主动连接直连考试安排、课程成绩和体测查询，每次至多提交一次，验证由本人完成，登录后仅准备学期，不覆盖课表与 WebVPN，关闭可单独撤销';
@@ -399,39 +429,16 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
       children: [
         settingsGroup([
           Padding(
-            padding: const EdgeInsets.all(AppSpace.comfortable),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            padding: const EdgeInsets.all(AppSpace.lg),
+            child: const Row(
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: colors.primaryContainer,
-                        borderRadius: BorderRadius.circular(AppRadius.small),
-                      ),
-                      child: AppIcon(
-                        AppIcons.info,
-                        size: 20,
-                        color: colors.primary,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpace.md),
-                    Expanded(
-                      child: Text(
-                        '凭据与本地数据',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpace.md),
-                const Text(
-                  '勾选「保存账号密码」并完成学校全部验证后，账号密码才会加密保存在本机。课表与凭据不会上传。',
-                  style: TextStyle(fontSize: AppType.body, height: 1.5),
+                Expanded(child: Text('默认不保存密码 · 凭据仅存本机')),
+                AppInfoDisclosure(
+                  label: '凭据与授权说明',
+                  content:
+                      '默认不保存密码；仅在本人勾选、完成学校全部验证并匹配本次服务回跳后，在本机加密保存一组账号密码，手机号登录不保存账号密码。\n'
+                      '课表与凭据不会上传至开发者服务器。录播与图书馆仅在本人前台访问时按需使用，教务查询须单独授权。\n'
+                      '仅限本人前台主动直连考试安排、课程成绩和体测查询，每次至多提交一次，验证由本人完成，登录后仅准备学期。关闭教务授权不会清除已保存的账号密码。',
                 ),
               ],
             ),
@@ -443,7 +450,7 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
             key: const ValueKey('privacy-clear-session'),
             title: '退出学校会话',
             summary: _logoutIssue == null
-                ? '保留离线课表，清除录播目录、本机观看进度与已保存账密'
+                ? '清除账密与录播数据 · 保留课表'
                 : '$_logoutIssue，点此重试',
             enabled: !actionBusy,
             startAction: const AppIcon(AppIcons.logOut),
@@ -459,7 +466,7 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
                 ? '无法确认本机保存状态，仍可单独清除账密'
                 : _hasSavedCredentials == false
                 ? '当前没有已保存的校园账号密码'
-                : '仅清除本机加密保存的账密，保留当前学校会话与离线课表',
+                : '保留学校会话与离线课表',
             enabled: canClearCredentials,
             startAction: AppIcon(
               AppIcons.close,
@@ -480,7 +487,12 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
             child: MiuixSwitchPreference(
               key: const ValueKey('privacy-teaching-consent'),
               title: _teachingConsentTitle,
-              summary: teachingConsentSummary,
+              summary:
+                  !_checkingTeachingConsent &&
+                      !_updatingTeachingConsent &&
+                      (teachingConsent?.hasSaved ?? false)
+                  ? (teachingConsentValue ? '已开启 · 关闭仅撤销授权' : '已关闭 · 仅限前台直连')
+                  : teachingConsentSummary,
               startAction: AppIcon(
                 AppIcons.sliders,
                 color: canToggleTeachingConsent
@@ -501,7 +513,7 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
             summary: widget.demo
                 ? '退出示例后可管理本人本地课表'
                 : hasCourses
-                ? '删除所有学期的本地课程，不影响学校会话'
+                ? '全部学期 · 保留学校会话'
                 : '当前没有已保存的本地课表',
             destructive: true,
             enabled: canClearSchedule,

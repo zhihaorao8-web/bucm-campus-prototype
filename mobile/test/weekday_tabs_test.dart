@@ -46,10 +46,14 @@ void main() {
         find.byKey(const ValueKey('weekday-acrylic-blur')),
       );
       expect(filter.enabled, isFalse);
-      final decoration =
-          (filter.child! as DecoratedBox).decoration as BoxDecoration;
-      expect(decoration.color!.a, 1);
-      expect(decoration.gradient, isNull);
+      final decoration = (filter.child! as DecoratedBox).decoration;
+      final (color, gradient) = switch (decoration) {
+        BoxDecoration(:final color, :final gradient) => (color, gradient),
+        ShapeDecoration(:final color, :final gradient) => (color, gradient),
+        _ => (null, null),
+      };
+      expect(color!.a, 1);
+      expect(gradient, isNull);
       expect(find.text('周一'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });

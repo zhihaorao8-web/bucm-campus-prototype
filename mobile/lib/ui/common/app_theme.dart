@@ -1,3 +1,6 @@
+import '../../design/app_semantic_colors.dart';
+import '../../design/app_shape.dart';
+import 'visual_policy.dart';
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import 'package:flutter/material.dart';
@@ -41,6 +44,21 @@ abstract final class AppColors {
 }
 
 const tabularTime = <FontFeature>[FontFeature.tabularFigures()];
+
+AppToneColors appToneOf(
+  BuildContext context,
+  AppTone tone,
+  AppVisualPolicy policy,
+) {
+  final theme = Theme.of(context);
+  final scheme = theme.colorScheme;
+  if (policy.highContrast) {
+    final ink = scheme.onSurface;
+    return AppToneColors(scheme.surface, ink, ink, ink);
+  }
+  return (theme.extension<AppSemanticColors>() ??
+      AppSemanticColors.fromScheme(scheme))[tone];
+}
 
 ThemeData appTheme(
   Brightness brightness, {
@@ -120,6 +138,7 @@ ThemeData appTheme(
       );
   return ThemeData(
     useMaterial3: true,
+    extensions: [AppSemanticColors.fromScheme(colors)],
     actionIconTheme: ActionIconThemeData(
       backButtonIconBuilder: (_) => const AppIcon(AppIcons.arrowBack),
       closeButtonIconBuilder: (_) => const AppIcon(AppIcons.close),
@@ -151,17 +170,13 @@ ThemeData appTheme(
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(AppLayout.minTap, 52),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.button),
-        ),
+        shape: AppShape.rounded(AppRadius.button),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(AppLayout.minTap, AppLayout.minTap),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.button),
-        ),
+        shape: AppShape.rounded(AppRadius.button),
       ),
     ),
     iconButtonTheme: IconButtonThemeData(
@@ -176,17 +191,13 @@ ThemeData appTheme(
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: colors.surfaceContainer,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sheet),
-      ),
+      shape: AppShape.rounded(AppRadius.sheet),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: colors.surfaceContainer,
       showDragHandle: true,
       modalBarrierColor: Colors.black.withValues(alpha: .28),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-      ),
+      shape: AppShape.rounded(AppRadius.sheet, topOnly: true),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,

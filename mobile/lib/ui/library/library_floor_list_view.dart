@@ -150,6 +150,7 @@ class LibrarySpatialBreadcrumbBar extends StatelessWidget {
     required this.level,
     required this.floorName,
     required this.areaName,
+    required this.onChooseArea,
     required this.busy,
     required this.onSelectFloors,
     required this.onSelectFloorMap,
@@ -158,6 +159,7 @@ class LibrarySpatialBreadcrumbBar extends StatelessWidget {
   final LibrarySelectionLevel level;
   final String? floorName;
   final String? areaName;
+  final VoidCallback? onChooseArea;
   final bool busy;
   final VoidCallback onSelectFloors;
   final VoidCallback onSelectFloorMap;
@@ -189,7 +191,7 @@ class LibrarySpatialBreadcrumbBar extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppRadius.small),
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 36),
+            constraints: const BoxConstraints(minHeight: AppLayout.minTap),
             child: Center(
               widthFactor: 1,
               child: Padding(
@@ -197,18 +199,33 @@ class LibrarySpatialBreadcrumbBar extends StatelessWidget {
                   horizontal: AppSpace.sm,
                   vertical: 6,
                 ),
-                child: Text(
-                  label,
-                  strutStyle: strut,
-                  style: smallStyle?.copyWith(
-                    height: 1.2,
-                    color: active
-                        ? colors.onSurface
-                        : (onTap != null
-                              ? colors.primary
-                              : colors.onSurfaceVariant),
-                    fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        label,
+                        strutStyle: strut,
+                        style: smallStyle?.copyWith(
+                          height: 1.2,
+                          color: active
+                              ? colors.onSurface
+                              : (onTap != null
+                                    ? colors.primary
+                                    : colors.onSurfaceVariant),
+                          fontWeight: active
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (active && onTap != null)
+                      AppIcon(
+                        AppIcons.chevronDown,
+                        size: 16,
+                        color: colors.primary,
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -260,10 +277,14 @@ class LibrarySpatialBreadcrumbBar extends StatelessWidget {
             if (level == LibrarySelectionLevel.areaSeats &&
                 areaName != null) ...[
               separator(),
-              crumb(
-                key: const ValueKey('library-breadcrumb-area'),
-                label: areaName!,
-                active: true,
+              KeyedSubtree(
+                key: const ValueKey('library-area-picker'),
+                child: crumb(
+                  key: const ValueKey('library-breadcrumb-area'),
+                  label: areaName!,
+                  active: true,
+                  onTap: busy ? null : onChooseArea,
+                ),
               ),
             ],
           ],
@@ -314,7 +335,7 @@ class LibrarySpatialLocatorPill extends StatelessWidget {
           key: const ValueKey('library-level3-locator'),
           onTap: busy ? null : onBackToFloorMap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
+            constraints: const BoxConstraints(minHeight: AppLayout.minTap),
             child: Padding(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpace.sm,
