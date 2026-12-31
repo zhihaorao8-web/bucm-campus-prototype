@@ -2,6 +2,10 @@
 
 更新：2027-01-01。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
+## 单课录播骨架屏第三批
+
+用户确认 A 版，范围为课程回放与本次课回放首次读取目录。复用公共流光组件，保留已有目录、认证、汇总和直播原有行为。核对两入口、窄屏大字、减少动画与学校页面入口，完成后待审核。见[验证记录](STATUS.md#单课录播骨架屏第三批)。
+
 ## 图书馆骨架屏第二批
 
 用户确认 A 版后，已在独立页和底栏入口接入楼层列表、区域座位、我的预约三处流光骨架。保留刷新、认证和预约读写逻辑。见[验证记录](STATUS.md#图书馆骨架屏第二批)。

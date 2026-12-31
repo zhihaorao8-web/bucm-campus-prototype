@@ -504,12 +504,7 @@ class _ClassroomRecordingTimelineState
                   isoDate(visible[i - 1].record.date) !=
                       isoDate(visible[i].record.date)))
             Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpace.xs,
-                i == 0 ? AppSpace.xs : 14,
-                AppSpace.xs,
-                AppSpace.sm,
-              ),
+              padding: ClassroomRecordingHeading.datePadding(i),
               child: Text(
                 isoDate(visible[i].record.date),
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
@@ -563,38 +558,12 @@ class _ClassroomRecordingTimelineState
     final lesson = _lesson;
     final others = _others;
     final date = widget.date;
-    final colors = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        ClassroomRecordingHeading(date: date),
+        const SizedBox(height: 10),
         if (date != null) ...[
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 10,
-            runSpacing: 6,
-            children: [
-              Text('本次课回放', style: Theme.of(context).textTheme.titleLarge),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpace.control,
-                  vertical: AppSpace.xs,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.primaryContainer.withValues(alpha: .72),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  isoDate(date),
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: colors.onPrimaryContainer,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: tabularTime,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
           group(
             context,
             lesson,
@@ -602,16 +571,61 @@ class _ClassroomRecordingTimelineState
             widget.onLessonPage,
             lesson: true,
           ),
+          const SizedBox(height: AppSpace.comfortable),
+          Text('其他日期回放', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 10),
         ],
-        if (date != null) const SizedBox(height: AppSpace.comfortable),
-        Text(
-          date == null ? '课程回放' : '其他日期回放',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 10),
         group(context, others, widget.page, widget.onPage, lesson: false),
         const SizedBox(height: AppSpace.lg),
         _sourcesCard(context),
+      ],
+    );
+  }
+}
+
+class ClassroomRecordingHeading extends StatelessWidget {
+  const ClassroomRecordingHeading({super.key, required this.date});
+
+  final DateTime? date;
+
+  static EdgeInsets datePadding(int index) => EdgeInsets.fromLTRB(
+    AppSpace.xs,
+    index == 0 ? AppSpace.xs : 14,
+    AppSpace.xs,
+    AppSpace.sm,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final date = this.date;
+    if (date == null) {
+      return Text('课程回放', style: Theme.of(context).textTheme.titleLarge);
+    }
+    final colors = Theme.of(context).colorScheme;
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 10,
+      runSpacing: 6,
+      children: [
+        Text('本次课回放', style: Theme.of(context).textTheme.titleLarge),
+        Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.control,
+            vertical: AppSpace.xs,
+          ),
+          decoration: BoxDecoration(
+            color: colors.primaryContainer.withValues(alpha: .72),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            isoDate(date),
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: colors.onPrimaryContainer,
+              fontWeight: FontWeight.w600,
+              fontFeatures: tabularTime,
+            ),
+          ),
+        ),
       ],
     );
   }
