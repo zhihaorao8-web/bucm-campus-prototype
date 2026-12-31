@@ -10,6 +10,7 @@ import '../common/app_icons.dart';
 import '../common/app_theme.dart';
 import '../common/course_surface.dart';
 import 'library_floor_overview.dart';
+import 'library_query_skeleton.dart';
 import 'library_seat_palette.dart';
 import 'library_seat_time.dart';
 
@@ -19,6 +20,7 @@ class LibrarySeatControls extends StatelessWidget {
     required this.projection,
     required this.floorGroup,
     required this.seats,
+    required this.loading,
     required this.hasFloorMap,
     required this.usingMap,
     required this.availableAreas,
@@ -39,6 +41,7 @@ class LibrarySeatControls extends StatelessWidget {
   final LibrarySeatListProjection projection;
   final LibraryFloorGroup? floorGroup;
   final List<LibrarySeat>? seats;
+  final bool loading;
   final bool hasFloorMap;
   final bool usingMap;
   final List<LibraryArea>? availableAreas;
@@ -379,6 +382,7 @@ class LibrarySeatControls extends StatelessWidget {
                 ),
               ),
             ],
+            if (loading) const LibrarySkeletonSummary.seats(),
             if (seats != null && seats.isNotEmpty) ...[
               const SizedBox(height: AppSpace.sm),
               // Section 3: 席位统计与筛选

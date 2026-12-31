@@ -8,6 +8,7 @@ import '../common/app_controls.dart';
 import '../common/app_icons.dart';
 import '../common/app_theme.dart';
 import '../common/course_surface.dart';
+import 'library_query_skeleton.dart';
 import 'library_seat_map.dart';
 
 export '../../domain/library_seat_projection.dart' show isFocusLibraryBooking;
@@ -120,10 +121,7 @@ class LibraryBookingsControlsCard extends StatelessWidget {
                 ),
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(
-                      AppLayout.minTap,
-                      AppLayout.minTap,
-                    ),
+                    minimumSize: const Size(AppLayout.minTap, AppLayout.minTap),
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpace.md,
                       vertical: AppSpace.sm,
@@ -147,6 +145,8 @@ class LibraryBookingsControlsCard extends StatelessWidget {
                 ),
               ],
             ),
+            if (loading && !busy && current == null)
+              const LibrarySkeletonSummary.bookings(),
             if (current != null) ...[
               const SizedBox(height: AppSpace.sm),
               Wrap(
@@ -193,60 +193,6 @@ class LibraryBookingsControlsCard extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class LibraryBookingsLoadingSkeleton extends StatelessWidget {
-  const LibraryBookingsLoadingSkeleton({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final tint = colors.surfaceContainerHighest.withValues(alpha: 0.45);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < 2; i++) ...[
-          if (i > 0) const SizedBox(height: AppSpace.sm),
-          QuietCard(
-            child: Padding(
-              padding: const EdgeInsets.all(AppLayout.focusInset),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 112,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      color: tint,
-                      borderRadius: BorderRadius.circular(AppRadius.small),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.md),
-                  Container(
-                    width: 180,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      color: tint,
-                      borderRadius: BorderRadius.circular(AppRadius.small),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.sm),
-                  Container(
-                    width: 144,
-                    height: 16,
-                    decoration: BoxDecoration(
-                      color: tint,
-                      borderRadius: BorderRadius.circular(AppRadius.small),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ],
     );
   }
 }
@@ -310,7 +256,9 @@ class LibraryBookingsEmptyCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: AppSpace.sm),
-                Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
+                Expanded(
+                  child: Text(title, style: theme.textTheme.titleMedium),
+                ),
               ],
             ),
             const SizedBox(height: AppSpace.sm),
@@ -621,7 +569,9 @@ class LibraryBookingHistoryRow extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: Text(place, style: theme.textTheme.titleMedium)),
+                  Expanded(
+                    child: Text(place, style: theme.textTheme.titleMedium),
+                  ),
                   const SizedBox(width: AppSpace.sm),
                   _BookingStatusChip(
                     label: labels.isEmpty ? '已登记' : labels.first,
@@ -648,10 +598,7 @@ class LibraryBookingHistoryRow extends StatelessWidget {
                 const SizedBox(height: AppSpace.xs),
                 TextButton(
                   style: TextButton.styleFrom(
-                    minimumSize: const Size(
-                      AppLayout.minTap,
-                      AppLayout.minTap,
-                    ),
+                    minimumSize: const Size(AppLayout.minTap, AppLayout.minTap),
                   ),
                   onPressed: onCancel,
                   child: const Text('取消预约'),
@@ -714,7 +661,9 @@ class _BookingStatusChip extends StatelessWidget {
       fg = colors.onSurfaceVariant;
       bg = highContrast
           ? colors.surface
-          : colors.surfaceContainerHighest.withValues(alpha: dark ? 0.65 : 0.75);
+          : colors.surfaceContainerHighest.withValues(
+              alpha: dark ? 0.65 : 0.75,
+            );
       border = highContrast ? colors.outline : colors.outlineVariant;
     }
 

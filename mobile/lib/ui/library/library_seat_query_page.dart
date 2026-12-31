@@ -16,11 +16,13 @@ import '../../platform/library_seat_reader.dart';
 import '../../platform/session_epoch_guard.dart';
 import '../common/app_controls.dart';
 import '../common/app_icons.dart';
+import '../common/app_skeleton.dart';
 import '../auth/campus_login_page.dart';
 import '../common/app_section_switch.dart';
 import '../common/course_surface.dart';
 import '../shell/dock_pin_button.dart';
 import 'library_floor_overview.dart';
+import 'library_query_skeleton.dart';
 import 'library_seat_bookings.dart';
 import 'library_seat_controls.dart';
 import 'library_seat_map.dart';
@@ -1353,12 +1355,30 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
       ],
     );
 
+    // Keep the progress bar for authentication, writes, and reads with data.
+    final loading = _queries.loading && !_busy;
+    final loadingBookings = loading && _showBookings && page == null;
+    final loadingSeats =
+        loading &&
+        !_showBookings &&
+        _level == LibrarySelectionLevel.areaSeats &&
+        seats == null;
+    final loadingFloors =
+        loading &&
+        !_showBookings &&
+        switch (_level) {
+          LibrarySelectionLevel.floors => _queries.areas == null,
+          LibrarySelectionLevel.floorMap => currentFloorGroup == null,
+          LibrarySelectionLevel.areaSeats => false,
+        };
+    final showSkeleton = loadingFloors || loadingSeats || loadingBookings;
+
     Widget buildSpatialSeatContent() {
+      if (loadingFloors) {
+        return const LibraryQuerySkeleton(LibrarySkeletonRegion.floors);
+      }
       switch (_level) {
         case LibrarySelectionLevel.floors:
-          if (_queries.loading && _queries.areas == null) {
-            return const LibraryFloorListSkeleton();
-          }
           if (_queries.areas?.isEmpty == true) {
             return QuietCard(
               child: Padding(
@@ -1383,7 +1403,6 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
           );
         case LibrarySelectionLevel.floorMap:
           if (currentFloorGroup == null) {
-            if (_queries.loading) return const LibraryFloorListSkeleton();
             return const SizedBox.shrink();
           }
           return LibraryFloorSchematicView(
@@ -1398,6 +1417,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               LibrarySeatControls(
+                loading: loadingSeats,
                 projection: projection,
                 availableAreas: _queries.areas,
                 start: _start,
@@ -1418,9 +1438,9 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
                 hasFloorMap: hasFloorMap,
                 usingMap: usingMap,
               ),
-              if (_queries.loading && seats == null) ...[
+              if (loadingSeats) ...[
                 const SizedBox(height: AppSpace.md),
-                const LibrarySeatLoadingSkeleton(),
+                const LibraryQuerySkeleton(LibrarySkeletonRegion.seats),
               ],
               if (seats != null && seats.isNotEmpty) ...[
                 const SizedBox(height: AppSpace.md),
@@ -1493,7 +1513,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
               ),
               const SizedBox(height: AppSpace.sm),
               const LibraryCampusNetworkNotice(),
-              if (_queries.loading || _busy) ...[
+              if (_busy || (_queries.loading && !showSkeleton)) ...[
                 const SizedBox(height: AppSpace.sm),
                 const ClipRRect(
                   borderRadius: BorderRadius.all(Radius.circular(4)),
@@ -1645,9 +1665,9 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
                     openOfficial: _official,
                   ),
                 ],
-                if (_queries.loading && page == null) ...[
-                  const SizedBox(height: AppSpace.md),
-                  const LibraryBookingsLoadingSkeleton(),
+                if (loadingBookings) ...[
+                  const SizedBox(height: AppSpace.sm),
+                  const LibraryQuerySkeleton(LibrarySkeletonRegion.bookings),
                 ],
                 if (page != null && page.rows.isEmpty) ...[
                   const SizedBox(height: AppSpace.md),
@@ -1670,7 +1690,8 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
                   ),
                 ],
               ] else ...[
-                if (floors.isNotEmpty ||
+                if (loadingFloors ||
+                    floors.isNotEmpty ||
                     _level != LibrarySelectionLevel.floors) ...[
                   LibrarySpatialBreadcrumbBar(
                     level: _level,
@@ -1717,7 +1738,10 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
     return Stack(
       fit: StackFit.expand,
       children: [
-        scrollView,
+        AppSkeletonScope(
+          reducedMotion: reduced || !showSkeleton || !widget.active,
+          child: scrollView,
+        ),
         Positioned(
           left: AppSpace.lg + insets.left,
           right: AppSpace.lg + insets.right,

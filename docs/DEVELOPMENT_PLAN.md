@@ -2,6 +2,10 @@
 
 更新：2027-01-01。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
+## 图书馆骨架屏第二批
+
+用户确认 A 版后，已在独立页和底栏入口接入楼层列表、区域座位、我的预约三处流光骨架。保留刷新、认证和预约读写逻辑。见[验证记录](STATUS.md#图书馆骨架屏第二批)。
+
 ## 教务查询骨架屏第一批
 
 基于 `afc33a9`，用户确认 A 方案。考试安排和体测成绩均已接入课程成绩页提取的公共流光组件，独立页与底栏入口同步生效。统一三页标题行，按用户反馈移除「正在读取…」，保留骨架与读屏播报，结果返回后条数靠右。保持现有结果内容、认证和请求行为。见[验证记录](STATUS.md#教务查询骨架屏第一批)。
