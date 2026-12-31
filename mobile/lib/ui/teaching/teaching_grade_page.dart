@@ -7,6 +7,7 @@ import '../../domain/teaching_grade.dart';
 import '../../platform/campus_native_login.dart';
 import '../../platform/teaching_grade_session.dart';
 import '../common/app_icons.dart';
+import '../common/app_skeleton.dart';
 import '../common/app_theme.dart';
 import '../common/visual_policy.dart';
 import 'teaching_grade_skeleton.dart';
@@ -116,7 +117,7 @@ class TeachingGradePage extends StatelessWidget {
     final headerTitle = selectedTerm.isEmpty
         ? '全部学期课程成绩'
         : '$selectedTerm 课程成绩';
-    final count = gradeSkeletonCount(context);
+    final count = appSkeletonCount(context);
 
     SliverList buildList({required bool stacked}) => SliverList.builder(
       itemCount: count,
@@ -148,7 +149,7 @@ class TeachingGradePage extends StatelessWidget {
             ),
           ),
         ),
-        TeachingGradeSkeletonScope(
+        AppSkeletonScope(
           reducedMotion: policy.reducedMotion,
           child: SliverLayoutBuilder(
             builder: (context, constraints) =>

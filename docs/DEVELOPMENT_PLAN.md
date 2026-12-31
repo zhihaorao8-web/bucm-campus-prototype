@@ -2,6 +2,10 @@
 
 更新：2027-01-01。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
+## 教务查询骨架屏第一批
+
+基于 `afc33a9`，用户确认 A 方案。提取课程成绩页的公共流光组件，考试安排已接入，体测成绩待接入。范围仅限手动查询等待态，保持现有结果、认证和请求行为。见[验证记录](STATUS.md#教务查询骨架屏第一批)。
+
 ## UI 专项合入
 
 2027-01-01，用户审核通过 `fd2a14c` 的 Debug 预览并授权合入 `main`。范围为成绩查询骨架屏、三批 UI 优化及今日首页方案 B。集成时保留主线 [#54](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/54) 的学校网页退场修复。见[预览与集成验证](STATUS.md#ui-专项合入)。本次不改版本、不发布。

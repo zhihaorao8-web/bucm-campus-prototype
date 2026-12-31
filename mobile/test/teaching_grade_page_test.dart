@@ -17,6 +17,7 @@ import 'package:campus_schedule/platform/session_epoch_guard.dart';
 import 'package:campus_schedule/application/school_session_controller.dart';
 import 'package:campus_schedule/platform/teaching_grade_session.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
+import 'package:campus_schedule/ui/common/app_skeleton.dart';
 import 'package:campus_schedule/ui/common/app_icon_controls.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
@@ -2010,7 +2011,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
 
       expect(find.byType(SchoolPageLoadingView), findsNothing);
-      expect(find.byType(TeachingGradeSkeletonScope), findsOneWidget);
+      expect(find.byType(AppSkeletonScope), findsOneWidget);
       final skeleton0 = find.byKey(const ValueKey('teaching-grade-skeleton-0'));
       expect(skeleton0, findsOneWidget);
       final slotRect = tester.getRect(skeleton0);
@@ -2062,7 +2063,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(skeleton0, findsNothing);
-      expect(find.byType(TeachingGradeSkeletonScope), findsNothing);
+      expect(find.byType(AppSkeletonScope), findsNothing);
       final card0 = find.byKey(const ValueKey('teaching-grade-card-0'));
       expect(card0, findsOneWidget);
       final cardRect = tester.getRect(card0);
@@ -2444,7 +2445,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('tab-3')));
       await tester.pumpAndSettle();
       expect(sessions.single.disposed, isTrue);
-      expect(find.byType(TeachingGradeSkeletonScope), findsNothing);
+      expect(find.byType(AppSkeletonScope), findsNothing);
       queryGate.complete();
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
