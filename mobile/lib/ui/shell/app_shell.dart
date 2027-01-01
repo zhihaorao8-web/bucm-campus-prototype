@@ -956,6 +956,14 @@ class _AppShellState extends ConsumerState<AppShell>
     return actions;
   }
 
+  // Reserve the B1 wordmark and both 48dp actions. At larger text sizes
+  // the adaptive title gets its own line and the term stays in the page.
+  bool get _inlineScheduleTerm =>
+      !demo &&
+      MediaQuery.sizeOf(context).width >= 360 &&
+      MediaQuery.paddingOf(context).horizontal == 0 &&
+      MediaQuery.textScalerOf(context).scale(AppType.label) == AppType.label;
+
   Widget navigationHeader(
     AppDestination destination,
     AsyncValue<ScheduleData> stored,
@@ -968,6 +976,27 @@ class _AppShellState extends ConsumerState<AppShell>
       appearance,
       hasUpdateBadge,
     );
+    final schedule = destination == AppDestination.schedule;
+    final data = schedule && _inlineScheduleTerm ? stored.value : null;
+    final semester = data == null ? null : _coursesFor(data).semester;
+    final headerActions = data != null && semester != null
+        ? [
+            SizedBox(
+              // Reserve the two-character title, side insets and both actions.
+              width: (MediaQuery.sizeOf(context).width - 244).clamp(
+                116.0,
+                168.0,
+              ),
+              child: ShellTermSelector(
+                data: data,
+                semester: semester,
+                onChanged: selectTerm,
+                compact: true,
+              ),
+            ),
+            ...actions,
+          ]
+        : actions;
     return HeaderTintBuilder(
       scroll: scrollFor(destination),
       builder: (context, tint) => BackdropTransitionBuilder(
@@ -979,7 +1008,8 @@ class _AppShellState extends ConsumerState<AppShell>
             barKey: ValueKey('topbar-${destination.backdropTab}'),
             title: destination.title,
             artistic: destination.artisticTitle,
-            inlineArtisticTitle: destination == AppDestination.today,
+            inlineArtisticTitle:
+                destination == AppDestination.today || schedule,
             active: _currentDestination == destination,
             routeAction:
                 !demo &&
@@ -991,7 +1021,7 @@ class _AppShellState extends ConsumerState<AppShell>
             scrollBehavior: behavior,
             blurred: !opaque && !suspended,
             blurTintAlpha: tint,
-            actions: actions,
+            actions: headerActions,
           );
         },
       ),
@@ -1152,6 +1182,7 @@ class _AppShellState extends ConsumerState<AppShell>
         : ValueListenableBuilder(
             valueListenable: _scheduleDate,
             builder: (context, date, child) => ScheduleTabPage(
+              termInHeader: _inlineScheduleTerm,
               data: data,
               courses: courses,
               semester: semester!,

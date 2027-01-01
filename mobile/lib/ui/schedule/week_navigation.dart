@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/appearance_controller.dart';
+import '../common/app_header_layout.dart';
 import '../common/app_icons.dart';
 import '../common/app_theme.dart';
 import '../common/visual_policy.dart';
@@ -25,20 +26,22 @@ class ScheduleModeSwitch extends ConsumerWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
+    final large =
+        MediaQuery.textScalerOf(context).scale(AppType.control) >= AppSpace.xl;
+    final radius = large ? AppRadius.small : AppRadius.section;
+    final outer = BorderRadius.circular(radius + AppSpace.xs);
     return Container(
       width: width,
-      height: 56,
-      padding: const EdgeInsets.all(AppSpace.xs),
+      height: AppLayout.minTap + (large ? AppSpace.sm : 0),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
       decoration: BoxDecoration(
-        color: policy.highContrast
+        color: policy.opaque
             ? colors.surfaceContainerHighest
-            : colors.onSurface.withValues(
-                alpha: glass ? (dark ? .12 : .065) : .055,
-              ),
-        borderRadius: BorderRadius.circular(AppRadius.inset),
+            : colors.surface.withValues(alpha: dark ? .66 : .54),
+        borderRadius: outer,
       ),
       foregroundDecoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadius.inset),
+        borderRadius: outer,
         border: policy.highContrast
             ? Border.all(color: colors.outline, width: 1)
             : glass
@@ -51,20 +54,24 @@ class ScheduleModeSwitch extends ConsumerWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          AppSegmentIndicator(
-            selected: daily ? 1 : 0,
-            count: 2,
-            indicatorKey: const ValueKey('schedule-mode-indicator'),
-            liquidGlass: true,
-            radius: AppRadius.small,
-            decoration: BoxDecoration(
-              color: colors.surfaceContainer,
-              borderRadius: BorderRadius.circular(AppRadius.small),
-              border: Border.all(
-                width: policy.highContrast ? 1 : .6,
-                color: policy.highContrast
-                    ? colors.outline
-                    : colors.outlineVariant.withValues(alpha: .7),
+          // Inset the lens only, keeping the full 48dp label hit target.
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
+            child: AppSegmentIndicator(
+              selected: daily ? 1 : 0,
+              count: 2,
+              indicatorKey: const ValueKey('schedule-mode-indicator'),
+              liquidGlass: true,
+              radius: radius,
+              decoration: BoxDecoration(
+                color: colors.surfaceContainer,
+                borderRadius: BorderRadius.circular(radius),
+                border: Border.all(
+                  width: policy.highContrast ? 1 : .6,
+                  color: policy.highContrast
+                      ? colors.outline
+                      : colors.outlineVariant.withValues(alpha: .7),
+                ),
               ),
             ),
           ),
@@ -78,11 +85,12 @@ class ScheduleModeSwitch extends ConsumerWidget {
                     label: '$label视图',
                     child: MiuixPressable(
                       onPressed: () => onChanged(value),
-                      borderRadius: BorderRadius.circular(AppRadius.small),
+                      borderRadius: BorderRadius.circular(radius),
                       child: Center(
                         child: Text(
                           label,
                           style: TextStyle(
+                            fontSize: AppType.control,
                             color: value == daily
                                 ? (glass ? colors.primary : colors.onSurface)
                                 : colors.onSurfaceVariant,
@@ -112,12 +120,14 @@ class WeekNavigation extends StatefulWidget {
     required this.onCurrent,
     this.onPrevious,
     this.onNext,
+    required this.modeSwitch,
   });
   final int week;
   final String range;
   final bool isCurrent;
   final VoidCallback? onPrevious, onNext;
   final VoidCallback onCurrent;
+  final ScheduleModeSwitch modeSwitch;
   @override
   State<WeekNavigation> createState() => _WeekNavigationState();
 }
@@ -128,7 +138,41 @@ class _WeekNavigationState extends State<WeekNavigation> {
   Widget build(BuildContext context) {
     final motion = !MediaQuery.disableAnimationsOf(context);
     final colors = Theme.of(context).colorScheme;
-    return GestureDetector(
+    final modeSwitch = widget.modeSwitch;
+    final titleStyle = Theme.of(context).textTheme.titleMedium!.copyWith(
+      fontFeatures: tabularTime,
+      fontSize: 19,
+      fontWeight: FontWeight.w700,
+    );
+    final rangeStyle = Theme.of(context).textTheme.bodySmall!.copyWith(
+      fontSize: AppType.secondary,
+      color: colors.onSurfaceVariant,
+      fontFeatures: tabularTime,
+    );
+    final label = AnimatedSwitcher(
+      duration: motion ? AppMotion.segment : Duration.zero,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween(
+            begin: const Offset(0, .2),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      ),
+      child: Text(
+        '第 ${widget.week} 周',
+        key: ValueKey(widget.week),
+        style: titleStyle,
+      ),
+    );
+    final dates = Text(
+      widget.range,
+      style: rangeStyle,
+      textAlign: TextAlign.center,
+    );
+    final navigation = GestureDetector(
       key: const ValueKey('week-navigation'),
       behavior: HitTestBehavior.opaque,
       onHorizontalDragStart: (_) => drag = 0,
@@ -148,44 +192,19 @@ class _WeekNavigationState extends State<WeekNavigation> {
             icon: const AppIcon(AppIcons.chevronLeft),
           ),
           Expanded(
-            child: Column(
-              children: [
-                AnimatedSwitcher(
-                  duration: motion ? AppMotion.segment : Duration.zero,
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: SlideTransition(
-                      position: Tween(
-                        begin: const Offset(0, .2),
-                        end: Offset.zero,
-                      ).animate(animation),
-                      child: child,
-                    ),
-                  ),
-                  child: Text(
-                    '第 ${widget.week} 周',
-                    key: ValueKey(widget.week),
-                    style: Theme.of(context).textTheme.titleMedium!.copyWith(
-                      fontFeatures: tabularTime,
-                    ),
-                  ),
-                ),
-                Text(
-                  widget.range,
-                  style: TextStyle(
-                    fontSize: AppType.caption,
-                    color: colors.onSurfaceVariant,
-                    fontFeatures: tabularTime,
-                  ),
-                ),
-              ],
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpace.sm,
+              children: [label, dates],
             ),
           ),
           if (!widget.isCurrent)
             TextButton(
               style: TextButton.styleFrom(
                 backgroundColor: colors.primaryContainer,
-                padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+                minimumSize: const Size.square(AppLayout.minTap),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
               ),
               onPressed: widget.onCurrent,
               child: const Text('本周'),
@@ -197,6 +216,38 @@ class _WeekNavigationState extends State<WeekNavigation> {
           ),
         ],
       ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final rangeWidth = AppHeaderLayout.measureText(
+          context,
+          widget.range,
+          rangeStyle,
+        ).width;
+        final controlsWidth = (widget.isCurrent ? 2 : 3) * AppLayout.minTap;
+        if (constraints.maxWidth <
+            controlsWidth +
+                rangeWidth +
+                AppSpace.xs +
+                ScheduleModeSwitch.width) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [navigation, modeSwitch],
+          );
+        }
+        return ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: AppLayout.minTap + AppSpace.xs,
+          ),
+          child: Row(
+            children: [
+              Expanded(child: navigation),
+              const SizedBox(width: AppSpace.xs),
+              modeSwitch,
+            ],
+          ),
+        );
+      },
     );
   }
 }

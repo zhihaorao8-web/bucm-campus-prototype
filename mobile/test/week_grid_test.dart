@@ -126,6 +126,48 @@ class _TrackedCourses extends ListBase<Course> {
 }
 
 void main() {
+  testWidgets('周视图的日期、今日列与正在上课的卡片对齐，换周移除高亮', (tester) async {
+    // Leave room for the test font's full-width digits in the date range.
+    tester.view.physicalSize = const Size(480, 880);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final now = DateTime(2026, 10, 14, 9);
+    await tester.pumpWidget(
+      app(MemoryRepository(weeklyPreviewData(now)), now: now),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('tab-1')));
+    await tester.pumpAndSettle();
+
+    Finder keyed(String key) => find.byKey(ValueKey(key));
+    double outline(String id) {
+      final card = tester.widget<DecoratedBox>(keyed('week-primary-$id'));
+      return (card.decoration as BoxDecoration).border!.top.width;
+    }
+
+    final column = keyed('week-today-column');
+    final date = keyed('week-today-date');
+    final center = tester.getCenter(column).dx;
+    expect(tester.getCenter(date).dx, closeTo(center, .5));
+    expect(
+      tester.getCenter(keyed('week-primary-morning-3')).dx,
+      closeTo(center, .5),
+    );
+    expect(
+      tester.getCenter(keyed('week-navigation')).dy,
+      closeTo(tester.getCenter(keyed('schedule-mode-indicator')).dy, 1),
+    );
+    final normal = outline('evening-3');
+    expect(outline('morning-3'), greaterThan(normal));
+
+    await tester.tap(find.byTooltip('下一周'));
+    await tester.pumpAndSettle();
+    expect(column, findsNothing);
+    expect(date, findsNothing);
+    expect(outline('morning-3'), normal);
+  });
+
   testWidgets(
     'week grid reuses layout across rebuilds and invalidates inputs',
     (tester) async {
