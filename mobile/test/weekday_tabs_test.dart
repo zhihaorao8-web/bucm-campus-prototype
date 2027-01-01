@@ -82,19 +82,13 @@ void main() {
     });
   }
 
-  for (final mode in [
-    'blur-off',
-    'glass-off',
-    'app-contrast',
-    'system-contrast',
-  ]) {
+  for (final mode in ['blur-off', 'glass-off', 'system-contrast']) {
     testWidgets('date controls retain an opaque fallback: $mode', (
       tester,
     ) async {
       final settings = AppearanceSettings(
         blur: mode != 'blur-off',
         glass: mode != 'glass-off',
-        contrast: mode == 'app-contrast' ? 1 : 0,
       );
       await tester.pumpWidget(
         ProviderScope(

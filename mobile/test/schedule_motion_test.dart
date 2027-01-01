@@ -766,19 +766,13 @@ void main() {
   );
 
   for (final dark in [false, true]) {
-    for (final mode in [
-      'blur-off',
-      'glass-off',
-      'app-contrast',
-      'system-contrast',
-    ]) {
+    for (final mode in ['blur-off', 'glass-off', 'system-contrast']) {
       testWidgets(
         'schedule mode switch uses opaque fallback dark=$dark mode=$mode',
         (tester) async {
           final settings = AppearanceSettings(
             blur: mode != 'blur-off',
             glass: mode != 'glass-off',
-            contrast: mode == 'app-contrast' ? .5 : 0,
           );
           var daily = false;
           await tester.pumpWidget(

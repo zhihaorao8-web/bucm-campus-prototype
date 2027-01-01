@@ -1440,7 +1440,6 @@ void main() {
         final settings = AppearanceSettings(
           blur: scenario.blur,
           glass: scenario.blur,
-          contrast: scenario.hc ? 1 : 0,
         );
         late _FakeTeachingFitnessSession session;
         final gate = Completer<void>();

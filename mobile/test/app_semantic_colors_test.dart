@@ -57,7 +57,7 @@ void main() {
     }
   });
   testWidgets(
-    'missing extension and both high contrast sources resolve safely',
+    'missing extension resolves safely with and without system high contrast',
     (tester) async {
       for (final system in [false, true]) {
         await tester.pumpWidget(
@@ -67,26 +67,24 @@ void main() {
               child: Builder(
                 builder: (context) {
                   final scheme = Theme.of(context).colorScheme;
-                  for (final contrast in [0.0, .5]) {
-                    final policy = AppVisualPolicy.of(
-                      context,
-                      AppearanceSettings(contrast: contrast),
+                  final policy = AppVisualPolicy.of(
+                    context,
+                    const AppearanceSettings(),
+                  );
+                  final colors = appToneOf(context, AppTone.warning, policy);
+                  if (system) {
+                    expect(
+                      appToneOf(context, AppTone.success, policy).accent,
+                      scheme.onSurface,
                     );
-                    final colors = appToneOf(context, AppTone.warning, policy);
-                    if (system || contrast > 0) {
-                      expect(
-                        appToneOf(context, AppTone.success, policy).accent,
-                        scheme.onSurface,
-                      );
-                      expect(colors.border, scheme.onSurface);
-                      expect(colors.muted, scheme.onSurface);
-                      expect(colors.container, scheme.surface);
-                    } else {
-                      expect(
-                        colors.container,
-                        AppSemanticColors.fromScheme(scheme).warning.container,
-                      );
-                    }
+                    expect(colors.border, scheme.onSurface);
+                    expect(colors.muted, scheme.onSurface);
+                    expect(colors.container, scheme.surface);
+                  } else {
+                    expect(
+                      colors.container,
+                      AppSemanticColors.fromScheme(scheme).warning.container,
+                    );
                   }
                   return const SizedBox();
                 },

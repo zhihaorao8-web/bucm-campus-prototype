@@ -638,13 +638,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
-  for (final mode in [
-    'glass',
-    'no-blur',
-    'no-glass',
-    'contrast',
-    'system-contrast',
-  ]) {
+  for (final mode in ['glass', 'no-blur', 'no-glass', 'system-contrast']) {
     testWidgets('settings surfaces and scrolled header: $mode', (tester) async {
       tester.view.physicalSize = const Size(320, 720);
       tester.view.devicePixelRatio = 1;
@@ -653,7 +647,6 @@ void main() {
       final settings = AppearanceSettings(
         blur: mode != 'no-blur',
         glass: mode != 'no-glass',
-        contrast: mode == 'contrast' ? 1 : 0,
       );
       final scroll = ScrollController();
       addTearDown(scroll.dispose);
@@ -1787,7 +1780,6 @@ void main() {
         final settings = AppearanceSettings(
           blur: scenario.blur,
           glass: scenario.blur,
-          contrast: scenario.hc ? 1 : 0,
         );
         await tester.pumpWidget(
           ProviderScope(
@@ -2228,7 +2220,6 @@ void main() {
             AppearanceSettings(
               blur: scenario.blur,
               glass: scenario.blur,
-              contrast: scenario.hc ? 1 : 0,
               pinnedDockFeature: PinnedDockFeature.library,
             ),
           );

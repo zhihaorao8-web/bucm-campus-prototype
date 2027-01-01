@@ -31,7 +31,7 @@ import 'week_grid_test.dart' show weeklyPreviewData;
 Widget frame(
   Widget child, {
   bool reduced = false,
-  bool contrast = false,
+  bool highContrast = false,
   double scale = 1,
 }) => ProviderScope(
   overrides: [
@@ -48,7 +48,7 @@ Widget frame(
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(
         disableAnimations: reduced,
-        highContrast: contrast,
+        highContrast: highContrast,
         textScaler: TextScaler.linear(scale),
       ),
       child: MiuixThemeBridge(child: child!),
@@ -80,7 +80,7 @@ void main() {
                 child: const Text('完整信息'),
               ),
             ),
-            contrast: contrast,
+            highContrast: contrast,
             reduced: contrast,
             scale: 1.5,
           ),

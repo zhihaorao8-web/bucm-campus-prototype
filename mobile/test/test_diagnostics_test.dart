@@ -95,11 +95,17 @@ void main() {
         overrides: [
           ambientMotionEnabledProvider.overrideWithValue(false),
           currentAppearanceProvider.overrideWithValue(
-            // The expansion tile must paint over the opaque high-contrast card.
-            const AppearanceSettings(contrast: 1),
+            const AppearanceSettings(),
           ),
         ],
-        child: MaterialApp(home: TestDiagnosticsPage(diagnostics: log)),
+        child: MaterialApp(
+          // The expansion tile must paint over the opaque high-contrast card.
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(highContrast: true),
+            child: child!,
+          ),
+          home: TestDiagnosticsPage(diagnostics: log),
+        ),
       ),
     );
     expect(find.text('直连就绪'), findsOneWidget);

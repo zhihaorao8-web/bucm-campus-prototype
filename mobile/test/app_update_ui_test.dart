@@ -240,7 +240,6 @@ Widget _buildTestApp({
         AppearanceSettings(
           blur: blur,
           glass: blur,
-          contrast: highContrast ? 1 : 0,
           pinnedDockFeature: pinnedDockFeature,
         ),
       ),

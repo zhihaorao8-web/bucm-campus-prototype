@@ -2175,7 +2175,6 @@ void main() {
         final settings = AppearanceSettings(
           blur: scenario.blur,
           glass: scenario.blur,
-          contrast: scenario.hc ? 1 : 0,
         );
         late _FakeTeachingExamSession session;
         final gate = Completer<void>();
@@ -2928,7 +2927,6 @@ void main() {
           AppearanceSettings(
             blur: !scenario.hc,
             glass: !scenario.hc,
-            contrast: scenario.hc ? 1 : 0,
             pinnedDockFeature: PinnedDockFeature.exam,
           ),
         );

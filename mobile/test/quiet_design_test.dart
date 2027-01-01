@@ -61,14 +61,12 @@ void main() {
           'normal',
           'blur-off',
           'glass-off',
-          'app-contrast',
           'system-contrast',
           'reduced',
         ]) {
           final settings = AppearanceSettings(
             blur: mode != 'blur-off',
             glass: mode != 'glass-off',
-            contrast: mode == 'app-contrast' ? .5 : 0,
           );
           await tester.pumpWidget(
             ProviderScope(
@@ -197,14 +195,12 @@ void main() {
             'glass-off',
             'blur-off',
             'non-floating',
-            'app-contrast',
             'system-contrast',
           ]) {
             final settings = AppearanceSettings(
               blur: mode != 'blur-off',
               glass: mode != 'glass-off',
               floating: mode != 'non-floating',
-              contrast: mode == 'app-contrast' ? .5 : 0,
               pinnedDockFeature: pinned,
             );
             await tester.pumpWidget(
@@ -313,8 +309,7 @@ void main() {
                 find.byKey(const ValueKey('dock-lens-fallback')),
               );
               final fallbackBox = fallback.decoration as BoxDecoration;
-              final contrastMode =
-                  mode == 'app-contrast' || mode == 'system-contrast';
+              final contrastMode = mode == 'system-contrast';
               expect(fallbackBox.border != null, contrastMode, reason: mode);
             }
 
@@ -338,13 +333,11 @@ void main() {
           'reduced',
           'glass-off',
           'blur-off',
-          'app-contrast',
           'system-contrast',
         ]) {
           final settings = AppearanceSettings(
             blur: mode != 'blur-off',
             glass: mode != 'glass-off',
-            contrast: mode == 'app-contrast' ? .5 : 0,
           );
           await tester.pumpWidget(
             ProviderScope(

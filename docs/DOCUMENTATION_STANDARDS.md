@@ -64,7 +64,7 @@
 |---|---|---|
 | 跨模块设计教训、竞态/泄漏/代次反模式 | [ARCHITECTURE_STANDARDS](ARCHITECTURE_STANDARDS.md) | 提炼为一条可执行的约束 + 1 句评审反例（如乱序回包、超时未释放） |
 | 单模块校方接口怪癖、失败分流顺序、边界陷阱 | 对应 `docs/<MODULE>.md` 的「故障定位」节 | 按「现象 → 根因与核对顺序 → 最小回归用例」写入表格，注明发布包与主线差异 |
-| 界面适配、材质降级、大字/高对比/焦点经验 | [DESIGN](../DESIGN.md) | 更新对应组件/特例条目与代表验收测试，不复制到业务页注释 |
+| 界面适配、材质降级、大字/焦点经验 | [DESIGN](../DESIGN.md) | 更新对应组件/特例条目与代表验收测试，不复制到业务页注释 |
 | 构建工具链、Gradle/R8、签名、CI 与发布踩坑 | [FLUTTER](FLUTTER.md)、[VERSIONING](VERSIONING.md) 或 `docs/releases/<ver>-retrospective.md` | 写明触发条件、精确修复命令与防复发检查项 |
 | 本次验证的精确 SHA、命令、计数、设备结果与缺口 | [STATUS](STATUS.md) | 仅记事实证据，发版整理时按版本区间无损归档至 `docs/archive/STATUS_*.md` |
 

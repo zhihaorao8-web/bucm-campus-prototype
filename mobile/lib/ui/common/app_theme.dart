@@ -74,13 +74,11 @@ ThemeData appTheme(
     seedColor: seed,
     brightness: brightness,
     dynamicSchemeVariant: settings.variant,
-    contrastLevel: settings.contrast,
   );
   final customized =
       settings.monet ||
       settings.accent != AppPalette.accentValue ||
-      settings.variant != DynamicSchemeVariant.tonalSpot ||
-      settings.contrast != 0;
+      settings.variant != DynamicSchemeVariant.tonalSpot;
   final colors = customized
       ? generated
       : ColorScheme.fromSeed(

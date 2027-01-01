@@ -2054,14 +2054,18 @@ void main() {
   testWidgets(
     'degraded glass, blur, floating and high-contrast modes never lift the lens',
     (tester) async {
-      final degraded = <AppearanceSettings>[
-        const AppearanceSettings(glass: false),
-        const AppearanceSettings(blur: false),
-        const AppearanceSettings(floating: false),
-        const AppearanceSettings(contrast: 1),
-      ];
-      for (final settings in degraded) {
-        await _pumpStandaloneDock(tester, dark: false, settings: settings);
+      for (final (settings, highContrast) in const [
+        (AppearanceSettings(glass: false), false),
+        (AppearanceSettings(blur: false), false),
+        (AppearanceSettings(floating: false), false),
+        (AppearanceSettings(), true),
+      ]) {
+        await _pumpStandaloneDock(
+          tester,
+          dark: false,
+          settings: settings,
+          highContrast: highContrast,
+        );
         final liftedLens = find.byKey(const ValueKey('dock-lifted-lens'));
         expect(
           find.descendant(
@@ -2217,6 +2221,7 @@ Future<_DockHarness> _pumpStandaloneDock(
   required bool dark,
   AppearanceSettings settings = const AppearanceSettings(),
   bool disableAnimations = false,
+  bool highContrast = false,
   ui.FragmentProgram? program,
 }) async {
   tester.view.physicalSize = const Size(390, 844);
@@ -2239,9 +2244,10 @@ Future<_DockHarness> _pumpStandaloneDock(
           settings: settings,
         ),
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(disableAnimations: disableAnimations),
+          data: MediaQuery.of(context).copyWith(
+            disableAnimations: disableAnimations,
+            highContrast: highContrast,
+          ),
           child: MiuixThemeBridge(child: child!),
         ),
         home: Scaffold(

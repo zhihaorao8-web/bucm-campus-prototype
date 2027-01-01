@@ -265,16 +265,10 @@ void main() {
     (tester) async {
       final lesson = event('13:30', '15:00');
       final now = DateTime(2026, 11, 13, 14, 15);
-      for (final mode in [
-        'glass-off',
-        'blur-off',
-        'app-contrast',
-        'system-contrast',
-      ]) {
+      for (final mode in ['glass-off', 'blur-off', 'system-contrast']) {
         final settings = AppearanceSettings(
           glass: mode != 'glass-off',
           blur: mode != 'blur-off',
-          contrast: mode == 'app-contrast' ? .5 : 0,
         );
         await tester.pumpWidget(
           ProviderScope(
