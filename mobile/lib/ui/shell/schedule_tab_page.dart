@@ -136,7 +136,7 @@ class _ScheduleTabPageState extends ConsumerState<ScheduleTabPage> {
         modeSwitch: ScheduleModeSwitch(daily: daily, onChanged: onSetDaily),
         week: selectedWeek,
         range:
-            '${monday.month}/${monday.day} – ${calendarAdd(monday, 6).month}/${calendarAdd(monday, 6).day}',
+            '${monday.month}/${monday.day}–${calendarAdd(monday, 6).month}/${calendarAdd(monday, 6).day}',
         isCurrent: selectedWeek == currentWeek,
         onPrevious: selectedWeek > 1
             ? () => onSelectWeek(selectedWeek - 1)

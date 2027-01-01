@@ -1,6 +1,7 @@
 import 'dart:collection';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -127,6 +128,55 @@ class _TrackedCourses extends ListBase<Course> {
 }
 
 void main() {
+  testWidgets('切换单双位周次、跨月和回到本周时日期单行，周日控件和网格不跳动', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final now = DateTime(2026, 11, 9);
+    for (final (width, scale) in [(420.0, 1.0), (360.0, 1.0), (320.0, 2.0)]) {
+      tester.view.physicalSize = Size(width, 880);
+      await tester.pumpWidget(
+        KeyedSubtree(
+          key: ValueKey(width),
+          child: app(
+            MemoryRepository(weeklyPreviewData(now)),
+            now: now,
+            scale: scale,
+            dark: scale > 1,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-1')));
+      await tester.pumpAndSettle();
+
+      final mode = find.byKey(const ValueKey('schedule-mode-indicator'));
+      final initialMode = tester.getRect(mode);
+      final gridTop = tester.getTopLeft(find.byType(WeekGrid)).dy;
+      Future<void> check(Finder action, String range) async {
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(tester.getRect(mode), initialMode, reason: '$width / $range');
+        expect(
+          tester.getTopLeft(find.byType(WeekGrid)).dy,
+          closeTo(gridTop, .1),
+        );
+        final dates = find.text(range);
+        expect(tester.widget<Text>(dates).maxLines, 1);
+        expect(
+          tester.renderObject<RenderParagraph>(dates).didExceedMaxLines,
+          isFalse,
+        );
+      }
+
+      await check(find.byTooltip('上一周'), '11/2–11/8');
+      await check(find.byTooltip('上一周'), '10/26–11/1');
+      await check(find.text('本周'), '11/9–11/15');
+      await check(find.byTooltip('下一周'), '11/16–11/22');
+    }
+  });
+
   testWidgets('周视图的日期、今日列与正在上课的卡片对齐，换周移除高亮', (tester) async {
     // Leave room for the test font's full-width digits in the date range.
     tester.view.physicalSize = const Size(480, 880);

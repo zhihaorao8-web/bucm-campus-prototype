@@ -2,6 +2,10 @@
 
 更新：2027-01-02。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
+## 课表换周与学期入口
+
+基于 `0c795c6` 修复周次变化引起的日期折行与课表跳动，再移除课表页学期选择，保留今日选学期和学期内找课。按周、日视图及窄屏大字验证，完成后待真机复核，不合并、不发布。
+
 ## 课表与设置界面合入
 
 2027-01-02，用户确认将 `codex/schedule-layout-01` 从 `08ea15f` 到 `9143c19` 的六个界面提交一并合入 `main`。下列五项为同一批次，含周表和日表各一次提交。今日 B 和时间轴对齐已在基线内。见[集成验证](STATUS.md#课表与设置界面合入)，合并和主线检查结果以对应 PR 与 GitHub Actions 为准。未发布。
