@@ -162,6 +162,18 @@ class _ScheduleTabPageState extends ConsumerState<ScheduleTabPage> {
     Widget buildDailyView(Key contentKey) {
       final selectedDate = calendarAdd(monday, day - 1);
       final events = occurrencesOn(courses, selectedDate);
+      // The day strip always covers the weekend, even in five-column mode.
+      final courseDays = <int>{
+        for (final course in courses)
+          if (course.weekSet.contains(course.weekAt(monday)) &&
+              course.segments.isNotEmpty)
+            course.day,
+      };
+      final courseCount = events.map((e) => e.course.id).toSet().length;
+      final width = MediaQuery.sizeOf(context).width - insets.horizontal;
+      final inset = width <= 360 ? AppSpace.lg : AppSpace.comfortable;
+      final stripInset = ((width - AppLayout.minTap * weekdays.length) / 2)
+          .clamp(AppSpace.md, 18.0);
       return ListView(
         key: const PageStorageKey('timetable-day-page'),
         controller: dayController,
@@ -172,36 +184,48 @@ class _ScheduleTabPageState extends ConsumerState<ScheduleTabPage> {
             child: Column(children: header),
           ),
           Padding(
-            padding: shellPagePadding(
-              context,
-              insets,
-            ).copyWith(top: 0, bottom: 0),
-            child: Column(
-              children: [
-                WeekdayTabs(day: day, onSelected: onSelectDay),
-                const SizedBox(height: AppSpace.xl),
-                ScheduleContentTransition(
-                  key: contentKey,
-                  order:
-                      selectedDate.millisecondsSinceEpoch ~/
-                      Duration.millisecondsPerDay,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (events.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 40),
-                          child: Center(child: Text('这一天没有排课')),
-                        ),
-                      ...scheduleDayCourseRows(
-                        events,
-                        now: now,
-                        showRecordingBadges: !demo,
-                      ),
-                    ],
+            padding: EdgeInsets.only(
+              left: insets.left + stripInset,
+              right: insets.right + stripInset,
+            ),
+            child: WeekdayTabs(
+              monday: monday,
+              day: day,
+              courseDays: courseDays,
+              onSelected: onSelectDay,
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              insets.left + inset,
+              AppSpace.comfortable,
+              insets.right + inset,
+              0,
+            ),
+            child: ScheduleContentTransition(
+              key: contentKey,
+              order:
+                  selectedDate.millisecondsSinceEpoch ~/
+                  Duration.millisecondsPerDay,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _DayHeading(date: selectedDate, courseCount: courseCount),
+                  const SizedBox(height: AppSpace.md),
+                  if (events.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 40),
+                      child: Center(child: Text('这一天没有排课')),
+                    ),
+                  ...scheduleDayCourseRows(
+                    events,
+                    daily: true,
+                    now: now,
+                    showRecordingBadges: !demo,
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -262,6 +286,46 @@ class _ScheduleTabPageState extends ConsumerState<ScheduleTabPage> {
       daily: daily,
       weekly: weeklyView,
       buildDailyView: buildDailyView,
+    );
+  }
+}
+
+class _DayHeading extends StatelessWidget {
+  const _DayHeading({required this.date, required this.courseCount});
+
+  final DateTime date;
+  final int courseCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      header: true,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: AppSpace.xxl),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
+        child: Wrap(
+          runAlignment: WrapAlignment.center,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpace.sm,
+          children: [
+            Text(
+              shortDate(date),
+              style: theme.textTheme.titleLarge!.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Text(
+              '$courseCount 门课',
+              style: theme.textTheme.bodyMedium!.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

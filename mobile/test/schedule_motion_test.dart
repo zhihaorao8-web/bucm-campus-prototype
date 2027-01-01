@@ -17,6 +17,7 @@ import 'package:campus_schedule/ui/schedule/week_grid.dart';
 import 'package:campus_schedule/ui/shell/today_tab_page.dart';
 import 'ui_test.dart' show app;
 import 'support/memory_schedule_repository.dart';
+import 'support/sample_course.dart';
 import 'week_grid_test.dart' show weeklyPreviewData;
 
 class _CountedCourse extends Course {
@@ -122,6 +123,73 @@ class _ScheduleTestPageState extends State<_ScheduleTestPage> {
 }
 
 void main() {
+  testWidgets('日课表按课程计数，跨周更新日期、有课圆点和空态', (tester) async {
+    tester.view.physicalSize = const Size(360, 880);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final weekly = ScrollController();
+    final daily = ScrollController();
+    addTearDown(weekly.dispose);
+    addTearDown(daily.dispose);
+    final data = ScheduleData(
+      courses: [
+        sample(
+          weeks: '1',
+          segments: const [
+            TeachingSegment('08:30', '10:00'),
+            TeachingSegment('13:30', '15:00'),
+          ],
+        ),
+        sample(id: 'weekend', name: '周末实验', day: 7, weeks: '2'),
+      ],
+    );
+    await tester.pumpWidget(
+      _scheduleSurface(
+        data: data,
+        weeklyController: weekly,
+        dayController: daily,
+        timeSource: () => DateTime(2026, 9, 7, 9),
+        showWeekend: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('日'));
+    await tester.pumpAndSettle();
+    final mondayDot = find.byKey(const ValueKey('weekday-dot-1'));
+    final sundayDot = find.byKey(const ValueKey('weekday-dot-7'));
+    final strip = tester.getRect(find.byKey(const ValueKey('weekday-tabs')));
+    for (var i = 1; i <= 7; i++) {
+      final tab = tester.getRect(find.byKey(ValueKey('weekday-$i')));
+      expect(tab.width, greaterThanOrEqualTo(AppLayout.minTap));
+      expect(tab.left, greaterThanOrEqualTo(strip.left));
+      expect(tab.right, lessThanOrEqualTo(strip.right));
+    }
+    expect(find.text('9月7日'), findsOneWidget);
+    expect(find.text('1 门课'), findsOneWidget);
+    expect(find.byType(CourseRow), findsNWidgets(2));
+    expect(find.text('示例教师'), findsNWidgets(2));
+    expect(find.text('上课中'), findsOneWidget);
+    expect(mondayDot, findsOneWidget);
+    expect(sundayDot, findsNothing);
+
+    await tester.tap(find.byTooltip('下一周'));
+    await tester.pumpAndSettle();
+    expect(find.text('9月14日'), findsOneWidget);
+    expect(find.text('0 门课'), findsOneWidget);
+    expect(find.text('这一天没有排课'), findsOneWidget);
+    expect(find.text('上课中'), findsNothing);
+    expect(mondayDot, findsNothing);
+    expect(sundayDot, findsOneWidget);
+
+    await tester.tap(find.text('周日'));
+    await tester.pumpAndSettle();
+    expect(find.text('9月20日'), findsOneWidget);
+    expect(find.text('周末实验'), findsOneWidget);
+    expect(find.text('1 门课'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('week navigation reuses the three most recent layouts', (
     tester,
   ) async {

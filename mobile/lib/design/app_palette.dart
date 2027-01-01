@@ -95,6 +95,8 @@ abstract final class AppPalette {
     Color(0xFF382828),
     Color(0xFF2E283C),
   ];
+  // Daily cards use the same light/dark pairs in the order of the 01 design.
+  static const dailyCourseOrder = [2, 0, 4, 1, 3];
   static const courseInk = [
     Color(0xFF3B6EF6),
     Color(0xFF9A6B2F),

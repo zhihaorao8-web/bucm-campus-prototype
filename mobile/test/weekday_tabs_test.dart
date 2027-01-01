@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter_miuix/miuix.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
@@ -13,6 +12,76 @@ import 'ui_test.dart' show app;
 import 'week_grid_test.dart' show weeklyPreviewData;
 
 void main() {
+  for (final reduced in [false, true]) {
+    testWidgets('01 date strip spans a month boundary, reduced=$reduced', (
+      tester,
+    ) async {
+      var day = 3;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            currentAppearanceProvider.overrideWithValue(
+              const AppearanceSettings(),
+            ),
+          ],
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            home: MediaQuery(
+              data: MediaQueryData(disableAnimations: reduced),
+              child: MiuixThemeBridge(
+                child: Scaffold(
+                  body: Center(
+                    child: SizedBox(
+                      width: 364,
+                      child: StatefulBuilder(
+                        builder: (context, setState) => WeekdayTabs(
+                          monday: DateTime(2026, 11, 30),
+                          day: day,
+                          courseDays: const {1, 3},
+                          onSelected: (value) => setState(() => day = value),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final selected = find.byKey(const ValueKey('weekday-selection'));
+      expect(tester.getSize(find.byType(WeekdayTabs)), const Size(364, 80));
+      expect(tester.getSize(selected), const Size(44, 68));
+      expect(find.text('30'), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
+      expect(find.text('6'), findsOneWidget);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('weekday-dot-3'))),
+        const Size.square(4),
+      );
+      expect(find.byKey(const ValueKey('weekday-dot-7')), findsNothing);
+      final sunday = find.byKey(const ValueKey('weekday-7'));
+      expect(tester.widget<Semantics>(sunday).properties.label, '周日，12月6日，无课');
+      final start = tester.getCenter(selected).dx;
+      final end = tester.getCenter(sunday).dx;
+      expect(end - start, 200);
+      await tester.tap(sunday);
+      await tester.pump();
+      expect(day, 7);
+      await tester.pump(const Duration(milliseconds: 60));
+      final position = tester.getCenter(selected).dx;
+      expect(
+        position,
+        reduced ? equals(end) : allOf(greaterThan(start), lessThan(end)),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(selected).dx, end);
+      expect(tester.widget<Semantics>(sunday).properties.selected, isTrue);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   for (final mode in [
     'blur-off',
     'glass-off',
@@ -35,7 +104,14 @@ void main() {
             home: MediaQuery(
               data: MediaQueryData(highContrast: mode == 'system-contrast'),
               child: MiuixThemeBridge(
-                child: Scaffold(body: WeekdayTabs(day: 1, onSelected: (_) {})),
+                child: Scaffold(
+                  body: WeekdayTabs(
+                    monday: DateTime(2026, 10, 12),
+                    day: 1,
+                    courseDays: const {1},
+                    onSelected: (_) {},
+                  ),
+                ),
               ),
             ),
           ),
@@ -88,12 +164,11 @@ void main() {
             isTrue,
           );
           expect(
-            tester
-                .widget<MiuixTabRow>(find.byKey(const ValueKey('weekday-tabs')))
-                .colors!
-                .backgroundColor
-                .a,
-            0,
+            find.descendant(
+              of: find.byKey(const ValueKey('weekday-tabs')),
+              matching: find.byType(ColoredBox),
+            ),
+            findsNothing,
             reason:
                 'The tab row must not cover its own backdrop blur with an opaque fill',
           );
@@ -113,11 +188,12 @@ void main() {
             await tester.pumpAndSettle();
             await tester.tap(label);
             await tester.pumpAndSettle();
-            final selected = find.byWidgetPredicate(
-              (widget) =>
-                  widget is Semantics &&
-                  widget.properties.label == '周${weekdays[d - 1]}，标签 $d / 7',
+            final selected = find.byKey(ValueKey('weekday-$d'));
+            expect(
+              tester.widget<Semantics>(selected).properties.label,
+              endsWith('，有课'),
             );
+            expect(tester.getSize(selected).width, greaterThanOrEqualTo(48));
             expect(
               tester.widget<Semantics>(selected).properties.selected,
               isTrue,

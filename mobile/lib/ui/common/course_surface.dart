@@ -176,6 +176,7 @@ class CourseSurface extends ConsumerWidget {
     super.key,
     required this.child,
     this.color,
+    this.outline,
     this.radius = AppRadius.card,
     this.dense = false,
     this.translucent = true,
@@ -184,6 +185,7 @@ class CourseSurface extends ConsumerWidget {
   });
   final Widget child;
   final Color? color;
+  final BorderSide? outline;
   final double radius;
   final bool dense, translucent, clip, continuous;
   @override
@@ -193,7 +195,7 @@ class CourseSurface extends ConsumerWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final glass =
         translucent && AppVisualPolicy.of(context, settings).translucent;
-    final box = courseSurfaceDecoration(
+    final base = courseSurfaceDecoration(
       colors: colors,
       dark: dark,
       glass: glass,
@@ -201,6 +203,9 @@ class CourseSurface extends ConsumerWidget {
       radius: radius,
       dense: dense,
     );
+    final box = outline == null
+        ? base
+        : base.copyWith(border: Border.fromBorderSide(outline!));
     final smooth = continuous && !dense;
     final decorated = DecoratedBox(
       decoration: smooth
