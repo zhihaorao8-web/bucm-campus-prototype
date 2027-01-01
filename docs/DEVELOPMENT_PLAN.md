@@ -2,6 +2,10 @@
 
 更新：2027-01-02。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
+## 项目信息 04
+
+按 Pen 组合稿 04 在 Flutter 调整品牌区、更新与构建分组、开发者、四款工具标志和仓库入口。沿用现有更新流程及外链权限。[离线资产、合成预览和变更范围检查](STATUS.md#项目信息-04)通过，工作分支待审，未合入或发布。
+
 ## 亚克力材质 02
 
 用户选定 Pen 02，优先滚动性能。同步 [材质分级](../DESIGN.md#材质动效与降级)、公共卡片、今日、课表和更多账号卡。列表复用弥散背景，周表底板及课程格不加滤镜。[本地验证](STATUS.md#亚克力材质-02)通过，真机帧耗待测。工作分支待审，未合入或发布。

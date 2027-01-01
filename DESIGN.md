@@ -16,7 +16,7 @@
 | 主题语义 | [app_theme.dart](mobile/lib/ui/common/app_theme.dart) | 正文、表面、主操作、异常优先使用Theme.colorScheme/textTheme；MIUIX经MiuixThemeBridge同步 |
 | 系统/偏好策略 | [visual_policy.dart](mobile/lib/ui/common/visual_policy.dart) | AppVisualPolicy 统一系统辅助功能、减少动画、透明材质与底栏模糊条件；不在页面重抄组合判断 |
 
-常用间距为 4/8/12/16/20/24/32dp。主内容按安全可用宽度调用 `AppLayout.pageHorizontalInset`，≤360dp 左右 16，其余 24，设置子页固定 16，底部 32 叠加安全区。字阶正文16、辅助14、标题17/22、普通页标题34/30、今日焦点时间38；窄周表9/10与B1展开标题40有独立用途。系统字号继续生效，不为塞入文字关闭缩放。
+常用间距为 4/8/12/16/20/24/32dp。主内容按安全可用宽度调用 `AppLayout.pageHorizontalInset`，≤360dp 左右 16，其余 24，设置子页默认 16，底部默认 32 叠加安全区。项目信息 04 采用主内容水平边距，底部保留安全区。字阶正文16、辅助14、标题17/22、普通页标题34/30、今日焦点时间38；窄周表9/10与B1展开标题40有独立用途。系统字号继续生效，不为塞入文字关闭缩放。
 
 ## 三层令牌与组件语义
 
@@ -59,7 +59,7 @@
 
 ### 320dp 自适应顶栏
 
-`AppAdaptiveTopBar` 默认在正常可容纳时沿用 MIUIX。「更多」通过 `inlineTitle` 让系统大标题与设置按钮同行，放大文字或空间不足时自动分行。字号、行高或可用宽度不满足单行条件时，`AppHeaderLayout` 按系统 TextScaler、语言、文字方向、安全区和两端操作测量，展开题可换行，折叠题必要时独占操作下方一行。保留返回、线路和固定图钉热区，单一标题语义、原滚动行为和雾化策略，减动画时直接交接。B1 按实际字形尺寸和操作分区判断，能完整显示即保留，裁切或重叠时才回退同名系统标题。课堂 `QuietSliverAppBar` 在 flexibleSpace 中绘制标题以保留完整系统字号、返回与完成。合成验收见 `app_header_layout`、`adaptive_top_bar`、`artistic_title`、`app_common_components` 与 `app_semantic_colors`。
+`SettingsScaffold.compactHeader` 用于无尾部操作的居中小标题，最小高度 52，保留安全区和滚动阅读底色。其余页面的 `AppAdaptiveTopBar` 默认在正常可容纳时沿用 MIUIX。「更多」通过 `inlineTitle` 让系统大标题与设置按钮同行，放大文字或空间不足时自动分行。字号、行高或可用宽度不满足单行条件时，`AppHeaderLayout` 按系统 TextScaler、语言、文字方向、安全区和两端操作测量，展开题可换行，折叠题必要时独占操作下方一行。保留返回、线路和固定图钉热区，单一标题语义、原滚动行为和雾化策略，减动画时直接交接。B1 按实际字形尺寸和操作分区判断，能完整显示即保留，裁切或重叠时才回退同名系统标题。课堂 `QuietSliverAppBar` 在 flexibleSpace 中绘制标题以保留完整系统字号、返回与完成。合成验收见 `app_header_layout`、`adaptive_top_bar`、`artistic_title`、`app_common_components` 与 `app_semantic_colors`。
 
 固定十六进制配色集中于design目录，UI读取语义颜色/色板；系统Monet、用户选择的颜色和算法扩展课程色可动态生成。绘图控制点、媒体视口比例、文字测量和密集周表几何留在对应实现；不得把这些不同用途的值机械合成全局常量。超时、存储路径、分页和账号状态属于D阶段业务配置，不放进视觉令牌。
 
@@ -88,7 +88,7 @@
 | 体测成绩查询 | 「更多」的「体测成绩」卡片或固定到底栏第 3 席「体测」的嵌入式一级页、`TeachingFitnessPage`，复用统一 `TeachingQueryView`（含 `embedded`/`active`/`scrollController`/`contentInsets`/`TeachingQueryTabController`、`TeachingQueryRouteMenuAction`）、`TeachingQueryOfficialPage`、`TeachingTermSelector`、`showTeachingAnchoredMenu`、`showTeachingTermPopover`、`TeachingQueryNoticeCard`、`SettingsScaffold`、`QuietCard`、`SchoolPageLoadingView`、`AppActionButton`、`showAppNotice`、`openCampusLogin`（未授权与 WebVPN 保持 `recoverSavedCredentials: false`，已单独授权且本人前台直连时单次恢复后仅准备学期）及既有 `AppIcons.clock` | 默认「校园网直连」、备顶栏菜单切换「学校 WebVPN」（嵌入态复用顶栏 `TeachingQueryRouteMenuAction`）；独立页进入、切线、登录回跳与官方页返回仅 `connect` 准备可选校方学期（无空字符串「全部学期」，无独立体测计划筛选，0 次自动查询）；嵌入态关闭 `autoConnect`、按需创建 `session`，切入/经过/恢复/重入均 0 自动连接/查询/认证，须本人点击「连接教务系统」后手动查询，离页/替换/移除立即销毁 `session` 并丢弃迟到结果与认证返回；复用首查前中部主卡→首查后页顶两控件紧凑卡布局与紧凑气泡学期选择；取消、离页、切学期/线路或学校会话变化立即隐藏旧结果并拒绝迟到响应；保留同学期多条计划记录，每卡展示计划原文、学期、总分与等级（区分真实 `'0'` 与空值「未填写」，不补造单位或及格判定）；`items` 仅展示有值的官方项目标签与原值及原文所含单位（保留 `'0'`、`'缺测'`、`'免测'`），无单项时展示简短提示；区分确切空结果（「未查询到体测成绩」，不显示未发布）、连接失败与结构不支持（拒绝展示部分样本并突出错误区「打开学校页面」）；合成示例零学校请求 | `teaching_fitness_page`、`pinned_dock_preference`、`integration_test/pinned_dock_teaching` 合成验收独立与嵌入双入口、零自动联网/查询/认证、离页/替换/移除失效、入口往返、居中到紧凑置顶、锚定气泡、切线/切学期/会话变更与迟到响应拒绝、登录后 0 次自动查询、零分/空值/同学期多计划、单项为空与有值原单位、空/失败/不支持/官方页隔离及 320dp/1.5x/2.0x/浅深色/减少动画；Android 模拟器与真实学校另验 |
 | 周/日、录播/直播、选座/我的预约 | ScheduleModeSwitch、[AppSectionSwitch](mobile/lib/ui/common/app_section_switch.dart)、AppSegmentIndicator | 共用滑动指示器；父组件保留自身标签、语义、焦点和尺寸，不复写动画坐标算法 | schedule_motion、classroom_ui_polish、library_seat_queries |
 | 星期切换 | WeekdayTabs | 按文字和系统字号测量，七天可达，至少48高；窄屏横滚，禁止固定宽截断汉字 | weekday_tabs |
-| 图标/设置展开 | AppIcon、AppExpansionTile、AppArrowPreference | 离线SVG、语义标签、焦点/禁用反馈；使用统一尾箭头与返回图标 | app_icons、appearance |
+| 图标/设置展开 | AppIcon、AppExpansionTile、AppArrowPreference | 离线SVG、语义标签、焦点/禁用反馈；使用统一尾箭头与返回图标，AppArrowPreference.insideMargin 可对齐组内图标和文字，缺省沿用 MIUIX 内距 | app_icons、appearance |
 | 播放入口/手势 | ClassroomPlayerRoute、ClassroomSeekSurface、ClassroomSmallWindow | 权限和媒体准备先完成再扩张；主画面拖动只预览、松手单次跳转，小窗有独立手势 | classroom_player_route、classroom_slider_preview、classroom_small_window |
 
 AppActionButton的busy/权限决定仍由调用方传onPressed。等待时禁用重试/刷新/重新匹配，保留显式“打开学校页面”恢复入口，不用一个全局busy开关封死所有操作。其他MIUIX按钮/开关沿用库的键盘、焦点和禁用语义；不要为了统一外观重写已验证的手势系统。
@@ -172,7 +172,8 @@ AppActionButton的busy/权限决定仍由调用方传onPressed。等待时禁用
 - 续播：先核对当次权限，再由本人选择继续或从头；仅本机元数据，不代表学校观看记录。具体阈值/保存生命周期由已有业务模块负责，UI不重写。
 - 更多、设置与品牌：「更多」采用方案 03。顶部 `MoreAccountCard` 使用 L1，未登录时显示地球图标和「登录校园账号」，本次确认登录后显示本地占位头像和「退出登录」。中部「校园服务与教务查询」按图书馆座位预约、考试安排、课程成绩、体测成绩排列为两列磨砂卡片，保留直连要求、固定状态与说明浮层。下部「课表与录播」用 `ScheduleSyncCard` 展示学期和更新时间，并排放置课表与录播操作。服务区和操作区宽度不足时各自改为单列。应用设置由「今日」或「更多」顶栏打开。图书馆、考试、成绩及体测页右上角可固定或移除底栏入口，从「更多」进入的独立页保留当前页面；从底栏取消固定后返回「更多」。独立图书馆页顶栏表面与滚动色调保持透明。应用显示名称统一为「小杏er」（Android 启动器标签在 `mobile/android/app/src/main/AndroidManifest.xml` 声明；Flutter 侧通过 `mobile/lib/config/runtime_config.dart` 的 `AppIdentity.displayName` 共享于 `MaterialApp.title`、`AppPlatformInfo` 默认名称、`ProjectInfoPage` 标题回退及 `ThemePhonePreview` 预览）。启动图标使用 `design/branding/app-icon.png`。
 - 教务查询在顶栏提供访问线路入口，与固定图钉间隔 `AppSpace.sm`。独立页与嵌入页共用 32dp 高的胶囊、至少 48dp 的触控区、近透明底色和淡描边。气泡以胶囊为锚点。
-- 项目信息显示应用名称、版本、构建身份与「应用更新」分组（检查更新/详情/重试、自动检查开关、条件恢复已跳过版本、未配置或异常时主动打开 GitHub 发布页及调试构建差异提醒）。开发者、ChatGPT、Gemini 和仓库使用同一 `AcrylicSurface`，材质随 `AppVisualPolicy` 降级。开发者使用离线头像，ChatGPT 和 Gemini 使用保留配色的[官方产品标志](design/branding/README.md#项目信息中的产品标志)。仓库整卡打开 GitHub，卡片显示仓库名称和平台。
+- 项目信息采用 Pen 04。居中紧凑顶栏下展示 92dp 应用图标、应用名称和平台返回的版本与构建号。检查更新、自动检查、可折叠构建信息同属一张 L2 卡片。保留详情、下载与安装、重试、恢复已跳过版本、异常时打开 GitHub 发布页、调试包提示和条件测试工具。
+- 开发者与项目仓库使用独立的整卡链接，开发者展示离线头像和账号，仓库显示名称及平台。ChatGPT、Gemini、DeepSeek 和 MiniMax 用[离线官方标志](design/branding/README.md#项目信息中的产品标志)和名称展示，不设点击操作。常规双列、窄屏或大字放不下时单列。均使用轻量 L2 卡片，不逐卡加滤镜。
 
 ## 图标资源与开发使用
 

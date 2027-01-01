@@ -1,3 +1,4 @@
+import 'dart:ui' as ui show ImageFilter, TileMode;
 import '../common/app_adaptive_top_bar.dart';
 import '../common/app_route_selector.dart';
 import 'dart:math' as math;
@@ -22,7 +23,10 @@ class SettingsScaffold extends ConsumerStatefulWidget {
     this.contentSliver,
     this.semanticChildCount,
     this.scrollController,
+    this.contentPadding,
+    this.compactHeader = false,
   }) : assert(fillChild == null || children.length == 0),
+       assert(!compactHeader || actions == null),
        assert(
          contentSliver == null || (fillChild == null && children.length == 0),
        );
@@ -33,6 +37,8 @@ class SettingsScaffold extends ConsumerStatefulWidget {
   final Widget? contentSliver;
   final int? semanticChildCount;
   final ScrollController? scrollController;
+  final EdgeInsets? contentPadding;
+  final bool compactHeader;
   @override
   ConsumerState<SettingsScaffold> createState() => _SettingsScaffoldState();
 }
@@ -56,6 +62,14 @@ class _SettingsScaffoldState extends ConsumerState<SettingsScaffold> {
   Widget build(BuildContext context) {
     final settings = ref.watch(currentAppearanceProvider);
     final scroll = _scroll;
+    final padding =
+        widget.contentPadding ??
+        const EdgeInsets.fromLTRB(
+          AppSpace.lg,
+          AppSpace.lg,
+          AppSpace.lg,
+          AppSpace.xxl,
+        );
     return Scaffold(
       body: Stack(
         children: [
@@ -72,6 +86,24 @@ class _SettingsScaffoldState extends ConsumerState<SettingsScaffold> {
                       settings,
                     ).translucent;
                     final surface = Theme.of(context).colorScheme.surface;
+                    final back = IconButton(
+                      tooltip: '返回',
+                      icon: const AppIcon(AppIcons.arrowBack),
+                      onPressed: () => Navigator.maybePop(context),
+                    );
+                    if (widget.compactHeader) {
+                      return _CompactSettingsHeader(
+                        title: widget.title,
+                        back: back,
+                        color: translucent
+                            ? surface.withValues(alpha: tint)
+                            : surface,
+                        blurred:
+                            translucent &&
+                            !suspended &&
+                            tint > AppHeader.initialTint,
+                      );
+                    }
                     return AppAdaptiveTopBar(
                       routeAction:
                           widget.actions?.any((w) => w is AppRouteSelector) ??
@@ -83,11 +115,7 @@ class _SettingsScaffoldState extends ConsumerState<SettingsScaffold> {
                       scrollBehavior: behavior,
                       blurred: translucent && !suspended,
                       blurTintAlpha: tint,
-                      navigationIcon: IconButton(
-                        tooltip: '返回',
-                        icon: const AppIcon(AppIcons.arrowBack),
-                        onPressed: () => Navigator.maybePop(context),
-                      ),
+                      navigationIcon: back,
                       actions: widget.actions,
                     );
                   },
@@ -112,17 +140,11 @@ class _SettingsScaffoldState extends ConsumerState<SettingsScaffold> {
                               0.0,
                               sliverConstraints.viewportMainAxisExtent -
                                   expandedTop -
-                                  AppSpace.lg -
-                                  insets.bottom -
-                                  AppSpace.xxl,
+                                  padding.vertical -
+                                  insets.bottom,
                             );
                             return SliverPadding(
-                              padding: EdgeInsets.fromLTRB(
-                                AppSpace.lg + insets.left,
-                                AppSpace.lg,
-                                AppSpace.lg + insets.right,
-                                insets.bottom + AppSpace.xxl,
-                              ),
+                              padding: padding + insets.copyWith(top: 0),
                               sliver: SliverToBoxAdapter(
                                 child: ConstrainedBox(
                                   constraints: BoxConstraints(
@@ -136,12 +158,7 @@ class _SettingsScaffoldState extends ConsumerState<SettingsScaffold> {
                         )
                       else
                         SliverPadding(
-                          padding: EdgeInsets.fromLTRB(
-                            AppSpace.lg + insets.left,
-                            AppSpace.lg,
-                            AppSpace.lg + insets.right,
-                            insets.bottom + AppSpace.xxl,
-                          ),
+                          padding: padding + insets.copyWith(top: 0),
                           sliver:
                               widget.contentSliver ??
                               SliverList.list(children: widget.children),
@@ -174,6 +191,62 @@ class _SettingsScaffoldState extends ConsumerState<SettingsScaffold> {
       ),
     );
   }
+}
+
+class _CompactSettingsHeader extends StatelessWidget {
+  const _CompactSettingsHeader({
+    required this.title,
+    required this.back,
+    required this.color,
+    required this.blurred,
+  });
+
+  final String title;
+  final Widget back;
+  final Color color;
+  final bool blurred;
+
+  static final _filter = ui.ImageFilter.blur(
+    sigmaX: AppHeader.blur,
+    sigmaY: AppHeader.blur,
+    tileMode: ui.TileMode.clamp,
+  );
+
+  @override
+  Widget build(BuildContext context) => ClipRect(
+    child: BackdropFilter(
+      filter: _filter,
+      enabled: blurred,
+      child: Material(
+        color: color,
+        child: SafeArea(
+          bottom: false,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+            child: Row(
+              children: [
+                SizedBox(width: AppLayout.minTap, child: back),
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.titleMedium!.copyWith(fontSize: 18),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppLayout.minTap),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 Widget settingsGroup(List<Widget> children) => Padding(

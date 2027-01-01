@@ -1013,10 +1013,29 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  void expectToolLayout(WidgetTester tester, {required bool twoColumns}) {
+    final tools = [
+      for (final id in ['chatgpt', 'gemini', 'deepseek', 'minimax'])
+        tester.getRect(find.byKey(ValueKey('project-card-$id'))),
+    ];
+    final columns = twoColumns ? 2 : 1;
+    for (var i = 1; i < tools.length; i++) {
+      if (i % columns != 0) {
+        expect(tools[i].top, lessThan(tools[i - 1].bottom));
+        expect(tools[i].bottom, greaterThan(tools[i - 1].top));
+        expect(tools[i].left, greaterThan(tools[i - 1].right));
+      }
+      if (i >= columns) {
+        expect(tools[i].left, tools[i - columns].left);
+        expect(tools[i].top, greaterThan(tools[i - columns].bottom));
+      }
+    }
+  }
+
   testWidgets(
-    'project page uses translucent credit and repository cards with direct links',
+    'project page groups updates, shows four static tools and links only author and repository',
     (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
+      tester.view.physicalSize = const Size(400, 880);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -1092,14 +1111,24 @@ void main() {
             .image,
         isNotNull,
       );
-      expect(
-        tester
-            .getRect(find.byKey(const ValueKey('project-app-icon')))
-            .center
-            .dx,
-        closeTo(195, 1),
-      );
+      expect(tester.getSize(icon), const Size.square(92));
+      expect(tester.getCenter(icon).dx, closeTo(200, 1));
       await reveal(tester, find.text('构建信息'));
+      final updates = find.ancestor(
+        of: find.text('构建信息'),
+        matching: find.byType(QuietCard),
+      );
+      expect(updates, findsOneWidget);
+      for (final key in ['project-update-check', 'project-update-auto']) {
+        expect(
+          find.descendant(of: updates, matching: find.byKey(ValueKey(key))),
+          findsOneWidget,
+        );
+      }
+      expect(
+        find.descendant(of: updates, matching: find.byType(BackdropFilter)),
+        findsNothing,
+      );
       await tester.tap(find.text('构建信息'));
       await tester.pumpAndSettle();
       expect(find.text('调试构建\n源码未知'), findsOneWidget);
@@ -1128,16 +1157,25 @@ void main() {
         ('developer', developerName, null),
         ('chatgpt', 'ChatGPT', AppAssets.chatGptIcon),
         ('gemini', 'Gemini', AppAssets.geminiIcon),
+        ('deepseek', 'DeepSeek', AppAssets.deepSeekIcon),
+        ('minimax', 'MiniMax', AppAssets.miniMaxIcon),
         ('repository', 'bucm-campus-prototype', null),
       ]) {
         final card = find.byKey(ValueKey('project-card-$id'));
         await reveal(tester, card);
-        expect(tester.widget(card), isA<AcrylicSurface>());
+        expect(tester.widget(card), isA<QuietCard>());
+        expect(
+          find.descendant(of: card, matching: find.byType(BackdropFilter)),
+          findsNothing,
+        );
         expect(
           find.descendant(of: card, matching: find.text(title)),
           findsOneWidget,
         );
         if (brandAsset != null) {
+          await tester.tapAt(tester.getCenter(card));
+          await tester.pumpAndSettle();
+          expect(links, ['developer']);
           final logo = find.descendant(of: card, matching: find.byType(Image));
           expect(logo, findsOneWidget);
           final image = tester.widget<Image>(logo);
@@ -1156,21 +1194,18 @@ void main() {
           );
         }
       }
-      final tile = find.descendant(
-        of: repository,
-        matching: find.byType(ListTile),
-      );
-      expect(tester.getSize(tile).height, greaterThanOrEqualTo(48));
+      expectToolLayout(tester, twoColumns: true);
+      expect(tester.getSize(repository).height, greaterThanOrEqualTo(48));
       expect(find.text(AppLinks.repository), findsNothing);
       expect(find.byKey(const ValueKey('copy-repository')), findsNothing);
-      await tester.tapAt(tester.getCenter(tile));
+      await tester.tapAt(tester.getCenter(repository));
       await tester.pumpAndSettle();
       expect(links, ['developer', 'repository']);
       expect(find.text('无法打开链接'), findsOneWidget);
       browserAvailable = true;
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
-      await tester.tapAt(tester.getCenter(tile));
+      await tester.tapAt(tester.getCenter(repository));
       await tester.pumpAndSettle();
       expect(links, ['developer', 'repository', 'repository']);
       expect(find.text('无法打开链接'), findsNothing);
@@ -1244,6 +1279,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('小杏er'), findsOneWidget);
       expect(find.text('校园课表'), findsNothing);
+      await reveal(tester, find.byKey(const ValueKey('project-card-gemini')));
+      expectToolLayout(tester, twoColumns: false);
       await reveal(
         tester,
         find.byKey(const ValueKey('project-card-repository')),

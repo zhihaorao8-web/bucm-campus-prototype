@@ -53,3 +53,5 @@ flutter:
     - assets/developer-avatar.png
     - assets/chatgpt-icon.png
     - assets/gemini-icon.png
+    - assets/deepseek-icon.png
+    - assets/minimax-icon.png
