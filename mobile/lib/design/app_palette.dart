@@ -12,6 +12,10 @@ abstract final class AppPalette {
       roseValue = 0xffc05072,
       amberValue = 0xffb57500;
   static const blue = Color(accentValue);
+  static const moreAvatar = [Color(0xFF8CC2FF), Color(0xFF5084DC)];
+  static const moreLogin = Color(0xFF2873EB);
+  static const moreSync = Color(0xFFDBE7FF);
+  static const moreSyncInk = Color(0xFF205BB9);
   static const paper = Color(0xFFFAF9F6), night = Color(0xFF000000);
   static const textLight = Color(0xFF1E2022);
   static const secondaryDark = Color(0xFFABABAB),

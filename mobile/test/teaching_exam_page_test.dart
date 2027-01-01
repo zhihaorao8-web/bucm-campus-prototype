@@ -16,7 +16,6 @@ import 'package:campus_schedule/platform/teaching_exam_session.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
 import 'package:campus_schedule/ui/common/app_info_disclosure.dart';
 import 'package:campus_schedule/ui/common/app_skeleton.dart';
-import 'package:campus_schedule/ui/common/app_icon_controls.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/auth/campus_login_page.dart';
@@ -28,6 +27,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_miuix/miuix.dart' show MiuixPressable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -306,7 +306,7 @@ void _expectBorderlessAnchoredMenu(
 
 void main() {
   testWidgets(
-    'settings entry is renamed to 考试安排查询, prepares terms centered with zero auto query, disposes on pop and blocks demo mode',
+    'more entry shows 考试安排, prepares terms centered with zero auto query, disposes on pop and blocks demo mode',
     (tester) async {
       tester.view.physicalSize = const Size(390, 900);
       tester.view.devicePixelRatio = 1;
@@ -336,9 +336,12 @@ void main() {
 
       final entry = find.byKey(const ValueKey('settings-teaching-exam'));
       expect(entry, findsOneWidget);
-      expect(find.text('考试安排查询'), findsOneWidget);
+      expect(
+        find.descendant(of: entry, matching: find.text('考试安排')),
+        findsOneWidget,
+      );
       expect(find.text('期末考试查询'), findsNothing);
-      expect(tester.widget<AppArrowPreference>(entry).enabled, isTrue);
+      expect(tester.widget<MiuixPressable>(entry).enabled, isTrue);
 
       await tester.tap(entry);
       await tester.pump();
@@ -406,7 +409,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
 
-      expect(tester.widget<AppArrowPreference>(entry).enabled, isFalse);
+      expect(tester.widget<MiuixPressable>(entry).enabled, isFalse);
       await tester.tap(entry);
       await tester.pumpAndSettle();
       expect(find.byType(TeachingExamPage), findsNothing);

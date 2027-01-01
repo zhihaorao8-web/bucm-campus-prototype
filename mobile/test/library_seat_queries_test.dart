@@ -19,7 +19,6 @@ import 'package:campus_schedule/platform/session_epoch_guard.dart';
 import 'package:campus_schedule/application/school_session_controller.dart';
 import 'package:campus_schedule/ui/common/acrylic_surface.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
-import 'package:campus_schedule/ui/common/app_icon_controls.dart';
 import 'package:campus_schedule/ui/common/app_icons.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
@@ -39,6 +38,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_miuix/miuix.dart' show MiuixPressable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -2884,7 +2884,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester
-            .widget<AppArrowPreference>(
+            .widget<MiuixPressable>(
               find.byKey(const ValueKey('more-library-seat')),
             )
             .enabled,

@@ -217,6 +217,8 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(find.text('校园账号登录成功'), findsOneWidget);
+      expect(find.text('已登录'), findsOneWidget);
+      expect(find.byKey(const ValueKey('more-campus-logout')), findsOneWidget);
       expect(find.text('未完成登录，可重新尝试。'), findsNothing);
       expect(
         tester.widget<SnackBar>(find.byType(SnackBar)).behavior,
@@ -302,8 +304,8 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('tab-2')));
         await tester.pumpAndSettle();
-        await reveal(tester, find.text('导入或刷新课表'));
-        await tester.tap(find.text('导入或刷新课表'));
+        await reveal(tester, find.text('刷新课表'));
+        await tester.tap(find.text('刷新课表'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
         expect(find.text('导入课表'), findsOneWidget);
@@ -808,7 +810,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('schedule-sync-card')), findsOneWidget);
-      expect(find.text('导入或刷新课表'), findsOneWidget);
+      expect(find.text('刷新课表'), findsOneWidget);
       expect(find.text('更新时间未知'), findsOneWidget);
       for (final removed in [
         '体验合成示例',
@@ -1357,8 +1359,8 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      bool rowEnabled(String key, {bool skipOffstage = true}) => tester
-          .widget<AppArrowPreference>(
+      bool buttonEnabled(String key, {bool skipOffstage = true}) => tester
+          .widget<FilledButton>(
             find.byKey(ValueKey(key), skipOffstage: skipOffstage),
           )
           .enabled;
@@ -1399,12 +1401,16 @@ void main() {
         lessThan(tester.getTopLeft(syncCard).dy),
       );
       expect(
-        tester.getBottomLeft(scheduleCta).dy,
-        lessThan(tester.getTopLeft(recordingsRow).dy),
+        tester.getCenter(scheduleCta).dy,
+        tester.getCenter(recordingsRow).dy,
       );
-      expect(rowEnabled('more-campus-login'), isTrue);
+      expect(
+        tester.getTopRight(scheduleCta).dx,
+        lessThan(tester.getTopLeft(recordingsRow).dx),
+      );
+      expect(buttonEnabled('more-campus-login'), isTrue);
       expect(tester.widget<FilledButton>(scheduleCta).onPressed, isNotNull);
-      expect(rowEnabled('settings-import-recordings'), isFalse);
+      expect(buttonEnabled('settings-import-recordings'), isFalse);
 
       await tester.tap(find.byKey(const ValueKey('more-settings-button')));
       await tester.pumpAndSettle();
@@ -1424,9 +1430,9 @@ void main() {
       expect(find.text('示例模式 · 校园服务不可用'), findsOneWidget);
       expect(find.text('退出示例后导入本人课表'), findsOneWidget);
       expect(find.text('请先退出示例'), findsOneWidget);
-      expect(rowEnabled('more-campus-login'), isFalse);
+      expect(buttonEnabled('more-campus-login'), isFalse);
       expect(tester.widget<FilledButton>(scheduleCta).onPressed, isNull);
-      expect(rowEnabled('settings-import-recordings'), isFalse);
+      expect(buttonEnabled('settings-import-recordings'), isFalse);
       await tester.tap(find.byKey(const ValueKey('more-settings-button')));
       await tester.pumpAndSettle();
       expect(find.text('登录校园账号'), findsNothing);
@@ -1448,17 +1454,17 @@ void main() {
 
       await reveal(tester, syncCard);
       expect(find.text('2026-2027-1 学期'), findsOneWidget);
-      expect(find.text('导入或刷新课表'), findsOneWidget);
-      expect(find.text('导入本学期录播'), findsOneWidget);
-      expect(rowEnabled('more-campus-login'), isTrue);
+      expect(find.text('刷新课表'), findsOneWidget);
+      expect(find.text('导入录播'), findsOneWidget);
+      expect(buttonEnabled('more-campus-login'), isTrue);
       expect(tester.widget<FilledButton>(scheduleCta).onPressed, isNotNull);
-      expect(rowEnabled('settings-import-recordings'), isTrue);
+      expect(buttonEnabled('settings-import-recordings'), isTrue);
 
       // Cancel campus login and verify busy state while CampusLoginPage is open
       await reveal(tester, loginRow);
       await tester.tap(loginRow);
       await tester.pump();
-      expect(rowEnabled('more-campus-login', skipOffstage: false), isFalse);
+      expect(buttonEnabled('more-campus-login', skipOffstage: false), isFalse);
       expect(
         tester
             .widget<FilledButton>(
@@ -1471,7 +1477,7 @@ void main() {
         isNull,
       );
       expect(
-        rowEnabled('settings-import-recordings', skipOffstage: false),
+        buttonEnabled('settings-import-recordings', skipOffstage: false),
         isFalse,
       );
       expect(
@@ -1490,9 +1496,9 @@ void main() {
       );
       expect(find.byType(CampusLoginPage), findsNothing);
       expect(find.text('校园账号登录成功'), findsNothing);
-      expect(rowEnabled('more-campus-login'), isTrue);
+      expect(buttonEnabled('more-campus-login'), isTrue);
       expect(tester.widget<FilledButton>(scheduleCta).onPressed, isNotNull);
-      expect(rowEnabled('settings-import-recordings'), isTrue);
+      expect(buttonEnabled('settings-import-recordings'), isTrue);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
@@ -1683,37 +1689,31 @@ void main() {
         const ValueKey('teaching-exam-entry-card'),
       );
       final servicesTop = tester.getTopLeft(servicesCard).dy;
-      final libTop = tester
-          .getTopLeft(find.byKey(const ValueKey('more-library-seat')))
-          .dy;
-      final examTop = tester
-          .getTopLeft(find.byKey(const ValueKey('settings-teaching-exam')))
-          .dy;
-      final gradeTop = tester
-          .getTopLeft(find.byKey(const ValueKey('settings-teaching-grade')))
-          .dy;
-      final fitnessTop = tester
-          .getTopLeft(find.byKey(const ValueKey('settings-teaching-fitness')))
-          .dy;
+      Rect entryRect(String key) => tester.getRect(find.byKey(ValueKey(key)));
+      final library = entryRect('more-library-seat');
+      final exam = entryRect('settings-teaching-exam');
+      final grade = entryRect('settings-teaching-grade');
+      final fitness = entryRect('settings-teaching-fitness');
       final accountTop = tester
           .getTopLeft(find.byKey(const ValueKey('more-campus-account-card')))
           .dy;
       final syncCard = find.byKey(const ValueKey('schedule-sync-card'));
       final syncTop = tester.getTopLeft(syncCard).dy;
-      final scheduleBottom = tester
-          .getBottomLeft(find.byKey(const ValueKey('settings-import-schedule')))
-          .dy;
-      final recordingsTop = tester
-          .getTopLeft(find.byKey(const ValueKey('settings-import-recordings')))
-          .dy;
+      final schedule = entryRect('settings-import-schedule');
+      final recordings = entryRect('settings-import-recordings');
 
       expect(accountTop, lessThan(servicesTop));
-      expect(libTop, lessThan(examTop));
-      expect(examTop, lessThan(gradeTop));
-      expect(gradeTop, lessThan(fitnessTop));
+      expect(library.top, exam.top);
+      expect(library.right, lessThan(exam.left));
+      expect(library.bottom, lessThan(grade.top));
+      expect(exam.bottom, lessThan(fitness.top));
+      expect(grade.top, fitness.top);
+      expect(grade.left, library.left);
+      expect(fitness.left, exam.left);
       expect(tester.getBottomLeft(servicesCard).dy, lessThan(syncTop));
       expect(accountTop, lessThan(syncTop));
-      expect(scheduleBottom, lessThan(recordingsTop));
+      expect(schedule.center.dy, recordings.center.dy);
+      expect(schedule.right, lessThan(recordings.left));
 
       await tester.tap(find.byKey(const ValueKey('more-settings-button')));
       await tester.pumpAndSettle();

@@ -7,6 +7,10 @@ import '../platform/session_epoch_guard.dart';
 /// A concurrent request never schedules a second route, even after cancellation.
 /// A service-ready result is meaningful only for callers of the same service.
 abstract final class CampusLoginCoordinator {
+  // Display-only notice. Never persist service access or replay a past login.
+  static final _confirmed = StreamController<void>.broadcast(sync: true);
+  static Stream<void> get confirmed => _confirmed.stream;
+
   static ({CampusLoginTarget? target, bool recovery, Future<bool> result})?
   _active;
 
@@ -44,7 +48,9 @@ abstract final class CampusLoginCoordinator {
     Future<bool>.sync(open).then(
       (ready) {
         _active = null;
-        completion.complete(ready && schoolSessionEpoch.isCurrent(epoch));
+        final success = ready && schoolSessionEpoch.isCurrent(epoch);
+        if (success) _confirmed.add(null);
+        completion.complete(success);
       },
       onError: (Object error, StackTrace trace) {
         _active = null;

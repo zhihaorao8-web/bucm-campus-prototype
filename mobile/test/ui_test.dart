@@ -1,9 +1,14 @@
+import 'package:campus_schedule/application/campus_login_recovery.dart';
+import 'package:campus_schedule/platform/campus_login_navigation.dart';
+import 'package:campus_schedule/platform/campus_native_login.dart';
+import 'package:campus_schedule/platform/session_epoch_guard.dart';
 import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/application/schedule_controller.dart';
+import 'package:campus_schedule/application/school_session_controller.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/library_seat_reader.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
@@ -25,11 +30,14 @@ Widget app(
   double colorContrast = 0,
   bool reduceMotion = false,
   LibrarySeatReader? libraryReader,
+  SchoolSessionController? schoolSession,
   PinnedDockFeature pinnedDockFeature = PinnedDockFeature.none,
   MemoryAppearanceRepository? appearanceRepository,
   DateTime? now,
 }) => ProviderScope(
   overrides: [
+    if (schoolSession != null)
+      schoolSessionControllerProvider.overrideWithValue(schoolSession),
     if (now != null) schoolTimeSourceProvider.overrideWithValue(() => now),
     ambientMotionEnabledProvider.overrideWithValue(false),
     repositoryProvider.overrideWithValue(repo),
@@ -68,7 +76,179 @@ Widget app(
   ),
 );
 
+class _TestSession implements SchoolSessionController {
+  int clears = 0;
+
+  @override
+  Future<void> clearSession() async {
+    clears++;
+    invalidateSchoolSession();
+  }
+}
+
 void main() {
+  group('More 03', () {
+    late _TestSession session;
+    late MemoryRepository repo;
+    var saved = false;
+    var reads = 0;
+
+    Future<void> showMore(WidgetTester tester, {double scale = 1}) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(400, 880);
+      addTearDown(tester.view.reset);
+      session = _TestSession();
+      repo = MemoryRepository(ScheduleData(courses: [sample()]));
+      saved = false;
+      reads = 0;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(CampusNativeLogin.channel, (
+        call,
+      ) async {
+        expect(call.method, 'hasSaved');
+        reads++;
+        return saved;
+      });
+      addTearDown(
+        () =>
+            messenger.setMockMethodCallHandler(CampusNativeLogin.channel, null),
+      );
+      await tester.pumpWidget(
+        app(
+          repo,
+          scale: scale,
+          now: DateTime(2026, 9, 8),
+          schoolSession: session,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-2')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> press(WidgetTester tester, String label) async {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    Future<bool> login() => CampusLoginCoordinator.run(
+      CampusLoginTarget.teaching,
+      () async => true,
+    );
+
+    testWidgets(
+      'More fits the account card below the inline title without reading credentials',
+      (tester) async {
+        await showMore(tester);
+        final card = tester.getRect(
+          find.byKey(const ValueKey('more-campus-account-card')),
+        );
+        final settings = tester.getRect(
+          find.byKey(const ValueKey('more-settings-button')),
+        );
+        expect(card.top, greaterThanOrEqualTo(settings.bottom));
+        expect(card.height, 168);
+        expect(card.width, 352);
+        expect(find.text('未登录'), findsOneWidget);
+        expect(reads, 0);
+      },
+    );
+
+    testWidgets('More stacks services and sync buttons at large text sizes', (
+      tester,
+    ) async {
+      await showMore(tester, scale: 2);
+      final seat = find.byKey(const ValueKey('more-library-seat'));
+      final exam = find.byKey(const ValueKey('settings-teaching-exam'));
+      expect(
+        tester.getBottomLeft(seat).dy,
+        lessThan(tester.getTopLeft(exam).dy),
+      );
+      final recordings = find.byKey(
+        const ValueKey('settings-import-recordings'),
+      );
+      await tester.scrollUntilVisible(
+        recordings,
+        300,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const PageStorageKey('more-page')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(recordings).dy,
+        greaterThan(
+          tester
+              .getBottomLeft(
+                find.byKey(const ValueKey('settings-import-schedule')),
+              )
+              .dy,
+        ),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'More ignores cancelled or stale logins and clears on external logout',
+      (tester) async {
+        await showMore(tester);
+        await CampusLoginCoordinator.run(
+          CampusLoginTarget.teaching,
+          () async => false,
+        );
+        final stale = login();
+        invalidateSchoolSession();
+        expect(await stale, isFalse);
+        await tester.pumpAndSettle();
+        expect(find.text('未登录'), findsOneWidget);
+        await login();
+        await tester.pumpAndSettle();
+        expect(find.text('已登录'), findsOneWidget);
+        invalidateSchoolSession();
+        await tester.pumpAndSettle();
+        expect(find.text('登录校园账号'), findsOneWidget);
+        expect(reads, 0);
+      },
+    );
+
+    testWidgets(
+      'More logout requires confirmation and preserves the offline timetable',
+      (tester) async {
+        await showMore(tester);
+        await login();
+        await tester.pumpAndSettle();
+        await press(tester, '退出登录');
+        expect(find.text('离线课表'), findsOneWidget);
+        await press(tester, '取消');
+        expect(session.clears, 0);
+        expect(find.text('已登录'), findsOneWidget);
+        await press(tester, '退出登录');
+        await press(tester, '确认退出');
+        expect(session.clears, 1);
+        expect(reads, 1);
+        expect(find.text('已清除本机学校会话'), findsOneWidget);
+        expect(find.text('登录校园账号'), findsOneWidget);
+        expect(repo.value.courses, hasLength(1));
+      },
+    );
+
+    testWidgets('More does not announce logout success if credentials remain', (
+      tester,
+    ) async {
+      await showMore(tester);
+      saved = true;
+      await login();
+      await tester.pumpAndSettle();
+      await press(tester, '退出登录');
+      await press(tester, '确认退出');
+      expect(find.textContaining('已保存的账密清理未完成'), findsOneWidget);
+      expect(find.text('已清除本机学校会话'), findsNothing);
+    });
+  });
   testWidgets('Today switches the active term through the week chip', (
     tester,
   ) async {

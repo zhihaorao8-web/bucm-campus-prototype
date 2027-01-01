@@ -8,6 +8,7 @@ import '../../platform/campus_native_login.dart';
 import '../common/app_controls.dart';
 import '../common/app_icon_controls.dart';
 import '../common/app_icons.dart';
+import '../common/school_logout.dart';
 import '../common/app_info_disclosure.dart';
 import 'settings_scaffold.dart';
 
@@ -123,96 +124,17 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
     }
   }
 
-  Future<bool> _confirm({
-    required String title,
-    required List<(String, String)> details,
-    required String confirmLabel,
-    bool destructive = false,
-  }) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(title),
-          scrollable: true,
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final (index, (label, value)) in details.indexed) ...[
-                if (index > 0) const SizedBox(height: AppSpace.lg),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    label,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpace.xs),
-                Text(value),
-              ],
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
-            ),
-            TextButton(
-              style: destructive
-                  ? TextButton.styleFrom(
-                      foregroundColor: Theme.of(context).colorScheme.error,
-                    )
-                  : null,
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(confirmLabel),
-            ),
-          ],
-        ),
-      ) ??
-      false;
-
-  String _logoutFailure(SessionClearFailure failure) {
-    final items = [
-      if (!failure.libraryCleared) '录播目录',
-      if (!failure.progressCleared) '观看进度',
-      if (failure.native == NativeSessionClear.credentialsFailed) '已保存的账密',
-      if (failure.native == NativeSessionClear.webViewFailed) '网页会话',
-    ];
-    if (failure.native == NativeSessionClear.unknown) {
-      return items.isEmpty ? '无法确认学校会话是否已清除' : '退出和录播数据清理未完成';
-    }
-    return '${items.join('、')}清理未完成';
-  }
-
   Future<void> _clearSession() async {
-    if (!await _confirm(
-      title: '退出学校会话？',
-      details: const [
-        ('将清除', '学校网页会话、已保存的校园账号密码、教务查询授权、录播目录和本机观看进度'),
-        ('会保留', '离线课表'),
-      ],
-      confirmLabel: '确认退出',
-    )) {
-      return;
-    }
+    if (!await confirmSchoolLogout(context)) return;
     await _runAction(() async {
-      String? issue;
-      try {
-        await ref.read(schoolSessionControllerProvider).clearSession();
-      } on SessionClearFailure catch (failure) {
-        issue = _logoutFailure(failure);
-      } catch (_) {
-        issue = '无法确认学校会话是否已清除';
-      }
+      final issue = await clearSchoolSessionVerified(
+        ref.read(schoolSessionControllerProvider),
+        savedStatus: () async {
+          await _credentialCheck;
+          return mounted ? _hasSavedCredentials : null;
+        },
+      );
       if (!mounted) return;
-      // The credential listener queues this read behind native cleanup.
-      await _credentialCheck;
-      if (!mounted) return;
-      if (issue == null && _hasSavedCredentials != false) {
-        issue = _hasSavedCredentials == true ? '已保存的账密清理未完成' : '无法确认账密是否已清除';
-      }
       setState(() {
         _logoutIssue = issue;
         if (_hasSavedCredentials == false &&
@@ -230,7 +152,8 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
   }
 
   Future<void> _clearCredentials() async {
-    if (!await _confirm(
+    if (!await confirmPrivacyAction(
+      context,
       title: '清除已保存的校园账号密码？',
       details: const [
         ('将清除', '本机加密保存的校园账号密码及关联的教务查询授权'),
@@ -270,7 +193,8 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
     final expectedChange = CampusNativeLogin.changes.value;
     if (nextEnabled) {
       setState(() => _confirmingTeachingConsent = true);
-      final confirmed = await _confirm(
+      final confirmed = await confirmPrivacyAction(
+        context,
         title: '开启教务查询单独授权？',
         details: const [
           ('适用查询', '直连考试安排、课程成绩和体测成绩。不覆盖课表导入、通用登录或 WebVPN。'),
@@ -360,7 +284,8 @@ class _PrivacyDataPageState extends ConsumerState<PrivacyDataPage> {
   }
 
   Future<void> _clearSchedule() async {
-    if (!await _confirm(
+    if (!await confirmPrivacyAction(
+      context,
       title: '清空本地课表？',
       details: const [('将清除', '本机所有学期的课表'), ('会保留', '学校会话和已保存的校园账号密码')],
       confirmLabel: '确认清空',

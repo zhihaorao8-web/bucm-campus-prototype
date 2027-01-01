@@ -19,6 +19,7 @@ class AppAdaptiveTopBar extends StatelessWidget {
     this.barKey,
     this.artistic = false,
     this.inlineArtisticTitle = false,
+    this.inlineTitle = false,
     this.active = true,
     this.routeAction = false,
   });
@@ -26,6 +27,7 @@ class AppAdaptiveTopBar extends StatelessWidget {
   final MiuixScrollBehavior scrollBehavior;
   final Color color;
   final bool blurred, artistic, active, routeAction, inlineArtisticTitle;
+  final bool inlineTitle;
   final double blurTintAlpha;
   final Widget? navigationIcon;
   final List<Widget>? actions;
@@ -37,7 +39,11 @@ class AppAdaptiveTopBar extends StatelessWidget {
     final bold = MediaQuery.boldTextOf(context);
     final large = theme.textStyles.title1.copyWith(
       color: theme.colors.onSurface,
-      fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+      fontWeight: bold
+          ? FontWeight.bold
+          : inlineTitle
+          ? FontWeight.w600
+          : FontWeight.normal,
     );
     final small = theme.textStyles.title3.copyWith(
       color: theme.colors.onSurface,
@@ -81,6 +87,7 @@ class AppAdaptiveTopBar extends StatelessWidget {
       actionsWidth: trailing,
       actionHeight: height,
       artistic: artistic,
+      inlineTitle: inlineTitle,
     );
     if (layout.adaptive) {
       return _MeasuredBar(
@@ -244,7 +251,9 @@ class _MeasuredBarState extends State<_MeasuredBar> {
                           PositionedDirectional(
                             start: AppSpace.lg,
                             end: AppSpace.lg,
-                            top: 0,
+                            top: layout.inlineTitle
+                                ? (height - layout.rowHeight) / 2
+                                : 0,
                             height: layout.rowHeight,
                             child: actions!,
                           ),
@@ -255,7 +264,12 @@ class _MeasuredBarState extends State<_MeasuredBar> {
                                 : layout.expandedWidth,
                             top: showSmall
                                 ? smallTop
+                                : layout.inlineTitle
+                                ? 0
                                 : layout.rowHeight + AppSpace.xs,
+                            height: !showSmall && layout.inlineTitle
+                                ? height
+                                : null,
                             child: Semantics(
                               header: true,
                               label: bar.title,
@@ -283,6 +297,15 @@ class _MeasuredBarState extends State<_MeasuredBar> {
                                           color: widget.large.color!,
                                           glyphSize: layout.glyphSize,
                                           active: bar.active,
+                                        ),
+                                      )
+                                    : layout.inlineTitle
+                                    ? Align(
+                                        alignment:
+                                            AlignmentDirectional.centerStart,
+                                        child: Text(
+                                          bar.title,
+                                          style: widget.large,
                                         ),
                                       )
                                     : Text(bar.title, style: widget.large),
