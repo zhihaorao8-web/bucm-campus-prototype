@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/design/app_palette.dart';
 import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/domain/library_seats.dart';
@@ -8,7 +7,6 @@ import 'package:campus_schedule/ui/common/acrylic_surface.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
 import 'package:campus_schedule/ui/common/app_icons.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
-import 'package:campus_schedule/ui/common/visual_policy.dart';
 import 'package:campus_schedule/ui/library/library_seat_palette.dart';
 import 'package:campus_schedule/ui/shell/glass_navigation.dart';
 import 'package:flutter/material.dart';
@@ -205,28 +203,8 @@ void main() {
       );
 
       testWidgets(
-        '$label AppColors.courseInk honors AppVisualPolicy.highContrast',
+        '$label AppColors.courseInk honors system highContrast',
         (tester) async {
-          late BuildContext inAppHighContrastCtx;
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: appTheme(
-                brightness,
-                settings: const AppearanceSettings(contrast: 0.5),
-              ),
-              home: Builder(
-                builder: (context) {
-                  inAppHighContrastCtx = context;
-                  return const SizedBox.shrink();
-                },
-              ),
-            ),
-          );
-          final onSurface = Theme.of(inAppHighContrastCtx).colorScheme.onSurface;
-          expect(AppVisualPolicy.highContrastOf(inAppHighContrastCtx), isTrue);
-          expect(AppColors.courseInk(inAppHighContrastCtx, 0), onSurface);
-          expect(AppColors.courseInk(inAppHighContrastCtx, 7), onSurface);
-
           late BuildContext systemHighContrastCtx;
           await tester.pumpWidget(
             MediaQuery(
@@ -242,10 +220,11 @@ void main() {
               ),
             ),
           );
-          expect(
-            AppColors.courseInk(systemHighContrastCtx, 7),
-            Theme.of(systemHighContrastCtx).colorScheme.onSurface,
-          );
+          final onSurface = Theme.of(
+            systemHighContrastCtx,
+          ).colorScheme.onSurface;
+          expect(AppColors.courseInk(systemHighContrastCtx, 0), onSurface);
+          expect(AppColors.courseInk(systemHighContrastCtx, 7), onSurface);
         },
       );
     }
@@ -313,26 +292,26 @@ void main() {
       );
 
       testWidgets(
-        '$label LibrarySeatPalette.toneOf honors AppVisualPolicy.highContrast',
+        '$label LibrarySeatPalette.toneOf honors system highContrast',
         (tester) async {
-          late BuildContext inAppCtx;
+          late BuildContext highContrastCtx;
           await tester.pumpWidget(
-            MaterialApp(
-              theme: appTheme(
-                brightness,
-                settings: const AppearanceSettings(contrast: 0.5),
-              ),
-              home: Builder(
-                builder: (context) {
-                  inAppCtx = context;
-                  return const SizedBox.shrink();
-                },
+            MediaQuery(
+              data: const MediaQueryData(highContrast: true),
+              child: MaterialApp(
+                theme: appTheme(brightness),
+                home: Builder(
+                  builder: (context) {
+                    highContrastCtx = context;
+                    return const SizedBox.shrink();
+                  },
+                ),
               ),
             ),
           );
-          final colors = Theme.of(inAppCtx).colorScheme;
+          final colors = Theme.of(highContrastCtx).colorScheme;
           final partial = LibrarySeatPalette.toneOf(
-            inAppCtx,
+            highContrastCtx,
             LibrarySeatStatus.partial,
           );
           expect(partial.foreground, colors.onSurface);

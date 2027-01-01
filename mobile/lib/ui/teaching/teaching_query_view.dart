@@ -20,6 +20,7 @@ import '../../platform/session_epoch_guard.dart';
 import '../../platform/teaching_query_session.dart';
 import '../../platform/webview_identity.dart';
 import '../common/app_controls.dart';
+import '../common/app_header_layout.dart';
 import '../common/app_icons.dart';
 import '../common/app_info_disclosure.dart';
 import '../common/app_theme.dart';
@@ -1835,6 +1836,81 @@ class TeachingTermSelector extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Loading shows only the heading. Reserve the count line when it will wrap.
+class TeachingQuerySectionHeader extends StatelessWidget {
+  const TeachingQuerySectionHeader({
+    super.key,
+    required this.title,
+    this.countLabel,
+    this.padding = const EdgeInsets.fromLTRB(
+      AppSpace.xs,
+      0,
+      AppSpace.xs,
+      AppSpace.md,
+    ),
+  });
+
+  final String title;
+  final String? countLabel;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final titleStyle = theme.textTheme.titleMedium!;
+    final statusStyle = theme.textTheme.bodyMedium!.copyWith(
+      color: theme.colorScheme.primary,
+      fontWeight: FontWeight.w600,
+      fontFeatures: tabularTime,
+    );
+    final heading = Semantics(
+      header: true,
+      child: Text(title, style: titleStyle),
+    );
+    final label = countLabel;
+    // Measure a single-digit count without rendering or announcing a placeholder.
+    final countSize = AppHeaderLayout.measureText(
+      context,
+      label ?? '共 0 条记录',
+      statusStyle,
+    );
+    final count = label == null
+        ? null
+        : Text(label, textAlign: TextAlign.end, style: statusStyle);
+    final inlineWidth =
+        AppHeaderLayout.measureText(context, title, titleStyle).width +
+        AppSpace.sm +
+        countSize.width;
+    return Padding(
+      padding: padding,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (inlineWidth > constraints.maxWidth) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                heading,
+                const SizedBox(height: AppSpace.xs),
+                count ?? SizedBox(height: countSize.height),
+              ],
+            );
+          }
+          if (count == null) return heading;
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Expanded(child: heading),
+              const SizedBox(width: AppSpace.sm),
+              count,
+            ],
+          );
+        },
       ),
     );
   }

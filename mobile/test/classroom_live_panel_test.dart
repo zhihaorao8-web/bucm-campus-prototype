@@ -4,6 +4,7 @@ import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/domain/classroom_live.dart';
 import 'package:campus_schedule/ui/classroom/classroom_live_panel.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
+import 'package:campus_schedule/ui/common/app_skeleton.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/common/school_loading_view.dart';
 import 'package:flutter/material.dart';
@@ -82,10 +83,7 @@ void main() {
   ) async {
     final cases = <ClassroomLivePhase, (String, String)>{
       ClassroomLivePhase.idle: ('查看本节课堂直播', '切换至此页签后可查询本人当日有权限的 HTTPS 直连直播场次。'),
-      ClassroomLivePhase.loading: (
-        '正在查询今日直播',
-        '正在连接轻新课堂课程中心核对当日场次，仅支持 HTTPS 直连。',
-      ),
+      ClassroomLivePhase.loading: ('今日直播', '直播权限与观看范围'),
       ClassroomLivePhase.ready: ('可进入直播', '直播权限与观看范围'),
       ClassroomLivePhase.preparing: ('正在核对直播权限并准备画面', '正在复核本场直播权限与媒体流，请稍候。'),
       ClassroomLivePhase.upcoming: ('本节直播尚未开始', '今日已匹配到本课程安排，请在上课时段内重新查询。'),
@@ -150,7 +148,12 @@ void main() {
           AppIcons.globe,
         );
       }
-      if (entry.key == ClassroomLivePhase.ready) {
+      expect(
+        find.byType(AppSkeletonScope),
+        entry.key == ClassroomLivePhase.loading ? findsOneWidget : findsNothing,
+      );
+      if (entry.key == ClassroomLivePhase.ready ||
+          entry.key == ClassroomLivePhase.loading) {
         final help = find.byType(AppInfoDisclosure);
         expect(
           find.descendant(
@@ -378,6 +381,7 @@ void main() {
           findsNothing,
           reason: '$phase hides loader',
         );
+        expect(find.byType(AppSkeletonScope), findsNothing);
         expect(
           tester.takeException(),
           isNull,
@@ -490,18 +494,34 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final loader = tester.widget<SchoolPageLoadingView>(
-          find.byType(SchoolPageLoadingView),
+        if (phase == ClassroomLivePhase.loading) {
+          expect(find.byType(SchoolPageLoadingView), findsNothing);
+          expect(find.byType(AppSkeletonScope), findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.byType(AppSkeletonScope),
+              matching: find.byType(ShaderMask),
+            ),
+            findsNothing,
+          );
+        } else {
+          final loader = tester.widget<SchoolPageLoadingView>(
+            find.byType(SchoolPageLoadingView),
+          );
+          expect(loader.animate, isFalse);
+          expect(loader.compact, isTrue);
+          expect(
+            loader.openSchoolButtonKey,
+            const ValueKey('classroom-live-open-center'),
+          );
+        }
+        expect(
+          find.byKey(const ValueKey('classroom-live-open-center')),
+          findsOneWidget,
         );
         expect(
-          loader.animate,
-          isFalse,
-          reason: '$phase respects disableAnimations',
-        );
-        expect(loader.compact, isTrue);
-        expect(
-          loader.openSchoolButtonKey,
-          const ValueKey('classroom-live-open-center'),
+          find.byKey(const ValueKey('classroom-live-cancel')),
+          findsOneWidget,
         );
 
         await tester.ensureVisible(find.text('取消'));
@@ -516,22 +536,30 @@ void main() {
     },
   );
 
-  testWidgets('loading loader animates by default and settles once disabled', (
+  testWidgets('query shimmer stops under TickerMode and reduced motion', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      _wrap(
-        _panel(_Taps(), ClassroomLivePhase.loading),
-        disableAnimations: false,
+    final masks = find.descendant(
+      of: find.byType(AppSkeletonScope),
+      matching: find.byType(ShaderMask),
+    );
+    Widget query({required bool active}) => _wrap(
+      TickerMode(
+        enabled: active,
+        child: _panel(_Taps(), ClassroomLivePhase.loading),
       ),
+      disableAnimations: false,
     );
+    await tester.pumpWidget(query(active: true));
     await tester.pump();
-    final animated = tester.widget<SchoolPageLoadingView>(
-      find.byType(SchoolPageLoadingView),
-    );
-    expect(animated.animate, isTrue);
-    expect(find.text('正在查询今日直播'), findsOneWidget);
-
+    expect(masks, findsOneWidget);
+    expect(find.textContaining('正在查询'), findsNothing);
+    expect(find.bySemanticsLabel('正在查询今日直播'), findsOneWidget);
+    await tester.pumpWidget(query(active: false));
+    await tester.pumpAndSettle();
+    expect(masks, findsNothing);
+    await tester.pumpWidget(query(active: true));
+    expect(masks, findsOneWidget);
     await tester.pumpWidget(
       _wrap(
         _panel(_Taps(), ClassroomLivePhase.loading),
@@ -539,8 +567,59 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(masks, findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'query hides stale slot, reserves time position and exits on results',
+    (tester) async {
+      final taps = _Taps();
+      final slot = _slot();
+      for (final result in [
+        ClassroomLivePhase.ready,
+        ClassroomLivePhase.noMatch,
+      ]) {
+        await tester.pumpWidget(
+          _wrap(_panel(taps, ClassroomLivePhase.loading, slot: slot)),
+        );
+        await tester.pumpAndSettle();
+        final placeholder = find.byType(AppSkeletonMask);
+        final top = tester.getTopLeft(placeholder).dy;
+        expect(find.text('10:00–10:40'), findsNothing);
+        expect(find.textContaining('教师甲'), findsNothing);
+        expect(find.text('进入直播'), findsNothing);
+        await tester.tapAt(tester.getCenter(placeholder));
+        expect(
+          taps.watch + taps.open + taps.refresh + taps.cancel + taps.signIn,
+          0,
+        );
+        await tester.pumpWidget(
+          _wrap(
+            _panel(
+              taps,
+              result,
+              slot: result == ClassroomLivePhase.ready ? slot : null,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(AppSkeletonScope), findsNothing);
+        expect(find.bySemanticsLabel('正在查询今日直播'), findsNothing);
+        if (result == ClassroomLivePhase.ready) {
+          expect(
+            tester.getTopLeft(find.text('10:00–10:40')).dy,
+            closeTo(top, 1),
+          );
+          expect(find.text('进入直播'), findsOneWidget);
+        } else {
+          expect(find.text('今日暂无匹配直播'), findsOneWidget);
+          expect(find.text('进入直播'), findsNothing);
+        }
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('responsive and accessibility matrix: 320dp at 2.0x', (
     tester,

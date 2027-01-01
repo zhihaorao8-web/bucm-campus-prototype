@@ -13,6 +13,7 @@ import '../schedule/weekday_tabs.dart';
 class ScheduleTabPage extends ConsumerStatefulWidget {
   const ScheduleTabPage({
     super.key,
+    this.termInHeader = false,
     required this.data,
     required this.courses,
     required this.semester,
@@ -41,6 +42,7 @@ class ScheduleTabPage extends ConsumerStatefulWidget {
   final int week;
   final int day;
   final bool daily;
+  final bool termInHeader;
   final ValueChanged<String?> onSelectTerm;
   final ValueChanged<bool> onSetDaily;
   final ValueChanged<int> onSelectWeek;
@@ -104,9 +106,15 @@ class _ScheduleTabPageState extends ConsumerState<ScheduleTabPage> {
       :onSelectDay,
       :onOpenDay,
     ) = widget;
+    // Week cards change at minute boundaries. Keep the layout cache keyed
+    // by Monday and column count when only the active course changes.
     final now = daily
         ? ref.watch(schoolClockProvider)
-        : ref.watch(schoolClockProvider.select(dateOnly));
+        : ref.watch(
+            schoolClockProvider.select(
+              (t) => t.copyWith(second: 0, millisecond: 0, microsecond: 0),
+            ),
+          );
     final first = courses.first;
     final maximum = courses
         .map((c) => c.maxWeek)
@@ -118,46 +126,14 @@ class _ScheduleTabPageState extends ConsumerState<ScheduleTabPage> {
     _selectedMonday = monday;
     final header = <Widget>[
       if (demo) const ShellDemoNotice(),
-      LayoutBuilder(
-        builder: (context, constraints) {
-          final selector = ShellTermSelector(
-            data: data,
-            semester: semester,
-            onChanged: onSelectTerm,
-          );
-          final modes = ScheduleModeSwitch(daily: daily, onChanged: onSetDaily);
-          final label = TextPainter(
-            text: TextSpan(
-              text: '$semester 学期',
-              style: Theme.of(context).textTheme.bodyLarge,
-            ),
-            textScaler: MediaQuery.textScalerOf(context),
-            textDirection: Directionality.of(context),
-            maxLines: 1,
-          )..layout();
-          final stack =
-              label.width +
-                  AppControl.icon +
-                  AppSpace.md +
-                  ScheduleModeSwitch.width >
-              constraints.maxWidth;
-          label.dispose();
-          if (stack) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [selector, modes],
-            );
-          }
-          return Row(
-            children: [
-              Expanded(child: selector),
-              const SizedBox(width: AppSpace.sm),
-              modes,
-            ],
-          );
-        },
-      ),
+      if (!widget.termInHeader)
+        ShellTermSelector(
+          data: data,
+          semester: semester,
+          onChanged: onSelectTerm,
+        ),
       WeekNavigation(
+        modeSwitch: ScheduleModeSwitch(daily: daily, onChanged: onSetDaily),
         week: selectedWeek,
         range:
             '${monday.month}/${monday.day} – ${calendarAdd(monday, 6).month}/${calendarAdd(monday, 6).day}',
@@ -176,65 +152,103 @@ class _ScheduleTabPageState extends ConsumerState<ScheduleTabPage> {
           child: Text('当前日期不在已导入的教学周范围内'),
         ),
     ];
+    final padding = shellPagePadding(context, insets, horizontal: AppSpace.sm);
+    final headerPadding = EdgeInsets.fromLTRB(
+      padding.left,
+      insets.top + AppSpace.xs,
+      padding.right + AppSpace.sm,
+      AppSpace.lg,
+    );
     Widget buildDailyView(Key contentKey) {
       final selectedDate = calendarAdd(monday, day - 1);
       final events = occurrencesOn(courses, selectedDate);
+      // The day strip always covers the weekend, even in five-column mode.
+      final courseDays = <int>{
+        for (final course in courses)
+          if (course.weekSet.contains(course.weekAt(monday)) &&
+              course.segments.isNotEmpty)
+            course.day,
+      };
+      final courseCount = events.map((e) => e.course.id).toSet().length;
+      final width = MediaQuery.sizeOf(context).width - insets.horizontal;
+      final inset = width <= 360 ? AppSpace.lg : AppSpace.comfortable;
+      final stripInset = ((width - AppLayout.minTap * weekdays.length) / 2)
+          .clamp(AppSpace.md, 18.0);
       return ListView(
         key: const PageStorageKey('timetable-day-page'),
         controller: dayController,
-        padding: shellPagePadding(context, insets),
+        padding: EdgeInsets.only(bottom: padding.bottom),
         children: [
-          ...header,
-          const SizedBox(height: 16),
-          WeekdayTabs(day: day, onSelected: onSelectDay),
-          const SizedBox(height: 24),
-          ScheduleContentTransition(
-            key: contentKey,
-            order:
-                selectedDate.millisecondsSinceEpoch ~/
-                Duration.millisecondsPerDay,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (events.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 40),
-                    child: Center(child: Text('这一天没有排课')),
+          Padding(
+            padding: headerPadding,
+            child: Column(children: header),
+          ),
+          Padding(
+            padding: EdgeInsets.only(
+              left: insets.left + stripInset,
+              right: insets.right + stripInset,
+            ),
+            child: WeekdayTabs(
+              monday: monday,
+              day: day,
+              courseDays: courseDays,
+              onSelected: onSelectDay,
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              insets.left + inset,
+              AppSpace.comfortable,
+              insets.right + inset,
+              0,
+            ),
+            child: ScheduleContentTransition(
+              key: contentKey,
+              order:
+                  selectedDate.millisecondsSinceEpoch ~/
+                  Duration.millisecondsPerDay,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _DayHeading(date: selectedDate, courseCount: courseCount),
+                  const SizedBox(height: AppSpace.md),
+                  if (events.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 40),
+                      child: Center(child: Text('这一天没有排课')),
+                    ),
+                  ...scheduleDayCourseRows(
+                    events,
+                    daily: true,
+                    now: now,
+                    showRecordingBadges: !demo,
                   ),
-                ...scheduleDayCourseRows(
-                  events,
-                  now: now,
-                  showRecordingBadges: !demo,
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
       );
     }
 
-    final padding = shellPagePadding(context, insets, horizontal: 8);
     final weeklyView = CustomScrollView(
       key: const PageStorageKey('timetable-page'),
       controller: weeklyController,
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            padding.left + AppSpace.sm,
-            padding.top,
-            padding.right + AppSpace.sm,
-            AppSpace.xs,
-          ),
+          padding: headerPadding,
           sliver: SliverList.list(children: header),
         ),
         SliverLayoutBuilder(
           builder: (context, constraints) {
             // Fit the whole teaching day above the glass dock on normal phones.
             // Large text/short viewports may scroll vertically, never horizontally.
+            final bottom = insets.bottom + AppSpace.xs;
             final available =
                 constraints.viewportMainAxisExtent -
                 constraints.precedingScrollExtent -
-                padding.bottom;
+                bottom;
             final height = available < WeekGrid.minimumHeight(context)
                 ? WeekGrid.minimumHeight(context)
                 : available;
@@ -243,7 +257,7 @@ class _ScheduleTabPageState extends ConsumerState<ScheduleTabPage> {
                 padding.left,
                 0,
                 padding.right,
-                padding.bottom,
+                bottom,
               ),
               sliver: SliverToBoxAdapter(
                 child: SizedBox(
@@ -272,6 +286,46 @@ class _ScheduleTabPageState extends ConsumerState<ScheduleTabPage> {
       daily: daily,
       weekly: weeklyView,
       buildDailyView: buildDailyView,
+    );
+  }
+}
+
+class _DayHeading extends StatelessWidget {
+  const _DayHeading({required this.date, required this.courseCount});
+
+  final DateTime date;
+  final int courseCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      header: true,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: AppSpace.xxl),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
+        child: Wrap(
+          runAlignment: WrapAlignment.center,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpace.sm,
+          children: [
+            Text(
+              shortDate(date),
+              style: theme.textTheme.titleLarge!.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Text(
+              '$courseCount 门课',
+              style: theme.textTheme.bodyMedium!.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

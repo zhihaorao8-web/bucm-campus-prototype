@@ -18,8 +18,9 @@ class AppHeaderLayout {
     this.smallLeft,
     this.smallWidth,
     this.smallHeight,
+    this.inlineTitle,
   );
-  final bool adaptive, split, artistic;
+  final bool adaptive, split, artistic, inlineTitle;
   final double glyphSize,
       inset,
       rowHeight,
@@ -99,6 +100,7 @@ class AppHeaderLayout {
     required double actionsWidth,
     double actionHeight = AppLayout.minTap,
     bool artistic = false,
+    bool inlineTitle = false,
   }) {
     final scaler = MediaQuery.textScalerOf(context);
     const padding = MiuixTopAppBarDefaults.titlePadding;
@@ -141,12 +143,23 @@ class AppHeaderLayout {
         : large.width <= lineWidth
         ? Size(lineWidth, large.height)
         : _expandedSize(context, title, expandedStyle, lineWidth);
-    final expanded = math.max(
-      collapsed + AppSpace.xs,
-      rowHeight + titleSize.height + AppSpace.sm,
-    );
+    final inline =
+        inlineTitle &&
+        !artistic &&
+        !adaptive &&
+        leadingWidth == 0 &&
+        large.width + actionsWidth <= lineWidth;
+    final expanded = inline
+        ? math.max(
+            AppLayout.minTap + AppSpace.xl,
+            math.max(rowHeight, large.height) + AppSpace.md,
+          )
+        : math.max(
+            collapsed + AppSpace.xs,
+            rowHeight + titleSize.height + AppSpace.sm,
+          );
     return AppHeaderLayout._(
-      adaptive || (artistic && !useArt),
+      inline || adaptive || (artistic && !useArt),
       split,
       useArt,
       glyphSize,
@@ -154,10 +167,11 @@ class AppHeaderLayout {
       rowHeight,
       collapsed,
       expanded,
-      titleSize.width,
+      inline ? large.width : titleSize.width,
       smallLeft,
       smallWidth,
       narrow.height,
+      inline,
     );
   }
 }

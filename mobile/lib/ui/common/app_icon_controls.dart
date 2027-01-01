@@ -10,6 +10,7 @@ class AppArrowPreference extends StatelessWidget {
     required this.title,
     this.summary,
     this.startAction,
+    this.insideMargin = MiuixBasicComponentDefaults.insideMargin,
     this.onClick,
     this.enabled = true,
     this.destructive = false,
@@ -17,6 +18,7 @@ class AppArrowPreference extends StatelessWidget {
   final String title;
   final String? summary;
   final Widget? startAction;
+  final EdgeInsetsGeometry insideMargin;
   final VoidCallback? onClick;
   final bool enabled;
   final bool destructive;
@@ -35,6 +37,7 @@ class AppArrowPreference extends StatelessWidget {
           : null,
       summary: summary,
       startAction: startAction,
+      insideMargin: insideMargin,
       onClick: onClick,
       enabled: enabled,
       endActions: [

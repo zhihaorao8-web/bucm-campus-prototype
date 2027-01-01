@@ -217,6 +217,8 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(find.text('校园账号登录成功'), findsOneWidget);
+      expect(find.text('已登录'), findsOneWidget);
+      expect(find.byKey(const ValueKey('more-campus-logout')), findsOneWidget);
       expect(find.text('未完成登录，可重新尝试。'), findsNothing);
       expect(
         tester.widget<SnackBar>(find.byType(SnackBar)).behavior,
@@ -302,8 +304,8 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('tab-2')));
         await tester.pumpAndSettle();
-        await reveal(tester, find.text('导入或刷新课表'));
-        await tester.tap(find.text('导入或刷新课表'));
+        await reveal(tester, find.text('刷新课表'));
+        await tester.tap(find.text('刷新课表'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
         expect(find.text('导入课表'), findsOneWidget);
@@ -636,13 +638,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
-  for (final mode in [
-    'glass',
-    'no-blur',
-    'no-glass',
-    'contrast',
-    'system-contrast',
-  ]) {
+  for (final mode in ['glass', 'no-blur', 'no-glass', 'system-contrast']) {
     testWidgets('settings surfaces and scrolled header: $mode', (tester) async {
       tester.view.physicalSize = const Size(320, 720);
       tester.view.devicePixelRatio = 1;
@@ -651,7 +647,6 @@ void main() {
       final settings = AppearanceSettings(
         blur: mode != 'no-blur',
         glass: mode != 'no-glass',
-        contrast: mode == 'contrast' ? 1 : 0,
       );
       final scroll = ScrollController();
       addTearDown(scroll.dispose);
@@ -808,7 +803,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('schedule-sync-card')), findsOneWidget);
-      expect(find.text('导入或刷新课表'), findsOneWidget);
+      expect(find.text('刷新课表'), findsOneWidget);
       expect(find.text('更新时间未知'), findsOneWidget);
       for (final removed in [
         '体验合成示例',
@@ -1018,10 +1013,29 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  void expectToolLayout(WidgetTester tester, {required bool twoColumns}) {
+    final tools = [
+      for (final id in ['chatgpt', 'gemini', 'deepseek', 'minimax'])
+        tester.getRect(find.byKey(ValueKey('project-card-$id'))),
+    ];
+    final columns = twoColumns ? 2 : 1;
+    for (var i = 1; i < tools.length; i++) {
+      if (i % columns != 0) {
+        expect(tools[i].top, lessThan(tools[i - 1].bottom));
+        expect(tools[i].bottom, greaterThan(tools[i - 1].top));
+        expect(tools[i].left, greaterThan(tools[i - 1].right));
+      }
+      if (i >= columns) {
+        expect(tools[i].left, tools[i - columns].left);
+        expect(tools[i].top, greaterThan(tools[i - columns].bottom));
+      }
+    }
+  }
+
   testWidgets(
-    'project page uses translucent credit and repository cards with direct links',
+    'project page groups updates, shows four static tools and links only author and repository',
     (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
+      tester.view.physicalSize = const Size(400, 880);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -1097,14 +1111,24 @@ void main() {
             .image,
         isNotNull,
       );
-      expect(
-        tester
-            .getRect(find.byKey(const ValueKey('project-app-icon')))
-            .center
-            .dx,
-        closeTo(195, 1),
-      );
+      expect(tester.getSize(icon), const Size.square(92));
+      expect(tester.getCenter(icon).dx, closeTo(200, 1));
       await reveal(tester, find.text('构建信息'));
+      final updates = find.ancestor(
+        of: find.text('构建信息'),
+        matching: find.byType(QuietCard),
+      );
+      expect(updates, findsOneWidget);
+      for (final key in ['project-update-check', 'project-update-auto']) {
+        expect(
+          find.descendant(of: updates, matching: find.byKey(ValueKey(key))),
+          findsOneWidget,
+        );
+      }
+      expect(
+        find.descendant(of: updates, matching: find.byType(BackdropFilter)),
+        findsNothing,
+      );
       await tester.tap(find.text('构建信息'));
       await tester.pumpAndSettle();
       expect(find.text('调试构建\n源码未知'), findsOneWidget);
@@ -1133,16 +1157,25 @@ void main() {
         ('developer', developerName, null),
         ('chatgpt', 'ChatGPT', AppAssets.chatGptIcon),
         ('gemini', 'Gemini', AppAssets.geminiIcon),
+        ('deepseek', 'DeepSeek', AppAssets.deepSeekIcon),
+        ('minimax', 'MiniMax', AppAssets.miniMaxIcon),
         ('repository', 'bucm-campus-prototype', null),
       ]) {
         final card = find.byKey(ValueKey('project-card-$id'));
         await reveal(tester, card);
-        expect(tester.widget(card), isA<AcrylicSurface>());
+        expect(tester.widget(card), isA<QuietCard>());
+        expect(
+          find.descendant(of: card, matching: find.byType(BackdropFilter)),
+          findsNothing,
+        );
         expect(
           find.descendant(of: card, matching: find.text(title)),
           findsOneWidget,
         );
         if (brandAsset != null) {
+          await tester.tapAt(tester.getCenter(card));
+          await tester.pumpAndSettle();
+          expect(links, ['developer']);
           final logo = find.descendant(of: card, matching: find.byType(Image));
           expect(logo, findsOneWidget);
           final image = tester.widget<Image>(logo);
@@ -1161,21 +1194,18 @@ void main() {
           );
         }
       }
-      final tile = find.descendant(
-        of: repository,
-        matching: find.byType(ListTile),
-      );
-      expect(tester.getSize(tile).height, greaterThanOrEqualTo(48));
+      expectToolLayout(tester, twoColumns: true);
+      expect(tester.getSize(repository).height, greaterThanOrEqualTo(48));
       expect(find.text(AppLinks.repository), findsNothing);
       expect(find.byKey(const ValueKey('copy-repository')), findsNothing);
-      await tester.tapAt(tester.getCenter(tile));
+      await tester.tapAt(tester.getCenter(repository));
       await tester.pumpAndSettle();
       expect(links, ['developer', 'repository']);
       expect(find.text('无法打开链接'), findsOneWidget);
       browserAvailable = true;
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
-      await tester.tapAt(tester.getCenter(tile));
+      await tester.tapAt(tester.getCenter(repository));
       await tester.pumpAndSettle();
       expect(links, ['developer', 'repository', 'repository']);
       expect(find.text('无法打开链接'), findsNothing);
@@ -1249,6 +1279,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('小杏er'), findsOneWidget);
       expect(find.text('校园课表'), findsNothing);
+      await reveal(tester, find.byKey(const ValueKey('project-card-gemini')));
+      expectToolLayout(tester, twoColumns: false);
       await reveal(
         tester,
         find.byKey(const ValueKey('project-card-repository')),
@@ -1357,8 +1389,8 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      bool rowEnabled(String key, {bool skipOffstage = true}) => tester
-          .widget<AppArrowPreference>(
+      bool buttonEnabled(String key, {bool skipOffstage = true}) => tester
+          .widget<FilledButton>(
             find.byKey(ValueKey(key), skipOffstage: skipOffstage),
           )
           .enabled;
@@ -1382,6 +1414,10 @@ void main() {
       );
 
       expect(accountCard, findsOneWidget);
+      final accountSurface = tester.widget<AcrylicSurface>(
+        find.descendant(of: accountCard, matching: find.byType(AcrylicSurface)),
+      );
+      expect(accountSurface.liquidGlass, isTrue);
       expect(syncCard, findsOneWidget);
       expect(find.text('课表与录播'), findsOneWidget);
       expect(find.text('教务课表'), findsOneWidget);
@@ -1399,12 +1435,16 @@ void main() {
         lessThan(tester.getTopLeft(syncCard).dy),
       );
       expect(
-        tester.getBottomLeft(scheduleCta).dy,
-        lessThan(tester.getTopLeft(recordingsRow).dy),
+        tester.getCenter(scheduleCta).dy,
+        tester.getCenter(recordingsRow).dy,
       );
-      expect(rowEnabled('more-campus-login'), isTrue);
+      expect(
+        tester.getTopRight(scheduleCta).dx,
+        lessThan(tester.getTopLeft(recordingsRow).dx),
+      );
+      expect(buttonEnabled('more-campus-login'), isTrue);
       expect(tester.widget<FilledButton>(scheduleCta).onPressed, isNotNull);
-      expect(rowEnabled('settings-import-recordings'), isFalse);
+      expect(buttonEnabled('settings-import-recordings'), isFalse);
 
       await tester.tap(find.byKey(const ValueKey('more-settings-button')));
       await tester.pumpAndSettle();
@@ -1424,9 +1464,9 @@ void main() {
       expect(find.text('示例模式 · 校园服务不可用'), findsOneWidget);
       expect(find.text('退出示例后导入本人课表'), findsOneWidget);
       expect(find.text('请先退出示例'), findsOneWidget);
-      expect(rowEnabled('more-campus-login'), isFalse);
+      expect(buttonEnabled('more-campus-login'), isFalse);
       expect(tester.widget<FilledButton>(scheduleCta).onPressed, isNull);
-      expect(rowEnabled('settings-import-recordings'), isFalse);
+      expect(buttonEnabled('settings-import-recordings'), isFalse);
       await tester.tap(find.byKey(const ValueKey('more-settings-button')));
       await tester.pumpAndSettle();
       expect(find.text('登录校园账号'), findsNothing);
@@ -1448,17 +1488,17 @@ void main() {
 
       await reveal(tester, syncCard);
       expect(find.text('2026-2027-1 学期'), findsOneWidget);
-      expect(find.text('导入或刷新课表'), findsOneWidget);
-      expect(find.text('导入本学期录播'), findsOneWidget);
-      expect(rowEnabled('more-campus-login'), isTrue);
+      expect(find.text('刷新课表'), findsOneWidget);
+      expect(find.text('导入录播'), findsOneWidget);
+      expect(buttonEnabled('more-campus-login'), isTrue);
       expect(tester.widget<FilledButton>(scheduleCta).onPressed, isNotNull);
-      expect(rowEnabled('settings-import-recordings'), isTrue);
+      expect(buttonEnabled('settings-import-recordings'), isTrue);
 
       // Cancel campus login and verify busy state while CampusLoginPage is open
       await reveal(tester, loginRow);
       await tester.tap(loginRow);
       await tester.pump();
-      expect(rowEnabled('more-campus-login', skipOffstage: false), isFalse);
+      expect(buttonEnabled('more-campus-login', skipOffstage: false), isFalse);
       expect(
         tester
             .widget<FilledButton>(
@@ -1471,7 +1511,7 @@ void main() {
         isNull,
       );
       expect(
-        rowEnabled('settings-import-recordings', skipOffstage: false),
+        buttonEnabled('settings-import-recordings', skipOffstage: false),
         isFalse,
       );
       expect(
@@ -1490,9 +1530,9 @@ void main() {
       );
       expect(find.byType(CampusLoginPage), findsNothing);
       expect(find.text('校园账号登录成功'), findsNothing);
-      expect(rowEnabled('more-campus-login'), isTrue);
+      expect(buttonEnabled('more-campus-login'), isTrue);
       expect(tester.widget<FilledButton>(scheduleCta).onPressed, isNotNull);
-      expect(rowEnabled('settings-import-recordings'), isTrue);
+      expect(buttonEnabled('settings-import-recordings'), isTrue);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
@@ -1683,37 +1723,31 @@ void main() {
         const ValueKey('teaching-exam-entry-card'),
       );
       final servicesTop = tester.getTopLeft(servicesCard).dy;
-      final libTop = tester
-          .getTopLeft(find.byKey(const ValueKey('more-library-seat')))
-          .dy;
-      final examTop = tester
-          .getTopLeft(find.byKey(const ValueKey('settings-teaching-exam')))
-          .dy;
-      final gradeTop = tester
-          .getTopLeft(find.byKey(const ValueKey('settings-teaching-grade')))
-          .dy;
-      final fitnessTop = tester
-          .getTopLeft(find.byKey(const ValueKey('settings-teaching-fitness')))
-          .dy;
+      Rect entryRect(String key) => tester.getRect(find.byKey(ValueKey(key)));
+      final library = entryRect('more-library-seat');
+      final exam = entryRect('settings-teaching-exam');
+      final grade = entryRect('settings-teaching-grade');
+      final fitness = entryRect('settings-teaching-fitness');
       final accountTop = tester
           .getTopLeft(find.byKey(const ValueKey('more-campus-account-card')))
           .dy;
       final syncCard = find.byKey(const ValueKey('schedule-sync-card'));
       final syncTop = tester.getTopLeft(syncCard).dy;
-      final scheduleBottom = tester
-          .getBottomLeft(find.byKey(const ValueKey('settings-import-schedule')))
-          .dy;
-      final recordingsTop = tester
-          .getTopLeft(find.byKey(const ValueKey('settings-import-recordings')))
-          .dy;
+      final schedule = entryRect('settings-import-schedule');
+      final recordings = entryRect('settings-import-recordings');
 
       expect(accountTop, lessThan(servicesTop));
-      expect(libTop, lessThan(examTop));
-      expect(examTop, lessThan(gradeTop));
-      expect(gradeTop, lessThan(fitnessTop));
+      expect(library.top, exam.top);
+      expect(library.right, lessThan(exam.left));
+      expect(library.bottom, lessThan(grade.top));
+      expect(exam.bottom, lessThan(fitness.top));
+      expect(grade.top, fitness.top);
+      expect(grade.left, library.left);
+      expect(fitness.left, exam.left);
       expect(tester.getBottomLeft(servicesCard).dy, lessThan(syncTop));
       expect(accountTop, lessThan(syncTop));
-      expect(scheduleBottom, lessThan(recordingsTop));
+      expect(schedule.center.dy, recordings.center.dy);
+      expect(schedule.right, lessThan(recordings.left));
 
       await tester.tap(find.byKey(const ValueKey('more-settings-button')));
       await tester.pumpAndSettle();
@@ -1787,7 +1821,6 @@ void main() {
         final settings = AppearanceSettings(
           blur: scenario.blur,
           glass: scenario.blur,
-          contrast: scenario.hc ? 1 : 0,
         );
         await tester.pumpWidget(
           ProviderScope(
@@ -2228,7 +2261,6 @@ void main() {
             AppearanceSettings(
               blur: scenario.blur,
               glass: scenario.blur,
-              contrast: scenario.hc ? 1 : 0,
               pinnedDockFeature: PinnedDockFeature.library,
             ),
           );

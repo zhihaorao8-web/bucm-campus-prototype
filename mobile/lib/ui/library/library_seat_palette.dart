@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../design/app_palette.dart';
 import '../../domain/library_seats.dart';
-import '../common/visual_policy.dart';
 
 @immutable
 class LibrarySeatTone {
@@ -36,7 +35,7 @@ abstract final class LibrarySeatPalette {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
-    final highContrast = AppVisualPolicy.highContrastOf(context);
+    final highContrast = MediaQuery.highContrastOf(context);
 
     if (selected) {
       return LibrarySeatTone(

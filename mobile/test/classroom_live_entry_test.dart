@@ -11,6 +11,7 @@ import 'package:campus_schedule/ui/classroom/classroom_live_panel.dart';
 import 'package:campus_schedule/ui/classroom/classroom_player_page.dart';
 import 'package:campus_schedule/ui/classroom/classroom_player_route.dart';
 import 'package:campus_schedule/ui/classroom/classroom_webview_shell.dart';
+import 'package:campus_schedule/ui/common/app_skeleton.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -282,11 +283,14 @@ void main() {
     await _openCourse(tester, reader);
     await _tap(tester, '直播');
     await tester.pump();
-    expect(find.text('正在查询今日直播'), findsOneWidget);
+    expect(find.byType(AppSkeletonScope), findsOneWidget);
+    expect(find.bySemanticsLabel('正在查询今日直播'), findsOneWidget);
+    expect(find.text('进入直播'), findsNothing);
     final before = reader.cancellations;
     await _tap(tester, '录播');
     await tester.pumpAndSettle();
     expect(reader.cancellations, before + 1);
+    expect(find.byType(AppSkeletonScope), findsNothing);
 
     pending.complete(_authentication);
     await tester.pumpAndSettle();

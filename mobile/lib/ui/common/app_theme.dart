@@ -32,7 +32,7 @@ abstract final class AppColors {
   }
 
   static Color courseInk(BuildContext context, int index) {
-    if (AppVisualPolicy.highContrastOf(context)) {
+    if (MediaQuery.highContrastOf(context)) {
       return Theme.of(context).colorScheme.onSurface;
     }
     const inks = AppPalette.courseInk;
@@ -79,13 +79,11 @@ ThemeData appTheme(
     seedColor: seed,
     brightness: brightness,
     dynamicSchemeVariant: settings.variant,
-    contrastLevel: settings.contrast,
   );
   final customized =
       settings.monet ||
       settings.accent != AppPalette.accentValue ||
-      settings.variant != DynamicSchemeVariant.tonalSpot ||
-      settings.contrast != 0;
+      settings.variant != DynamicSchemeVariant.tonalSpot;
   final defaultPrimary = dark ? AppPalette.primaryDark : AppPalette.blue;
   final colors = customized
       ? generated
@@ -96,7 +94,7 @@ ThemeData appTheme(
           primary: defaultPrimary,
           onPrimary: dark ? AppPalette.onPrimaryDark : miuix.onPrimary,
           surface: dark ? miuix.surface : AppColors.paper,
-          onSurface: dark ? miuix.onSurface : AppPalette.textLight,
+          onSurface: dark ? AppPalette.textDark : AppPalette.textLight,
           surfaceContainer: dark ? miuix.surfaceContainer : Colors.white,
           surfaceContainerHighest: miuix.secondaryVariant,
           onSurfaceVariant: dark
@@ -144,10 +142,7 @@ ThemeData appTheme(
       );
   return ThemeData(
     useMaterial3: true,
-    extensions: [
-      AppContrastThemeExtension(highContrast: settings.contrast > 0),
-      AppSemanticColors.fromScheme(colors),
-    ],
+    extensions: [AppSemanticColors.fromScheme(colors)],
     actionIconTheme: ActionIconThemeData(
       backButtonIconBuilder: (_) => const AppIcon(AppIcons.arrowBack),
       closeButtonIconBuilder: (_) => const AppIcon(AppIcons.close),

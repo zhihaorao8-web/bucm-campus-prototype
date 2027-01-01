@@ -10,6 +10,7 @@ import '../common/app_icons.dart';
 import '../common/app_theme.dart' show tabularTime;
 import 'classroom_connection_card.dart';
 import 'classroom_live_panel.dart';
+import 'classroom_recording_skeleton.dart';
 import 'classroom_recording_timeline.dart';
 import '../common/app_section_switch.dart';
 import '../common/course_interaction.dart';
@@ -102,6 +103,13 @@ class ClassroomNativeView extends StatelessWidget {
         (a, b) =>
             (b.matches(local) ? 1 : 0).compareTo(a.matches(local) ? 1 : 0),
       );
+    final readingDirectory =
+        archive == null &&
+        recordings == null &&
+        catalog == null &&
+        !collecting &&
+        (busy || loading) &&
+        connectionStatus.phase == ClassroomConnectionPhase.reading;
     final showDirectory =
         archive != null &&
         recordings != null &&
@@ -206,7 +214,13 @@ class ClassroomNativeView extends StatelessWidget {
                       livePanel
                     else ...[
                       if (!synthetic)
-                        if (recordings == null && (busy || loading))
+                        if (readingDirectory)
+                          ClassroomRecordingSkeleton(
+                            date: date,
+                            statusLabel: connectionStatus.label,
+                            openSchoolPage: openSchoolPage,
+                          )
+                        else if (recordings == null && (busy || loading))
                           QuietCard(
                             child: SchoolPageLoadingView(
                               compact: true,

@@ -1,6 +1,6 @@
 # 图书馆座位预约协议与维护指南
 
-更新：2026-12-30。本文整理图书馆三级空间选座的受限网页脚本契约、无头 WebView 生命周期、写后查单边界与最小回归路径。生效范围见[图书馆规则](PROJECT_BRIEF.md#图书馆座位预约规则)，认证复用与补登资格见[校园登录指南](CAMPUS_LOGIN.md)，三级空间与高对比度界面规范见[界面规范](../DESIGN.md)。本文不授权新增图书馆其他业务。
+更新：2027-01-02。本文整理图书馆三级空间选座的受限网页脚本契约、无头 WebView 生命周期、写后查单边界与最小回归路径。生效范围见[图书馆规则](PROJECT_BRIEF.md#图书馆座位预约规则)，认证复用与补登资格见[校园登录指南](CAMPUS_LOGIN.md)，三级空间与座位标记规范见[界面规范](../DESIGN.md)。本文不授权新增图书馆其他业务。
 
 ## 模块入口与职责
 
@@ -44,7 +44,7 @@
 | 已登录仍提示认证或一直加载 | 检查 `tryReuseCampusSession` 是否区分初始化、认证挑战与网络错误，确认未在复用前误检密码状态 | [library_seat_reuse_test.dart](../mobile/test/library_seat_reuse_test.dart)、[library_seat_queries_test.dart](../mobile/test/library_seat_queries_test.dart) |
 | 预约提示需转学校网页 | 检查 `/ic-web/sysConfig/public` 的 `resvCode`/`needToKnow`/`resvthememust`/`classKindMemoRequired` 返回值是否触发 `web_required` | [library-seat-write-test.cjs](../tests/library-seat-write-test.cjs) |
 | 预约/取消中断后状态不明 | 核对 `LibrarySeatQueries.pendingVerification` 查单范围与总写入次数（最多 1 次），确认未由普通读覆盖查单 | [library_seat_queries_test.dart](../mobile/test/library_seat_queries_test.dart)、[library-seat-write-test.cjs](../tests/library-seat-write-test.cjs) |
-| 高对比度平面图状态难辨或坐标异常 | 核对 `AppVisualPolicy` 对比度接入、`LibrarySeatFloorMap` 五态形状与图例，以及 `library-seat-read.js` 坐标过滤回落 | [library-seat-read-test.cjs](../tests/library-seat-read-test.cjs)、[library_seat_queries_test.dart](../mobile/test/library_seat_queries_test.dart)、[liquid_glass_library_test.dart](../mobile/integration_test/liquid_glass_library_test.dart) |
+| 平面图座位状态难辨或坐标异常 | 核对 `AppVisualPolicy` 系统辅助功能接入、`LibrarySeatFloorMap` 五态形状与图例，以及 `library-seat-read.js` 坐标过滤回落 | [library-seat-read-test.cjs](../tests/library-seat-read-test.cjs)、[library_seat_queries_test.dart](../mobile/test/library_seat_queries_test.dart)、[liquid_glass_library_test.dart](../mobile/integration_test/liquid_glass_library_test.dart) |
 | 无头 WebView 退后台未释放 | 核对生命周期监听与空闲计时器重置逻辑 | [library_webview_lifecycle_test.dart](../mobile/integration_test/library_webview_lifecycle_test.dart)（运行命令见[FLUTTER](FLUTTER.md#图书馆无头-webview-设备检查)） |
 
 - **最小主机回归**：`node tests/library-seat-read-test.cjs`、`node tests/library-seat-write-test.cjs` 与 `python scripts/check.py --module adapter`（改界面再组合 `--module ui`）。修改 `assets/library-seat-*.js` 后须先运行 `python scripts/prepare_flutter.py`。

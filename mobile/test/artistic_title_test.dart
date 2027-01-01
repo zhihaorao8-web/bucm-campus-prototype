@@ -77,7 +77,7 @@ void main() {
     },
   );
   testWidgets(
-    'Today, Schedule, and Library headers render B1 Macintosh Hello vector titles with an inline Today header when it fits',
+    'Today and Schedule inline B1 titles when they fit, Library retains its expanded title',
     (tester) async {
       expect(
         macintoshHelloB1Glyphs.keys,
@@ -140,10 +140,23 @@ void main() {
           final scheduleHeaderHeight = tester
               .getSize(find.byKey(const ValueKey('topbar-1')))
               .height;
+          expect(scheduleHeaderHeight, closeTo(todayHeaderHeight, 0.5));
+          final scheduleTitle = tester.getRect(
+            find.byKey(const ValueKey('hello-title-课表')),
+          );
+          final term = tester.getRect(
+            find.byKey(const ValueKey('schedule-select-term')),
+          );
+          final search = tester.getRect(
+            find.byKey(const ValueKey('course-search-button')),
+          );
           if (scale == 1) {
-            expect(todayHeaderHeight, lessThan(scheduleHeaderHeight));
+            expect(scheduleTitle.center.dy, closeTo(search.center.dy, 2));
+            expect(term.center.dy, closeTo(search.center.dy, 2));
+            expect(scheduleTitle.right, lessThanOrEqualTo(term.left));
+            expect(term.right, lessThanOrEqualTo(search.left));
           } else {
-            expect(scheduleHeaderHeight, closeTo(todayHeaderHeight, 0.5));
+            expect(term.top, greaterThanOrEqualTo(scheduleTitle.bottom));
           }
 
           if (pinned == PinnedDockFeature.library) {
@@ -165,7 +178,12 @@ void main() {
             final libraryHeaderHeight = tester
                 .getSize(find.byKey(const ValueKey('topbar-2')))
                 .height;
-            expect(libraryHeaderHeight, closeTo(scheduleHeaderHeight, 0.5));
+            expect(
+              libraryHeaderHeight,
+              scale == 1
+                  ? greaterThan(scheduleHeaderHeight)
+                  : closeTo(scheduleHeaderHeight, 0.5),
+            );
           } else {
             expect(find.byKey(const ValueKey('tab-3')), findsNothing);
           }

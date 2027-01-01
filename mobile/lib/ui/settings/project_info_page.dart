@@ -8,7 +8,7 @@ import '../../config/runtime_config.dart';
 import '../../design/app_tokens.dart';
 import '../../platform/app_platform.dart';
 import '../../platform/test_diagnostics.dart';
-import '../common/acrylic_surface.dart';
+import '../common/course_surface.dart';
 import '../common/app_controls.dart';
 import '../common/app_icon_controls.dart';
 import '../common/app_icons.dart';
@@ -243,7 +243,7 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
       UpdateStatus.loading => '正在读取更新状态…',
       UpdateStatus.unconfigured => '当前构建未启用应用内更新',
       UpdateStatus.idle =>
-        last == null ? '手动检查' : '上次检查 ${formatUpdateTime(last)}',
+        last == null ? null : '上次检查 ${formatUpdateTime(last)}',
       UpdateStatus.checking => '核对更新清单',
       UpdateStatus.current => '当前已是最新版本$checkedSuffix',
       UpdateStatus.available => update.skipped ? null : '更新详情',
@@ -319,251 +319,351 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
         update.status == UpdateStatus.networkError ||
         update.status == UpdateStatus.invalid ||
         update.status == UpdateStatus.storageError;
+    const rowInsets = EdgeInsets.symmetric(
+      horizontal: 18,
+      vertical: AppSpace.sm,
+    );
+    final accent = policy.highContrast
+        ? colors.onSurface
+        : AppSurface.textAccent(colors);
+    final secondary = policy.highContrast
+        ? colors.onSurface
+        : colors.onSurfaceVariant;
+    final theme = MiuixTheme.of(context);
+    final margin = AppLayout.pageHorizontalInset(
+      MediaQuery.sizeOf(context).width,
+    );
     Widget rowDivider() => Divider(
-      height: 1,
+      height: 0,
       thickness: 0.5,
-      indent: AppSpace.comfortable,
-      endIndent: AppSpace.comfortable,
+      indent: 53,
+      endIndent: 18,
       color: colors.outlineVariant,
     );
-    Widget heading(String text) => Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.sm,
-        AppSpace.sm,
-        AppSpace.sm,
-        AppSpace.control,
-      ),
-      child: Text(text, style: TextStyle(color: colors.onSurfaceVariant)),
+    Widget leading(Widget child) => SizedBox(
+      width: 27,
+      child: Align(alignment: Alignment.centerLeft, child: child),
     );
-    Widget brandLogo(String asset) =>
-        Image.asset(asset, width: 28, height: 28, excludeFromSemantics: true);
+    Widget heading(String text) => Semantics(
+      header: true,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 30),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
+        alignment: Alignment.centerLeft,
+        child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+      ),
+    );
+    final checkIcon =
+        update.status == UpdateStatus.checking ||
+            downloadPhase == DownloadPhase.downloading ||
+            downloadPhase == DownloadPhase.verifying ||
+            installBusy
+        ? (policy.reducedMotion
+              ? AppUpdateBadgeIcon(
+                  size: 22,
+                  icon: downloadActive ? AppIcons.download : AppIcons.refresh,
+                  hasBadge: downloadActive,
+                  color: accent,
+                )
+              : ExcludeSemantics(
+                  child: SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        value: downloadPhase == DownloadPhase.downloading
+                            ? downloadProgressFraction(
+                                update.download,
+                                update.manifest!.size,
+                              )
+                            : null,
+                      ),
+                    ),
+                  ),
+                ))
+        : AppUpdateBadgeIcon(
+            size: 22,
+            icon: switch (downloadPhase) {
+              DownloadPhase.paused => AppIcons.pause,
+              DownloadPhase.ready => switch (installPhase) {
+                InstallPhase.needsPermission => AppIcons.sliders,
+                InstallPhase.denied ||
+                InstallPhase.unavailable => AppIcons.info,
+                InstallPhase.cancelled => AppIcons.download,
+                _ => AppIcons.check,
+              },
+              DownloadPhase.networkError ||
+              DownloadPhase.invalid ||
+              DownloadPhase.storageError => AppIcons.download,
+              _ => update.hasBadge ? AppIcons.download : AppIcons.refresh,
+            },
+            hasBadge: update.hasBadge,
+            color: !canCheck
+                ? colors.onSurfaceVariant
+                : (isErrorStatus || isDownloadError)
+                ? colors.error
+                : accent,
+          );
     return SettingsScaffold(
       title: '项目信息',
+      compactHeader: true,
+      contentPadding: EdgeInsets.fromLTRB(
+        margin,
+        AppSpace.sm,
+        margin,
+        AppSpace.lg,
+      ),
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 28),
-          child: Column(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(28),
-                child: Image.asset(
-                  AppAssets.appIcon,
-                  key: const ValueKey('project-app-icon'),
-                  width: 112,
-                  height: 112,
-                  cacheWidth: 336,
-                  semanticLabel: '应用图标',
-                ),
+        Column(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(23),
+              child: Image.asset(
+                AppAssets.appIcon,
+                key: const ValueKey('project-app-icon'),
+                width: 92,
+                height: 92,
+                cacheWidth: 276,
+                semanticLabel: '应用图标',
               ),
-              const SizedBox(height: 20),
-              Text(
-                info.asData?.value.name ?? AppIdentity.displayName,
+            ),
+            const SizedBox(height: 9),
+            Text(
+              info.asData?.value.name ?? AppIdentity.displayName,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineMedium!.copyWith(
+                fontSize: 27,
+                height: 36 / 27,
+              ),
+            ),
+            const SizedBox(height: 3),
+            info.when(
+              data: (value) => Text(
+                '版本 ${value.version} (${value.build})',
+                key: const ValueKey('project-version'),
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(height: 8),
-              info.when(
-                data: (value) => Text(
-                  '版本 ${value.version} (${value.build})',
-                  key: const ValueKey('project-version'),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: colors.onSurfaceVariant),
-                ),
-                loading: () => const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                error: (_, _) => TextButton(
-                  onPressed: () => ref.invalidate(appInfoProvider),
-                  child: const Text('重新读取版本信息'),
+                style: TextStyle(
+                  fontSize: AppType.control,
+                  height: 1.4,
+                  color: secondary,
                 ),
               ),
-            ],
-          ),
+              loading: () => const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              error: (_, _) => TextButton(
+                onPressed: () => ref.invalidate(appInfoProvider),
+                child: const Text('重新读取版本信息'),
+              ),
+            ),
+          ],
         ),
+        const SizedBox(height: AppSpace.comfortable),
         heading('应用更新'),
-        settingsGroup([
-          AppArrowPreference(
-            key: const ValueKey('project-update-check'),
-            title: _checkTitle(update),
-            summary: _checkSummary(update),
-            enabled: canCheck,
-            startAction:
-                update.status == UpdateStatus.checking ||
-                    downloadPhase == DownloadPhase.downloading ||
-                    downloadPhase == DownloadPhase.verifying ||
-                    installBusy
-                ? (policy.reducedMotion
-                      ? AppUpdateBadgeIcon(
-                          icon: downloadActive
-                              ? AppIcons.download
-                              : AppIcons.refresh,
-                          hasBadge: downloadActive,
-                          color: colors.primary,
-                        )
-                      : ExcludeSemantics(
-                          child: SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: Padding(
-                              padding: const EdgeInsets.all(2),
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                value:
-                                    downloadPhase == DownloadPhase.downloading
-                                    ? downloadProgressFraction(
-                                        update.download,
-                                        update.manifest!.size,
-                                      )
-                                    : null,
-                              ),
-                            ),
-                          ),
-                        ))
-                : AppUpdateBadgeIcon(
-                    icon: switch (downloadPhase) {
-                      DownloadPhase.paused => AppIcons.pause,
-                      DownloadPhase.ready => switch (installPhase) {
-                        InstallPhase.needsPermission => AppIcons.sliders,
-                        InstallPhase.denied ||
-                        InstallPhase.unavailable => AppIcons.info,
-                        InstallPhase.cancelled => AppIcons.download,
-                        _ => AppIcons.check,
-                      },
-                      DownloadPhase.networkError ||
-                      DownloadPhase.invalid ||
-                      DownloadPhase.storageError => AppIcons.download,
-                      _ =>
-                        update.hasBadge ? AppIcons.download : AppIcons.refresh,
-                    },
-                    hasBadge: update.hasBadge,
-                    color: !canCheck
-                        ? colors.onSurfaceVariant
-                        : (isErrorStatus || isDownloadError)
-                        ? colors.error
-                        : update.hasBadge
-                        ? colors.primary
+        const SizedBox(height: 10),
+        QuietCard(
+          key: const ValueKey('project-card-updates'),
+          child: MiuixTheme(
+            data: theme.copyWith(
+              textStyles: theme.textStyles.copy(
+                headline1: theme.textStyles.headline1.copyWith(
+                  fontSize: AppType.body,
+                ),
+                body2: theme.textStyles.body2.copyWith(
+                  fontSize: AppType.secondary,
+                ),
+              ),
+            ),
+            child: Column(
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 58),
+                  child: AppArrowPreference(
+                    key: const ValueKey('project-update-check'),
+                    title: _checkTitle(update),
+                    summary: _checkSummary(update),
+                    insideMargin: rowInsets,
+                    enabled: canCheck,
+                    startAction: leading(checkIcon),
+                    onClick: canCheck ? () => _onUpdateCheckTap(update) : null,
+                  ),
+                ),
+                rowDivider(),
+                Semantics(
+                  container: true,
+                  excludeSemantics: true,
+                  label: autoSummary == null
+                      ? '自动检查更新'
+                      : '自动检查更新\n$autoSummary',
+                  toggled: autoValue,
+                  enabled: canToggleAuto,
+                  onTap: canToggleAuto
+                      ? () => _setAutoUpdate(!autoValue)
+                      : null,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 72),
+                    child: MiuixSwitchPreference(
+                      key: const ValueKey('project-update-auto'),
+                      insideMargin: rowInsets,
+                      title: '自动检查更新',
+                      summary: autoSummary,
+                      startAction: leading(
+                        AppIcon(
+                          AppIcons.sync,
+                          size: 22,
+                          color: canToggleAuto
+                              ? accent
+                              : colors.onSurfaceVariant,
+                        ),
+                      ),
+                      value: autoValue,
+                      enabled: canToggleAuto,
+                      onChanged: _setAutoUpdate,
+                    ),
+                  ),
+                ),
+                if (showRestore) ...[
+                  rowDivider(),
+                  AppArrowPreference(
+                    insideMargin: rowInsets,
+                    key: const ValueKey('project-update-restore'),
+                    title: '恢复已跳过版本提醒',
+                    summary: skippedLabel.isEmpty
+                        ? '重新接收已跳过版本的更新提醒'
+                        : '版本 $skippedLabel',
+                    enabled:
+                        !_actionBusy && update.status != UpdateStatus.checking,
+                    startAction: leading(
+                      const AppIcon(AppIcons.refresh, size: 22),
+                    ),
+                    onClick:
+                        !_actionBusy && update.status != UpdateStatus.checking
+                        ? _restoreSkipped
                         : null,
                   ),
-            onClick: canCheck ? () => _onUpdateCheckTap(update) : null,
-          ),
-          rowDivider(),
-          Semantics(
-            container: true,
-            excludeSemantics: true,
-            label: autoSummary == null ? '自动检查更新' : '自动检查更新\n$autoSummary',
-            toggled: autoValue,
-            enabled: canToggleAuto,
-            onTap: canToggleAuto ? () => _setAutoUpdate(!autoValue) : null,
-            child: MiuixSwitchPreference(
-              key: const ValueKey('project-update-auto'),
-              title: '自动检查更新',
-              summary: autoSummary,
-              startAction: AppIcon(
-                AppIcons.sync,
-                color: canToggleAuto ? null : colors.onSurfaceVariant,
-              ),
-              value: autoValue,
-              enabled: canToggleAuto,
-              onChanged: _setAutoUpdate,
-            ),
-          ),
-          if (showRestore) ...[
-            rowDivider(),
-            AppArrowPreference(
-              key: const ValueKey('project-update-restore'),
-              title: '恢复已跳过版本提醒',
-              summary: skippedLabel.isEmpty
-                  ? '重新接收已跳过版本的更新提醒'
-                  : '版本 $skippedLabel',
-              enabled: !_actionBusy && update.status != UpdateStatus.checking,
-              startAction: const AppIcon(AppIcons.refresh),
-              onClick: !_actionBusy && update.status != UpdateStatus.checking
-                  ? _restoreSkipped
-                  : null,
-            ),
-          ],
-          if (showArchive) ...[
-            rowDivider(),
-            AppArrowPreference(
-              key: const ValueKey('project-update-archive'),
-              title: '打开 GitHub 发布页',
-              summary: '历史版本与发布说明',
-              enabled: !_actionBusy,
-              startAction: const AppIcon(AppIcons.globe),
-              onClick: !_actionBusy ? _openArchive : null,
-            ),
-          ],
-          if (update.debug) ...[
-            rowDivider(),
-            Padding(
-              key: const ValueKey('project-update-debug-notice'),
-              padding: const EdgeInsets.all(AppSpace.lg),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.secondaryContainer,
-                  borderRadius: BorderRadius.circular(AppRadius.small),
-                  border: Border.all(
-                    color: policy.highContrast
-                        ? colors.outline
-                        : colors.outlineVariant,
-                    width: policy.highContrast ? 1 : 0.6,
+                ],
+                if (showArchive) ...[
+                  rowDivider(),
+                  AppArrowPreference(
+                    insideMargin: rowInsets,
+                    key: const ValueKey('project-update-archive'),
+                    title: '打开 GitHub 发布页',
+                    summary: '历史版本与发布说明',
+                    enabled: !_actionBusy,
+                    startAction: leading(
+                      const AppIcon(AppIcons.globe, size: 22),
+                    ),
+                    onClick: !_actionBusy ? _openArchive : null,
                   ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpace.md),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: AppIcon(
-                          AppIcons.info,
-                          size: AppControl.icon,
-                          color: colors.onSecondaryContainer,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpace.sm),
-                      Expanded(
-                        child: Text(
-                          '调试包 · 仅适用调试版更新',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: colors.onSecondaryContainer,
-                                height: 1.4,
-                              ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ]),
-        if (info.asData case final data?)
-          settingsGroup([
-            Material(
-              type: MaterialType.transparency,
-              child: AppExpansionTile(
-                title: const Text('构建信息'),
-                children: [
+                ],
+                if (update.debug) ...[
+                  rowDivider(),
                   Padding(
+                    key: const ValueKey('project-update-debug-notice'),
                     padding: const EdgeInsets.all(AppSpace.lg),
-                    child: Text(
-                      '${data.value.buildType}\n${data.value.sourceLabel}',
-                      key: const ValueKey('project-build-identity'),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: colors.onSurfaceVariant),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.secondaryContainer,
+                        borderRadius: BorderRadius.circular(AppRadius.small),
+                        border: Border.all(
+                          color: policy.highContrast
+                              ? colors.outline
+                              : colors.outlineVariant,
+                          width: policy.highContrast ? 1 : 0.6,
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpace.md),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: AppIcon(
+                                AppIcons.info,
+                                size: AppControl.icon,
+                                color: colors.onSecondaryContainer,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpace.sm),
+                            Expanded(
+                              child: Text(
+                                '调试包 · 仅适用调试版更新',
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: colors.onSecondaryContainer,
+                                      height: 1.4,
+                                    ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ],
-              ),
+                if (info.asData case final data?) ...[
+                  rowDivider(),
+                  Material(
+                    type: MaterialType.transparency,
+                    child: ExpansionTileTheme(
+                      data: const ExpansionTileThemeData(
+                        shape: Border(),
+                        collapsedShape: Border(),
+                      ),
+                      child: ListTileTheme.merge(
+                        minTileHeight: 58,
+                        child: AppExpansionTile(
+                          tilePadding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                          ),
+                          title: Row(
+                            children: [
+                              AppIcon(
+                                AppIcons.code,
+                                size: 22,
+                                color: secondary,
+                              ),
+                              const SizedBox(width: 13),
+                              Expanded(
+                                child: Text(
+                                  '构建信息',
+                                  style: TextStyle(
+                                    color: colors.onSurface,
+                                    fontSize: AppType.body,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.all(AppSpace.lg),
+                              child: Text(
+                                '${data.value.buildType}\n${data.value.sourceLabel}',
+                                key: const ValueKey('project-build-identity'),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: secondary),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ]),
-        if (TestDiagnostics.available) heading('测试工具'),
-        if (TestDiagnostics.available)
+          ),
+        ),
+        const SizedBox(height: AppSpace.sm),
+        if (TestDiagnostics.available) ...[
+          heading('测试工具'),
+          const SizedBox(height: AppSpace.xs),
           settingsGroup([
             AppArrowPreference(
               title: '测试诊断',
@@ -575,8 +675,10 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
               ),
             ),
           ]),
+        ],
         heading('开发者信息'),
-        _ProjectCard(
+        const SizedBox(height: AppSpace.xs),
+        _ProjectLink(
           id: 'developer',
           title: developerName,
           subtitle: '@$developerLogin',
@@ -593,68 +695,15 @@ class _ProjectInfoPageState extends ConsumerState<ProjectInfoPage> {
           onTap: () => _open('developer'),
         ),
         const SizedBox(height: AppSpace.sm),
-        _ProjectCard(
-          id: 'chatgpt',
-          title: 'ChatGPT',
-          icon: brandLogo(AppAssets.chatGptIcon),
-        ),
+        const _ToolGrid(),
         const SizedBox(height: AppSpace.sm),
-        _ProjectCard(
-          id: 'gemini',
-          title: 'Gemini',
-          icon: brandLogo(AppAssets.geminiIcon),
-        ),
-        const SizedBox(height: AppSpace.md),
         heading('项目仓库'),
-        _ProjectCard(
+        const SizedBox(height: AppSpace.xs),
+        _ProjectLink(
           id: 'repository',
           title: 'bucm-campus-prototype',
           subtitle: 'GitHub',
-          icon: const AppIcon(AppIcons.globe),
-          onTap: () => _open('repository'),
-        ),
-        const Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: AppSpace.sm,
-            vertical: AppSpace.lg,
-          ),
-          child: Text('非官方校园课表应用', textAlign: TextAlign.center),
-        ),
-      ],
-    );
-  }
-}
-
-class _ProjectCard extends StatelessWidget {
-  const _ProjectCard({
-    required this.id,
-    required this.title,
-    required this.icon,
-    this.subtitle,
-    this.onTap,
-  });
-
-  final String id, title;
-  final String? subtitle;
-  final Widget icon;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return AcrylicSurface(
-      key: ValueKey('project-card-$id'),
-      radius: AppRadius.card,
-      blurKey: ValueKey('project-card-blur-$id'),
-      child: Material(
-        type: MaterialType.transparency,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          minTileHeight: AppLayout.minTap,
-          minVerticalPadding: AppSpace.sm,
-          contentPadding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
-          leading: Container(
+          icon: Container(
             width: 40,
             height: 40,
             alignment: Alignment.center,
@@ -662,17 +711,175 @@ class _ProjectCard extends StatelessWidget {
               color: colors.primaryContainer,
               borderRadius: BorderRadius.circular(AppRadius.small),
             ),
-            child: IconTheme.merge(
-              data: IconThemeData(color: colors.onPrimaryContainer),
-              child: icon,
+            child: AppIcon(
+              AppIcons.globe,
+              color: policy.highContrast
+                  ? colors.onSurface
+                  : AppSurface.textAccent(colors, onContainer: true),
             ),
           ),
-          title: Text(title),
-          subtitle: subtitle == null ? null : Text(subtitle!),
-          trailing: onTap == null ? null : const AppIcon(AppIcons.chevronRight),
+          onTap: () => _open('repository'),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          '非官方校园课表应用',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: AppType.secondary,
+            height: 24 / AppType.secondary,
+            color: secondary,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ProjectLink extends StatelessWidget {
+  const _ProjectLink({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String id, title, subtitle;
+  final Widget icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final secondary = MediaQuery.highContrastOf(context)
+        ? colors.onSurface
+        : colors.onSurfaceVariant;
+    return QuietCard(
+      key: ValueKey('project-card-$id'),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.card),
           onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 62),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 18,
+              vertical: AppSpace.sm,
+            ),
+            child: Row(
+              children: [
+                icon,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 1,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: id == 'developer'
+                              ? AppType.title
+                              : AppType.control,
+                          fontWeight: FontWeight.w500,
+                          height: 1.3,
+                        ),
+                      ),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: AppType.label,
+                          height: 1.3,
+                          color: secondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpace.xs),
+                AppIcon(
+                  AppIcons.chevronRight,
+                  size: AppControl.icon,
+                  color: secondary,
+                ),
+              ],
+            ),
+          ),
         ),
       ),
+    );
+  }
+}
+
+class _ToolGrid extends StatelessWidget {
+  const _ToolGrid();
+
+  @override
+  Widget build(BuildContext context) {
+    final fontSize = MediaQuery.textScalerOf(context).scale(AppType.body);
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final half = (bounds.maxWidth - AppSpace.md) / 2;
+        // Allow for the widest wordmark, its logo and horizontal insets.
+        final width = half >= 76 + 5 * fontSize ? half : bounds.maxWidth;
+        return Wrap(
+          spacing: AppSpace.md,
+          runSpacing: AppSpace.sm,
+          children: [
+            for (final (id, title, asset, size) in const [
+              ('chatgpt', 'ChatGPT', AppAssets.chatGptIcon, 28.0),
+              ('gemini', 'Gemini', AppAssets.geminiIcon, 28.0),
+              ('deepseek', 'DeepSeek', AppAssets.deepSeekIcon, 30.0),
+              ('minimax', 'MiniMax', AppAssets.miniMaxIcon, 28.0),
+            ])
+              SizedBox(
+                width: width,
+                child: QuietCard(
+                  key: ValueKey('project-card-$id'),
+                  cornerRadius: 18,
+                  child: Container(
+                    constraints: const BoxConstraints(
+                      minHeight: AppLayout.minTap,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: AppSpace.sm,
+                    ),
+                    child: Row(
+                      children: [
+                        SizedBox.square(
+                          dimension: 30,
+                          child: Center(
+                            child: Image.asset(
+                              asset,
+                              width: size,
+                              height: size,
+                              fit: BoxFit.contain,
+                              excludeFromSemantics: true,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpace.md),
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: const TextStyle(
+                              fontSize: AppType.body,
+                              fontWeight: FontWeight.w500,
+                              height: 1.3,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

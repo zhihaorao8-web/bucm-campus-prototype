@@ -379,67 +379,6 @@ class LibrarySpatialLocatorPill extends StatelessWidget {
   }
 }
 
-/// Level 1 skeleton shown while initial `/ic-web/seatMenu` floors load.
-class LibraryFloorListSkeleton extends StatelessWidget {
-  const LibraryFloorListSkeleton({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final tint = colors.surfaceContainerHighest.withValues(alpha: .42);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < 3; i++) ...[
-          if (i > 0) const SizedBox(height: AppSpace.sm),
-          QuietCard(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpace.lg),
-              child: Row(
-                children: [
-                  Container(
-                    width: 54,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: tint,
-                      borderRadius: BorderRadius.circular(AppRadius.small),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpace.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          height: 16,
-                          width: 110,
-                          decoration: BoxDecoration(
-                            color: tint,
-                            borderRadius: BorderRadius.circular(AppSpace.sm),
-                          ),
-                        ),
-                        const SizedBox(height: AppSpace.xs),
-                        Container(
-                          height: 12,
-                          width: 170,
-                          decoration: BoxDecoration(
-                            color: tint,
-                            borderRadius: BorderRadius.circular(AppSpace.sm),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
 /// Level 1 view: displays only floors with architectural mini previews.
 class LibraryFloorListView extends StatelessWidget {
   const LibraryFloorListView({

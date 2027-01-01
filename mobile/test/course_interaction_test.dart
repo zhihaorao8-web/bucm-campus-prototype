@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/application/schedule_controller.dart';
+import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
@@ -31,13 +32,14 @@ import 'week_grid_test.dart' show weeklyPreviewData;
 Widget frame(
   Widget child, {
   bool reduced = false,
-  bool contrast = false,
+  bool highContrast = false,
   double scale = 1,
+  AppearanceSettings settings = const AppearanceSettings(),
 }) => ProviderScope(
   overrides: [
     ambientMotionEnabledProvider.overrideWithValue(false),
     appearanceRepositoryProvider.overrideWithValue(
-      MemoryAppearanceRepository(),
+      MemoryAppearanceRepository(settings),
     ),
   ],
   child: MaterialApp(
@@ -48,7 +50,7 @@ Widget frame(
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(
         disableAnimations: reduced,
-        highContrast: contrast,
+        highContrast: highContrast,
         textScaler: TextScaler.linear(scale),
       ),
       child: MiuixThemeBridge(child: child!),
@@ -60,6 +62,62 @@ Widget frame(
 );
 
 void main() {
+  testWidgets(
+    'daily cards share the list base and preserve live and soft tints',
+    (tester) async {
+      final now = DateTime(2026, 11, 13, 9);
+      final course = sample();
+      final events = [
+        Occurrence(course, course.segments.first, dateOnly(now)),
+        Occurrence(
+          course,
+          const TeachingSegment('13:30', '15:00'),
+          dateOnly(now),
+        ),
+      ];
+      for (final soft in [false, true]) {
+        final rows = scheduleDayCourseRows(
+          events,
+          now: now,
+          daily: true,
+        ).toList();
+        await tester.pumpWidget(
+          frame(
+            Column(children: rows),
+            reduced: true,
+            settings: AppearanceSettings(softCards: soft),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final cards = find.byType(CourseSurface);
+        expect(cards, findsNWidgets(2));
+        final context = tester.element(cards.first);
+        final colors = Theme.of(context).colorScheme;
+        final active = tester.widget<CourseSurface>(cards.first);
+        final future = tester.widget<CourseSurface>(cards.last);
+        expect(active.outline?.color, colors.primary);
+        expect(future.outline, isNull);
+        expect(find.text('上课中'), findsOneWidget);
+        expect(
+          active.color,
+          soft
+              ? AppColors.courseAt(context, rows.first.colorIndex)
+              : Color.alphaBlend(
+                  colors.primary.withValues(alpha: .05),
+                  AppSurface.cardBase(colors),
+                ),
+        );
+        expect(
+          future.color,
+          soft ? AppColors.courseAt(context, rows.last.colorIndex) : null,
+        );
+        expect(find.byType(BackdropFilter), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+  );
+
   for (final contrast in [false, true]) {
     testWidgets(
       'full course sheet keeps fields and dismissal at large text; contrast=$contrast',
@@ -80,7 +138,7 @@ void main() {
                 child: const Text('完整信息'),
               ),
             ),
-            contrast: contrast,
+            highContrast: contrast,
             reduced: contrast,
             scale: 1.5,
           ),

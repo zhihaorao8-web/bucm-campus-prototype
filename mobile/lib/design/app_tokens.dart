@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart' hide SpringDescription;
 import 'package:flutter/physics.dart';
 
+import 'app_palette.dart';
+
 /// Primitive scale. Use semantic/component aliases below where the role is known.
 abstract final class AppSpace {
   static const xs = 4.0, sm = 8.0, md = 12.0, lg = 16.0, xl = 24.0, xxl = 32.0;
@@ -108,8 +110,53 @@ abstract final class AppSurface {
     Color(0x90FFFFFF),
   ];
   static const edgeVariation = .02;
+  // Preserve the generated theme's container and foreground pairs.
+  static bool _defaultPalette(ColorScheme colors) =>
+      colors.primaryContainer ==
+      (colors.brightness == Brightness.dark
+          ? AppPalette.primaryContainerDark
+          : AppPalette.primaryContainerLight);
+
+  static Color cardBase(ColorScheme colors) =>
+      colors.brightness == Brightness.dark && _defaultPalette(colors)
+      ? focusDark
+      : colors.surfaceContainer;
+
+  static Color focusAccent(ColorScheme colors) =>
+      colors.brightness == Brightness.dark && _defaultPalette(colors)
+      ? const Color(0xFF5B9DFF)
+      : colors.primary;
+
+  static Color textAccent(ColorScheme colors, {bool onContainer = false}) {
+    if (!_defaultPalette(colors)) {
+      return onContainer ? colors.onPrimaryContainer : colors.primary;
+    }
+    return colors.brightness == Brightness.dark
+        ? focusAccent(colors)
+        : const Color(0xFF2262CF);
+  }
+
+  static List<BoxShadow> focusShadows(bool dark) => dark
+      ? const [
+          BoxShadow(
+            color: Color(0x29000000),
+            blurRadius: 18,
+            offset: Offset(0, 6),
+          ),
+        ]
+      : const [
+          BoxShadow(
+            color: Color(0x14697CAC),
+            blurRadius: 18,
+            offset: Offset(0, 6),
+          ),
+        ];
+
   static double listAlpha(bool dark, {bool dense = false}) =>
-      dense ? (dark ? .84 : .90) : (dark ? .64 : .78);
+      dense ? (dark ? .72 : .78) : (dark ? .52 : .62);
+  static double courseAlpha(bool dark) => dark ? .84 : .90;
+  static double cardEdgeAlpha(bool dark, {bool dense = false}) =>
+      dense ? (dark ? .08 : .40) : (dark ? .10 : .60);
   static double sheetAlpha(bool dark) => dark ? .92 : .90;
   static double dockAlpha(
     bool dark, {

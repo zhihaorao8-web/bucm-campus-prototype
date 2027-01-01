@@ -318,37 +318,18 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
                 }
               },
             ),
-            choice(
-              '色彩对比度',
-              p.contrast == 0
-                  ? '标准'
-                  : p.contrast == .5
-                  ? '中对比度'
-                  : '高对比度',
-              AppIcons.contrast,
-              () async {
-                final value = await choose(context, '色彩对比度', {
-                  0.0: '标准',
-                  .5: '中对比度',
-                  1.0: '高对比度',
-                }, p.contrast);
-                if (value != null && context.mounted) {
-                  await save(context, ref, (v) => v.copyWith(contrast: value));
-                }
-              },
-            ),
           ]),
           settingsGroup([
             toggle(
-              '左上角极光',
-              '高对比度时关闭',
-              AppIcons.sun,
+              '背景',
+              null,
+              AppIcons.wallpaper,
               p.aurora,
               (v, value) => v.copyWith(aurora: value),
             ),
             choice(
               '背景主题',
-              p.aurora ? activeBackdrop.label : '关闭柔光背景时停用',
+              p.aurora ? activeBackdrop.label : '背景已关闭',
               AppIcons.palette,
               () async {
                 final selected = await showDialog<BackdropTheme>(
@@ -393,8 +374,9 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
               '宣纸微纹理',
               null,
               AppIcons.wallpaper,
-              p.paperTexture,
+              p.aurora && p.paperTexture,
               (v, value) => v.copyWith(paperTexture: value),
+              enabled: p.aurora,
             ),
           ]),
           _heading('底栏与手势'),

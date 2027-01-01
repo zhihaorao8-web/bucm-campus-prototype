@@ -1505,39 +1505,3 @@ class LibrarySeatGridRow extends StatelessWidget {
     );
   }
 }
-
-class LibrarySeatLoadingSkeleton extends StatelessWidget {
-  const LibrarySeatLoadingSkeleton({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final tint = colors.surfaceContainerHighest.withValues(alpha: .42);
-    return QuietCard(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpace.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              height: 16,
-              width: 140,
-              decoration: BoxDecoration(
-                color: tint,
-                borderRadius: BorderRadius.circular(AppSpace.sm),
-              ),
-            ),
-            const SizedBox(height: AppSpace.md),
-            Container(
-              height: 220,
-              decoration: BoxDecoration(
-                color: tint,
-                borderRadius: BorderRadius.circular(AppRadius.inset),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

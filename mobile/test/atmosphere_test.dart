@@ -10,6 +10,7 @@ import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
 import 'package:campus_schedule/ui/settings/appearance_page.dart';
 import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
+import 'package:campus_schedule/ui/common/app_adaptive_top_bar.dart';
 import 'package:campus_schedule/ui/common/visual_policy.dart';
 import 'package:campus_schedule/ui/common/acrylic_surface.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
@@ -556,7 +557,14 @@ void main() {
     testWidgets(
       'main headers share blur and follow the active scroll dark=$dark',
       (tester) async {
-        tester.view.physicalSize = const Size(390, 640);
+        // The weekly grid fits the viewport on taller screens.
+        tester.view.physicalSize = const Size(390, 520);
+        AppAdaptiveTopBar bar(int index) => tester.widget<AppAdaptiveTopBar>(
+          find.ancestor(
+            of: find.byKey(ValueKey('topbar-$index')),
+            matching: find.byType(AppAdaptiveTopBar),
+          ),
+        );
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
@@ -582,33 +590,43 @@ void main() {
           await tester.tap(find.byKey(ValueKey('tab-$index')));
           await tester.pumpAndSettle();
           if (page == 'timetable-day-page') {
+            tester
+                .widget<ScrollView>(
+                  find.byKey(const PageStorageKey('timetable-page')),
+                )
+                .controller!
+                .jumpTo(0);
+            await tester.pumpAndSettle();
             await tester.tap(find.text('日'));
             await tester.pumpAndSettle();
-            final tuesday = find.text('周二');
-            final days = Scrollable.of(
-              tester.element(tuesday),
-              axis: Axis.horizontal,
-            );
-            await days.position.ensureVisible(tester.renderObject(tuesday));
-            await tester.pumpAndSettle();
-            await tester.tap(tuesday.hitTestable());
+            await tester.tap(find.byKey(const ValueKey('weekday-2')));
             await tester.pumpAndSettle();
           }
           final header = find.byKey(ValueKey('topbar-$index'));
-          final initial = tester.widget<MiuixTopAppBar>(header).blurTintAlpha;
+          final initial = bar(index).blurTintAlpha;
           expect(initial, closeTo(.04, .001), reason: page);
-          expect(tester.widget<MiuixTopAppBar>(header).blurRadius, radius);
-          expect(tester.widget<MiuixTopAppBar>(header).blurred, isTrue);
+          if (index == 3) {
+            final filter = tester.widget<BackdropFilter>(
+              find.descendant(
+                of: header,
+                matching: find.byType(BackdropFilter),
+              ),
+            );
+            expect(filter.enabled, isTrue);
+            expect(
+              filter.filter,
+              ui.ImageFilter.blur(sigmaX: radius * .45, sigmaY: radius * .45),
+            );
+          } else {
+            expect(tester.widget<MiuixTopAppBar>(header).blurRadius, radius);
+          }
+          expect(bar(index).blurred, isTrue);
           await tester.drag(
             find.byKey(PageStorageKey(page)),
             const Offset(0, -240),
           );
           await tester.pumpAndSettle();
-          expect(
-            tester.widget<MiuixTopAppBar>(header).blurTintAlpha,
-            greaterThan(initial),
-            reason: page,
-          );
+          expect(bar(index).blurTintAlpha, greaterThan(initial), reason: page);
         }
         final container = ProviderScope.containerOf(
           tester.element(find.byType(QuietBackdrop)),
@@ -619,12 +637,7 @@ void main() {
         for (final index in [0, 1, 2, 3]) {
           await tester.tap(find.byKey(ValueKey('tab-$index')));
           await tester.pumpAndSettle();
-          expect(
-            tester
-                .widget<MiuixTopAppBar>(find.byKey(ValueKey('topbar-$index')))
-                .blurred,
-            isFalse,
-          );
+          expect(bar(index).blurred, isFalse);
         }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
@@ -640,21 +653,15 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('tab-2')));
         await tester.pumpAndSettle();
-        final moreHeader = find.byKey(const ValueKey('topbar-3'));
-        final moreInitial = tester
-            .widget<MiuixTopAppBar>(moreHeader)
-            .blurTintAlpha;
+        final moreInitial = bar(3).blurTintAlpha;
         expect(moreInitial, closeTo(.04, .001));
-        expect(tester.widget<MiuixTopAppBar>(moreHeader).blurred, isTrue);
+        expect(bar(3).blurred, isTrue);
         await tester.drag(
           find.byKey(const PageStorageKey('more-page')),
           const Offset(0, -240),
         );
         await tester.pumpAndSettle();
-        expect(
-          tester.widget<MiuixTopAppBar>(moreHeader).blurTintAlpha,
-          greaterThan(moreInitial),
-        );
+        expect(bar(3).blurTintAlpha, greaterThan(moreInitial));
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
       },
@@ -731,11 +738,7 @@ void main() {
           overrides: [
             ambientMotionEnabledProvider.overrideWithValue(!reducedMotion),
             currentAppearanceProvider.overrideWithValue(
-              AppearanceSettings(
-                aurora: aurora,
-                paperTexture: false,
-                contrast: highContrast ? 1 : 0,
-              ),
+              AppearanceSettings(aurora: aurora, paperTexture: false),
             ),
             if (failLoad)
               backdropProgramProvider.overrideWith(
@@ -1975,7 +1978,6 @@ void main() {
               AppearanceSettings(
                 aurora: mode != 'auroraOff',
                 paperTexture: false,
-                contrast: mode == 'contrast' ? 1 : 0,
               ),
             ),
           ],

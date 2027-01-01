@@ -16,7 +16,7 @@ import 'package:campus_schedule/platform/session_epoch_guard.dart';
 import 'package:campus_schedule/application/school_session_controller.dart';
 import 'package:campus_schedule/platform/teaching_fitness_session.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
-import 'package:campus_schedule/ui/common/app_icon_controls.dart';
+import 'package:campus_schedule/ui/common/app_skeleton.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/auth/campus_login_page.dart';
@@ -29,6 +29,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_miuix/miuix.dart' show MiuixPressable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -288,7 +289,7 @@ void main() {
   });
 
   testWidgets(
-    'settings entry stays adjacent to grade query with 4 tabs, prepares school terms with zero auto query, disposes on pop and blocks demo mode',
+    'more fitness entry stays beside grades, prepares school terms with zero auto query, disposes on pop and blocks demo mode',
     (tester) async {
       tester.view.physicalSize = const Size(390, 960);
       tester.view.devicePixelRatio = 1;
@@ -330,10 +331,18 @@ void main() {
         findsOneWidget,
       );
       expect(
-        tester.getTopLeft(fitnessEntry).dy,
-        greaterThanOrEqualTo(tester.getBottomLeft(gradeEntry).dy),
+        find.descendant(of: fitnessEntry, matching: find.text('体测成绩')),
+        findsOneWidget,
       );
-      expect(tester.widget<AppArrowPreference>(fitnessEntry).enabled, isTrue);
+      expect(
+        tester.getTopLeft(fitnessEntry).dy,
+        tester.getTopLeft(gradeEntry).dy,
+      );
+      expect(
+        tester.getTopLeft(fitnessEntry).dx,
+        greaterThan(tester.getTopRight(gradeEntry).dx),
+      );
+      expect(tester.widget<MiuixPressable>(fitnessEntry).enabled, isTrue);
 
       await tester.tap(fitnessEntry);
       await tester.pump();
@@ -392,7 +401,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
 
-      expect(tester.widget<AppArrowPreference>(fitnessEntry).enabled, isFalse);
+      expect(tester.widget<MiuixPressable>(fitnessEntry).enabled, isFalse);
       await tester.tap(fitnessEntry);
       await tester.pumpAndSettle();
       expect(find.byType(TeachingFitnessPage), findsNothing);
@@ -494,6 +503,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(SchoolPageLoadingView), findsOneWidget);
+      expect(find.byType(AppSkeletonScope), findsNothing);
       expect(
         find.byKey(const ValueKey('teaching-fitness-cancel')),
         findsOneWidget,
@@ -550,7 +560,21 @@ void main() {
       await tester.pump();
 
       expect(session.queryCalls, ['2025-2026-1']);
-      expect(find.text('正在查询 2025-2026-1 体测成绩'), findsOneWidget);
+      final skeleton = find.byKey(
+        const ValueKey('teaching-fitness-skeleton-0'),
+      );
+      expect(find.byType(SchoolPageLoadingView), findsNothing);
+      expect(find.byType(AppSkeletonScope), findsOneWidget);
+      expect(skeleton, findsOneWidget);
+      expect(find.text('正在读取…'), findsNothing);
+      expect(find.bySemanticsLabel('正在查询 2025-2026-1 体测成绩'), findsOneWidget);
+      expect(find.text('共 3 条记录'), findsNothing);
+      expect(find.text('学校未提供单项成绩'), findsNothing);
+      expect(find.text('未填写'), findsNothing);
+      expect(
+        find.descendant(of: skeleton, matching: find.byType(ShaderMask)),
+        findsWidgets,
+      );
       expect(tester.widget<AppActionButton>(queryButton).onPressed, isNull);
       final routeMenu = find.byKey(
         const ValueKey('teaching-fitness-route-menu'),
@@ -581,6 +605,8 @@ void main() {
       );
       queryGate.complete();
       await tester.pumpAndSettle();
+      expect(skeleton, findsNothing);
+      expect(find.byType(AppSkeletonScope), findsNothing);
 
       final compactRect = tester.getRect(controlsFinder);
       expect(compactRect.top, lessThan(beforeRect.top));
@@ -799,6 +825,7 @@ void main() {
       await tester.tap(queryButton);
       await tester.pump();
       expect(session.queryCalls, ['2025-2026-1', '2024-2025-2']);
+      expect(skeleton, findsOneWidget);
 
       await tester.runAsync(
         tester.container().read(schoolSessionControllerProvider).clearSession,
@@ -812,6 +839,7 @@ void main() {
       queryGate.complete();
       await tester.pumpAndSettle();
 
+      expect(skeleton, findsNothing);
       expect(card0, findsNothing);
       expect(
         find.byKey(const ValueKey('teaching-fitness-idle-card')),
@@ -819,6 +847,49 @@ void main() {
       );
 
       await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'cancelling a fitness query removes skeletons and rejects late records',
+    (tester) async {
+      final session = _FakeTeachingFitnessSession();
+      final gate = Completer<void>();
+      session.onConnect = (_) async => session.emit(
+        status: TeachingQueryStatus.ready,
+        terms: const ['2025-2026-1'],
+        selectedTerm: '2025-2026-1',
+      );
+      session.onQuery = (_) async => gate.future;
+      await tester.pumpWidget(
+        _wrapPage(TeachingFitnessPage(sessionFactory: () => session)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-fitness-query-button')),
+      );
+      await tester.pump();
+      expect(find.byType(AppSkeletonScope), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('teaching-fitness-cancel')));
+      await tester.pump();
+      expect(session.cancelCalls, 1);
+      expect(find.byType(AppSkeletonScope), findsNothing);
+      session.emit(
+        status: TeachingQueryStatus.results,
+        selectedTerm: '2025-2026-1',
+        records: _sampleResults,
+      );
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('teaching-fitness-idle-card')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('teaching-fitness-card-0')),
+        findsNothing,
+      );
+      expect(session.queryCalls, ['2025-2026-1']);
     },
   );
 
@@ -832,6 +903,7 @@ void main() {
 
       late _FakeTeachingFitnessSession session;
       Completer<void>? vpnConnectGate;
+      final failureGate = Completer<void>();
       var queryStep = 0;
 
       await tester.pumpWidget(
@@ -867,6 +939,7 @@ void main() {
                       records: [_sampleResults.first],
                     );
                   } else if (queryStep == 3) {
+                    await failureGate.future;
                     session.emit(
                       status: TeachingQueryStatus.unavailable,
                       selectedTerm: term,
@@ -962,7 +1035,11 @@ void main() {
       await tester.tap(
         find.byKey(const ValueKey('teaching-fitness-query-button')),
       );
+      await tester.pump();
+      expect(find.byType(AppSkeletonScope), findsOneWidget);
+      failureGate.complete();
       await tester.pumpAndSettle();
+      expect(find.byType(AppSkeletonScope), findsNothing);
       expect(
         find.byKey(const ValueKey('teaching-fitness-unavailable-card')),
         findsOneWidget,
@@ -1363,10 +1440,10 @@ void main() {
         final settings = AppearanceSettings(
           blur: scenario.blur,
           glass: scenario.blur,
-          contrast: scenario.hc ? 1 : 0,
         );
         late _FakeTeachingFitnessSession session;
         final gate = Completer<void>();
+        final queryGate = Completer<void>();
 
         await tester.pumpWidget(
           _wrapPage(
@@ -1377,6 +1454,7 @@ void main() {
                     await gate.future;
                   }
                   ..onQuery = (term) async {
+                    await queryGate.future;
                     session.emit(
                       status: TeachingQueryStatus.results,
                       selectedTerm: term,
@@ -1511,9 +1589,31 @@ void main() {
         );
         await tester.pumpAndSettle();
         await tester.tap(queryButton);
+        await tester.pump();
+        // Advance the top bar while the query shimmer continues to tick.
+        for (var i = 0; i < 100; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final skeleton = find.byKey(
+          const ValueKey('teaching-fitness-skeleton-0'),
+        );
+        final slot = tester.getRect(skeleton);
+        expect(
+          find.descendant(of: skeleton, matching: find.byType(ShaderMask)),
+          scenario.reduced ? findsNothing : findsWidgets,
+        );
+        for (final action in ['cancel', 'open-official']) {
+          final button = find.byKey(ValueKey('teaching-fitness-$action'));
+          expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+        }
+        queryGate.complete();
         await tester.pumpAndSettle();
 
         final card0 = find.byKey(const ValueKey('teaching-fitness-card-0'));
+        expect(skeleton, findsNothing);
+        final result = tester.getRect(card0);
+        expect(result.width, slot.width);
+        expect((result.top - slot.top).abs(), lessThan(2));
         await tester.scrollUntilVisible(
           card0,
           140,
@@ -1690,6 +1790,7 @@ void main() {
       );
       await tester.pump();
       expect(sessions[0].queryCalls, ['2025-2026-1']);
+      expect(find.byType(AppSkeletonScope), findsOneWidget);
       sessions[0].emit(
         status: TeachingQueryStatus.results,
         selectedTerm: '2025-2026-1',
@@ -1734,6 +1835,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('tab-3')));
       await tester.pumpAndSettle();
       expect(sessions[0].disposed, isTrue);
+      expect(find.byType(AppSkeletonScope), findsNothing);
       queryGate.complete();
       queryGate = null;
       await tester.pumpAndSettle();

@@ -42,7 +42,6 @@ Widget _buildPrivacyApp({
     mode: dark ? ThemeMode.dark : ThemeMode.light,
     blur: blur,
     glass: blur,
-    contrast: highContrast ? 1 : 0,
   );
   return ProviderScope(
     overrides: [

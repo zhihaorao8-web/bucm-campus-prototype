@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_miuix/miuix.dart';
 
 import '../../application/app_update_controller.dart';
+import '../../application/campus_login_recovery.dart';
+import '../../application/school_session_controller.dart';
 import '../../application/schedule_controller.dart';
 import '../../application/recording_badge_provider.dart';
 import '../../application/appearance_controller.dart';
@@ -15,9 +17,11 @@ import '../../design/app_tokens.dart';
 import '../../domain/schedule.dart';
 import '../../platform/library_seat_reader.dart';
 import '../../platform/campus_login_navigation.dart';
+import '../../platform/session_epoch_guard.dart';
 import '../auth/campus_login_page.dart';
 import '../common/app_controls.dart';
 import '../common/app_icons.dart';
+import '../common/school_logout.dart';
 import '../common/app_update_sheet.dart';
 import '../common/navigation_motion.dart';
 import '../common/visual_policy.dart';
@@ -168,6 +172,9 @@ class _AppShellState extends ConsumerState<AppShell>
   int _autoUpdateToken = 0;
   AppLifecycleState _lifecycleState = AppLifecycleState.resumed;
   bool daily = false, demo = false, busy = false;
+  bool _signedIn = false;
+  late final StreamSubscription<void> _loginSubscription;
+  late final VoidCallback _stopSessionListener;
   double? _tabDrag;
   double _dockBottomInset = 0;
   final _backdropScrubbing = ValueNotifier<bool>(false);
@@ -239,6 +246,12 @@ class _AppShellState extends ConsumerState<AppShell>
       ref.read(currentAppearanceProvider).pinnedDockFeature,
     );
     WidgetsBinding.instance.addObserver(this);
+    _loginSubscription = CampusLoginCoordinator.confirmed.listen((_) {
+      if (mounted && !_signedIn) setState(() => _signedIn = true);
+    });
+    _stopSessionListener = schoolSessionEpoch.listen(() {
+      if (mounted && _signedIn) setState(() => _signedIn = false);
+    });
     // Keep badge refresh active while a pushed route covers the shell.
     ref.listenManual(recordingBadgeKeysProvider, (_, _) {});
     ref.listenManual(
@@ -271,6 +284,8 @@ class _AppShellState extends ConsumerState<AppShell>
 
   @override
   void dispose() {
+    _stopSessionListener();
+    _loginSubscription.cancel();
     _autoUpdateToken++;
     _backdropScrubbing.dispose();
     _scheduleDate.dispose();
@@ -618,6 +633,7 @@ class _AppShellState extends ConsumerState<AppShell>
   }
 
   Future<void> openMoreCampusLogin() => runAction(() async {
+    if (demo || _signedIn) return;
     final opened = await openCampusLogin(
       context,
       target: CampusLoginTarget.teaching,
@@ -625,6 +641,20 @@ class _AppShellState extends ConsumerState<AppShell>
     );
     if (mounted) {
       message(opened ? '校园账号登录成功' : '未完成登录，可重新尝试。', success: opened);
+    }
+  });
+
+  Future<void> _logoutCampus() => runAction(() async {
+    if (demo || !_signedIn || !await confirmSchoolLogout(context)) return;
+    if (!mounted || !_signedIn) return;
+    final issue = await clearSchoolSessionVerified(
+      ref.read(schoolSessionControllerProvider),
+    );
+    if (!mounted) return;
+    if (issue == null) {
+      message('已清除本机学校会话', success: true);
+    } else {
+      message('$issue，请在设置的「隐私与数据」中重试退出');
     }
   });
 
@@ -956,6 +986,14 @@ class _AppShellState extends ConsumerState<AppShell>
     return actions;
   }
 
+  // Reserve the B1 wordmark and both 48dp actions. At larger text sizes
+  // the adaptive title gets its own line and the term stays in the page.
+  bool get _inlineScheduleTerm =>
+      !demo &&
+      MediaQuery.sizeOf(context).width >= 360 &&
+      MediaQuery.paddingOf(context).horizontal == 0 &&
+      MediaQuery.textScalerOf(context).scale(AppType.label) == AppType.label;
+
   Widget navigationHeader(
     AppDestination destination,
     AsyncValue<ScheduleData> stored,
@@ -968,6 +1006,27 @@ class _AppShellState extends ConsumerState<AppShell>
       appearance,
       hasUpdateBadge,
     );
+    final schedule = destination == AppDestination.schedule;
+    final data = schedule && _inlineScheduleTerm ? stored.value : null;
+    final semester = data == null ? null : _coursesFor(data).semester;
+    final headerActions = data != null && semester != null
+        ? [
+            SizedBox(
+              // Reserve the two-character title, side insets and both actions.
+              width: (MediaQuery.sizeOf(context).width - 244).clamp(
+                116.0,
+                168.0,
+              ),
+              child: ShellTermSelector(
+                data: data,
+                semester: semester,
+                onChanged: selectTerm,
+                compact: true,
+              ),
+            ),
+            ...actions,
+          ]
+        : actions;
     return HeaderTintBuilder(
       scroll: scrollFor(destination),
       builder: (context, tint) => BackdropTransitionBuilder(
@@ -979,7 +1038,9 @@ class _AppShellState extends ConsumerState<AppShell>
             barKey: ValueKey('topbar-${destination.backdropTab}'),
             title: destination.title,
             artistic: destination.artisticTitle,
-            inlineArtisticTitle: destination == AppDestination.today,
+            inlineTitle: destination == AppDestination.more,
+            inlineArtisticTitle:
+                destination == AppDestination.today || schedule,
             active: _currentDestination == destination,
             routeAction:
                 !demo &&
@@ -991,7 +1052,7 @@ class _AppShellState extends ConsumerState<AppShell>
             scrollBehavior: behavior,
             blurred: !opaque && !suspended,
             blurTintAlpha: tint,
-            actions: actions,
+            actions: headerActions,
           );
         },
       ),
@@ -1068,6 +1129,8 @@ class _AppShellState extends ConsumerState<AppShell>
     onOpenTeachingGrade: openTeachingGrade,
     onOpenTeachingFitness: openTeachingFitness,
     onCampusLogin: openMoreCampusLogin,
+    signedIn: !demo && _signedIn,
+    onCampusLogout: _logoutCampus,
     onOpenImport: openImport,
     onImportClassroom: importClassroom,
   );
@@ -1152,6 +1215,7 @@ class _AppShellState extends ConsumerState<AppShell>
         : ValueListenableBuilder(
             valueListenable: _scheduleDate,
             builder: (context, date, child) => ScheduleTabPage(
+              termInHeader: _inlineScheduleTerm,
               data: data,
               courses: courses,
               semester: semester!,
