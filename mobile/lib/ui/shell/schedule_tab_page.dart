@@ -13,10 +13,7 @@ import '../schedule/weekday_tabs.dart';
 class ScheduleTabPage extends ConsumerStatefulWidget {
   const ScheduleTabPage({
     super.key,
-    this.termInHeader = false,
-    required this.data,
     required this.courses,
-    required this.semester,
     required this.insets,
     required this.weeklyController,
     required this.dayController,
@@ -24,7 +21,6 @@ class ScheduleTabPage extends ConsumerStatefulWidget {
     required this.week,
     required this.day,
     required this.daily,
-    required this.onSelectTerm,
     required this.onSetDaily,
     required this.onSelectWeek,
     required this.onSelectCurrentWeek,
@@ -32,9 +28,7 @@ class ScheduleTabPage extends ConsumerStatefulWidget {
     required this.onOpenDay,
   });
 
-  final ScheduleData data;
   final List<Course> courses;
-  final String semester;
   final EdgeInsets insets;
   final ScrollController weeklyController;
   final ScrollController dayController;
@@ -42,8 +36,6 @@ class ScheduleTabPage extends ConsumerStatefulWidget {
   final int week;
   final int day;
   final bool daily;
-  final bool termInHeader;
-  final ValueChanged<String?> onSelectTerm;
   final ValueChanged<bool> onSetDaily;
   final ValueChanged<int> onSelectWeek;
   final ValueChanged<int> onSelectCurrentWeek;
@@ -89,9 +81,7 @@ class _ScheduleTabPageState extends ConsumerState<ScheduleTabPage> {
   @override
   Widget build(BuildContext context) {
     final ScheduleTabPage(
-      :data,
       :courses,
-      :semester,
       :insets,
       :weeklyController,
       :dayController,
@@ -99,7 +89,6 @@ class _ScheduleTabPageState extends ConsumerState<ScheduleTabPage> {
       :week,
       :day,
       :daily,
-      :onSelectTerm,
       :onSetDaily,
       :onSelectWeek,
       :onSelectCurrentWeek,
@@ -126,12 +115,6 @@ class _ScheduleTabPageState extends ConsumerState<ScheduleTabPage> {
     _selectedMonday = monday;
     final header = <Widget>[
       if (demo) const ShellDemoNotice(),
-      if (!widget.termInHeader)
-        ShellTermSelector(
-          data: data,
-          semester: semester,
-          onChanged: onSelectTerm,
-        ),
       WeekNavigation(
         modeSwitch: ScheduleModeSwitch(daily: daily, onChanged: onSetDaily),
         week: selectedWeek,

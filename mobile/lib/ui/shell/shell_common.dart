@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
 import '../../design/app_tokens.dart';
-import '../../domain/schedule.dart';
-import '../common/app_icons.dart';
 
 EdgeInsets shellPagePadding(
   BuildContext context,
@@ -32,69 +30,6 @@ class ShellDemoNotice extends StatelessWidget {
       style: Theme.of(context).textTheme.bodyMedium!.copyWith(
         color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),
-    ),
-  );
-}
-
-class ShellTermSelector extends StatelessWidget {
-  const ShellTermSelector({
-    super.key,
-    required this.data,
-    required this.semester,
-    required this.onChanged,
-    this.compact = false,
-  });
-
-  final ScheduleData data;
-  final String semester;
-  final ValueChanged<String?> onChanged;
-  final bool compact;
-
-  static String _shortLabel(String term) {
-    final parts = RegExp(r'^(\d{4})-(\d{4})-([12])$').firstMatch(term);
-    if (parts == null) return term;
-    return '${parts[1]}–${parts[2]} ${parts[3] == '1' ? '秋' : '春'}';
-  }
-
-  @override
-  Widget build(BuildContext context) => DropdownButtonHideUnderline(
-    child: DropdownButton<String>(
-      key: const ValueKey('schedule-select-term'),
-      value: semester,
-      isExpanded: true,
-      menuWidth: compact ? 232 : null,
-      icon: AppIcon(AppIcons.chevronDown, size: compact ? 16 : 24),
-      selectedItemBuilder: compact
-          ? (context) => [
-              for (final term in data.semesters)
-                Align(
-                  alignment: Alignment.center,
-                  child: Text(
-                    _shortLabel(term),
-                    semanticsLabel: '切换学期，当前 $term',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-            ]
-          : null,
-      items: data.semesters
-          .map(
-            (s) => DropdownMenuItem(
-              value: s,
-              child: Text(
-                '$s 学期',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodyLarge,
-              ),
-            ),
-          )
-          .toList(),
-      onChanged: onChanged,
     ),
   );
 }

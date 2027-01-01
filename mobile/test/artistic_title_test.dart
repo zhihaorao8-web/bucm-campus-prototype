@@ -144,19 +144,17 @@ void main() {
           final scheduleTitle = tester.getRect(
             find.byKey(const ValueKey('hello-title-课表')),
           );
-          final term = tester.getRect(
+          expect(
             find.byKey(const ValueKey('schedule-select-term')),
+            findsNothing,
           );
+          expect(find.byTooltip('导入或刷新课表'), findsOneWidget);
           final search = tester.getRect(
             find.byKey(const ValueKey('course-search-button')),
           );
           if (scale == 1) {
             expect(scheduleTitle.center.dy, closeTo(search.center.dy, 2));
-            expect(term.center.dy, closeTo(search.center.dy, 2));
-            expect(scheduleTitle.right, lessThanOrEqualTo(term.left));
-            expect(term.right, lessThanOrEqualTo(search.left));
-          } else {
-            expect(term.top, greaterThanOrEqualTo(scheduleTitle.bottom));
+            expect(scheduleTitle.right, lessThanOrEqualTo(search.left));
           }
 
           if (pinned == PinnedDockFeature.library) {

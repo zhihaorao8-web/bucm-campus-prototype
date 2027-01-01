@@ -99,9 +99,7 @@ class _ScheduleTestPageState extends State<_ScheduleTestPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     body: ScheduleTabPage(
-      data: widget.data,
       courses: widget.data.courses,
-      semester: widget.data.courses.first.semester,
       insets: EdgeInsets.zero,
       weeklyController: widget.weeklyController,
       dayController: widget.dayController,
@@ -109,7 +107,6 @@ class _ScheduleTestPageState extends State<_ScheduleTestPage> {
       week: week,
       day: day,
       daily: daily,
-      onSelectTerm: (_) {},
       onSetDaily: (value) => setState(() => daily = value),
       onSelectWeek: (value) => setState(() => week = value),
       onSelectCurrentWeek: (value) => setState(() => week = value),
