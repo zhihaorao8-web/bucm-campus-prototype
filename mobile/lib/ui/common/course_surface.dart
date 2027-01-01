@@ -145,8 +145,13 @@ BoxDecoration courseSurfaceDecoration({
   double radius = AppRadius.card,
   bool dense = false,
 }) {
-  final base = color ?? colors.surfaceContainer;
-  final alpha = AppSurface.listAlpha(dark, dense: dense);
+  final base =
+      color ?? (glass ? AppSurface.cardBase(colors) : colors.surfaceContainer);
+  // An individual course cell keeps its subject tint above the dense board.
+  final courseCell = dense && color != null;
+  final alpha = courseCell
+      ? AppSurface.courseAlpha(dark)
+      : AppSurface.listAlpha(dark, dense: dense);
   return BoxDecoration(
     borderRadius: BorderRadius.circular(radius),
     color: glass ? null : base,
@@ -163,7 +168,11 @@ BoxDecoration courseSurfaceDecoration({
     border: Border.all(
       width: dense ? .5 : .7,
       color: glass
-          ? Colors.white.withValues(alpha: dark ? .12 : .75)
+          ? Colors.white.withValues(
+              alpha: courseCell
+                  ? (dark ? .12 : .75)
+                  : AppSurface.cardEdgeAlpha(dark, dense: dense),
+            )
           : colors.outlineVariant,
     ),
   );
@@ -206,9 +215,8 @@ class CourseSurface extends ConsumerWidget {
     final box = outline == null
         ? base
         : base.copyWith(border: Border.fromBorderSide(outline!));
-    final smooth = continuous && !dense;
     final decorated = DecoratedBox(
-      decoration: smooth
+      decoration: continuous
           ? ShapeDecoration(
               color: box.color,
               gradient: box.gradient,
@@ -218,6 +226,10 @@ class CourseSurface extends ConsumerWidget {
       child: child,
     );
     if (!clip) return decorated;
-    return AppShape.clip(radius: radius, continuous: smooth, child: decorated);
+    return AppShape.clip(
+      radius: radius,
+      continuous: continuous,
+      child: decorated,
+    );
   }
 }

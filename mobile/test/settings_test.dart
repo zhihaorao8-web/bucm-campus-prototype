@@ -1377,6 +1377,10 @@ void main() {
       );
 
       expect(accountCard, findsOneWidget);
+      final accountSurface = tester.widget<AcrylicSurface>(
+        find.descendant(of: accountCard, matching: find.byType(AcrylicSurface)),
+      );
+      expect(accountSurface.liquidGlass, isTrue);
       expect(syncCard, findsOneWidget);
       expect(find.text('课表与录播'), findsOneWidget);
       expect(find.text('教务课表'), findsOneWidget);

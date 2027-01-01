@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
+import '../common/acrylic_surface.dart';
 import '../common/app_icons.dart';
 import '../common/app_theme.dart';
-import '../common/course_surface.dart';
 
 class MoreAccountCard extends StatelessWidget {
   const MoreAccountCard({
@@ -44,103 +44,108 @@ class MoreAccountCard extends StatelessWidget {
           ? (defaultLight ? AppPalette.courseLight[3] : colors.errorContainer)
           : (defaultLight ? AppPalette.moreLogin : colors.primary),
     );
-    return QuietCard(
-      insideMargin: const EdgeInsets.all(AppLayout.focusInset),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              SizedBox.square(
-                dimension: 60,
-                child: signedIn
-                    ? const ClipOval(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: AppPalette.moreAvatar,
+    return AcrylicSurface(
+      liquidGlass: true,
+      blurKey: const ValueKey('more-account-blur'),
+      child: Padding(
+        padding: const EdgeInsets.all(AppLayout.focusInset),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                SizedBox.square(
+                  dimension: 60,
+                  child: signedIn
+                      ? const ClipOval(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: AppPalette.moreAvatar,
+                              ),
                             ),
+                            child: CustomPaint(painter: _AvatarPainter()),
                           ),
-                          child: CustomPaint(painter: _AvatarPainter()),
-                        ),
-                      )
-                    : DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: colors.primaryContainer,
-                        ),
-                        child: Center(
-                          child: AppIcon(
-                            AppIcons.globe,
-                            size: 31.2,
-                            color: colors.onPrimaryContainer,
-                          ),
-                        ),
-                      ),
-              ),
-              const SizedBox(width: AppSpace.lg),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      '校园账号',
-                      style: TextStyle(
-                        fontSize: 21,
-                        height: 1.32,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Container(
-                          width: 7,
-                          height: 7,
+                        )
+                      : DecoratedBox(
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: signedIn || contrast
-                                ? statusColor
-                                : colors.outline,
+                            color: colors.primaryContainer,
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            signedIn ? '已登录' : '未登录',
-                            style: TextStyle(
-                              color: statusColor,
-                              fontSize: AppType.label,
-                              height: 1.32,
+                          child: Center(
+                            child: AppIcon(
+                              AppIcons.globe,
+                              size: 31.2,
+                              color: colors.onPrimaryContainer,
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                  ],
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpace.comfortable),
-          if (signedIn)
-            FilledButton.icon(
-              key: const ValueKey('more-campus-logout'),
-              style: style,
-              onPressed: onPressed,
-              icon: const AppIcon(AppIcons.logOut, size: 20),
-              label: const Text('退出登录'),
-            )
-          else
-            FilledButton(
-              key: const ValueKey('more-campus-login'),
-              style: style,
-              onPressed: onPressed,
-              child: const Text('登录校园账号'),
+                const SizedBox(width: AppSpace.lg),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '校园账号',
+                        style: TextStyle(
+                          color: colors.onSurface,
+                          fontSize: 21,
+                          height: 1.32,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: signedIn || contrast
+                                  ? statusColor
+                                  : colors.outline,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              signedIn ? '已登录' : '未登录',
+                              style: TextStyle(
+                                color: statusColor,
+                                fontSize: AppType.label,
+                                height: 1.32,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-        ],
+            const SizedBox(height: AppSpace.comfortable),
+            if (signedIn)
+              FilledButton.icon(
+                key: const ValueKey('more-campus-logout'),
+                style: style,
+                onPressed: onPressed,
+                icon: const AppIcon(AppIcons.logOut, size: 20),
+                label: const Text('退出登录'),
+              )
+            else
+              FilledButton(
+                key: const ValueKey('more-campus-login'),
+                style: style,
+                onPressed: onPressed,
+                child: const Text('登录校园账号'),
+              ),
+          ],
+        ),
       ),
     );
   }

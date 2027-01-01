@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/application/recording_badge_provider.dart';
 import 'package:campus_schedule/data/classroom_library.dart';
+import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/common/course_surface.dart';
@@ -513,11 +514,34 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('tab-1')));
       await tester.pumpAndSettle();
 
-      // No per-cell ConsumerWidget surface or clip Material inside the grid.
+      // The whole board shares one lightweight surface, even with all seven days.
+      final board = find.descendant(
+        of: find.byType(WeekGrid),
+        matching: find.byType(CourseSurface),
+      );
+      expect(board, findsOneWidget);
+      final surface = tester.widget<CourseSurface>(board);
+      expect(surface.dense, isTrue);
+      expect(surface.continuous, isTrue);
+      expect(surface.radius, AppRadius.card);
+      expect(surface.color, isNull);
+      final decoration =
+          tester
+                  .widget<DecoratedBox>(
+                    find
+                        .descendant(
+                          of: board,
+                          matching: find.byType(DecoratedBox),
+                        )
+                        .first,
+                  )
+                  .decoration
+              as ShapeDecoration;
+      expect(decoration.shadows, isNull);
       expect(
         find.descendant(
           of: find.byType(WeekGrid),
-          matching: find.byType(CourseSurface),
+          matching: find.byType(BackdropFilter),
         ),
         findsNothing,
       );
@@ -543,7 +567,9 @@ void main() {
       // The primary card key survives as a plain DecoratedBox.
       final primary = find.byKey(const ValueKey('week-primary-c1-0'));
       expect(primary, findsOneWidget);
-      expect(tester.widget(primary), isA<DecoratedBox>());
+      final cell =
+          tester.widget<DecoratedBox>(primary).decoration as BoxDecoration;
+      expect(cell.borderRadius, BorderRadius.circular(10));
 
       // Color rails and the conflict stack still render.
       expect(

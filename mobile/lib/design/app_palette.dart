@@ -18,6 +18,7 @@ abstract final class AppPalette {
   static const moreSyncInk = Color(0xFF205BB9);
   static const paper = Color(0xFFFAF9F6), night = Color(0xFF000000);
   static const textLight = Color(0xFF1E2022);
+  static const textDark = Color(0xFFECEEF2);
   static const secondaryDark = Color(0xFFABABAB),
       secondaryLight = Color(0xFF5C6168);
   static const outlineLight = Color(0x151C1E21);

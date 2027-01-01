@@ -53,7 +53,65 @@ void main() {
     expect(IconTheme.of(context).color, foreground);
   });
 
+  testWidgets('scrolling list cards never allocate backdrop filters', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: ListView.builder(
+              itemCount: 100,
+              itemExtent: 86,
+              itemBuilder: (_, index) => QuietCard(child: Text('课程 $index')),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('课程 0'), findsOneWidget);
+    await tester.fling(find.byType(ListView), const Offset(0, -480), 2000);
+    await tester.pump(const Duration(milliseconds: 64));
+    expect(find.byType(QuietCard), findsWidgets);
+    expect(find.byType(BackdropFilter), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('课程 0'), findsNothing);
+    expect(find.byType(BackdropFilter), findsNothing);
+  });
+
   for (final dark in [false, true]) {
+    test('surface accents respect the generated scheme dark=$dark', () {
+      final colors = appTheme(
+        dark ? Brightness.dark : Brightness.light,
+        settings: const AppearanceSettings(monet: true),
+        systemAccent: 0xff00897b,
+      ).colorScheme;
+      expect(AppSurface.cardBase(colors), colors.surfaceContainer);
+      expect(AppSurface.focusAccent(colors), colors.primary);
+      expect(AppSurface.textAccent(colors), colors.primary);
+      expect(
+        AppSurface.textAccent(colors, onContainer: true),
+        colors.onPrimaryContainer,
+      );
+    });
+
+    test('tinted course cells keep their own color and density dark=$dark', () {
+      final theme = appTheme(dark ? Brightness.dark : Brightness.light);
+      final tint = (dark ? AppColors.courseDark : AppColors.courseLight).first;
+      final box = courseSurfaceDecoration(
+        colors: theme.colorScheme,
+        dark: dark,
+        glass: true,
+        color: tint,
+        dense: true,
+      );
+      final alpha = dark ? .84 : .90;
+      expect(box.gradient!.colors, [
+        tint.withValues(alpha: alpha + .02),
+        tint.withValues(alpha: alpha - .02),
+      ]);
+    });
+
     testWidgets(
       'shared surfaces honor live accessibility/preferences dark=$dark',
       (tester) async {
@@ -104,20 +162,39 @@ void main() {
           )) {
             expect(filter.enabled, translucent, reason: mode);
           }
-          for (final surface in find.byType(CourseSurface).evaluate()) {
-            final decorated =
-                tester
-                        .widgetList<DecoratedBox>(
-                          find.descendant(
-                            of: find.byWidget(surface.widget),
-                            matching: find.byType(DecoratedBox),
-                          ),
-                        )
-                        .first
-                        .decoration
+          for (final surface in tester.widgetList<CourseSurface>(
+            find.byType(CourseSurface),
+          )) {
+            Finder within(Type type) => find.descendant(
+              of: find.byWidget(surface),
+              matching: find.byType(type),
+            );
+            for (final type in [BackdropFilter, ClipRRect, ClipRSuperellipse]) {
+              expect(within(type), findsNothing, reason: mode);
+            }
+            final box =
+                tester.widget<DecoratedBox>(within(DecoratedBox)).decoration
                     as BoxDecoration;
-            expect(decorated.gradient != null, translucent, reason: mode);
-            if (!translucent) expect(decorated.color!.a, 1, reason: mode);
+            expect(box.boxShadow, isNull);
+            final edge = box.border!.top;
+            if (translucent) {
+              final base = dark ? const Color(0xff252f38) : Colors.white;
+              final (alpha, border) = surface.dense
+                  ? (dark ? .72 : .78, dark ? .08 : .40)
+                  : (dark ? .52 : .62, dark ? .10 : .60);
+              expect(box.gradient!.colors, [
+                base.withValues(alpha: alpha + .02),
+                base.withValues(alpha: alpha - .02),
+              ]);
+              expect(edge.color, Colors.white.withValues(alpha: border));
+            } else {
+              final colors = Theme.of(
+                tester.element(find.byWidget(surface)),
+              ).colorScheme;
+              expect(box.gradient, isNull);
+              expect(box.color, colors.surfaceContainer);
+              expect(edge.color, colors.outlineVariant);
+            }
           }
           expect(tester.takeException(), isNull, reason: mode);
         }
@@ -484,8 +561,11 @@ void main() {
               findsNothing,
               reason: mode,
             );
-            expect(outerBox.boxShadow, isNotEmpty, reason: mode);
-            expect(foregroundBox.gradient, isNotNull, reason: mode);
+            final shadow = outerBox.boxShadow!.single;
+            expect(shadow.offset, const Offset(0, 6));
+            expect(shadow.blurRadius, 18);
+            expect(shadow.color.a, closeTo(dark ? .16 : .08, .002));
+            expect(foregroundBox.gradient!.colors, AppSurface.focusFill(dark));
             expect(foregroundBox.color, isNull, reason: mode);
             expect(foregroundBox.border, isNotNull, reason: mode);
           } else {

@@ -8,7 +8,6 @@ import '../../application/recording_badge_provider.dart';
 import '../../data/classroom_library.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/schedule.dart';
-import '../common/acrylic_surface.dart';
 import '../common/app_icons.dart';
 import '../common/app_theme.dart';
 import '../common/course_interaction.dart';
@@ -579,9 +578,10 @@ class _WeekGridState extends ConsumerState<WeekGrid> {
         final board = SizedBox(
           key: const ValueKey('week-overview'),
           height: height,
-          child: AcrylicSurface(
+          child: CourseSurface(
             radius: AppRadius.card,
-            blurKey: const ValueKey('week-acrylic-blur'),
+            dense: true,
+            continuous: true,
             child: Stack(
               children: [
                 if (todayIndex >= 0 && todayIndex < count)

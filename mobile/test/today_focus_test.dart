@@ -127,19 +127,63 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('剩 45 分钟'), findsOneWidget);
         expect(find.text('有2门课程重叠'), findsOneWidget);
+        final focus = find.byType(FocusCourseCard);
+        final colors = Theme.of(tester.element(focus)).colorScheme;
+        final wave = tester.widget<WavyProgressIndicator>(
+          find.byKey(const ValueKey('today-lesson-progress')),
+        );
+        expect(wave.value, .5);
+        expect(wave.activeColor, AppSurface.focusAccent(colors));
+        Color? textColor(Finder parent, String text) => tester
+            .widget<Text>(
+              find.descendant(of: parent, matching: find.text(text)),
+            )
+            .style
+            ?.color;
+        expect(textColor(focus, '13:30'), wave.activeColor);
         expect(
-          tester
-              .widget<WavyProgressIndicator>(
-                find.byKey(const ValueKey('today-lesson-progress')),
-              )
-              .value,
-          .5,
+          textColor(focus, '今天 · 11月13日'),
+          AppSurface.textAccent(colors, onContainer: true),
         );
         final cards = find.descendant(
           of: find.byType(TodayCourseTimeline),
           matching: find.byType(CourseSurface),
         );
         expect(cards, findsNWidgets(3));
+        expect(
+          find.descendant(
+            of: find.byType(TodayCourseTimeline),
+            matching: find.ancestor(
+              of: cards.first,
+              matching: find.byType(Opacity),
+            ),
+          ),
+          findsNothing,
+        );
+        expect(textColor(cards.first, '10:30'), colors.onSurfaceVariant);
+        expect(
+          textColor(cards.first, lesson.course.name),
+          colors.onSurfaceVariant,
+        );
+        expect(
+          textColor(cards.first, lesson.course.place),
+          colors.onSurfaceVariant,
+        );
+        expect(textColor(cards.first, '12:00'), colors.onSurfaceVariant);
+        expect(textColor(cards.at(1), '13:30'), AppSurface.textAccent(colors));
+        expect(textColor(cards.last, '18:00'), AppSurface.textAccent(colors));
+        expect(textColor(cards.at(1), lesson.course.name), colors.onSurface);
+        Color rail(Finder card) {
+          final widget = tester.widget<Container>(
+            find.descendant(
+              of: card,
+              matching: find.byKey(const ValueKey('course-color-rail')),
+            ),
+          );
+          return (widget.decoration! as BoxDecoration).color!;
+        }
+
+        expect(rail(cards.first).a, lessThan(rail(cards.last).a));
         for (final (index, value) in [
           'past-10:30-已结束',
           'a-13:30-进行中',

@@ -2,9 +2,13 @@
 
 更新：2027-01-02。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
+## 亚克力材质 02
+
+用户选定 Pen 02，优先滚动性能。同步 [材质分级](../DESIGN.md#材质动效与降级)、公共卡片、今日、课表和更多账号卡。列表复用弥散背景，周表底板及课程格不加滤镜。[本地验证](STATUS.md#亚克力材质-02)通过，真机帧耗待测。工作分支待审，未合入或发布。
+
 ## 外观设置精简
 
-按用户确认同步更新 Pen、[设计及验收规范](../DESIGN.md#开发顺序与参数来源)和 Flutter。移除手动对比度设置，用「背景」控制背景主题与纹理，保留旧版其他偏好。见[本地验证](STATUS.md#外观设置精简)。工作分支 `codex/schedule-layout-01` 待审，未合入或发布。
+按用户确认同步更新 Pen、[设计及验收规范](../DESIGN.md#开发顺序与参数来源)和 Flutter。移除手动对比度设置，用「背景」控制背景主题与纹理，保留旧版其他偏好。见[本地验证](STATUS.md#外观设置精简)。`7c6f64c` 已通过用户审核，未合入或发布。
 
 ## 更多布局 03
 

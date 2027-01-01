@@ -116,34 +116,50 @@ class CourseRow extends ConsumerWidget {
     final soft = appearance.softCards;
     final active = now != null && event.activeAt(now!);
     final highlighted = daily && active;
+    final policy = AppVisualPolicy.of(context, appearance);
+    final highContrast = policy.highContrast;
+    final muted =
+        timeline && !highContrast && now != null && !event.end.isAfter(now!);
+    final detailColor = highContrast
+        ? colors.onSurface
+        : colors.onSurfaceVariant;
     final surface = soft
         ? AppColors.courseAt(context, colorIndex)
         : highlighted
         ? Color.alphaBlend(
             colors.primary.withValues(alpha: .05),
-            colors.surfaceContainer,
+            translucent && policy.translucent
+                ? AppSurface.cardBase(colors)
+                : colors.surfaceContainer,
           )
-        : colors.surfaceContainer;
+        : null;
     final ink = (timeline || daily) && active
         ? colors.primary
         : AppColors.courseInk(context, colorIndex);
     final stacked = MediaQuery.textScalerOf(context).scale(AppType.body) >= 24;
     final title = Theme.of(context).textTheme.titleMedium!;
-    final courseTitle = timeline ? title.copyWith(height: 1.3) : title;
+    final courseTitle = timeline
+        ? title.copyWith(
+            height: 1.3,
+            color: muted ? detailColor : colors.onSurface,
+          )
+        : title;
     final detail = timeline || daily
-        ? const TextStyle(fontSize: AppType.label, height: 1.3)
-        : const TextStyle();
+        ? TextStyle(fontSize: AppType.label, height: 1.3, color: detailColor)
+        : TextStyle(color: detailColor);
     final times = [
       Text(
         event.segment.start,
-        style: courseTitle.copyWith(fontFeatures: tabularTime),
+        style: courseTitle.copyWith(
+          color: timeline && !muted && !highContrast
+              ? AppSurface.textAccent(colors)
+              : courseTitle.color,
+          fontFeatures: tabularTime,
+        ),
       ),
       Text(
         event.segment.end,
-        style: detail.copyWith(
-          color: colors.onSurfaceVariant,
-          fontFeatures: tabularTime,
-        ),
+        style: detail.copyWith(fontFeatures: tabularTime),
       ),
     ];
     Widget recordingBadge() => daily
@@ -178,12 +194,7 @@ class CourseRow extends ConsumerWidget {
         child: CourseSurface(
           color: surface,
           outline: highlighted
-              ? BorderSide(
-                  color: colors.primary,
-                  width: AppVisualPolicy.of(context, appearance).highContrast
-                      ? 2
-                      : 1,
-                )
+              ? BorderSide(color: colors.primary, width: highContrast ? 2 : 1)
               : null,
           translucent: translucent,
           child: DefaultTextStyle.merge(
@@ -197,6 +208,7 @@ class CourseRow extends ConsumerWidget {
                       conflict: conflict,
                       rail: soft ? null : ink,
                       times: times,
+                      subtitle: detail,
                       badge: badge,
                     )
                   : Padding(
@@ -216,7 +228,7 @@ class CourseRow extends ConsumerWidget {
                               width: 3,
                               height: timeline ? 40 : 42,
                               decoration: BoxDecoration(
-                                color: ink,
+                                color: muted ? ink.withValues(alpha: .5) : ink,
                                 borderRadius: BorderRadius.circular(2),
                               ),
                             ),
@@ -312,6 +324,7 @@ class _DailyCourseContent extends StatelessWidget {
     required this.conflict,
     required this.rail,
     required this.times,
+    required this.subtitle,
     required this.badge,
   });
 
@@ -319,17 +332,13 @@ class _DailyCourseContent extends StatelessWidget {
   final bool active, conflict;
   final Color? rail;
   final List<Widget> times;
+  final TextStyle subtitle;
   final Widget? badge;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final subtitle = TextStyle(
-      fontSize: AppType.label,
-      height: 1.3,
-      color: colors.onSurfaceVariant,
-    );
     final teacher = course.teacher.trim();
     final status = conflict ? (active ? '正在上课，时段重叠' : '时段重叠') : '上课中';
     return ConstrainedBox(

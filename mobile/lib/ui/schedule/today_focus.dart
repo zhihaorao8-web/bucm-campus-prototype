@@ -43,6 +43,9 @@ class FocusCourseCard extends ConsumerWidget {
       ref.watch(currentAppearanceProvider),
     );
     final motion = !policy.reducedMotion;
+    final focusAccent = policy.highContrast
+        ? colors.onSurface
+        : AppSurface.focusAccent(colors);
     final detailStyle = TextStyle(
       color: policy.highContrast ? colors.onSurface : colors.onSurfaceVariant,
       fontSize: AppType.control,
@@ -133,7 +136,10 @@ class FocusCourseCard extends ConsumerWidget {
                           fontWeight: FontWeight.w600,
                           color: policy.highContrast
                               ? colors.onSurface
-                              : colors.onPrimaryContainer,
+                              : AppSurface.textAccent(
+                                  colors,
+                                  onContainer: true,
+                                ),
                           fontFeatures: tabularTime,
                         ),
                       ),
@@ -147,9 +153,7 @@ class FocusCourseCard extends ConsumerWidget {
                     fontSize: AppType.focusTime,
                     height: 1.2,
                     fontWeight: FontWeight.w700,
-                    color: policy.highContrast
-                        ? colors.onSurface
-                        : colors.primary,
+                    color: focusAccent,
                     fontFeatures: tabularTime,
                   ),
                 ),
@@ -190,6 +194,7 @@ class FocusCourseCard extends ConsumerWidget {
                     builder: (context, value, _) => WavyProgressIndicator(
                       key: const ValueKey('today-lesson-progress'),
                       value: value,
+                      activeColor: focusAccent,
                       semanticsLabel: '当前授课分段进度',
                       semanticsValue:
                           '${(lessonProgress(event, now) * 100).round()}%',
@@ -294,7 +299,6 @@ class TodayCourseTimeline extends ConsumerWidget {
             child: _TimelineEvent(
               event: event,
               now: now,
-              highContrast: highContrast,
               colorIndex: index % 5,
               hasRecordings: hasRecordings?.call(event.course) ?? false,
               showRecordingBadge: showRecordingBadges,
@@ -485,7 +489,7 @@ class _WavyProgressIndicatorState extends ConsumerState<WavyProgressIndicator>
         widget.trackColor ??
         (highContrast
             ? colors.outline
-            : colors.primary.withValues(alpha: dark ? .20 : .13));
+            : active.withValues(alpha: dark ? .20 : .13));
 
     return Semantics(
       label: widget.semanticsLabel,
@@ -610,7 +614,6 @@ class _TimelineEvent extends StatelessWidget {
   const _TimelineEvent({
     required this.event,
     required this.now,
-    required this.highContrast,
     required this.colorIndex,
     required this.hasRecordings,
     required this.showRecordingBadge,
@@ -618,7 +621,7 @@ class _TimelineEvent extends StatelessWidget {
   });
   final Occurrence event;
   final DateTime now;
-  final bool highContrast, hasRecordings, showRecordingBadge, conflict;
+  final bool hasRecordings, showRecordingBadge, conflict;
   final int colorIndex;
   @override
   Widget build(BuildContext context) {
@@ -663,17 +666,14 @@ class _TimelineEvent extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.only(left: AppSpace.xxl),
-            child: Opacity(
-              opacity: ended && !highContrast ? .72 : 1,
-              child: CourseRow(
-                timeline: true,
-                event: event,
-                now: now,
-                colorIndex: colorIndex,
-                conflict: conflict,
-                hasRecordings: hasRecordings,
-                showRecordingBadge: showRecordingBadge,
-              ),
+            child: CourseRow(
+              timeline: true,
+              event: event,
+              now: now,
+              colorIndex: colorIndex,
+              conflict: conflict,
+              hasRecordings: hasRecordings,
+              showRecordingBadge: showRecordingBadge,
             ),
           ),
         ],

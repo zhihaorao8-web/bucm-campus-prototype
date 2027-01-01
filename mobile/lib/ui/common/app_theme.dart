@@ -88,7 +88,7 @@ ThemeData appTheme(
           primary: miuix.primary,
           onPrimary: miuix.onPrimary,
           surface: dark ? miuix.surface : AppColors.paper,
-          onSurface: dark ? miuix.onSurface : AppPalette.textLight,
+          onSurface: dark ? AppPalette.textDark : AppPalette.textLight,
           surfaceContainer: dark ? miuix.surfaceContainer : Colors.white,
           surfaceContainerHighest: miuix.secondaryVariant,
           onSurfaceVariant: dark
