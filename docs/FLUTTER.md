@@ -1,6 +1,6 @@
 # Flutter Android开发与专项验证
 
-更新：2026-12-30。当前交付范围为「小杏er」的课表、今日速览、本科教务只读查询、轻新课堂录播及直连直播、图书馆座位预约；需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，日常入口见[DEVELOPMENT](DEVELOPMENT.md)。认证由本人在学校官方页面或 App 直连原生校园登录页完成；默认不保存密码，仅当本人主动勾选、完成学校全部验证（含短信二次验证）并匹配本次服务票据回跳后，才在本机 Android Keystore 加密保存一组账密。
+更新：2027-01-02。当前交付范围为「小杏er」的课表、今日速览、本科教务只读查询、轻新课堂录播及直连直播、图书馆座位预约；需求见[PROJECT_BRIEF](PROJECT_BRIEF.md)，日常入口见[DEVELOPMENT](DEVELOPMENT.md)。认证由本人在学校官方页面或 App 直连原生校园登录页完成；默认不保存密码，仅当本人主动勾选、完成学校全部验证（含短信二次验证）并匹配本次服务票据回跳后，才在本机 Android Keystore 加密保存一组账密。
 
 ## 工程与迁移边界
 
@@ -129,9 +129,9 @@ flutter drive --no-pub -d <指定模拟器> --driver=test_driver/integration_tes
 
 ### 本地状态与宿主检查
 
-外观偏好位于独立`appearance-v1.json`（schema 1），以临时文件flush/rename原子保存并串行处理修改；清空课程不删除外观偏好，退出学校会话不删除离线课表。应用主题、Material 3风格/对比度、12 套浅/深色背景主题及独立亮/暗模式偏好、纸张质感、柔卡、顶/底栏模糊、悬浮/普通底栏、玻璃高光、底栏固定常用入口（`pinnedDockFeature`）、周末显示、在线语录开关、主页面横滑与80%–120%整体缩放均读取该状态。系统字号在整体缩放之外继续生效。系统Monet种子通过只读原生通道读取Android 12及以上动态强调色，无动态色时提供手动选择；不读取壁纸图像。子页面的预测性返回动画要求Android 14及以上及系统手势支持，左边缘返回仅作用于二级子页，不拦截学校WebView的网页手势。
+外观偏好位于独立`appearance-v1.json`（schema 1），以临时文件flush/rename原子保存并串行处理修改；清空课程不删除外观偏好，退出学校会话不删除离线课表。应用主题、Material 3 风格、背景开关、12 套浅/深色背景主题及独立亮/暗模式偏好、纸张质感、柔卡、顶/底栏模糊、悬浮/普通底栏、玻璃高光、底栏固定常用入口（`pinnedDockFeature`）、周末显示、在线语录开关、主页面横滑与80%–120%整体缩放均读取该状态。「背景」沿用 `aurora` 字段，关闭时保留主题和纹理偏好。旧版 `contrast` 字段在读取时忽略，下次保存不再写入。系统字号在整体缩放之外继续生效。系统Monet种子通过只读原生通道读取Android 12及以上动态强调色，无动态色时提供手动选择；不读取壁纸图像。子页面的预测性返回动画要求Android 14及以上及系统手势支持，左边缘返回仅作用于二级子页，不拦截学校WebView的网页手势。
 
-项目信息版本来自 Android 实际包信息，由根 Manifest 构建。`prepare_flutter.py` 将 `design/branding/` 下的应用图标、开发者头像与 ChatGPT、Gemini 产品图标同步到 Flutter 的离线资产目录。开发者主页和项目仓库使用固定的 HTTPS 外链，由原生通道校验链接目标后交给浏览器。
+项目信息版本来自 Android 实际包信息，由根 Manifest 构建。`prepare_flutter.py` 将 `design/branding/` 下的应用图标、开发者头像与 [ChatGPT、Gemini、DeepSeek、MiniMax 产品图标](../design/branding/README.md#项目信息中的产品标志)同步到 Flutter 的离线资产目录。开发者主页和项目仓库使用固定的 HTTPS 外链，由原生通道校验链接目标后交给浏览器。
 
 `python scripts/check.py`检查已登记的全部 Java/Node 合成套件（课表解析、教师原文、DOM范围控件、录播目录/桥接、图书馆读写、教务查询、媒体传输）、图标资产与合成示例；`flutter test`检查单双周、分段、冲突布局、同学期替换、重复批次拒绝、本机缓存重读、写入失败状态保留、域名、小屏大字与深浅色。全部用合成数据，不访问学校。
 

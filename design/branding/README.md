@@ -10,7 +10,9 @@
 
 ## 项目信息中的产品标志
 
-`chatgpt-icon.png` 和 `gemini-icon.png` 取自各产品官网的公开图标链接。两张图沿用原始图案、比例和配色，由 `prepare_flutter.py` 同步并离线打包。
+四款工具的图标沿用各自官方图形和配色，由 `prepare_flutter.py` 同步并离线打包。DeepSeek 和 MiniMax 从 Pen 04 定稿中的官方矢量图形导出透明 PNG，MiniMax 仅使用图形部分。
 
 - ChatGPT（180 × 180），商标归 OpenAI 所有。[ChatGPT 官网](https://chatgpt.com/) · [官方图像](https://chatgpt.com/cdn/assets/startup-v2/optimized/assets/favicon-180x180.9e0103ce69.png) · [OpenAI 品牌规范](https://openai.com/brand/)
 - Gemini（512 × 512），商标归 Google 所有。[Gemini 官网](https://gemini.google.com/) · [官方图像](https://www.gstatic.com/lamda/images/gemini_sparkle_4g_512_lt_f94943af3be039176192d.png) · [Google 品牌资源](https://about.google/intl/us_en/brand-resource-center/)
+- DeepSeek，`deepseek-icon.png`（181 × 133）。[官方文档图标](https://api-docs.deepseek.com/img/favicon.svg)
+- MiniMax，`minimax-icon.png`（168 × 142）。[官方文档](https://platform.minimax.io/docs/guides/quickstart) · [官方图形和字标](https://mintcdn.com/minimax-cac98058/XYzsL2L2ynonu2Q_/logo/light.svg)

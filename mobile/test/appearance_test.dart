@@ -36,7 +36,6 @@ void main() {
         monet: true,
         accent: 0xff00897b,
         variant: DynamicSchemeVariant.fidelity,
-        contrast: .5,
         blur: false,
         floating: false,
         predictiveBack: false,
@@ -57,6 +56,16 @@ void main() {
       expect(reopened.backdropForBrightness(false), BackdropTheme.peachSorbet);
       expect(reopened.backdropForBrightness(true), BackdropTheme.inkOrbit);
       final file = File('${folder.path}/appearance-v1.json');
+      await file.writeAsString(
+        jsonEncode({...settings.toJson(), 'contrast': 1}),
+      );
+      final legacy = await repo.load();
+      expect(legacy.toJson(), settings.toJson());
+      await repo.save(legacy);
+      expect(
+        jsonDecode(await file.readAsString()),
+        isNot(contains('contrast')),
+      );
       await file.writeAsString(jsonEncode({...settings.toJson(), 'scale': 7}));
       await expectLater(repo.load(), throwsFormatException);
       expect(await file.exists(), isTrue);
@@ -136,7 +145,7 @@ void main() {
     },
   );
   test(
-    'accent, color variant, contrast and predictive animation change real theme values',
+    'accent, variant and predictive animation apply while retired contrast is ignored',
     () {
       final base = appTheme(Brightness.light);
       final custom = appTheme(
@@ -158,9 +167,13 @@ void main() {
       expect(
         appTheme(
           Brightness.light,
-          settings: const AppearanceSettings(accent: 0xffc05072, contrast: 1),
-        ).colorScheme.primary,
-        isNot(custom.colorScheme.primary),
+          settings: AppearanceSettings.fromJson({
+            'schema': 1,
+            'accent': 0xffc05072,
+            'contrast': 1,
+          }),
+        ).colorScheme,
+        custom.colorScheme,
       );
       expect(
         appTheme(
@@ -458,7 +471,7 @@ void main() {
   );
 
   testWidgets(
-    'appearance page selects backdrop theme, honors aurora toggle, updates phone preview dock, and fits 320dp 2.0x text',
+    'appearance toggles the background, restores the theme, updates preview dock, and fits 320dp 2.0x text',
     (tester) async {
       for (final (size, textScale, dark) in [
         (const Size(390, 844), 1.0, false),
@@ -627,25 +640,42 @@ void main() {
           findsOneWidget,
         );
 
-        final auroraRow = find.byKey(const ValueKey('appearance-左上角极光'));
+        expect(find.text('色彩对比度'), findsNothing);
+        expect(find.text('左上角极光'), findsNothing);
+        expect(find.text('高对比度时关闭'), findsNothing);
+        final background = find.byKey(const ValueKey('appearance-背景'));
+        final texture = find.byKey(const ValueKey('appearance-宣纸微纹理'));
+        expect(
+          tester.widget<MiuixSwitchPreference>(background).summary,
+          isNull,
+        );
         await Scrollable.ensureVisible(
-          tester.element(auroraRow),
+          tester.element(background),
           alignment: .5,
         );
         await tester.pumpAndSettle();
-        await tester.tap(auroraRow);
+        await tester.tap(background);
         await tester.pumpAndSettle();
 
         expect(repo.value.aurora, isFalse);
+        expect(repo.value.paperTexture, isTrue);
+        expect(find.byKey(const ValueKey('paper-grain')), findsNothing);
+        expect(find.byKey(const ValueKey('aurora-3')), findsNothing);
+        expect(tester.widget<MiuixSwitchPreference>(texture).enabled, isFalse);
         expect(tester.widget<AppArrowPreference>(themeRow).enabled, isFalse);
         expect(
-          find.descendant(of: themeRow, matching: find.text('关闭柔光背景时停用')),
+          find.descendant(of: themeRow, matching: find.text('背景已关闭')),
           findsOneWidget,
         );
 
-        await tester.tap(auroraRow);
+        await tester.tap(background);
         await tester.pumpAndSettle();
         expect(repo.value.aurora, isTrue);
+        expect(repo.value.backdropForBrightness(dark), selected);
+        expect(repo.value.backdropForBrightness(!dark), other);
+        expect(tester.widget<MiuixSwitchPreference>(texture).enabled, isTrue);
+        expect(tester.widget<MiuixSwitchPreference>(texture).value, isTrue);
+        expect(find.byKey(const ValueKey('aurora-3')), findsWidgets);
         expect(tester.widget<AppArrowPreference>(themeRow).enabled, isTrue);
 
         expect(tester.takeException(), isNull);

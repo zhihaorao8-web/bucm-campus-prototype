@@ -17,6 +17,8 @@ abstract final class AppAssets {
   static const developerAvatar = 'assets/developer-avatar.png';
   static const chatGptIcon = 'assets/chatgpt-icon.png';
   static const geminiIcon = 'assets/gemini-icon.png';
+  static const deepSeekIcon = 'assets/deepseek-icon.png';
+  static const miniMaxIcon = 'assets/minimax-icon.png';
 }
 
 abstract final class AppChannels {

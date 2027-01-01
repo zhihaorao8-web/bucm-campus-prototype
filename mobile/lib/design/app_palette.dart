@@ -12,8 +12,13 @@ abstract final class AppPalette {
       roseValue = 0xffc05072,
       amberValue = 0xffb57500;
   static const blue = Color(accentValue);
+  static const moreAvatar = [Color(0xFF8CC2FF), Color(0xFF5084DC)];
+  static const moreLogin = Color(0xFF2873EB);
+  static const moreSync = Color(0xFFDBE7FF);
+  static const moreSyncInk = Color(0xFF205BB9);
   static const paper = Color(0xFFFAF9F6), night = Color(0xFF000000);
   static const textLight = Color(0xFF1E2022);
+  static const textDark = Color(0xFFECEEF2);
   static const secondaryDark = Color(0xFFABABAB),
       secondaryLight = Color(0xFF5C6168);
   static const outlineLight = Color(0x151C1E21);
@@ -95,6 +100,8 @@ abstract final class AppPalette {
     Color(0xFF382828),
     Color(0xFF2E283C),
   ];
+  // Daily cards use the same light/dark pairs in the order of the 01 design.
+  static const dailyCourseOrder = [2, 0, 4, 1, 3];
   static const courseInk = [
     Color(0xFF3B6EF6),
     Color(0xFF9A6B2F),

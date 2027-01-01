@@ -44,15 +44,14 @@ void main() {
       }
     },
   );
-  for (final settings in [
-    const AppearanceSettings(),
-    const AppearanceSettings(glass: false),
-    const AppearanceSettings(blur: false),
-    const AppearanceSettings(contrast: 1),
-  ]) {
-    testWidgets('unsupported renderer respects material policy $settings', (
+  for (final mode in ['normal', 'glass-off', 'blur-off', 'system-contrast']) {
+    testWidgets('unsupported renderer respects material policy $mode', (
       tester,
     ) async {
+      final settings = AppearanceSettings(
+        glass: mode != 'glass-off',
+        blur: mode != 'blur-off',
+      );
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -62,20 +61,20 @@ void main() {
               (ref) => throw StateError('must not load'),
             ),
           ],
-          child: const MaterialApp(
-            home: SizedBox(
-              width: 240,
-              height: 60,
-              child: LiquidGlassSurface(child: Text('foreground')),
+          child: MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(highContrast: mode == 'system-contrast'),
+              child: const SizedBox(
+                width: 240,
+                height: 60,
+                child: LiquidGlassSurface(child: Text('foreground')),
+              ),
             ),
           ),
         ),
       );
       final filter = tester.widget<BackdropFilter>(find.byType(BackdropFilter));
-      expect(
-        filter.enabled,
-        settings.glass && settings.blur && settings.contrast == 0,
-      );
+      expect(filter.enabled, mode == 'normal');
       expect(find.text('foreground'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

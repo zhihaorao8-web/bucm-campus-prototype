@@ -23,7 +23,10 @@ def main():
     for name in FLUTTER_SCRIPTS:
         shutil.copyfile(ROOT / 'assets' / name, app / 'assets' / name)
     # Shared brand artwork; generated Flutter assets remain ignored.
-    for name in ('app-icon.png', 'developer-avatar.png', 'chatgpt-icon.png', 'gemini-icon.png'):
+    for name in (
+        'app-icon.png', 'developer-avatar.png', 'chatgpt-icon.png',
+        'gemini-icon.png', 'deepseek-icon.png', 'minimax-icon.png',
+    ):
         shutil.copyfile(ROOT / 'design/branding' / name, app / 'assets' / name)
     parser_folder = target / 'src/main/java/cn/bucm/campusprobe'
     parser_folder.mkdir(parents=True, exist_ok=True)

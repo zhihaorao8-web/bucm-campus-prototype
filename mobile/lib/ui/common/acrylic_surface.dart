@@ -61,6 +61,8 @@ class AcrylicSurface extends ConsumerWidget {
     );
     final shadows = opaque
         ? null
+        : liquidGlass
+        ? AppSurface.focusShadows(dark)
         : [
             BoxShadow(
               color: (dark ? Colors.black : AppSurface.focusShadowLight)

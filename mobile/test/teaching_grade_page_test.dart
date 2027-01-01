@@ -19,7 +19,6 @@ import 'package:campus_schedule/application/school_session_controller.dart';
 import 'package:campus_schedule/platform/teaching_grade_session.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
 import 'package:campus_schedule/ui/common/app_skeleton.dart';
-import 'package:campus_schedule/ui/common/app_icon_controls.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/auth/campus_login_page.dart';
@@ -33,6 +32,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_miuix/miuix.dart' show MiuixPressable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -358,7 +358,7 @@ void main() {
   });
 
   testWidgets(
-    'settings entry stays adjacent to exam query with 4 tabs, prepares all-terms with zero auto query, disposes on pop and blocks demo mode',
+    'more grade entry follows exam in the grid, prepares all-terms with zero auto query, disposes on pop and blocks demo mode',
     (tester) async {
       tester.view.physicalSize = const Size(390, 960);
       tester.view.devicePixelRatio = 1;
@@ -393,7 +393,14 @@ void main() {
       );
       expect(examEntry, findsOneWidget);
       expect(gradeEntry, findsOneWidget);
-      expect(find.text('考试安排查询'), findsOneWidget);
+      expect(
+        find.descendant(of: examEntry, matching: find.text('考试安排')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: gradeEntry, matching: find.text('课程成绩')),
+        findsOneWidget,
+      );
       expect(
         find.descendant(of: teachingCard, matching: gradeEntry),
         findsOneWidget,
@@ -402,7 +409,11 @@ void main() {
         tester.getTopLeft(gradeEntry).dy,
         greaterThanOrEqualTo(tester.getBottomLeft(examEntry).dy),
       );
-      expect(tester.widget<AppArrowPreference>(gradeEntry).enabled, isTrue);
+      expect(
+        tester.getTopRight(gradeEntry).dx,
+        lessThan(tester.getTopLeft(examEntry).dx),
+      );
+      expect(tester.widget<MiuixPressable>(gradeEntry).enabled, isTrue);
 
       await tester.tap(gradeEntry);
       await tester.pump();
@@ -464,7 +475,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
 
-      expect(tester.widget<AppArrowPreference>(gradeEntry).enabled, isFalse);
+      expect(tester.widget<MiuixPressable>(gradeEntry).enabled, isFalse);
       await tester.tap(gradeEntry);
       await tester.pumpAndSettle();
       expect(find.byType(TeachingGradePage), findsNothing);
@@ -1579,7 +1590,6 @@ void main() {
         final settings = AppearanceSettings(
           blur: scenario.blur,
           glass: scenario.blur,
-          contrast: scenario.hc ? 1 : 0,
         );
         late _FakeTeachingGradeSession session;
         final gate = Completer<void>();

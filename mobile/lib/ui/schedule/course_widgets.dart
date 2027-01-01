@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/appearance_controller.dart';
 import '../../application/recording_badge_provider.dart';
+import '../../design/app_palette.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/schedule.dart';
 import '../common/app_icons.dart';
@@ -12,6 +13,7 @@ import '../common/app_theme.dart';
 import '../common/course_information_sheet.dart';
 import '../common/course_interaction.dart';
 import '../common/course_surface.dart';
+import '../common/visual_policy.dart';
 
 export '../common/course_information_sheet.dart';
 
@@ -56,6 +58,7 @@ Future<void> showCourseDetails(
 Iterable<CourseRow> scheduleDayCourseRows(
   List<Occurrence> events, {
   required DateTime now,
+  bool daily = false,
   bool showRecordingBadges = false,
   Set<Course>? matchingCourses,
   Set<String> disambiguateNames = const {},
@@ -66,9 +69,13 @@ Iterable<CourseRow> scheduleDayCourseRows(
     }
     yield CourseRow(
       event: event,
-      showTeacher: disambiguateNames.contains(event.course.name),
+      daily: daily,
+      showTeacher: daily || disambiguateNames.contains(event.course.name),
       showRecordingBadge: showRecordingBadges,
-      colorIndex: index % 5,
+      colorIndex: daily
+          ? AppPalette.dailyCourseOrder[index %
+                AppPalette.dailyCourseOrder.length]
+          : index % AppPalette.courseLight.length,
       now: now,
       conflict: events.any((other) => other != event && event.overlaps(other)),
     );
@@ -87,7 +94,8 @@ class CourseRow extends ConsumerWidget {
     this.showRecordingBadge = false,
     this.translucent = true,
     this.timeline = false,
-  });
+    this.daily = false,
+  }) : assert(!timeline || !daily);
   final Occurrence event;
   final bool conflict;
   final bool showTeacher;
@@ -96,6 +104,9 @@ class CourseRow extends ConsumerWidget {
 
   /// The timeline supplies spacing and its own accessible course status.
   final bool timeline;
+
+  /// The selected day's timetable uses room, teacher and live status together.
+  final bool daily;
   final DateTime? now;
   final int colorIndex;
   @override
@@ -103,36 +114,76 @@ class CourseRow extends ConsumerWidget {
     final colors = Theme.of(context).colorScheme;
     final appearance = ref.watch(currentAppearanceProvider);
     final soft = appearance.softCards;
+    final active = now != null && event.activeAt(now!);
+    final highlighted = daily && active;
+    final policy = AppVisualPolicy.of(context, appearance);
+    final highContrast = policy.highContrast;
+    final muted =
+        timeline && !highContrast && now != null && !event.end.isAfter(now!);
+    final detailColor = highContrast
+        ? colors.onSurface
+        : colors.onSurfaceVariant;
     final surface = soft
         ? AppColors.courseAt(context, colorIndex)
-        : colors.surfaceContainer;
-    final active = now != null && event.activeAt(now!);
-    final ink = timeline && active
+        : highlighted
+        ? Color.alphaBlend(
+            colors.primary.withValues(alpha: .05),
+            translucent && policy.translucent
+                ? AppSurface.cardBase(colors)
+                : colors.surfaceContainer,
+          )
+        : null;
+    final ink = (timeline || daily) && active
         ? colors.primary
         : AppColors.courseInk(context, colorIndex);
     final stacked = MediaQuery.textScalerOf(context).scale(AppType.body) >= 24;
     final title = Theme.of(context).textTheme.titleMedium!;
-    final courseTitle = timeline ? title.copyWith(height: 1.3) : title;
-    final detail = timeline
-        ? const TextStyle(fontSize: AppType.label, height: 1.3)
-        : const TextStyle();
+    final courseTitle = timeline
+        ? title.copyWith(
+            height: 1.3,
+            color: muted ? detailColor : colors.onSurface,
+          )
+        : title;
+    final detail = timeline || daily
+        ? TextStyle(fontSize: AppType.label, height: 1.3, color: detailColor)
+        : TextStyle(color: detailColor);
     final times = [
       Text(
         event.segment.start,
-        style: courseTitle.copyWith(fontFeatures: tabularTime),
-      ),
-      Text(
-        event.segment.end,
-        style: detail.copyWith(
-          color: colors.onSurfaceVariant,
+        style: courseTitle.copyWith(
+          color: timeline && !muted && !highContrast
+              ? AppSurface.textAccent(colors)
+              : courseTitle.color,
           fontFeatures: tabularTime,
         ),
       ),
+      Text(
+        event.segment.end,
+        style: detail.copyWith(fontFeatures: tabularTime),
+      ),
     ];
+    Widget recordingBadge() => daily
+        ? Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+            child: IconTheme.merge(
+              data: IconThemeData(color: colors.primary),
+              child: _recordingBadge,
+            ),
+          )
+        : _recordingBadge;
+    final badge = hasRecordings
+        ? recordingBadge()
+        : showRecordingBadge
+        ? Consumer(
+            builder: (context, ref, _) => watchRecordingBadge(ref, event.course)
+                ? recordingBadge()
+                : const SizedBox.shrink(),
+          )
+        : null;
     return Padding(
       padding: timeline
           ? EdgeInsets.zero
-          : const EdgeInsets.only(bottom: AppSpace.md),
+          : EdgeInsets.only(bottom: daily ? 14 : AppSpace.md),
       child: CourseCardLink(
         onOpen: (tag) => showCourseDetails(
           context,
@@ -142,111 +193,275 @@ class CourseRow extends ConsumerWidget {
         ),
         child: CourseSurface(
           color: surface,
+          outline: highlighted
+              ? BorderSide(color: colors.primary, width: highContrast ? 2 : 1)
+              : null,
           translucent: translucent,
           child: DefaultTextStyle.merge(
             style: TextStyle(color: colors.onSurface),
             child: IconTheme.merge(
               data: IconThemeData(color: colors.onSurface),
-              child: Padding(
-                padding: EdgeInsets.all(
-                  timeline ? AppLayout.compactCardInset : AppSpace.comfortable,
-                ),
-                child: Row(
-                  crossAxisAlignment: timeline
-                      ? CrossAxisAlignment.center
-                      : CrossAxisAlignment.start,
-                  children: [
-                    if (!soft) ...[
-                      Container(
-                        key: const ValueKey('course-color-rail'),
-                        width: 3,
-                        height: timeline ? 40 : 42,
-                        decoration: BoxDecoration(
-                          color: ink,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
+              child: daily
+                  ? _DailyCourseContent(
+                      course: event.course,
+                      active: active,
+                      conflict: conflict,
+                      rail: soft ? null : ink,
+                      times: times,
+                      subtitle: detail,
+                      badge: badge,
+                    )
+                  : Padding(
+                      padding: EdgeInsets.all(
+                        timeline
+                            ? AppLayout.compactCardInset
+                            : AppSpace.comfortable,
                       ),
-                      const SizedBox(width: 12),
-                    ],
-                    if (!stacked) ...[
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minWidth: timeline ? 52 : 64,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: timeline ? 2 : 0,
+                      child: Row(
+                        crossAxisAlignment: timeline
+                            ? CrossAxisAlignment.center
+                            : CrossAxisAlignment.start,
+                        children: [
+                          if (!soft) ...[
+                            Container(
+                              key: const ValueKey('course-color-rail'),
+                              width: 3,
+                              height: timeline ? 40 : 42,
+                              decoration: BoxDecoration(
+                                color: muted ? ink.withValues(alpha: .5) : ink,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                          ],
+                          if (!stacked) ...[
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minWidth: timeline ? 52 : 64,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                spacing: timeline ? 2 : 0,
+                                children: times,
+                              ),
+                            ),
+                            SizedBox(
+                              width: timeline ? AppSpace.md : AppSpace.lg,
+                            ),
+                          ],
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (stacked) ...[
+                                  Wrap(
+                                    spacing: AppSpace.sm,
+                                    runSpacing: AppSpace.xs,
+                                    children: times,
+                                  ),
+                                  const SizedBox(height: AppSpace.sm),
+                                ],
+                                Text(event.course.name, style: courseTitle),
+                                SizedBox(height: timeline ? 2 : AppSpace.sm),
+                                Text(
+                                  courseLocation(event.course),
+                                  style: timeline ? detail : null,
+                                ),
+                                if (showTeacher)
+                                  Text(
+                                    event.course.teacher.isEmpty
+                                        ? '学校未提供教师'
+                                        : event.course.teacher,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.bodyMedium,
+                                  ),
+                                if (conflict || (active && !timeline))
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: AppSpace.sm,
+                                    ),
+                                    child: Text(
+                                      [
+                                        if (active) '正在上课',
+                                        if (conflict) '时段重叠',
+                                      ].join('，'),
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        color: conflict
+                                            ? colors.error
+                                            : colors.primary,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          ?badge,
+                          if (timeline)
+                            AppIcon(
+                              AppIcons.chevronRight,
+                              size: AppControl.icon,
+                              color: colors.onSurfaceVariant,
+                            )
+                          else
+                            const AppIcon(AppIcons.chevronRight, size: 20),
+                        ],
+                      ),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DailyCourseContent extends StatelessWidget {
+  const _DailyCourseContent({
+    required this.course,
+    required this.active,
+    required this.conflict,
+    required this.rail,
+    required this.times,
+    required this.subtitle,
+    required this.badge,
+  });
+
+  final Course course;
+  final bool active, conflict;
+  final Color? rail;
+  final List<Widget> times;
+  final TextStyle subtitle;
+  final Widget? badge;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final teacher = course.teacher.trim();
+    final status = conflict ? (active ? '正在上课，时段重叠' : '时段重叠') : '上课中';
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 100),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.comfortable,
+          vertical: AppSpace.lg,
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final stacked =
+                constraints.maxWidth < 256 ||
+                MediaQuery.textScalerOf(context).scale(AppType.body) >= 21;
+            return Row(
+              children: [
+                if (rail != null) ...[
+                  Container(
+                    key: const ValueKey('course-color-rail'),
+                    width: 3,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: rail,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.md),
+                ],
+                if (!stacked) ...[
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 66),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: AppSpace.xs,
+                      children: times,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.lg),
+                ],
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: AppSpace.sm,
+                    children: [
+                      if (stacked)
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: AppSpace.md,
                           children: times,
                         ),
-                      ),
-                      SizedBox(width: timeline ? AppSpace.md : AppSpace.lg),
-                    ],
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: AppSpace.sm,
+                        runSpacing: AppSpace.xs,
                         children: [
-                          if (stacked) ...[
-                            Wrap(
-                              spacing: AppSpace.sm,
-                              runSpacing: AppSpace.xs,
-                              children: times,
-                            ),
-                            const SizedBox(height: AppSpace.sm),
-                          ],
-                          Text(event.course.name, style: courseTitle),
-                          SizedBox(height: timeline ? 2 : AppSpace.sm),
                           Text(
-                            courseLocation(event.course),
-                            style: timeline ? detail : null,
-                          ),
-                          if (showTeacher)
-                            Text(
-                              event.course.teacher.isEmpty
-                                  ? '学校未提供教师'
-                                  : event.course.teacher,
-                              style: Theme.of(context).textTheme.bodyMedium,
+                            course.name,
+                            style: theme.textTheme.titleMedium!.copyWith(
+                              height: 1.3,
+                              fontWeight: FontWeight.w700,
                             ),
-                          if (conflict || (active && !timeline))
-                            Padding(
-                              padding: const EdgeInsets.only(top: AppSpace.sm),
-                              child: Text(
-                                [
-                                  if (active) '正在上课',
-                                  if (conflict) '时段重叠',
-                                ].join('，'),
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: conflict
-                                      ? colors.error
-                                      : colors.primary,
+                          ),
+                          if (active || conflict)
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: conflict
+                                    ? colors.errorContainer
+                                    : colors.primaryContainer,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.small,
+                                ),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpace.md,
+                                  vertical: AppSpace.xs,
+                                ),
+                                child: Text(
+                                  status,
+                                  style: TextStyle(
+                                    fontSize: AppType.smallLabel,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.33,
+                                    color: conflict
+                                        ? colors.onErrorContainer
+                                        : AppColors.courseInk(context, 0),
+                                  ),
                                 ),
                               ),
                             ),
                         ],
                       ),
-                    ),
-                    if (hasRecordings)
-                      _recordingBadge
-                    else if (showRecordingBadge)
-                      Consumer(
-                        builder: (context, ref, _) =>
-                            watchRecordingBadge(ref, event.course)
-                            ? _recordingBadge
-                            : const SizedBox.shrink(),
-                      ),
-                    if (timeline)
-                      AppIcon(
-                        AppIcons.chevronRight,
-                        size: AppControl.icon,
-                        color: colors.onSurfaceVariant,
-                      )
-                    else
-                      const AppIcon(AppIcons.chevronRight, size: 20),
-                  ],
+                      if (stacked) ...[
+                        Text(courseLocation(course), style: subtitle),
+                        if (teacher.isNotEmpty) Text(teacher, style: subtitle),
+                      ] else
+                        DefaultTextStyle.merge(
+                          style: subtitle,
+                          child: Wrap(
+                            runSpacing: AppSpace.xs,
+                            children: [
+                              Text(courseLocation(course)),
+                              if (teacher.isNotEmpty) ...[
+                                const Text(' · '),
+                                Text(teacher),
+                              ],
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-            ),
-          ),
+                ?badge,
+                AppIcon(
+                  AppIcons.chevronRight,
+                  size: AppControl.icon,
+                  color: colors.onSurfaceVariant,
+                ),
+              ],
+            );
+          },
         ),
       ),
     );

@@ -46,7 +46,8 @@
 - **图书馆。** [LibrarySeatReader](../mobile/lib/platform/library_seat_reader.dart) 检查座位菜单。`false` 表示仍在初始化，`ready` 才继续原读，`authentication` 才进入认证判断。已有 CAS 时，即使从未保存密码，也不应要求多点登录。离页、转后台后丢弃本次迟到结果。[LibrarySeatQueries](../mobile/lib/application/library_seat_queries.dart) 保留待核对的原查询，新的普通读取不能替代查单。
 - **教务。** 从[查询控制器](../mobile/lib/application/teaching_query_controller.dart)及[用途和授权快照](../mobile/lib/platform/campus_native_login.dart)核对主动连接、线路、用途和授权版本。打开页面、取得学期和提交查询分开判断。
 - **课堂。** [入口选择](../mobile/lib/platform/classroom_access.dart)与[课程页](../mobile/lib/ui/classroom/classroom_course_page.dart)负责连接和恢复。目录中断保留原数据，不合并未完成分页。入口可达、新目录、播放授权及实际播放分别核验。具体协议见[课堂](CLASSROOM.md)和[播放器](PLAYER.md)。
-- **退出。** [SchoolSessionController.clearSession](../mobile/lib/application/school_session_controller.dart) 合并并发退出，先作废会话代次，清诊断和课堂短时缓存，再协调图书馆、进度及原生清理。`clearWithSession` 涉及凭据、播放状态与网页数据。[SchoolChannel](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/SchoolChannel.java) 在删除 Cookie 回调中刷盘后调用 WebStorage 清理。异常按失败处理，不能把调用超时当作原生已停止。单独清账密或清课表不等于退出学校会话，也不能据本机清理推断校方全局注销。
+- **更多页账号卡。** 仅展示本次应用运行期间 `CampusLoginCoordinator` 确认成功且未被完整退出作废的登录结果。重启后默认未登录，不读保存状态、不探测学校会话、不推断业务权限或实时有效性。取消或过期回跳不建立登录状态。
+- **退出。** 「更多 → 退出登录」和「隐私与数据 → 退出学校会话」共用[确认与清理结果核对](../mobile/lib/ui/common/school_logout.dart)，保留离线课表。退出开始时账号卡复位，清理未完成时提示从设置重试。 [SchoolSessionController.clearSession](../mobile/lib/application/school_session_controller.dart) 合并并发退出，先作废会话代次，清诊断和课堂短时缓存，再协调图书馆、进度及原生清理。`clearWithSession` 涉及凭据、播放状态与网页数据。[SchoolChannel](../mobile/android/app/src/main/java/cn/bucm/campus_schedule/SchoolChannel.java) 在删除 Cookie 回调中刷盘后调用 WebStorage 清理。异常按失败处理，不能把调用超时当作原生已停止。单独清账密或清课表不等于退出学校会话，也不能据本机清理推断校方全局注销。
 
 ## 故障定位与最小回归
 

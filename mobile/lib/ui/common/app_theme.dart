@@ -74,13 +74,11 @@ ThemeData appTheme(
     seedColor: seed,
     brightness: brightness,
     dynamicSchemeVariant: settings.variant,
-    contrastLevel: settings.contrast,
   );
   final customized =
       settings.monet ||
       settings.accent != AppPalette.accentValue ||
-      settings.variant != DynamicSchemeVariant.tonalSpot ||
-      settings.contrast != 0;
+      settings.variant != DynamicSchemeVariant.tonalSpot;
   final colors = customized
       ? generated
       : ColorScheme.fromSeed(
@@ -90,7 +88,7 @@ ThemeData appTheme(
           primary: miuix.primary,
           onPrimary: miuix.onPrimary,
           surface: dark ? miuix.surface : AppColors.paper,
-          onSurface: dark ? miuix.onSurface : AppPalette.textLight,
+          onSurface: dark ? AppPalette.textDark : AppPalette.textLight,
           surfaceContainer: dark ? miuix.surfaceContainer : Colors.white,
           surfaceContainerHighest: miuix.secondaryVariant,
           onSurfaceVariant: dark

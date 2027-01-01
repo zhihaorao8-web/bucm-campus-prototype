@@ -178,8 +178,7 @@ class _HeaderTintBuilderState extends State<HeaderTintBuilder> {
 /// foreground/TickerMode checks; reduced motion does not remove static material.
 class AppVisualPolicy {
   AppVisualPolicy.of(BuildContext context, this.settings)
-    : highContrast =
-          MediaQuery.highContrastOf(context) || settings.contrast > 0,
+    : highContrast = MediaQuery.highContrastOf(context),
       reducedMotion = MediaQuery.disableAnimationsOf(context);
 
   final AppearanceSettings settings;

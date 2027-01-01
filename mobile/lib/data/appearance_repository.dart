@@ -16,7 +16,6 @@ class AppearanceSettings {
     this.monet = false,
     this.accent = AppPalette.accentValue,
     this.variant = DynamicSchemeVariant.tonalSpot,
-    this.contrast = 0,
     this.blur = true,
     this.floating = true,
     this.glass = true,
@@ -44,7 +43,7 @@ class AppearanceSettings {
       swipePages;
   final int accent;
   final DynamicSchemeVariant variant;
-  final double contrast, scale;
+  final double scale;
   final bool aurora, paperTexture, softCards, showWeekend, onlineQuotes;
   final BackdropTheme backdropTheme;
   final BackdropTheme? lightBackdropTheme, darkBackdropTheme;
@@ -59,7 +58,6 @@ class AppearanceSettings {
     bool? monet,
     int? accent,
     DynamicSchemeVariant? variant,
-    double? contrast,
     bool? blur,
     bool? floating,
     bool? glass,
@@ -81,7 +79,6 @@ class AppearanceSettings {
     monet: monet ?? this.monet,
     accent: accent ?? this.accent,
     variant: variant ?? this.variant,
-    contrast: contrast ?? this.contrast,
     blur: blur ?? this.blur,
     floating: floating ?? this.floating,
     glass: glass ?? this.glass,
@@ -105,7 +102,6 @@ class AppearanceSettings {
     'monet': monet,
     'accent': accent,
     'variant': variant.name,
-    'contrast': contrast,
     'blur': blur,
     'floating': floating,
     'glass': glass,
@@ -144,20 +140,14 @@ class AppearanceSettings {
     ]) {
       if (values[name] is! bool) throw const FormatException('外观设置格式错误');
     }
-    final accent = values['accent'],
-        scale = values['scale'],
-        contrast = values['contrast'];
+    final accent = values['accent'], scale = values['scale'];
     if (accent is! int ||
         accent < 0xff000000 ||
         accent > 0xffffffff ||
         scale is! num ||
         !scale.isFinite ||
         scale < .8 ||
-        scale > 1.2 ||
-        contrast is! num ||
-        !contrast.isFinite ||
-        contrast < 0 ||
-        contrast > 1) {
+        scale > 1.2) {
       throw const FormatException('外观设置超出范围');
     }
     BackdropTheme readBackdrop(Object? name) => name == 'inkRings'
@@ -177,7 +167,6 @@ class AppearanceSettings {
         ),
         monet: values['monet'] as bool,
         accent: accent,
-        contrast: contrast.toDouble(),
         scale: scale.toDouble(),
         blur: values['blur'] as bool,
         floating: values['floating'] as bool,

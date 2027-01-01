@@ -1,6 +1,30 @@
 # 当前开发进度与下一步
 
-更新：2027-01-01。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+更新：2027-01-02。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
+
+## 课表与设置界面合入
+
+2027-01-02，用户确认将 `codex/schedule-layout-01` 从 `08ea15f` 到 `9143c19` 的六个界面提交一并合入 `main`。下列五项为同一批次，含周表和日表各一次提交。今日 B 和时间轴对齐已在基线内。见[集成验证](STATUS.md#课表与设置界面合入)，合并和主线检查结果以对应 PR 与 GitHub Actions 为准。未发布。
+
+## 项目信息 04
+
+按 Pen 组合稿 04 在 Flutter 调整品牌区、更新与构建分组、开发者、四款工具标志和仓库入口。沿用现有更新流程及外链权限。[离线资产、合成预览和变更范围检查](STATUS.md#项目信息-04)通过。
+
+## 亚克力材质 02
+
+用户选定 Pen 02，优先滚动性能。同步 [材质分级](../DESIGN.md#材质动效与降级)、公共卡片、今日、课表和更多账号卡。列表复用弥散背景，周表底板及课程格不加滤镜。[本地验证](STATUS.md#亚克力材质-02)通过，真机帧耗待测。
+
+## 外观设置精简
+
+按用户确认同步更新 Pen、[设计及验收规范](../DESIGN.md#开发顺序与参数来源)和 Flutter。移除手动对比度设置，用「背景」控制背景主题与纹理，保留旧版其他偏好。见[本地验证](STATUS.md#外观设置精简)。`7c6f64c` 已通过用户审核。
+
+## 更多布局 03
+
+在 `0ba0e3d` 上按 Pen 第三版接入 01 账号卡、四格校园服务与课表录播双操作。登录状态只用于本次运行的界面展示，退出复用设置页确认和清理。见[本地验证](STATUS.md#更多布局-03)。更多页已通过用户审核。
+
+## 课表布局 01
+
+从 `08ea15f` 按 Pen「01 · 周课表 · 工作日」调整课表顶栏、周导航和五列周表，随后在 `d10e0f6` 上补齐同组「03 · 日课表 · 周三」的七日日期条、当日课数和课程卡片。保留学期切换、找课、录播、冲突和详情入口。见[本地验证](STATUS.md#课表布局-01)，课表方案已通过用户审核。
 
 ## 骨架屏与录播分页合入
 

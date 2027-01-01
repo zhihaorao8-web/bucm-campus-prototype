@@ -841,6 +841,7 @@ class _QuietBackdropState extends ConsumerState<QuietBackdrop>
             ),
           ),
         if (!contrast &&
+            settings.aurora &&
             settings.paperTexture &&
             (!useShader || useLowResOffscreen))
           Positioned.fill(

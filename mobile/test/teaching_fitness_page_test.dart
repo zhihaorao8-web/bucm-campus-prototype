@@ -16,7 +16,6 @@ import 'package:campus_schedule/platform/session_epoch_guard.dart';
 import 'package:campus_schedule/application/school_session_controller.dart';
 import 'package:campus_schedule/platform/teaching_fitness_session.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
-import 'package:campus_schedule/ui/common/app_icon_controls.dart';
 import 'package:campus_schedule/ui/common/app_skeleton.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
@@ -30,6 +29,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_miuix/miuix.dart' show MiuixPressable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -289,7 +289,7 @@ void main() {
   });
 
   testWidgets(
-    'settings entry stays adjacent to grade query with 4 tabs, prepares school terms with zero auto query, disposes on pop and blocks demo mode',
+    'more fitness entry stays beside grades, prepares school terms with zero auto query, disposes on pop and blocks demo mode',
     (tester) async {
       tester.view.physicalSize = const Size(390, 960);
       tester.view.devicePixelRatio = 1;
@@ -331,10 +331,18 @@ void main() {
         findsOneWidget,
       );
       expect(
-        tester.getTopLeft(fitnessEntry).dy,
-        greaterThanOrEqualTo(tester.getBottomLeft(gradeEntry).dy),
+        find.descendant(of: fitnessEntry, matching: find.text('体测成绩')),
+        findsOneWidget,
       );
-      expect(tester.widget<AppArrowPreference>(fitnessEntry).enabled, isTrue);
+      expect(
+        tester.getTopLeft(fitnessEntry).dy,
+        tester.getTopLeft(gradeEntry).dy,
+      );
+      expect(
+        tester.getTopLeft(fitnessEntry).dx,
+        greaterThan(tester.getTopRight(gradeEntry).dx),
+      );
+      expect(tester.widget<MiuixPressable>(fitnessEntry).enabled, isTrue);
 
       await tester.tap(fitnessEntry);
       await tester.pump();
@@ -393,7 +401,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('tab-2')));
       await tester.pumpAndSettle();
 
-      expect(tester.widget<AppArrowPreference>(fitnessEntry).enabled, isFalse);
+      expect(tester.widget<MiuixPressable>(fitnessEntry).enabled, isFalse);
       await tester.tap(fitnessEntry);
       await tester.pumpAndSettle();
       expect(find.byType(TeachingFitnessPage), findsNothing);
@@ -1432,7 +1440,6 @@ void main() {
         final settings = AppearanceSettings(
           blur: scenario.blur,
           glass: scenario.blur,
-          contrast: scenario.hc ? 1 : 0,
         );
         late _FakeTeachingFitnessSession session;
         final gate = Completer<void>();

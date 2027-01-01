@@ -19,7 +19,6 @@ import 'package:campus_schedule/platform/session_epoch_guard.dart';
 import 'package:campus_schedule/application/school_session_controller.dart';
 import 'package:campus_schedule/ui/common/acrylic_surface.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
-import 'package:campus_schedule/ui/common/app_icon_controls.dart';
 import 'package:campus_schedule/ui/common/app_icons.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
@@ -39,6 +38,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_miuix/miuix.dart' show MiuixPressable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -529,11 +529,12 @@ Widget _wrapSeatMap(
   Brightness brightness = Brightness.light,
   bool highContrast = false,
   double textScale = 1.0,
-  AppearanceSettings settings = const AppearanceSettings(),
 }) => ProviderScope(
-  overrides: [currentAppearanceProvider.overrideWithValue(settings)],
+  overrides: [
+    currentAppearanceProvider.overrideWithValue(const AppearanceSettings()),
+  ],
   child: MaterialApp(
-    theme: appTheme(brightness, settings: settings),
+    theme: appTheme(brightness),
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(
         highContrast: highContrast,
@@ -2884,7 +2885,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester
-            .widget<AppArrowPreference>(
+            .widget<MiuixPressable>(
               find.byKey(const ValueKey('more-library-seat')),
             )
             .enabled,
@@ -5312,13 +5313,6 @@ void main() {
           liquid: false,
         ),
         (
-          name: 'app-contrast',
-          highContrast: false,
-          disableAnimations: false,
-          settings: AppearanceSettings(contrast: .5),
-          liquid: false,
-        ),
-        (
           name: 'system-contrast',
           highContrast: true,
           disableAnimations: false,
@@ -7040,7 +7034,7 @@ void main() {
   );
 
   testWidgets(
-    'app contrast floor map activates high-contrast shapes, legend and tones when system high contrast is off',
+    'floor map adapts shapes, legend and tones to system high contrast without changing layout',
     (tester) async {
       final mapKey = GlobalKey();
       final items = [
@@ -7063,8 +7057,7 @@ void main() {
       LibraryFloorMapLayout? cachedLayout;
 
       for (final brightness in [Brightness.light, Brightness.dark]) {
-        for (final contrast in const [0.0, 0.5, 1.0]) {
-          final expectHighContrast = contrast > 0;
+        for (final expectHighContrast in const [false, true]) {
           await tester.pumpWidget(
             _wrapSeatMap(
               LibrarySeatFloorMap(
@@ -7078,8 +7071,7 @@ void main() {
                 onUnavailableTap: (_, _) {},
               ),
               brightness: brightness,
-              highContrast: false,
-              settings: AppearanceSettings(contrast: contrast),
+              highContrast: expectHighContrast,
             ),
           );
           await tester.pumpAndSettle();
@@ -7091,7 +7083,10 @@ void main() {
 
           final mapContext = tester.element(_floorMapPaint);
           final colors = Theme.of(mapContext).colorScheme;
-          expect(MediaQuery.highContrastOf(tester.element(mapFinder)), isFalse);
+          expect(
+            MediaQuery.highContrastOf(tester.element(mapFinder)),
+            expectHighContrast,
+          );
           expect(MediaQuery.highContrastOf(mapContext), expectHighContrast);
 
           expect(
