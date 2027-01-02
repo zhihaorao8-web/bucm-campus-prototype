@@ -106,7 +106,7 @@ abstract final class LibrarySeatPalette {
         dot: colors.error,
       ),
       LibrarySeatStatus.closed || LibrarySeatStatus.viewOnly => LibrarySeatTone(
-        foreground: colors.onSurfaceVariant.withValues(alpha: .85),
+        foreground: colors.onSurfaceVariant,
         background: dark
             ? AppPalette.librarySeatInactiveSurfaceDark
             : colors.surfaceContainerLow.withValues(alpha: .70),

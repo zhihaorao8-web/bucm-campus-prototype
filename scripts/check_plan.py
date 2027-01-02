@@ -34,7 +34,7 @@ FLUTTER_TESTS = {
                'classroom_small_window', 'classroom_playback_progress', 'classroom_live_player'),
     'ui': ('ui', 'settings', 'app_update_ui', 'appearance', 'quiet_design', 'adaptive_top_bar',
            'app_common_components', 'app_header_layout', 'app_semantic_colors',
-           'liquid_glass', 'atmosphere', 'artistic_title',
+           'liquid_glass', 'wcag_contrast', 'atmosphere', 'artistic_title',
            'app_icons', 'navigation_motion', 'schedule_motion', 'course_interaction',
            'classroom_ui_polish', 'quote_service', 'library_seat_queries', 'campus_login_forms',
            'campus_login_native', 'school_loading_view', 'teaching_exam_page', 'teaching_grade_page',
