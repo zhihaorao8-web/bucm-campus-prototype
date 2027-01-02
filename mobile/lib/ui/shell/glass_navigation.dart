@@ -113,6 +113,12 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
 
   late final FluidSpring _xSpring;
   final _liftSpring = FluidSpring(0, spring: AppLiquidGlass.dockLiftSpring);
+  final _shellScaleSpring = FluidSpring(
+    1,
+    spring: AppMotion.snappySpring,
+    positionTolerance: 2e-4,
+    velocityTolerance: 2e-3,
+  );
   late final Ticker _ticker;
   Duration _lastElapsed = Duration.zero;
   late final ProviderSubscription<AppearanceSettings> _appearanceSubscription;
@@ -120,12 +126,14 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   final _previewIndex = ValueNotifier<int?>(null);
   final _lensMotion = ValueNotifier<int>(0);
   final _liftMotion = ValueNotifier<int>(0);
+  final _shellScaleMotion = ValueNotifier<int>(0);
   late final _highlightMotion = Listenable.merge([
     _liftMotion,
     _pointerFractionX,
   ]);
 
   int? _activePointer;
+  int? _shellPointer;
   bool _pressing = false;
   bool _dragging = false;
   bool _tapBloomActive = false;
@@ -136,6 +144,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   DockTransitionProfile _activeProfile = AppLiquidGlass.dockAdjacentProfile;
   bool _suppressNextPress = false;
   bool _motionEnabled = false;
+  bool _shellPressEnabled = false;
   double _dragPosition = 0;
   double _trackWidth = 0;
   double _trackHeight = 0;
@@ -194,13 +203,17 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     _ticker.dispose();
     _lensMotion.dispose();
     _liftMotion.dispose();
+    _shellScaleMotion.dispose();
     _pointerFractionX.dispose();
     _previewIndex.dispose();
     super.dispose();
   }
 
   void _ensureTicking() {
-    if (_xSpring.active || _liftSpring.active || _tapBloomActive) {
+    if (_xSpring.active ||
+        _liftSpring.active ||
+        _shellScaleSpring.active ||
+        _tapBloomActive) {
       // Retargeting an active spring keeps its elapsed time and velocity.
       if (!_ticker.isActive) {
         _lastElapsed = Duration.zero;
@@ -220,8 +233,12 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     final changed = spring.snap(target);
     _ensureTicking();
     if (notify && changed) {
-      _lensMotion.value++;
-      if (identical(spring, _liftSpring)) _liftMotion.value++;
+      if (identical(spring, _shellScaleSpring)) {
+        _shellScaleMotion.value++;
+      } else {
+        _lensMotion.value++;
+        if (identical(spring, _liftSpring)) _liftMotion.value++;
+      }
     }
   }
 
@@ -235,9 +252,34 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     final started = spring.animateTo(target, description);
     _ensureTicking();
     if (notify && !started && spring.value != previous) {
-      _lensMotion.value++;
-      if (identical(spring, _liftSpring)) _liftMotion.value++;
+      if (identical(spring, _shellScaleSpring)) {
+        _shellScaleMotion.value++;
+      } else {
+        _lensMotion.value++;
+        if (identical(spring, _liftSpring)) _liftMotion.value++;
+      }
     }
+  }
+
+  void _pressShell(int pointer) {
+    if (!_shellPressEnabled || _shellPointer != null) return;
+    _shellPointer = pointer;
+    _springTo(
+      _shellScaleSpring,
+      AppLiquidGlass.dockPressScale,
+      AppLiquidGlass.dockPressDownSpring,
+    );
+  }
+
+  void _releaseShell([int? pointer]) {
+    if (_shellPointer == null) return;
+    if (pointer != null && pointer != _shellPointer) return;
+    _shellPointer = null;
+    if (!_shellPressEnabled) {
+      _snap(_shellScaleSpring, 1);
+      return;
+    }
+    _springTo(_shellScaleSpring, 1, AppMotion.snappySpring);
   }
 
   void _onTick(Duration elapsed) {
@@ -253,6 +295,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     }
     var xMoved = _xSpring.advance(dt);
     var liftMoved = _liftSpring.advance(dt);
+    final shellMoved = _shellScaleSpring.advance(dt);
     if (_tapBloomActive) {
       _tapBloomRemaining = math.max(0.0, _tapBloomRemaining - dt);
       if (_tapBloomRemaining <= 0 &&
@@ -269,12 +312,16 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
         1.0,
       );
     }
-    if (!_xSpring.active && !_liftSpring.active && !_tapBloomActive) {
+    if (!_xSpring.active &&
+        !_liftSpring.active &&
+        !_shellScaleSpring.active &&
+        !_tapBloomActive) {
       _ticker.stop();
       if (_reconcileSettledPosition()) xMoved = true;
     }
     if (xMoved || liftMoved) _lensMotion.value++;
     if (liftMoved) _liftMotion.value++;
+    if (shellMoved) _shellScaleMotion.value++;
   }
 
   void _syncFromState(AppearanceSettings settings, {bool notify = true}) {
@@ -282,6 +329,11 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
         widget.items ?? GlassNavigation.itemsFor(settings.pinnedDockFeature);
     final policy = AppVisualPolicy.of(context, settings);
     final glass = settings.floating && policy.liquidGlass;
+    _shellPressEnabled = settings.floating && !policy.reducedMotion;
+    if (!_shellPressEnabled) {
+      _shellPointer = null;
+      _snap(_shellScaleSpring, 1, notify: notify);
+    }
     _syncPosition(activeItems, glass && !policy.reducedMotion, notify: notify);
   }
 
@@ -383,6 +435,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
       // The horizontal recognizer can still win after the tab tap rejects.
       _pressing = false;
       _dragging = false;
+      _releaseShell(event.pointer);
       _clearTapBloom();
       _suppressNextPress = true;
       _updatePreview(null);
@@ -457,6 +510,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   void _onDragStart(DragStartDetails details) {
     if (!_interactive || !_pressing) return;
     _clearTapBloom();
+    _releaseShell();
     _dragging = true;
     _holdSnapped = true;
     _activeProfile = AppLiquidGlass.dockAdjacentProfile;
@@ -920,81 +974,106 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     return SafeArea(
       top: false,
       minimum: EdgeInsets.only(bottom: floating ? AppSpace.comfortable : 0),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          floating ? AppSpace.xl : 0,
-          floating ? AppSpace.md : 0,
-          floating ? AppSpace.xl : 0,
-          0,
-        ),
-        child: Center(
-          heightFactor: 1,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: floating ? 400 : double.infinity,
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: floating && !policy.reducedMotion
+            ? (event) => _pressShell(event.pointer)
+            : null,
+        onPointerUp: floating && !policy.reducedMotion
+            ? (event) => _releaseShell(event.pointer)
+            : null,
+        onPointerCancel: floating && !policy.reducedMotion
+            ? (event) => _releaseShell(event.pointer)
+            : null,
+        child: ValueListenableBuilder<int>(
+          valueListenable: _shellScaleMotion,
+          builder: (context, _, child) => Transform.scale(
+            key: const ValueKey('dock-shell-scale'),
+            scale: floating && !policy.reducedMotion
+                ? _shellScaleSpring.value
+                : 1.0,
+            child: child,
+          ),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              floating ? AppSpace.xl : 0,
+              floating ? AppSpace.md : 0,
+              floating ? AppSpace.xl : 0,
+              0,
             ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: corners,
-                boxShadow: [
-                  if (floating && !opaque) ...[
-                    if (!dark)
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: .06),
-                        blurRadius: 3,
-                        offset: const Offset(0, 1),
-                      ),
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: dark ? .32 : .10),
-                      blurRadius: 24,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ],
-              ),
-              child: Stack(
-                fit: StackFit.passthrough,
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(
-                    child: _dockShell(
-                      glass: glass,
-                      dark: dark,
-                      opaque: opaque,
-                      radius: radius,
-                    ),
+            child: Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: floating ? 400 : double.infinity,
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: corners,
+                    boxShadow: [
+                      if (floating && !opaque) ...[
+                        if (!dark)
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: .06),
+                            blurRadius: 3,
+                            offset: const Offset(0, 1),
+                          ),
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: dark ? .32 : .10,
+                          ),
+                          blurRadius: 24,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ],
                   ),
-                  if (liftedGlass)
-                    Positioned.fill(child: _pointerHighlight(corners)),
-                  SizedBox(
-                    height: height,
-                    child: Padding(
-                      padding: const EdgeInsets.all(
-                        AppLiquidGlass.dockInnerInset,
+                  child: Stack(
+                    fit: StackFit.passthrough,
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned.fill(
+                        child: _dockShell(
+                          glass: glass,
+                          dark: dark,
+                          opaque: opaque,
+                          radius: radius,
+                        ),
                       ),
-                      child: _track(
-                        count: count,
-                        glass: glass,
-                        dark: dark,
-                        policy: policy,
-                        colors: theme.colorScheme,
-                        tabs: TickerMode(
-                          enabled: !policy.reducedMotion,
-                          child: ValueListenableBuilder<int?>(
-                            valueListenable: _previewIndex,
-                            builder: (context, previewSelected, _) => _tabRow(
-                              activeItems,
-                              theme,
-                              safeSelected,
-                              liftedGlass: liftedGlass,
-                              previewSelected: previewSelected,
+                      if (liftedGlass)
+                        Positioned.fill(child: _pointerHighlight(corners)),
+                      SizedBox(
+                        height: height,
+                        child: Padding(
+                          padding: const EdgeInsets.all(
+                            AppLiquidGlass.dockInnerInset,
+                          ),
+                          child: _track(
+                            count: count,
+                            glass: glass,
+                            dark: dark,
+                            policy: policy,
+                            colors: theme.colorScheme,
+                            tabs: TickerMode(
+                              enabled: !policy.reducedMotion,
+                              child: ValueListenableBuilder<int?>(
+                                valueListenable: _previewIndex,
+                                builder: (context, previewSelected, _) =>
+                                    _tabRow(
+                                      activeItems,
+                                      theme,
+                                      safeSelected,
+                                      liftedGlass: liftedGlass,
+                                      previewSelected: previewSelected,
+                                    ),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),

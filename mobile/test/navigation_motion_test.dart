@@ -1978,6 +1978,52 @@ void main() {
   );
 
   testWidgets(
+    'floating dock body applies subtler press scale than buttons and stays static under reduced motion',
+    (tester) async {
+      for (final reduced in [false, true]) {
+        await _pumpStandaloneDock(
+          tester,
+          dark: false,
+          disableAnimations: reduced,
+        );
+        final shellScale = find.byKey(const ValueKey('dock-shell-scale'));
+        expect(
+          tester.widget<Transform>(shellScale).transform.storage[0],
+          closeTo(1.0, 1e-4),
+        );
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byKey(const ValueKey('tab-0'))),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        final pressedScale = tester
+            .widget<Transform>(shellScale)
+            .transform
+            .storage[0];
+        if (reduced) {
+          expect(pressedScale, closeTo(1.0, 1e-4));
+          expect(tester.binding.transientCallbackCount, 0);
+        } else {
+          // Clearly gentler than AppActionButton's 0.975 press scale.
+          expect(pressedScale, lessThan(0.999));
+          expect(pressedScale, greaterThan(0.985));
+        }
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<Transform>(shellScale).transform.storage[0],
+          closeTo(1.0, 1e-3),
+        );
+        expect(tester.binding.transientCallbackCount, 0);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+  );
+
+  testWidgets(
     'horizontal drag previews 3 slots, preserves semantics and commits exactly once',
     (tester) async {
       final harness = await _pumpStandaloneDock(tester, dark: false);

@@ -323,6 +323,14 @@ abstract final class AppLiquidGlass {
   static const dockTapBloomPeakThreshold = 0.86;
   static const dockHoldSwitchDelay = Duration(milliseconds: 45);
   static const dockVelocityStretchReference = 12.0;
+  /// Subtle press compression for the floating dock shell itself, intentionally
+  /// gentler than [AppPressableScale]'s default 0.975 button press.
+  static const dockPressScale = 0.992;
+  static const dockPressDownSpring = SpringDescription(
+    mass: 1,
+    stiffness: 900,
+    damping: 56.0,
+  );
   static const dockLiftedUnderThreshold = 0.35;
   static const dockLiftedActiveThreshold = 0.01;
 
