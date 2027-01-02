@@ -1863,6 +1863,45 @@ void main() {
   );
 
   testWidgets(
+    'quick tap blooms the lifted liquid glass lens after pointer up and settles cleanly',
+    (tester) async {
+      final harness = await _pumpStandaloneDock(tester, dark: false);
+      final liftedLens = find.byKey(const ValueKey('dock-lifted-lens'));
+      final restingLens = find.byKey(const ValueKey('dock-lens'));
+      final tab2Center = tester.getCenter(find.byKey(const ValueKey('tab-2')));
+
+      await tester.tap(find.byKey(const ValueKey('dock-tab-more')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(liftedLens, findsOneWidget);
+      final earlySurface = tester.widget<LiquidGlassSurface>(
+        find.descendant(
+          of: liftedLens,
+          matching: find.byType(LiquidGlassSurface),
+        ),
+      );
+      expect(earlySurface.zoom, greaterThan(1.0));
+      expect(earlySurface.refraction, greaterThan(0.0));
+      expect(earlySurface.rimShine, greaterThan(0.0));
+
+      // Lens remains visibly blooming past 180ms after a quick tap before melting down.
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(liftedLens, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(liftedLens, findsOneWidget);
+
+      await tester.pumpAndSettle();
+      expect(harness.selected, 2);
+      expect(harness.selectCalls, [2]);
+      expect(liftedLens, findsNothing);
+      expect(tester.getCenter(restingLens).dx, closeTo(tab2Center.dx, 1));
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'horizontal drag previews 3 slots, preserves semantics and commits exactly once',
     (tester) async {
       final harness = await _pumpStandaloneDock(tester, dark: false);

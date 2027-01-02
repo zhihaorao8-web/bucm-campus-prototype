@@ -1,8 +1,11 @@
 import 'package:campus_schedule/design/app_semantic_colors.dart';
 import 'package:campus_schedule/ui/common/app_anchored_menu.dart';
+import 'package:campus_schedule/ui/common/app_controls.dart';
+import 'package:campus_schedule/ui/common/app_icons.dart';
 import 'package:campus_schedule/ui/common/app_info_disclosure.dart';
 import 'package:campus_schedule/ui/common/app_inline_alert.dart';
 import 'package:campus_schedule/ui/common/app_key_value_row.dart';
+import 'package:campus_schedule/ui/common/app_motion_primitives.dart';
 import 'package:campus_schedule/ui/common/app_route_selector.dart';
 import 'package:campus_schedule/ui/common/app_sheet_header.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
@@ -286,6 +289,94 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(picked, isNull);
+    },
+  );
+
+  testWidgets(
+    'FluidSpringValue retargets smoothly and snaps immediately under reduced motion',
+    (tester) async {
+      for (final reduced in [false, true]) {
+        double latest = 0;
+        double target = 0;
+        late StateSetter setOuterState;
+        await tester.pumpWidget(
+          MediaQuery(
+            data: MediaQueryData(disableAnimations: reduced),
+            child: StatefulBuilder(
+              builder: (context, setState) {
+                setOuterState = setState;
+                return FluidSpringValue(
+                  target: target,
+                  builder: (context, value, _) {
+                    latest = value;
+                    return const SizedBox.shrink();
+                  },
+                );
+              },
+            ),
+          ),
+        );
+        expect(latest, 0);
+        expect(tester.binding.transientCallbackCount, 0);
+
+        setOuterState(() => target = 1.0);
+        await tester.pump();
+        if (reduced) {
+          expect(latest, 1.0);
+          expect(tester.binding.transientCallbackCount, 0);
+        } else {
+          await tester.pump(const Duration(milliseconds: 80));
+          expect(latest, greaterThan(0.1));
+          expect(latest, lessThan(1.05));
+          // Mid-flight retarget reverses smoothly and settles with zero tickers.
+          setOuterState(() => target = -1.0);
+          await tester.pumpAndSettle();
+          expect(latest, closeTo(-1.0, 1e-3));
+          expect(tester.binding.transientCallbackCount, 0);
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'AppActionButton press scale stays passive for enabled and disabled states',
+    (tester) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        _frame(
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppActionButton(
+                label: '查询',
+                icon: AppIcons.search,
+                prominent: true,
+                onPressed: () => taps++,
+              ),
+              const AppActionButton(
+                label: '禁用',
+                icon: AppIcons.search,
+                onPressed: null,
+              ),
+            ],
+          ),
+        ),
+      );
+      final enabledButton = find.widgetWithText(FilledButton, '查询');
+      final gesture = await tester.startGesture(
+        tester.getCenter(enabledButton),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+      expect(tester.binding.transientCallbackCount, 0);
+
+      await tester.tap(find.text('禁用'));
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+      expect(tester.binding.transientCallbackCount, 0);
     },
   );
 }

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/appearance_controller.dart';
 import '../../design/app_tokens.dart';
 import 'app_icons.dart';
+import 'app_motion_primitives.dart';
 import 'app_theme.dart';
 import 'visual_policy.dart';
 
@@ -113,11 +114,11 @@ class _AppAnchoredMenuRoute<T> extends PopupRoute<T> {
 
   @override
   Duration get transitionDuration =>
-      reducedMotion ? Duration.zero : AppMotion.contentEnter;
+      reducedMotion ? Duration.zero : AppMotion.popoverEnter;
 
   @override
   Duration get reverseTransitionDuration =>
-      reducedMotion ? Duration.zero : AppMotion.contentExit;
+      reducedMotion ? Duration.zero : AppMotion.popoverExit;
 
   @override
   Widget buildPage(
@@ -132,9 +133,11 @@ class _AppAnchoredMenuRoute<T> extends PopupRoute<T> {
       padding: viewPadding,
       anchorRect: anchorRect,
     );
-    final scaleAlignment = Alignment(
-      alignEnd ? 0.85 : -0.85,
-      openBelow ? -1.0 : 1.0,
+    final scaleAlignment = _anchoredScaleAlignment(
+      anchorRect: anchorRect,
+      viewport: media.size,
+      openBelow: openBelow,
+      alignEnd: alignEnd,
     );
 
     Widget menu = CustomSingleChildLayout(
@@ -155,23 +158,60 @@ class _AppAnchoredMenuRoute<T> extends PopupRoute<T> {
     );
 
     if (!reducedMotion) {
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: AppMotion.segmentCurve,
-        reverseCurve: Curves.easeIn,
-      );
-      menu = FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
-          alignment: scaleAlignment,
-          child: menu,
-        ),
+      menu = _buildAnchoredPopoverTransition(
+        animation: animation,
+        scaleAlignment: scaleAlignment,
+        openBelow: openBelow,
+        child: menu,
       );
     }
 
     return menu;
   }
+}
+
+Alignment _anchoredScaleAlignment({
+  required Rect anchorRect,
+  required Size viewport,
+  required bool openBelow,
+  required bool alignEnd,
+}) {
+  final horizontalFraction = viewport.width > 0
+      ? ((anchorRect.center.dx / viewport.width) * 2 - 1).clamp(-0.9, 0.9)
+      : (alignEnd ? 0.85 : -0.85);
+  return Alignment(horizontalFraction, openBelow ? -1.0 : 1.0);
+}
+
+Widget _buildAnchoredPopoverTransition({
+  required Animation<double> animation,
+  required Alignment scaleAlignment,
+  required bool openBelow,
+  required Widget child,
+}) {
+  final curved = CurvedAnimation(
+    parent: animation,
+    curve: AppMotion.fluidCurve,
+    reverseCurve: Curves.easeInCubic,
+  );
+  final fade = CurvedAnimation(
+    parent: animation,
+    curve: const Interval(0.0, 0.72, curve: Curves.easeOut),
+    reverseCurve: Curves.easeIn,
+  );
+  return FadeTransition(
+    opacity: fade,
+    child: SlideTransition(
+      position: Tween<Offset>(
+        begin: Offset(0, openBelow ? -0.035 : 0.035),
+        end: Offset.zero,
+      ).animate(curved),
+      child: ScaleTransition(
+        scale: Tween<double>(begin: 0.90, end: 1.0).animate(curved),
+        alignment: scaleAlignment,
+        child: child,
+      ),
+    ),
+  );
 }
 
 bool _shouldOpenBelow({
@@ -206,15 +246,36 @@ Future<void> showAppAnchoredInfo(
         ancestor: navigator.overlay?.context.findRenderObject(),
       ) &
       box.size;
+  final reducedMotion =
+      MediaQuery.disableAnimationsOf(context) ||
+      FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
   await showGeneralDialog<void>(
     context: context,
     useRootNavigator: false,
     barrierDismissible: true,
     barrierColor: _anchoredBarrierColor,
     barrierLabel: barrierLabel,
-    transitionDuration: MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : AppMotion.contentEnter,
+    transitionDuration: reducedMotion ? Duration.zero : AppMotion.popoverEnter,
+    transitionBuilder: (context, animation, _, child) {
+      if (reducedMotion) return child;
+      final media = MediaQuery.of(context);
+      final openBelow = _shouldOpenBelow(
+        viewportHeight: media.size.height,
+        padding: media.padding + media.viewInsets,
+        anchorRect: anchor,
+      );
+      return _buildAnchoredPopoverTransition(
+        animation: animation,
+        scaleAlignment: _anchoredScaleAlignment(
+          anchorRect: anchor,
+          viewport: media.size,
+          openBelow: openBelow,
+          alignEnd: false,
+        ),
+        openBelow: openBelow,
+        child: child,
+      );
+    },
     pageBuilder: (context, _, _) {
       final media = MediaQuery.of(context);
       return CustomSingleChildLayout(
@@ -476,9 +537,12 @@ class _AppAnchoredMenuBodyState<T>
                               selected: i == selectedIndex,
                               autofocus: i == autofocusIndex,
                               highContrast: highContrast,
-                              onTap: () => Navigator.of(
-                                context,
-                              ).pop(widget.options[i].value),
+                              onTap: () {
+                                AppHaptics.selection();
+                                Navigator.of(context).pop(
+                                  widget.options[i].value,
+                                );
+                              },
                             ),
                         ],
                       ),

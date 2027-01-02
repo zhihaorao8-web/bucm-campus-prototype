@@ -62,6 +62,11 @@ abstract final class AppMotion {
   static const contentExit = Duration(milliseconds: 120);
   static const routeEnter = Duration(milliseconds: 280);
   static const routeExit = Duration(milliseconds: 220);
+  static const sheetEnter = Duration(milliseconds: 320);
+  static const sheetExit = Duration(milliseconds: 240);
+  static const popoverEnter = Duration(milliseconds: 240);
+  static const popoverExit = Duration(milliseconds: 160);
+  static const pressDown = Duration(milliseconds: 90);
   static const ambient = Duration(seconds: 10);
   static const ambientBoost = Duration(milliseconds: 400);
   static const ambientBoostMultiplier = 1.9;
@@ -73,8 +78,40 @@ abstract final class AppMotion {
   static const title = Duration(milliseconds: 1350);
   static const wave = Duration(milliseconds: 2400);
   static const shimmer = Duration(milliseconds: 1600);
-  static const navigationCurve = Cubic(.23, 1, .32, 1);
-  static const segmentCurve = Curves.easeOutCubic;
+  static const navigationCurve = Cubic(.22, 1, .36, 1);
+  static const segmentCurve = Cubic(.22, 1, .36, 1);
+  static const fluidCurve = Cubic(.22, 1, .36, 1);
+
+  /// Critically damped smooth spring (~340ms, zero overshoot) for sheets and
+  /// structural transitions where fluid deceleration matters without bounce.
+  static const smoothSpring = SpringDescription(
+    mass: 1,
+    stiffness: 324,
+    damping: 36,
+  );
+
+  /// Expansive liquid-glass glide spring (~330ms, subtle organic settle) for
+  /// sliding lenses and glass capsules.
+  static const fluidSpring = SpringDescription(
+    mass: 1,
+    stiffness: 380,
+    damping: 33.2,
+  );
+
+  /// Crisp yet fluid spring (~260ms) for press release, popovers and tactile
+  /// micro-interactions.
+  static const snappySpring = SpringDescription(
+    mass: 1,
+    stiffness: 529,
+    damping: 40.5,
+  );
+
+  /// Direct-manipulation tracking spring (~110ms) for gesture-coupled dragging.
+  static const interactiveSpring = SpringDescription(
+    mass: 1,
+    stiffness: 1600,
+    damping: 76,
+  );
 }
 
 abstract final class AppHeader {
@@ -226,24 +263,31 @@ abstract final class AppLiquidGlass {
 
   static const dockSlideSpring = SpringDescription(
     mass: 1,
-    stiffness: 1024,
-    damping: 58.9,
+    stiffness: 420,
+    damping: 35.0,
+  );
+  static const dockTapSlideSpring = SpringDescription(
+    mass: 1,
+    stiffness: 1150,
+    damping: 58.0,
   );
   static const dockLiftSpring = SpringDescription(
     mass: 1,
-    stiffness: 676,
-    damping: 47.8,
+    stiffness: 250,
+    damping: 29.5,
   );
   static const dockDragSlideSpring = SpringDescription(
     mass: 1,
-    stiffness: 2500,
-    damping: 94.0,
+    stiffness: 1800,
+    damping: 80.0,
   );
   static const dockDragLiftSpring = SpringDescription(
     mass: 1,
-    stiffness: 576,
-    damping: 44.2,
+    stiffness: 520,
+    damping: 39.5,
   );
+  static const dockTapBloomHold = Duration(milliseconds: 150);
+  static const dockTapBloomPeakThreshold = 0.88;
   static const dockLiftedUnderThreshold = 0.35;
   static const dockLiftedActiveThreshold = 0.01;
 

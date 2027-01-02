@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/appearance_controller.dart';
 import '../../design/app_tokens.dart';
-import 'navigation_motion.dart';
 import 'visual_policy.dart';
 
 Future<T?> showQuietSheet<T>(
@@ -29,10 +28,10 @@ Future<T?> showQuietSheet<T>(
           FocusManager.instance.highlightMode == FocusHighlightMode.traditional
       ? AnimationStyle.noAnimation
       : const AnimationStyle(
-          duration: AppMotion.routeEnter,
-          reverseDuration: AppMotion.routeExit,
-          curve: navigationCurve,
-          reverseCurve: FlippedCurve(navigationCurve),
+          duration: AppMotion.sheetEnter,
+          reverseDuration: AppMotion.sheetExit,
+          curve: AppMotion.fluidCurve,
+          reverseCurve: FlippedCurve(AppMotion.fluidCurve),
         ),
   builder: (context) =>
       QuietSheet(header: headerBuilder?.call(context), child: builder(context)),

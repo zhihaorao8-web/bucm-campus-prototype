@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/appearance_controller.dart';
 import '../../design/app_tokens.dart';
 import 'app_icons.dart';
+import 'app_motion_primitives.dart';
 import 'liquid_glass_surface.dart';
 import 'visual_policy.dart';
 
@@ -103,8 +104,9 @@ class AppActionButton extends StatelessWidget {
       AppLayout.minTap,
     );
     final colors = Theme.of(context).colorScheme;
+    final Widget button;
     if (outlined || destructive) {
-      return OutlinedButton.icon(
+      button = OutlinedButton.icon(
         style: OutlinedButton.styleFrom(
           minimumSize: minimum,
           padding: padding,
@@ -120,9 +122,19 @@ class AppActionButton extends StatelessWidget {
         icon: AppIcon(icon, size: iconSize),
         label: Text(label),
       );
-    }
-    if (prominent) {
-      return FilledButton.icon(
+    } else if (prominent) {
+      button = FilledButton.icon(
+        style: FilledButton.styleFrom(
+          minimumSize: minimum,
+          padding: padding,
+          shape: shape,
+        ),
+        onPressed: onPressed,
+        icon: AppIcon(icon, size: iconSize),
+        label: Text(label),
+      );
+    } else {
+      button = FilledButton.tonalIcon(
         style: FilledButton.styleFrom(
           minimumSize: minimum,
           padding: padding,
@@ -133,15 +145,10 @@ class AppActionButton extends StatelessWidget {
         label: Text(label),
       );
     }
-    return FilledButton.tonalIcon(
-      style: FilledButton.styleFrom(
-        minimumSize: minimum,
-        padding: padding,
-        shape: shape,
-      ),
-      onPressed: onPressed,
-      icon: AppIcon(icon, size: iconSize),
-      label: Text(label),
+    return AppPressableScale(
+      enabled: onPressed != null,
+      haptic: prominent || destructive,
+      child: button,
     );
   }
 }
@@ -190,15 +197,17 @@ class AppSegmentIndicator extends StatelessWidget {
   Widget _buildSlide({required bool reducedMotion, required Widget child}) =>
       IgnorePointer(
         child: ExcludeSemantics(
-          child: AnimatedAlign(
-            alignment: Alignment(-1 + 2 * selected / (count - 1), 0),
-            duration: reducedMotion ? Duration.zero : AppMotion.segment,
-            curve: AppMotion.segmentCurve,
+          child: FluidSpringValue(
+            target: -1 + 2 * selected / (count - 1),
+            spring: AppMotion.fluidSpring,
+            reducedMotion: reducedMotion,
             child: FractionallySizedBox(
               widthFactor: 1 / count,
               heightFactor: 1,
               child: child,
             ),
+            builder: (context, alignmentX, pill) =>
+                Align(alignment: Alignment(alignmentX, 0), child: pill),
           ),
         ),
       );

@@ -7,6 +7,7 @@ import '../../application/appearance_controller.dart';
 import '../../design/app_tokens.dart';
 import 'acrylic_surface.dart';
 import 'app_controls.dart';
+import 'app_motion_primitives.dart';
 import 'visual_policy.dart';
 
 /// Frosted-acrylic segmented control for switching between classroom and library
@@ -95,7 +96,10 @@ class AppSectionSwitch extends ConsumerWidget {
                             borderRadius: BorderRadius.circular(
                               AppRadius.inset,
                             ),
-                            onTap: () => onSelected(i),
+                            onTap: () {
+                              if (i != selected) AppHaptics.selection();
+                              onSelected(i);
+                            },
                             child: Center(
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(

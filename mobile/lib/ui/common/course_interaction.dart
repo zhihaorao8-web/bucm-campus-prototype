@@ -1,10 +1,13 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide SpringDescription;
+import 'package:flutter/physics.dart' show SpringDescription;
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../../design/app_tokens.dart';
+import 'app_motion_primitives.dart';
 import 'visual_policy.dart';
 
 /// One accessible press primitive, including keyboard and cancellation. Idle
@@ -28,16 +31,48 @@ class CoursePressable extends StatefulWidget {
 
 class _CoursePressableState extends State<CoursePressable>
     with SingleTickerProviderStateMixin {
+  static const _pressDownSpring = SpringDescription(
+    mass: 1,
+    stiffness: 1100,
+    damping: 62,
+  );
+
   int? _pointer;
   Offset _origin = Offset.zero;
   bool _hovered = false;
   bool _focused = false;
-  AnimationController? _controller;
+  FluidSpring? _spring;
+  Ticker? _ticker;
+  Duration _lastElapsed = Duration.zero;
+  ValueNotifier<int>? _tick;
 
   @override
   void dispose() {
-    _controller?.dispose();
+    _ticker?.dispose();
+    _tick?.dispose();
     super.dispose();
+  }
+
+  void _ensureTicking() {
+    final ticker = _ticker ??= createTicker(_onTick);
+    if (!ticker.isActive) {
+      _lastElapsed = Duration.zero;
+      ticker.start();
+    }
+  }
+
+  void _stopTicker() {
+    if (_ticker?.isActive == true) _ticker!.stop();
+  }
+
+  void _onTick(Duration elapsed) {
+    final spring = _spring;
+    if (spring == null) return;
+    final dt = ((elapsed - _lastElapsed).inMicroseconds / 1e6).clamp(0.0, 0.1);
+    _lastElapsed = elapsed;
+    final moved = spring.advance(dt);
+    if (!spring.active) _stopTicker();
+    if (moved) _tick?.value++;
   }
 
   void _press(PointerDownEvent event) {
@@ -45,21 +80,31 @@ class _CoursePressableState extends State<CoursePressable>
     _pointer = event.pointer;
     _origin = event.position;
     if (MediaQuery.disableAnimationsOf(context)) return;
-    if (_controller == null) {
+    if (_spring == null) {
       setState(() {
-        _controller = AnimationController(
-          vsync: this,
-          duration: const Duration(milliseconds: 90),
-          reverseDuration: const Duration(milliseconds: 140),
+        _spring = FluidSpring(
+          0,
+          spring: _pressDownSpring,
+          positionTolerance: 2e-4,
+          velocityTolerance: 2e-3,
         );
+        _tick = ValueNotifier<int>(0);
       });
     }
-    _controller!.forward();
+    if (_spring!.animateTo(1, _pressDownSpring)) _ensureTicking();
   }
 
   void _release() {
     _pointer = null;
-    _controller?.reverse();
+    final spring = _spring;
+    if (spring == null) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      spring.snap(0);
+      _stopTicker();
+      _tick?.value++;
+      return;
+    }
+    if (spring.animateTo(0, AppMotion.snappySpring)) _ensureTicking();
   }
 
   void _endPointer(PointerEvent event) {
@@ -68,7 +113,8 @@ class _CoursePressableState extends State<CoursePressable>
 
   @override
   Widget build(BuildContext context) {
-    final controller = _controller;
+    final spring = _spring;
+    final tick = _tick;
     final highlight = (_hovered ? .06 : 0.0) + (_focused ? .08 : 0.0);
 
     Widget feedback(Widget child, double scale, double alpha) {
@@ -99,14 +145,16 @@ class _CoursePressableState extends State<CoursePressable>
     }
 
     Widget content = widget.child;
-    if (controller != null && !MediaQuery.disableAnimationsOf(context)) {
-      content = AnimatedBuilder(
-        animation: controller,
+    if (spring != null &&
+        tick != null &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      content = ValueListenableBuilder<int>(
+        valueListenable: tick,
         child: widget.child,
-        builder: (context, child) {
-          final t = Curves.easeOutCubic.transform(controller.value);
-          final scale = ui.lerpDouble(1.0, widget.dense ? .99 : .98, t)!;
-          return feedback(child!, scale, highlight + .10 * controller.value);
+        builder: (context, _, child) {
+          final progress = spring.value.clamp(0.0, 1.0);
+          final scale = ui.lerpDouble(1.0, widget.dense ? .99 : .98, progress)!;
+          return feedback(child!, scale, highlight + .10 * progress);
         },
       );
     } else if (highlight > 0) {

@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/appearance_controller.dart';
 import '../../design/app_tokens.dart';
 import '../common/app_icons.dart';
+import '../common/app_motion_primitives.dart';
 import '../common/liquid_glass_surface.dart';
 import '../common/visual_policy.dart';
 
@@ -96,78 +97,6 @@ class GlassNavigation extends ConsumerStatefulWidget {
   ConsumerState<GlassNavigation> createState() => _GlassNavigationState();
 }
 
-class _DockSpring {
-  _DockSpring(this.value) : target = value;
-
-  double value;
-  double target;
-  double velocity = 0;
-  SpringDescription spring = AppLiquidGlass.dockSlideSpring;
-  bool active = false;
-
-  bool get _nearTarget =>
-      (value - target).abs() < 1e-4 && velocity.abs() < 1e-3;
-
-  bool snap(double next) {
-    final changed = value != next || target != next || velocity != 0 || active;
-    value = next;
-    target = next;
-    velocity = 0;
-    active = false;
-    return changed;
-  }
-
-  bool animateTo(double nextTarget, SpringDescription nextSpring) {
-    target = nextTarget;
-    spring = nextSpring;
-    if (_nearTarget) {
-      snap(target);
-      return false;
-    }
-    active = true;
-    return true;
-  }
-
-  bool advance(double dt) {
-    if (!active || dt <= 0) return false;
-    final previous = value;
-    final k = spring.stiffness / spring.mass;
-    final c = spring.damping / spring.mass;
-    final half = c / 2;
-    final discriminant = half * half - k;
-    final x = value - target;
-    final v = velocity.clamp(-40.0, 40.0);
-
-    if (discriminant.abs() < 1e-4) {
-      final decay = math.exp(-half * dt);
-      final b = v + half * x;
-      value = target + decay * (x + b * dt);
-      velocity = decay * (v - half * b * dt);
-    } else if (discriminant > 0) {
-      final root = math.sqrt(discriminant);
-      final r1 = -half + root;
-      final r2 = -half - root;
-      final a = (v - r2 * x) / (r1 - r2);
-      final b = x - a;
-      final e1 = math.exp(r1 * dt);
-      final e2 = math.exp(r2 * dt);
-      value = target + a * e1 + b * e2;
-      velocity = a * r1 * e1 + b * r2 * e2;
-    } else {
-      final omega = math.sqrt(-discriminant);
-      final decay = math.exp(-half * dt);
-      final cos = math.cos(omega * dt);
-      final sin = math.sin(omega * dt);
-      value = target + decay * (x * cos + ((v + half * x) / omega) * sin);
-      velocity = decay * (v * cos - ((half * v + k * x) / omega) * sin);
-    }
-
-    velocity = velocity.clamp(-40.0, 40.0);
-    if (_nearTarget) snap(target);
-    return value != previous || !active;
-  }
-}
-
 class _GlassNavigationState extends ConsumerState<GlassNavigation>
     with SingleTickerProviderStateMixin {
   static final _dockBlurFilter = ui.ImageFilter.blur(
@@ -178,9 +107,10 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   static const _lensBorderRadius = BorderRadius.all(
     Radius.circular(AppLiquidGlass.dockLensRadius),
   );
+  static const _heldReleaseBloomSeconds = 0.06;
 
-  late final _DockSpring _xSpring;
-  final _liftSpring = _DockSpring(0);
+  late final FluidSpring _xSpring;
+  final _liftSpring = FluidSpring(0, spring: AppLiquidGlass.dockLiftSpring);
   late final Ticker _ticker;
   Duration _lastElapsed = Duration.zero;
   late final ProviderSubscription<AppearanceSettings> _appearanceSubscription;
@@ -196,6 +126,8 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   int? _activePointer;
   bool _pressing = false;
   bool _dragging = false;
+  bool _tapBloomActive = false;
+  double _tapBloomRemaining = 0;
   bool _suppressNextPress = false;
   bool _motionEnabled = false;
   double _dragPosition = 0;
@@ -208,7 +140,8 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   bool get _interactive => _motionEnabled && _trackWidth > 0;
   double get _clampedLift => _liftSpring.value.clamp(0.0, 1.0);
   bool get _lifted => _clampedLift > AppLiquidGlass.dockLiftedActiveThreshold;
-  bool get _manipulating => _pressing || _dragging || _lifted;
+  bool get _manipulating =>
+      _pressing || _dragging || _lifted || _tapBloomActive;
 
   double _currentFor(int count) =>
       (widget.position ?? widget.selected.toDouble()).clamp(
@@ -223,7 +156,10 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     _items =
         widget.items ?? GlassNavigation.itemsFor(settings.pinnedDockFeature);
     _externalCurrent = _currentFor(_count);
-    _xSpring = _DockSpring(_externalCurrent);
+    _xSpring = FluidSpring(
+      _externalCurrent,
+      spring: AppLiquidGlass.dockSlideSpring,
+    );
     _ticker = createTicker(_onTick);
     _appearanceSubscription = ref.listenManual<AppearanceSettings>(
       currentAppearanceProvider,
@@ -258,7 +194,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   }
 
   void _ensureTicking() {
-    if (_xSpring.active || _liftSpring.active) {
+    if (_xSpring.active || _liftSpring.active || _tapBloomActive) {
       // Retargeting an active spring keeps its elapsed time and velocity.
       if (!_ticker.isActive) {
         _lastElapsed = Duration.zero;
@@ -269,7 +205,12 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     }
   }
 
-  void _snap(_DockSpring spring, double target, {bool notify = true}) {
+  void _clearTapBloom() {
+    _tapBloomActive = false;
+    _tapBloomRemaining = 0;
+  }
+
+  void _snap(FluidSpring spring, double target, {bool notify = true}) {
     final changed = spring.snap(target);
     _ensureTicking();
     if (notify && changed) {
@@ -279,7 +220,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   }
 
   void _springTo(
-    _DockSpring spring,
+    FluidSpring spring,
     double target,
     SpringDescription description, {
     bool notify = true,
@@ -297,8 +238,18 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     final dt = ((elapsed - _lastElapsed).inMicroseconds / 1e6).clamp(0.0, 0.1);
     _lastElapsed = elapsed;
     var xMoved = _xSpring.advance(dt);
-    final liftMoved = _liftSpring.advance(dt);
-    if (!_xSpring.active && !_liftSpring.active) {
+    var liftMoved = _liftSpring.advance(dt);
+    if (_tapBloomActive) {
+      _tapBloomRemaining = math.max(0.0, _tapBloomRemaining - dt);
+      if (_tapBloomRemaining <= 0 &&
+          (_liftSpring.value >= AppLiquidGlass.dockTapBloomPeakThreshold ||
+              !_liftSpring.active)) {
+        _clearTapBloom();
+        _liftSpring.animateTo(0, AppLiquidGlass.dockLiftSpring);
+        liftMoved = true;
+      }
+    }
+    if (!_xSpring.active && !_liftSpring.active && !_tapBloomActive) {
       _ticker.stop();
       if (_reconcileSettledPosition()) xMoved = true;
     }
@@ -328,12 +279,13 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     _items = items;
     if (itemsChanged || !motionEnabled) {
       _clearPointer();
+      _clearTapBloom();
       _suppressNextPress = false;
       _snap(_liftSpring, 0, notify: notify);
       _snap(_xSpring, current, notify: notify);
       return;
     }
-    if (_pressing || _dragging) return;
+    if (_pressing || _dragging || _tapBloomActive) return;
     if (widget.position != null && !_lifted) {
       _snap(_xSpring, current, notify: notify);
     } else if (widget.position == null && selectionMoved) {
@@ -350,6 +302,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     if (_liftSpring.value == 0 &&
         !_liftSpring.active &&
         !_xSpring.active &&
+        !_tapBloomActive &&
         !_pressing &&
         !_dragging &&
         (_xSpring.value - _externalCurrent).abs() > 1e-3) {
@@ -366,8 +319,11 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     _updatePreview(null);
   }
 
-  void _updatePreview(int? next) {
-    if (_previewIndex.value != next) _previewIndex.value = next;
+  void _updatePreview(int? next, {bool haptic = false}) {
+    if (_previewIndex.value != next) {
+      _previewIndex.value = next;
+      if (haptic && next != null) AppHaptics.selection();
+    }
   }
 
   void _trackPointer(double dx) {
@@ -379,6 +335,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     if (widget.position != null && !_manipulating) {
       _snap(_xSpring, _externalCurrent);
     }
+    _clearTapBloom();
     _activePointer = event.pointer;
     _pressing = true;
     _suppressNextPress = false;
@@ -389,7 +346,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
         .clamp(0, _count - 1)
         .toDouble();
     _updatePreview(_dragPosition.round().clamp(0, _count - 1));
-    _springTo(_xSpring, _dragPosition, AppLiquidGlass.dockDragSlideSpring);
+    _springTo(_xSpring, _dragPosition, AppLiquidGlass.dockTapSlideSpring);
     _springTo(_liftSpring, 1, AppLiquidGlass.dockDragLiftSpring);
   }
 
@@ -400,6 +357,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
       // The horizontal recognizer can still win after the tab tap rejects.
       _pressing = false;
       _dragging = false;
+      _clearTapBloom();
       _suppressNextPress = true;
       _updatePreview(null);
       _settle(_externalCurrent);
@@ -418,12 +376,8 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     _updatePreview(null);
     if (_dragging) return;
     if (_suppressNextPress) {
+      _clearTapBloom();
       _endPressSuppression();
-      return;
-    }
-    if (!_lifted) {
-      _snap(_liftSpring, 0);
-      _snap(_xSpring, _externalCurrent);
       return;
     }
     final dx = event.localPosition.dx;
@@ -434,6 +388,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
         dx <= _trackWidth &&
         _withinTrackHeight(dy);
     if (!inTrack) {
+      _clearTapBloom();
       _settle(_externalCurrent);
       return;
     }
@@ -441,7 +396,17 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
         .floor()
         .clamp(0, _count - 1)
         .toDouble();
-    _settle(_dragPosition);
+    // Allow quick taps to finish blooming into the lifted liquid glass lens
+    // before gliding gently back into the resting pill.
+    AppHaptics.selection();
+    _tapBloomActive = true;
+    _tapBloomRemaining =
+        _liftSpring.value >= AppLiquidGlass.dockTapBloomPeakThreshold
+        ? _heldReleaseBloomSeconds
+        : AppLiquidGlass.dockTapBloomHold.inMicroseconds / 1e6;
+    _springTo(_xSpring, _dragPosition, AppLiquidGlass.dockSlideSpring);
+    _springTo(_liftSpring, 1, AppLiquidGlass.dockDragLiftSpring);
+    _ensureTicking();
   }
 
   void _onPointerCancel(PointerCancelEvent event) {
@@ -452,12 +417,13 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     _trackPointer(dx);
     final slotWidth = _trackWidth / _count;
     _dragPosition = (dx / slotWidth - .5).clamp(0.0, (_count - 1).toDouble());
-    _updatePreview(_dragPosition.round().clamp(0, _count - 1));
+    _updatePreview(_dragPosition.round().clamp(0, _count - 1), haptic: true);
     _springTo(_xSpring, _dragPosition, AppLiquidGlass.dockDragSlideSpring);
   }
 
   void _onDragStart(DragStartDetails details) {
     if (!_interactive || !_pressing) return;
+    _clearTapBloom();
     _dragging = true;
     _suppressNextPress = true;
     _scrubTo(details.localPosition.dx);
@@ -472,6 +438,8 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     if (!_interactive || !_dragging) return;
     final target = _dragPosition.round().clamp(0, _count - 1);
     _clearPointer();
+    _clearTapBloom();
+    AppHaptics.light();
     _settle(target.toDouble());
     widget.onSelect(target);
     _endPressSuppression();
@@ -483,11 +451,13 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
 
   void _cancelInteraction() {
     _clearPointer();
+    _clearTapBloom();
     _settle(_externalCurrent);
     _endPressSuppression();
   }
 
   void _settle(double position) {
+    _clearTapBloom();
     _springTo(_xSpring, position, AppLiquidGlass.dockSlideSpring);
     _springTo(_liftSpring, 0, AppLiquidGlass.dockLiftSpring);
   }
