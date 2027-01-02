@@ -160,7 +160,7 @@ void main() {
   });
 
   testWidgets(
-    'search filters names only within the semester selected in the timetable',
+    'search filters names only within the semester selected on Today',
     (tester) async {
       final courses = [
         sample(id: 'current', name: '示例结构课', weeks: '1'),
@@ -174,13 +174,22 @@ void main() {
           weeks: '1',
         ),
       ];
-      await _openTimetable(tester, ScheduleData(courses: courses));
-      final termSelector = find.byType(DropdownButton<String>);
-      await tester.tap(termSelector);
+      await tester.pumpWidget(
+        app(
+          MemoryRepository(ScheduleData(courses: courses)),
+          reduceMotion: true,
+        ),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('2025-2026-1 学期').last);
+      await tester.tap(find.byKey(const ValueKey('today-select-term')));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('2025-2026-1 学期').hitTestable());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tab-1')));
+      await tester.pumpAndSettle();
+      expect(find.byType(DropdownButton<String>), findsNothing);
       await _openSearch(tester);
+      expect(find.text('2025-2026-1 学期'), findsOneWidget);
 
       for (final query in ['专用教师关键词', '专用教室关键词']) {
         await _search(tester, query);
@@ -198,10 +207,9 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(_searchInput, findsNothing);
-      expect(
-        tester.widget<DropdownButton<String>>(termSelector).value,
-        '2025-2026-1',
-      );
+      expect(find.byType(DropdownButton<String>), findsNothing);
+      await _openSearch(tester);
+      expect(find.text('2025-2026-1 学期'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },
@@ -282,9 +290,8 @@ void main() {
       dark: true,
       scale: 2,
     );
-    final term = tester.getRect(find.byType(DropdownButton<String>));
-    final mode = tester.getRect(find.byType(ScheduleModeSwitch));
-    expect(mode.top, greaterThanOrEqualTo(term.bottom));
+    expect(find.byType(DropdownButton<String>), findsNothing);
+    expect(find.byType(ScheduleModeSwitch), findsOneWidget);
     await _openSearch(tester);
     await _search(tester, '结构');
     tester.view.viewInsets = const FakeViewPadding(bottom: 244);

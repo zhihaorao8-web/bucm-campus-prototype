@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../common/app_controls.dart';
 import '../../design/app_tokens.dart';
 import 'package:flutter/material.dart';
@@ -145,7 +147,7 @@ class _WeekNavigationState extends State<WeekNavigation> {
       fontWeight: FontWeight.w700,
     );
     final rangeStyle = Theme.of(context).textTheme.bodySmall!.copyWith(
-      fontSize: AppType.secondary,
+      fontSize: AppType.smallLabel,
       color: colors.onSurfaceVariant,
       fontFeatures: tabularTime,
     );
@@ -164,15 +166,47 @@ class _WeekNavigationState extends State<WeekNavigation> {
       child: Text(
         '第 ${widget.week} 周',
         key: ValueKey(widget.week),
+        maxLines: 1,
         style: titleStyle,
       ),
     );
-    final dates = Text(
-      widget.range,
-      style: rangeStyle,
-      textAlign: TextAlign.center,
+    // Use the same box for every week so even a scaled-down caption has
+    // constant height. Digits use tabular figures and weeks run from 1 to 30.
+    final captionWidth = math.max(
+      AppHeaderLayout.measureText(context, '第 28 周', titleStyle).width,
+      AppHeaderLayout.measureText(context, '12/28–01/03', rangeStyle).width,
     );
-    final navigation = GestureDetector(
+    final caption = FittedBox(
+      fit: BoxFit.scaleDown,
+      child: SizedBox(
+        width: captionWidth,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            label,
+            Text(widget.range, style: rangeStyle, maxLines: 1),
+          ],
+        ),
+      ),
+    );
+    final buttonStyle = Theme.of(context).textTheme.labelLarge!;
+    final currentWidth = math.max(
+      AppLayout.minTap,
+      AppHeaderLayout.measureText(context, '本周', buttonStyle).width +
+          2 * AppSpace.sm,
+    );
+    final current = TextButton(
+      style: TextButton.styleFrom(
+        textStyle: buttonStyle,
+        foregroundColor: colors.onPrimaryContainer,
+        backgroundColor: colors.primaryContainer,
+        minimumSize: const Size.square(AppLayout.minTap),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+      ),
+      onPressed: widget.onCurrent,
+      child: const Text('本周'),
+    );
+    Widget navigation({required bool inline}) => GestureDetector(
       key: const ValueKey('week-navigation'),
       behavior: HitTestBehavior.opaque,
       onHorizontalDragStart: (_) => drag = 0,
@@ -191,24 +225,9 @@ class _WeekNavigationState extends State<WeekNavigation> {
             onPressed: widget.onPrevious,
             icon: const AppIcon(AppIcons.chevronLeft),
           ),
-          Expanded(
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: AppSpace.sm,
-              children: [label, dates],
-            ),
-          ),
-          if (!widget.isCurrent)
-            TextButton(
-              style: TextButton.styleFrom(
-                backgroundColor: colors.primaryContainer,
-                minimumSize: const Size.square(AppLayout.minTap),
-                padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
-              ),
-              onPressed: widget.onCurrent,
-              child: const Text('本周'),
-            ),
+          Expanded(child: caption),
+          if (inline && !widget.isCurrent)
+            SizedBox(width: currentWidth, child: current),
           IconButton(
             tooltip: '下一周',
             onPressed: widget.onNext,
@@ -219,20 +238,21 @@ class _WeekNavigationState extends State<WeekNavigation> {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
-        final rangeWidth = AppHeaderLayout.measureText(
-          context,
-          widget.range,
-          rangeStyle,
-        ).width;
-        final controlsWidth = (widget.isCurrent ? 2 : 3) * AppLayout.minTap;
-        if (constraints.maxWidth <
-            controlsWidth +
-                rangeWidth +
-                AppSpace.xs +
-                ScheduleModeSwitch.width) {
+        // Reserve the return action even on the current week.
+        const actionsWidth =
+            2 * AppLayout.minTap + AppSpace.xs + ScheduleModeSwitch.width;
+        if (constraints.maxWidth < actionsWidth + currentWidth + captionWidth) {
           return Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [navigation, modeSwitch],
+            children: [
+              navigation(inline: false),
+              Row(
+                children: [
+                  if (!widget.isCurrent) current,
+                  const Spacer(),
+                  modeSwitch,
+                ],
+              ),
+            ],
           );
         }
         return ConstrainedBox(
@@ -241,7 +261,7 @@ class _WeekNavigationState extends State<WeekNavigation> {
           ),
           child: Row(
             children: [
-              Expanded(child: navigation),
+              Expanded(child: navigation(inline: true)),
               const SizedBox(width: AppSpace.xs),
               modeSwitch,
             ],
