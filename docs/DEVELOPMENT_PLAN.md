@@ -2,6 +2,10 @@
 
 更新：2027-01-02。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
+## 0.7 发布
+
+用户已授权发布 0.7。基于 `main@4fe9ff7` 冻结候选，执行候选 CI、双包及升级核验，按[发布流程](VERSIONING.md#发布前检查)核对 GitHub、CNB 和两条更新清单。见[验证记录](STATUS.md#07-发布验证)。
+
 ## 课表换周与学期入口
 
 基于 `0c795c6` 已修复换周引起的日期折行与布局跳动，移除课表顶栏和正文的学期选择。保留今日选学期和学期内找课。[合成验证](STATUS.md#课表换周与学期入口)通过。用户已审核通过并授权通过 [PR #59](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/59) 合入 `main`，不涉及发布。
