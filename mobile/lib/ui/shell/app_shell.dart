@@ -1241,6 +1241,13 @@ class _AppShellState extends ConsumerState<AppShell>
       });
       navigation.jumpToPage(index);
     } else {
+      final currentPage = navigation.position.hasContentDimensions
+          ? (navigation.page ?? _currentIndex.toDouble())
+          : _currentIndex.toDouble();
+      final span = (index - currentPage).abs().round();
+      final pageDuration = AppLiquidGlass.dockProfileForDistance(
+        span,
+      ).pageDuration;
       setState(() {
         _remapping = false;
         _scrubbing = false;
@@ -1251,7 +1258,7 @@ class _AppShellState extends ConsumerState<AppShell>
         navigation
             .animateToPage(
               index,
-              duration: navigationDuration,
+              duration: pageDuration,
               curve: navigationCurve,
             )
             .whenComplete(() {

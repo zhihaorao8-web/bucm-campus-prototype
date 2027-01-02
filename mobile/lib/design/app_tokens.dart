@@ -210,6 +210,39 @@ abstract final class AppSurface {
   ];
 }
 
+/// Distance-adaptive motion & optical profile for the floating liquid-glass
+/// dock (`span = 0, 1, 2, >=3` slots).
+@immutable
+class DockTransitionProfile {
+  const DockTransitionProfile({
+    required this.slideSpring,
+    required this.liftUpSpring,
+    required this.liftDownSpring,
+    required this.pageDuration,
+    required this.bloomHold,
+    required this.liftTarget,
+    required this.peakThreshold,
+    required this.extraGrowX,
+    required this.velocityStretchMaxX,
+    required this.velocitySquashMaxY,
+    required this.opticalBoost,
+    required this.strongHaptic,
+  });
+
+  final SpringDescription slideSpring;
+  final SpringDescription liftUpSpring;
+  final SpringDescription liftDownSpring;
+  final Duration pageDuration;
+  final Duration bloomHold;
+  final double liftTarget;
+  final double peakThreshold;
+  final double extraGrowX;
+  final double velocityStretchMaxX;
+  final double velocitySquashMaxY;
+  final double opticalBoost;
+  final bool strongHaptic;
+}
+
 /// Static edge optics shared by the liquid glass consumers.
 abstract final class AppLiquidGlass {
   static const dockInnerInset = 6.0;
@@ -263,8 +296,8 @@ abstract final class AppLiquidGlass {
 
   static const dockSlideSpring = SpringDescription(
     mass: 1,
-    stiffness: 420,
-    damping: 35.0,
+    stiffness: 460,
+    damping: 36.5,
   );
   static const dockTapSlideSpring = SpringDescription(
     mass: 1,
@@ -273,8 +306,8 @@ abstract final class AppLiquidGlass {
   );
   static const dockLiftSpring = SpringDescription(
     mass: 1,
-    stiffness: 250,
-    damping: 29.5,
+    stiffness: 260,
+    damping: 30.0,
   );
   static const dockDragSlideSpring = SpringDescription(
     mass: 1,
@@ -286,10 +319,86 @@ abstract final class AppLiquidGlass {
     stiffness: 520,
     damping: 39.5,
   );
-  static const dockTapBloomHold = Duration(milliseconds: 150);
-  static const dockTapBloomPeakThreshold = 0.88;
+  static const dockTapBloomHold = Duration(milliseconds: 140);
+  static const dockTapBloomPeakThreshold = 0.86;
+  static const dockHoldSwitchDelay = Duration(milliseconds: 45);
+  static const dockVelocityStretchReference = 12.0;
   static const dockLiftedUnderThreshold = 0.35;
   static const dockLiftedActiveThreshold = 0.01;
+
+  /// Tier 0: re-tapping the active tab — brief, subtle droplet breath in place.
+  static const dockSameTabProfile = DockTransitionProfile(
+    slideSpring: SpringDescription(mass: 1, stiffness: 520, damping: 40.0),
+    liftUpSpring: SpringDescription(mass: 1, stiffness: 560, damping: 42.0),
+    liftDownSpring: SpringDescription(mass: 1, stiffness: 360, damping: 35.0),
+    pageDuration: AppMotion.navigation,
+    bloomHold: Duration(milliseconds: 90),
+    liftTarget: 0.72,
+    peakThreshold: 0.62,
+    extraGrowX: 0.0,
+    velocityStretchMaxX: 0.0,
+    velocitySquashMaxY: 0.0,
+    opticalBoost: 0.0,
+    strongHaptic: false,
+  );
+
+  /// Tier 1: adjacent tab switch (1 slot) — crisp yet fluid glass glide.
+  static const dockAdjacentProfile = DockTransitionProfile(
+    slideSpring: dockSlideSpring,
+    liftUpSpring: dockDragLiftSpring,
+    liftDownSpring: dockLiftSpring,
+    pageDuration: Duration(milliseconds: 260),
+    bloomHold: dockTapBloomHold,
+    liftTarget: 1.0,
+    peakThreshold: dockTapBloomPeakThreshold,
+    extraGrowX: 0.0,
+    velocityStretchMaxX: 7.0,
+    velocitySquashMaxY: 1.5,
+    opticalBoost: 0.0,
+    strongHaptic: false,
+  );
+
+  /// Tier 2: skipping one middle tab (2 slots) — fuller droplet leap with
+  /// velocity elongation and enhanced refraction as it passes the middle icon.
+  static const dockLeapProfile = DockTransitionProfile(
+    slideSpring: SpringDescription(mass: 1, stiffness: 330, damping: 30.0),
+    liftUpSpring: SpringDescription(mass: 1, stiffness: 560, damping: 39.0),
+    liftDownSpring: SpringDescription(mass: 1, stiffness: 220, damping: 27.5),
+    pageDuration: Duration(milliseconds: 320),
+    bloomHold: Duration(milliseconds: 205),
+    liftTarget: 1.0,
+    peakThreshold: 0.90,
+    extraGrowX: 6.0,
+    velocityStretchMaxX: 15.0,
+    velocitySquashMaxY: 2.6,
+    opticalBoost: 0.18,
+    strongHaptic: true,
+  );
+
+  /// Tier 3: crossing the full 4-slot dock (3+ slots) — most expansive glide
+  /// while keeping total settle snappy and immediately interruptible.
+  static const dockCrossBarProfile = DockTransitionProfile(
+    slideSpring: SpringDescription(mass: 1, stiffness: 280, damping: 27.4),
+    liftUpSpring: SpringDescription(mass: 1, stiffness: 580, damping: 39.0),
+    liftDownSpring: SpringDescription(mass: 1, stiffness: 205, damping: 26.5),
+    pageDuration: Duration(milliseconds: 360),
+    bloomHold: Duration(milliseconds: 255),
+    liftTarget: 1.0,
+    peakThreshold: 0.92,
+    extraGrowX: 10.0,
+    velocityStretchMaxX: 20.0,
+    velocitySquashMaxY: 3.2,
+    opticalBoost: 0.26,
+    strongHaptic: true,
+  );
+
+  static DockTransitionProfile dockProfileForDistance(int slotSpan) =>
+      switch (slotSpan.abs()) {
+        0 => dockSameTabProfile,
+        1 => dockAdjacentProfile,
+        2 => dockLeapProfile,
+        _ => dockCrossBarProfile,
+      };
 
   static double liftedLensRimShine(bool dark) => dark ? .72 : .90;
 

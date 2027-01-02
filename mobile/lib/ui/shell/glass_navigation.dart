@@ -108,6 +108,8 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     Radius.circular(AppLiquidGlass.dockLensRadius),
   );
   static const _heldReleaseBloomSeconds = 0.06;
+  static final _holdSwitchSeconds =
+      AppLiquidGlass.dockHoldSwitchDelay.inMicroseconds / 1e6;
 
   late final FluidSpring _xSpring;
   final _liftSpring = FluidSpring(0, spring: AppLiquidGlass.dockLiftSpring);
@@ -128,6 +130,10 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   bool _dragging = false;
   bool _tapBloomActive = false;
   double _tapBloomRemaining = 0;
+  double _pressHoldElapsed = 0;
+  bool _holdSnapped = false;
+  double _tapOriginPosition = 0;
+  DockTransitionProfile _activeProfile = AppLiquidGlass.dockAdjacentProfile;
   bool _suppressNextPress = false;
   bool _motionEnabled = false;
   double _dragPosition = 0;
@@ -237,17 +243,31 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   void _onTick(Duration elapsed) {
     final dt = ((elapsed - _lastElapsed).inMicroseconds / 1e6).clamp(0.0, 0.1);
     _lastElapsed = elapsed;
+    if (_pressing && !_dragging && !_holdSnapped) {
+      _pressHoldElapsed += dt;
+      if (_pressHoldElapsed >= _holdSwitchSeconds) {
+        _holdSnapped = true;
+        _xSpring.animateTo(_dragPosition, AppLiquidGlass.dockDragSlideSpring);
+        _liftSpring.animateTo(1.0, AppLiquidGlass.dockDragLiftSpring);
+      }
+    }
     var xMoved = _xSpring.advance(dt);
     var liftMoved = _liftSpring.advance(dt);
     if (_tapBloomActive) {
       _tapBloomRemaining = math.max(0.0, _tapBloomRemaining - dt);
       if (_tapBloomRemaining <= 0 &&
-          (_liftSpring.value >= AppLiquidGlass.dockTapBloomPeakThreshold ||
+          (_liftSpring.value >= _activeProfile.peakThreshold ||
               !_liftSpring.active)) {
         _clearTapBloom();
-        _liftSpring.animateTo(0, AppLiquidGlass.dockLiftSpring);
+        _liftSpring.animateTo(0, _activeProfile.liftDownSpring);
         liftMoved = true;
       }
+    }
+    if (!_pressing && !_dragging && _lifted && _count > 0) {
+      _pointerFractionX.value = ((_xSpring.value + 0.5) / _count).clamp(
+        0.0,
+        1.0,
+      );
     }
     if (!_xSpring.active && !_liftSpring.active && !_tapBloomActive) {
       _ticker.stop();
@@ -338,16 +358,22 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     _clearTapBloom();
     _activePointer = event.pointer;
     _pressing = true;
+    _pressHoldElapsed = 0;
+    _holdSnapped = false;
     _suppressNextPress = false;
     final dx = event.localPosition.dx;
     _trackPointer(dx);
+    _tapOriginPosition = _xSpring.value;
     _dragPosition = (dx / (_trackWidth / _count))
         .floor()
         .clamp(0, _count - 1)
         .toDouble();
+    final span = (_dragPosition - _tapOriginPosition).abs().round();
+    final profile = AppLiquidGlass.dockProfileForDistance(span);
+    _activeProfile = profile;
     _updatePreview(_dragPosition.round().clamp(0, _count - 1));
-    _springTo(_xSpring, _dragPosition, AppLiquidGlass.dockTapSlideSpring);
-    _springTo(_liftSpring, 1, AppLiquidGlass.dockDragLiftSpring);
+    _springTo(_xSpring, _dragPosition, profile.slideSpring);
+    _springTo(_liftSpring, profile.liftTarget, profile.liftUpSpring);
   }
 
   void _onPointerMove(PointerMoveEvent event) {
@@ -396,16 +422,23 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
         .floor()
         .clamp(0, _count - 1)
         .toDouble();
-    // Allow quick taps to finish blooming into the lifted liquid glass lens
-    // before gliding gently back into the resting pill.
-    AppHaptics.selection();
+    final span = (_dragPosition - _tapOriginPosition).abs().round();
+    final profile = AppLiquidGlass.dockProfileForDistance(span);
+    _activeProfile = profile;
+    // Scale liquid glass bloom duration, glide spring and optical surge with
+    // tab travel distance so adjacent and cross-bar switches feel distinct.
+    if (profile.strongHaptic) {
+      AppHaptics.light();
+    } else {
+      AppHaptics.selection();
+    }
     _tapBloomActive = true;
-    _tapBloomRemaining =
-        _liftSpring.value >= AppLiquidGlass.dockTapBloomPeakThreshold
+    _tapBloomRemaining = _holdSnapped &&
+            _liftSpring.value >= profile.peakThreshold
         ? _heldReleaseBloomSeconds
-        : AppLiquidGlass.dockTapBloomHold.inMicroseconds / 1e6;
-    _springTo(_xSpring, _dragPosition, AppLiquidGlass.dockSlideSpring);
-    _springTo(_liftSpring, 1, AppLiquidGlass.dockDragLiftSpring);
+        : profile.bloomHold.inMicroseconds / 1e6;
+    _springTo(_xSpring, _dragPosition, profile.slideSpring);
+    _springTo(_liftSpring, profile.liftTarget, profile.liftUpSpring);
     _ensureTicking();
   }
 
@@ -425,6 +458,8 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     if (!_interactive || !_pressing) return;
     _clearTapBloom();
     _dragging = true;
+    _holdSnapped = true;
+    _activeProfile = AppLiquidGlass.dockAdjacentProfile;
     _suppressNextPress = true;
     _scrubTo(details.localPosition.dx);
     _springTo(_liftSpring, 1, AppLiquidGlass.dockDragLiftSpring);
@@ -439,6 +474,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     final target = _dragPosition.round().clamp(0, _count - 1);
     _clearPointer();
     _clearTapBloom();
+    _activeProfile = AppLiquidGlass.dockAdjacentProfile;
     AppHaptics.light();
     _settle(target.toDouble());
     widget.onSelect(target);
@@ -452,14 +488,15 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   void _cancelInteraction() {
     _clearPointer();
     _clearTapBloom();
+    _activeProfile = AppLiquidGlass.dockAdjacentProfile;
     _settle(_externalCurrent);
     _endPressSuppression();
   }
 
   void _settle(double position) {
     _clearTapBloom();
-    _springTo(_xSpring, position, AppLiquidGlass.dockSlideSpring);
-    _springTo(_liftSpring, 0, AppLiquidGlass.dockLiftSpring);
+    _springTo(_xSpring, position, _activeProfile.slideSpring);
+    _springTo(_liftSpring, 0, _activeProfile.liftDownSpring);
   }
 
   void _endPressSuppression() {
@@ -605,12 +642,24 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     required double slotWidth,
     required double trackHeight,
   }) {
-    final width = slotWidth + AppLiquidGlass.liftedLensGrowX * lift;
-    final height = trackHeight + AppLiquidGlass.liftedLensGrowY * lift;
+    final profile = _activeProfile;
+    final speedFactor =
+        (_xSpring.velocity.abs() / AppLiquidGlass.dockVelocityStretchReference)
+            .clamp(0.0, 1.0);
+    final stretchX = profile.velocityStretchMaxX * speedFactor * lift;
+    final squashY = profile.velocitySquashMaxY * speedFactor * lift;
+    final width =
+        slotWidth +
+        (AppLiquidGlass.liftedLensGrowX + profile.extraGrowX) * lift +
+        stretchX;
+    final height =
+        trackHeight + AppLiquidGlass.liftedLensGrowY * lift - squashY;
     final radius = height / 2;
     final corners = BorderRadius.circular(radius);
     const threshold = AppLiquidGlass.dockLiftedUnderThreshold;
     final under = ((lift - threshold) / (1 - threshold)).clamp(0.0, 1.0);
+    final opticalMultiplier =
+        1.0 + profile.opticalBoost * lift * (0.45 + 0.55 * speedFactor);
     const tint = AppLiquidGlass.liftedLensTint;
     return Positioned(
       left: (position + .5) * slotWidth - width / 2,
@@ -630,16 +679,29 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
               radius: radius,
               blur: AppLiquidGlass.dockLensBlur,
               edgeDepth: AppLiquidGlass.liftedLensEdgeDepth,
-              refraction: AppLiquidGlass.liftedLensRefraction * lift,
-              dispersion: AppLiquidGlass.liftedLensDispersion * lift,
-              saturation: 1 + .15 * lift,
+              refraction:
+                  AppLiquidGlass.liftedLensRefraction *
+                  lift *
+                  opticalMultiplier,
+              dispersion:
+                  AppLiquidGlass.liftedLensDispersion *
+                  lift *
+                  opticalMultiplier,
+              saturation: 1 + .15 * lift * opticalMultiplier,
               gain: 1,
               tint: tint.withValues(alpha: tint.a * under),
               rimLineWidth: AppLiquidGlass.rimLineWidth,
-              rimShine: AppLiquidGlass.liftedLensRimShine(dark) * lift,
+              rimShine: (AppLiquidGlass.liftedLensRimShine(dark) *
+                      lift *
+                      opticalMultiplier)
+                  .clamp(0.0, 1.0),
               rimGlowWidth: AppLiquidGlass.rimGlowWidth,
               rimStyle: LiquidGlassRimStyle.liftedLens,
-              zoom: 1 + (AppLiquidGlass.liftedLensZoom - 1) * lift,
+              zoom:
+                  1 +
+                  (AppLiquidGlass.liftedLensZoom - 1) *
+                      lift *
+                      opticalMultiplier,
               child: DecoratedBox(
                 position: DecorationPosition.foreground,
                 decoration: BoxDecoration(
@@ -741,7 +803,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     void onPressed() {
       if (_suppressNextPress) return;
       if (_lifted) {
-        _springTo(_xSpring, index.toDouble(), AppLiquidGlass.dockSlideSpring);
+        _springTo(_xSpring, index.toDouble(), _activeProfile.slideSpring);
       }
       widget.onSelect(index);
     }

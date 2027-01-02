@@ -167,11 +167,19 @@ class _DockLiquidGlassPreview extends StatefulWidget {
 
 class _DockLiquidGlassPreviewState extends State<_DockLiquidGlassPreview> {
   int _selected = 0;
+  int _lastSpan = 0;
   bool _fourSlots = true;
 
   List<GlassNavigationItem> get _items => GlassNavigation.itemsFor(
     _fourSlots ? PinnedDockFeature.library : PinnedDockFeature.none,
   );
+
+  String get _tierLabel => switch (_lastSpan) {
+    0 => '同席轻触（0 格 · 轻盈微抬）',
+    1 => '相邻滑移（1 格 · 顺滑满抬）',
+    2 => '跨格飞跃（2 格 · 拉伸增折射）',
+    _ => '满栏滑翔（3 格 · 全幅流光）',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -184,22 +192,35 @@ class _DockLiquidGlassPreviewState extends State<_DockLiquidGlassPreview> {
           Padding(
             padding: const EdgeInsets.fromLTRB(
               AppSpace.lg,
-              AppSpace.lg,
+              AppSpace.md,
               AppSpace.lg,
               0,
             ),
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    '当前页签：${items[safeSelected].label}',
-                    style: Theme.of(context).textTheme.titleMedium,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '当前页签：${items[safeSelected].label}',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      Text(
+                        _tierLabel,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colors.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 TextButton(
                   onPressed: () => setState(() {
                     _fourSlots = !_fourSlots;
                     _selected = _selected.clamp(0, _items.length - 1);
+                    _lastSpan = 0;
                   }),
                   child: Text(_fourSlots ? '切换为 3 席' : '切换为 4 席'),
                 ),
@@ -232,7 +253,10 @@ class _DockLiquidGlassPreviewState extends State<_DockLiquidGlassPreview> {
           GlassNavigation(
             items: items,
             selected: safeSelected,
-            onSelect: (index) => setState(() => _selected = index),
+            onSelect: (index) => setState(() {
+              _lastSpan = (index - safeSelected).abs();
+              _selected = index;
+            }),
           ),
         ],
       ),

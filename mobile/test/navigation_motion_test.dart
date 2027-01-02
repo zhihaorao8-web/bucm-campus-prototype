@@ -1902,6 +1902,82 @@ void main() {
   );
 
   testWidgets(
+    'dock liquid glass adapts bloom, droplet stretch and optics across 0/1/2/3-slot distances',
+    (tester) async {
+      final p0 = AppLiquidGlass.dockProfileForDistance(0);
+      final p1 = AppLiquidGlass.dockProfileForDistance(1);
+      final p2 = AppLiquidGlass.dockProfileForDistance(2);
+      final p3 = AppLiquidGlass.dockProfileForDistance(3);
+      expect(p0.liftTarget, lessThan(p1.liftTarget));
+      expect(p0.bloomHold, lessThan(p1.bloomHold));
+      expect(p1.bloomHold, lessThan(p2.bloomHold));
+      expect(p2.bloomHold, lessThan(p3.bloomHold));
+      expect(p1.velocityStretchMaxX, lessThan(p2.velocityStretchMaxX));
+      expect(p2.velocityStretchMaxX, lessThan(p3.velocityStretchMaxX));
+      expect(p1.opticalBoost, lessThan(p2.opticalBoost));
+      expect(p2.opticalBoost, lessThan(p3.opticalBoost));
+      expect(p1.pageDuration, lessThan(p2.pageDuration));
+      expect(p2.pageDuration, lessThan(p3.pageDuration));
+
+      final harness = await _pumpStandaloneDock(tester, dark: false);
+      final liftedLens = find.byKey(const ValueKey('dock-lifted-lens'));
+
+      // Tier 0: same-tab tap breathes softly in place.
+      await tester.tap(find.byKey(const ValueKey('dock-tab-today')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(liftedLens, findsOneWidget);
+      final sameTabWidth = tester.getRect(liftedLens).width;
+      await tester.pumpAndSettle();
+      expect(liftedLens, findsNothing);
+
+      // Tier 1: adjacent switch (0 -> 1).
+      await tester.tap(find.byKey(const ValueKey('dock-tab-schedule')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 70));
+      expect(liftedLens, findsOneWidget);
+      final adjacentWidth = tester.getRect(liftedLens).width;
+      final adjacentSurface = tester.widget<LiquidGlassSurface>(
+        find.descendant(
+          of: liftedLens,
+          matching: find.byType(LiquidGlassSurface),
+        ),
+      );
+      expect(adjacentWidth, greaterThan(sameTabWidth));
+      await tester.pumpAndSettle();
+      expect(harness.selected, 1);
+      expect(liftedLens, findsNothing);
+
+      // Reset to tab 0, then test Tier 2: 2-slot leap (0 -> 2).
+      await tester.tap(find.byKey(const ValueKey('dock-tab-today')));
+      await tester.pumpAndSettle();
+      expect(harness.selected, 0);
+
+      await tester.tap(find.byKey(const ValueKey('dock-tab-more')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 70));
+      expect(liftedLens, findsOneWidget);
+      final leapWidth = tester.getRect(liftedLens).width;
+      final leapSurface = tester.widget<LiquidGlassSurface>(
+        find.descendant(
+          of: liftedLens,
+          matching: find.byType(LiquidGlassSurface),
+        ),
+      );
+      expect(leapWidth, greaterThan(adjacentWidth));
+      expect(leapSurface.refraction, greaterThan(adjacentSurface.refraction));
+      expect(leapSurface.zoom, greaterThan(adjacentSurface.zoom));
+
+      await tester.pumpAndSettle();
+      expect(harness.selected, 2);
+      expect(liftedLens, findsNothing);
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'horizontal drag previews 3 slots, preserves semantics and commits exactly once',
     (tester) async {
       final harness = await _pumpStandaloneDock(tester, dark: false);
