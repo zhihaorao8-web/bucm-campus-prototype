@@ -99,13 +99,10 @@ class FocusCourseCard extends ConsumerWidget {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Container(
-                          width: AppSpace.sm,
-                          height: AppSpace.sm,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: dot,
-                          ),
+                        _LiveStatusDot(
+                          color: dot,
+                          active: active,
+                          policy: policy,
                         ),
                         const SizedBox(width: AppSpace.sm),
                         Flexible(
@@ -383,6 +380,131 @@ class TodayCourseTimeline extends ConsumerWidget {
       '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
 }
 
+/// The live halo and lesson wave share visibility rules and a steady pulse.
+abstract class _FocusMotionState<T extends ConsumerStatefulWidget>
+    extends ConsumerState<T>
+    with WidgetsBindingObserver {
+  final _phaseClock = SteadyRepaintClock();
+  final _tick = ValueNotifier<int>(0);
+  bool _foreground = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _foreground =
+        WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground) _phaseClock.stop();
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _phaseClock.dispose();
+    _tick.dispose();
+    super.dispose();
+  }
+
+  bool _syncClock(bool enabled) {
+    final animate =
+        enabled &&
+        _foreground &&
+        TickerMode.valuesOf(context).enabled &&
+        ref.watch(ambientMotionEnabledProvider);
+    if (animate) {
+      _phaseClock.start(onTick: () => _tick.value++);
+    } else {
+      _phaseClock.stop();
+    }
+    return animate;
+  }
+}
+
+class _LiveStatusDot extends ConsumerStatefulWidget {
+  const _LiveStatusDot({
+    required this.color,
+    required this.active,
+    required this.policy,
+  });
+
+  final Color color;
+  final bool active;
+  final AppVisualPolicy policy;
+
+  @override
+  ConsumerState<_LiveStatusDot> createState() => _LiveStatusDotState();
+}
+
+class _LiveStatusDotState extends _FocusMotionState<_LiveStatusDot> {
+  @override
+  Widget build(BuildContext context) {
+    final breathing = _syncClock(
+      widget.active &&
+          !widget.policy.reducedMotion &&
+          !widget.policy.highContrast,
+    );
+    return Stack(
+      alignment: Alignment.center,
+      clipBehavior: Clip.none,
+      children: [
+        if (breathing)
+          Positioned(
+            width: AppSpace.sm * 2,
+            height: AppSpace.sm * 2,
+            child: RepaintBoundary(
+              child: CustomPaint(
+                key: const ValueKey('today-live-halo'),
+                painter: _LiveHaloPainter(widget.color, _phaseClock, _tick),
+              ),
+            ),
+          ),
+        Container(
+          key: const ValueKey('today-status-dot'),
+          width: AppSpace.sm,
+          height: AppSpace.sm,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: widget.color,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _LiveHaloPainter extends CustomPainter {
+  _LiveHaloPainter(this.color, this.clock, Listenable repaint)
+    : super(repaint: repaint);
+
+  static const _period = Duration(milliseconds: 2200);
+  final Color color;
+  final SteadyRepaintClock clock;
+  final _paint = Paint();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final phase =
+        (clock.elapsedMicros % _period.inMicroseconds) / _period.inMicroseconds;
+    final breath = (1 - math.cos(phase * 2 * math.pi)) / 2;
+    canvas.drawCircle(
+      size.center(Offset.zero),
+      size.shortestSide * (.32 + .18 * breath),
+      _paint..color = color.withValues(alpha: .07 + .10 * breath),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_LiveHaloPainter old) =>
+      color != old.color || clock != old.clock;
+}
+
 /// Serene Material 3-inspired wavy progress indicator matching the Pen spec.
 /// Flows gently while visible in the foreground and freezes under reduced
 /// motion, background lifecycle, or inactive [TickerMode].
@@ -430,55 +552,17 @@ class WavyProgressIndicator extends ConsumerStatefulWidget {
       _WavyProgressIndicatorState();
 }
 
-class _WavyProgressIndicatorState extends ConsumerState<WavyProgressIndicator>
-    with WidgetsBindingObserver {
-  final _phaseClock = SteadyRepaintClock();
-  final _tick = ValueNotifier<int>(0);
-  bool _foreground = true;
-
+class _WavyProgressIndicatorState
+    extends _FocusMotionState<WavyProgressIndicator> {
   double _resolvePhase() {
     final period = AppMotion.wave.inMicroseconds;
     return (_phaseClock.elapsedMicros % period) / period;
   }
 
   @override
-  void initState() {
-    super.initState();
-    _foreground =
-        WidgetsBinding.instance.lifecycleState == null ||
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    _foreground = state == AppLifecycleState.resumed;
-    if (!_foreground) _phaseClock.stop();
-    if (mounted) setState(() {});
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _phaseClock.dispose();
-    _tick.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final progress = widget.value.clamp(0.0, 1.0);
-    final animate =
-        progress > 0 &&
-        !MediaQuery.disableAnimationsOf(context) &&
-        _foreground &&
-        TickerMode.valuesOf(context).enabled &&
-        ref.watch(ambientMotionEnabledProvider);
-    if (animate) {
-      _phaseClock.start(onTick: () => _tick.value++);
-    } else {
-      _phaseClock.stop();
-    }
+    _syncClock(progress > 0 && !MediaQuery.disableAnimationsOf(context));
 
     final theme = Theme.of(context);
     final colors = theme.colorScheme;

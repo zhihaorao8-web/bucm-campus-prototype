@@ -2350,7 +2350,7 @@ class _CampusLoginPageState extends State<CampusLoginPage>
     if (widget.target == CampusLoginTarget.vpn || _manualWeb) return null;
     final form = _nativeForm;
     if (form == null) return null;
-    return switch (form.form) {
+    final child = switch (form.form) {
       CampusNativeForm.password => CampusPasswordForm(
         key: const ValueKey('campus-login-password-form'),
         busy: _nativeBusy,
@@ -2406,7 +2406,57 @@ class _CampusLoginPageState extends State<CampusLoginPage>
         onSubmit: (phone, code) => unawaited(_submitMobile(phone, code)),
       ),
     };
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    // Keep the opaque cover and the offstage WebView outside the transition.
+    final switcher = AnimatedSwitcher(
+      key: const ValueKey('campus-login-form-switcher'),
+      duration: reduced ? Duration.zero : AppMotion.contentEnter,
+      reverseDuration: reduced ? Duration.zero : AppMotion.contentExit,
+      switchInCurve: AppMotion.fluidCurve,
+      switchOutCurve: AppMotion.fluidCurve,
+      layoutBuilder: (current, previous) => Stack(
+        fit: StackFit.expand,
+        children: [
+          if (!reduced)
+            for (final old in previous)
+              ExcludeSemantics(
+                child: ExcludeFocus(
+                  // Unmount old fields and images even during the exit clock.
+                  child: IgnorePointer(
+                    child: Visibility(visible: false, child: old),
+                  ),
+                ),
+              ),
+          ?current,
+        ],
+      ),
+      transitionBuilder: reduced ? _staticForm : _fadeForm,
+      child: child,
+    );
+    // An asynchronous probe can show the waiting page between methods.
+    // AnimatedSwitcher starts with its first child fully visible on remount.
+    if (reduced) return switcher;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: AppMotion.contentEnter,
+      curve: AppMotion.fluidCurve,
+      child: switcher,
+      builder: (_, opacity, content) => Opacity(
+        opacity: opacity,
+        alwaysIncludeSemantics: true,
+        child: content,
+      ),
+    );
   }
+
+  static Widget _staticForm(Widget child, Animation<double> animation) => child;
+
+  static Widget _fadeForm(Widget child, Animation<double> animation) =>
+      FadeTransition(
+        opacity: animation,
+        alwaysIncludeSemantics: true,
+        child: child,
+      );
 
   Widget _buildWeb() => RestrictedWebViewGate(
     builder: (_) => InAppWebView(

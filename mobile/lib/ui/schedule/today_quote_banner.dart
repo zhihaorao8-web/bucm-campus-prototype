@@ -7,6 +7,7 @@ import '../../design/app_palette.dart';
 import '../../design/app_shape.dart';
 import '../../design/app_tokens.dart';
 import '../common/app_icons.dart';
+import '../common/app_motion_primitives.dart';
 import '../common/visual_policy.dart';
 
 /// Inline quotation for the Today page.
@@ -87,8 +88,10 @@ class _TodayQuoteBannerState extends ConsumerState<TodayQuoteBanner> {
           ? BorderSide(color: colors.onSurface)
           : BorderSide.none,
     );
-    void refresh() =>
-        _refresh(allowOnline: appearance.onlineQuotes, userTriggered: true);
+    void refresh() {
+      AppHaptics.selection();
+      _refresh(allowOnline: appearance.onlineQuotes, userTriggered: true);
+    }
 
     return Semantics(
       container: true,
@@ -129,14 +132,8 @@ class _TodayQuoteBannerState extends ConsumerState<TodayQuoteBanner> {
                         ),
                       ),
                     ),
-                    child: AnimatedSwitcher(
-                      duration: policy.reducedMotion
-                          ? Duration.zero
-                          : AppMotion.segment,
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeOutCubic,
-                      transitionBuilder: (child, animation) =>
-                          FadeTransition(opacity: animation, child: child),
+                    child: _quoteTransition(
+                      reduced: policy.reducedMotion,
                       child: Column(
                         key: ValueKey('${quote.text}|${quote.source}'),
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -218,6 +215,51 @@ class _TodayQuoteBannerState extends ConsumerState<TodayQuoteBanner> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _quoteTransition({required bool reduced, required Widget child}) {
+    final switcher = AnimatedSwitcher(
+      duration: reduced ? Duration.zero : AppMotion.segment,
+      switchInCurve: AppMotion.fluidCurve,
+      switchOutCurve: AppMotion.fluidCurve,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, .08),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      ),
+      // Size to the incoming quote immediately, even when the old one was taller.
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topLeft,
+        clipBehavior: Clip.none,
+        children: [
+          for (final old in previous)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: ExcludeSemantics(child: old),
+            ),
+          ?current,
+        ],
+      ),
+      child: child,
+    );
+    if (reduced) return switcher;
+    // Clip outgoing text to the animated bounds while the banner shrinks.
+    return ClipRect(
+      child: AnimatedSize(
+        duration: AppMotion.segment,
+        curve: AppMotion.fluidCurve,
+        alignment: Alignment.topLeft,
+        clipBehavior: Clip.none,
+        child: switcher,
       ),
     );
   }

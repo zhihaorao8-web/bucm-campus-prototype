@@ -6,6 +6,7 @@ import 'package:campus_schedule/application/app_update_controller.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/config/update_config.dart';
+import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/domain/update/update_manifest.dart';
 import 'package:campus_schedule/platform/app_platform.dart';
@@ -306,6 +307,63 @@ Future<void> _goForeground(WidgetTester tester) async {
 }
 
 void main() {
+  for (final reduced in [false, true]) {
+    testWidgets(
+      'download bar interpolates bytes and respects reduced motion (reduced=$reduced)',
+      (tester) async {
+        final manifest = await _syntheticManifest(size: 1024 * 1024);
+        AppUpdateState state(DownloadPhase phase, int bytes) => AppUpdateState(
+          status: UpdateStatus.available,
+          manifest: manifest,
+          currentVersion: '0.64',
+          sdk: 36,
+          download: UpdateDownload(phase: phase, bytes: bytes),
+        );
+        final controller = _FakeAppUpdateController(
+          state(DownloadPhase.idle, 0),
+        );
+        await tester.pumpWidget(
+          _buildTestApp(
+            updateController: controller,
+            reduceMotion: reduced,
+            home: const ProjectInfoPage(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final check = find.byKey(const ValueKey('project-update-check'));
+        await _reveal(tester, check);
+        await tester.tap(check);
+        await tester.pumpAndSettle();
+
+        final bar = find.byKey(const ValueKey('update-sheet-progress-bar'));
+        double? value() => tester.widget<LinearProgressIndicator>(bar).value;
+        controller.emit(state(DownloadPhase.downloading, manifest.size ~/ 4));
+        await tester.pump();
+        expect(value(), .25);
+        controller.emit(
+          state(DownloadPhase.downloading, manifest.size * 3 ~/ 4),
+        );
+        await tester.pump();
+        expect(find.text('75%'), findsOneWidget);
+        if (!reduced) {
+          expect(value(), .25);
+          await tester.pump(AppMotion.contentEnter ~/ 3);
+          expect(value(), allOf(greaterThan(.25), lessThan(.75)));
+          await tester.pump(AppMotion.contentEnter);
+        }
+        expect(value(), .75);
+        expect(
+          find.ancestor(of: bar, matching: find.byType(ExcludeSemantics)),
+          findsWidgets,
+        );
+        controller.emit(state(DownloadPhase.verifying, manifest.size));
+        await tester.pump();
+        expect(value(), reduced ? 1.0 : null);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
   testWidgets(
     'cold start auto-check presents update sheet, later suppresses session, badges and semantics update across tabs and settings',
     (tester) async {

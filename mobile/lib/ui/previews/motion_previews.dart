@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widget_previews.dart';
@@ -5,11 +7,14 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/appearance_controller.dart';
+import '../../design/app_semantic_colors.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/schedule.dart';
 import '../classroom/classroom_small_window.dart';
+import '../common/acrylic_surface.dart';
 import '../common/app_anchored_menu.dart';
 import '../common/app_controls.dart';
+import '../common/app_icon_controls.dart' show AppExpansionTile;
 import '../common/app_icons.dart';
 import '../common/app_info_disclosure.dart';
 import '../common/app_motion_primitives.dart';
@@ -19,6 +24,8 @@ import '../common/app_sheet_header.dart';
 import '../common/app_theme.dart';
 import '../common/course_interaction.dart';
 import '../common/course_surface.dart';
+import '../common/quiet_backdrop.dart' show ambientMotionEnabledProvider;
+import '../common/visual_policy.dart';
 import '../schedule/week_navigation.dart';
 import '../schedule/weekday_tabs.dart';
 import '../shell/dock_pin_button.dart';
@@ -144,6 +151,12 @@ Widget stage2ScheduleMotionPreview() => const _Stage2ScheduleMotionPreview();
 
 @AppMotionPreview(name: '阶段2：小窗 PiP 边角吸附', size: Size(390, 320))
 Widget stage2SmallWindowPreview() => const _Stage2SmallWindowPreview();
+
+@AppMotionPreview(name: '阶段3：焦点呼吸点、折叠与进度', size: Size(390, 360))
+Widget stage3FocusMotionPreview() => const _FocusMotionPreview();
+
+@AppMotionPreview(name: '阶段3：选座日期滑块与稳定胶囊', size: Size(390, 320))
+Widget stage3SeatMotionPreview() => const _SeatMotionPreview();
 
 class _PreviewCanvas extends StatelessWidget {
   const _PreviewCanvas({required this.child});
@@ -913,6 +926,506 @@ class _SmallWindowPlaceholder extends StatelessWidget {
               shadows: [Shadow(color: Colors.black45, blurRadius: 4)],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+// The production focus and seat libraries also import device storage and
+// WebView services. Keep these samples on the Web-safe UI side of that boundary.
+class _FocusMotionPreview extends ConsumerStatefulWidget {
+  const _FocusMotionPreview();
+
+  @override
+  ConsumerState<_FocusMotionPreview> createState() =>
+      _FocusMotionPreviewState();
+}
+
+class _FocusMotionPreviewState extends ConsumerState<_FocusMotionPreview>
+    with WidgetsBindingObserver {
+  static const _steps = [18, 64, 92, 36];
+  static const _lesson = TeachingSegment('08:00', '09:30');
+  final _clock = SteadyRepaintClock();
+  final _tick = ValueNotifier<int>(0);
+  bool _live = true;
+  int _step = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _clock.stop();
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _clock.dispose();
+    _tick.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final policy = AppVisualPolicy.of(
+      context,
+      ref.watch(currentAppearanceProvider),
+    );
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final moving =
+        _live &&
+        !policy.reducedMotion &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
+        TickerMode.valuesOf(context).enabled &&
+        ref.watch(ambientMotionEnabledProvider);
+    if (moving) {
+      _clock.start(onTick: () => _tick.value++);
+    } else {
+      _clock.stop();
+    }
+    final dot = _live
+        ? appToneOf(context, AppTone.success, policy).accent
+        : colors.primary;
+    final accent = policy.highContrast
+        ? colors.onSurface
+        : AppSurface.focusAccent(colors);
+    final track = policy.highContrast
+        ? colors.outline
+        : accent.withValues(
+            alpha: theme.brightness == Brightness.dark ? .20 : .13,
+          );
+    final percent = _steps[_step];
+    return _PreviewCanvas(
+      child: SizedBox.expand(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.lg,
+            vertical: AppSpace.sm,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AcrylicSurface(
+                liquidGlass: true,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpace.lg),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: AppSpace.sm,
+                    children: [
+                      Row(
+                        children: [
+                          _statusDot(dot, moving && !policy.highContrast),
+                          const SizedBox(width: AppSpace.sm),
+                          Text(
+                            _live ? '正在上课' : '下一节课',
+                            style: theme.textTheme.labelLarge,
+                          ),
+                          const Spacer(),
+                          Text(_live ? '剩 36 分钟' : '15 分钟后开始'),
+                        ],
+                      ),
+                      Text(
+                        _lesson.start,
+                        style: TextStyle(
+                          color: accent,
+                          fontSize: AppType.focusTime,
+                          height: 1.2,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: tabularTime,
+                        ),
+                      ),
+                      Text('中医基础理论', style: theme.textTheme.titleMedium),
+                      Row(
+                        children: [
+                          const AppIcon(AppIcons.map, size: AppType.control),
+                          const SizedBox(width: AppSpace.xs),
+                          const Expanded(child: Text('教学楼 203')),
+                          Text('${_lesson.end} ${_live ? '下课' : '结束'}'),
+                        ],
+                      ),
+                      SizedBox(
+                        height: AppSpace.md,
+                        width: double.infinity,
+                        child: !_live
+                            ? null
+                            : RepaintBoundary(
+                                child: CustomPaint(
+                                  painter: _PreviewLessonWave(
+                                    _clock,
+                                    _tick,
+                                    accent,
+                                    track,
+                                  ),
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  TextButton(
+                    onPressed: () => setState(() => _live = !_live),
+                    child: Text(_live ? '切换到下一节' : '切换到上课中'),
+                  ),
+                  TextButton(
+                    onPressed: () =>
+                        setState(() => _step = (_step + 1) % _steps.length),
+                    child: const Text('模拟进度跳变'),
+                  ),
+                ],
+              ),
+              Row(
+                children: [
+                  Text('下载进度', style: theme.textTheme.labelLarge),
+                  const SizedBox(width: AppSpace.md),
+                  Expanded(
+                    child: ExcludeSemantics(
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(end: percent / 100),
+                        duration: policy.reducedMotion
+                            ? Duration.zero
+                            : AppMotion.contentEnter,
+                        curve: AppMotion.fluidCurve,
+                        builder: (_, value, _) => LinearProgressIndicator(
+                          minHeight: 6,
+                          borderRadius: BorderRadius.circular(AppSpace.xs),
+                          value: value,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.md),
+                  Text(
+                    '$percent%',
+                    style: const TextStyle(fontFeatures: tabularTime),
+                  ),
+                ],
+              ),
+              const AppExpansionTile(
+                title: Text('课程安排'),
+                tilePadding: EdgeInsets.zero,
+                children: [
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text('周一 · 第 1–2 节 · 阴阳学说'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _statusDot(Color color, bool breathing) {
+    final dot = DecoratedBox(
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+    return SizedBox.square(
+      dimension: AppSpace.sm,
+      child: !breathing
+          ? dot
+          : RepaintBoundary(
+              child: ListenableBuilder(
+                listenable: _tick,
+                child: dot,
+                builder: (_, child) {
+                  const period = Duration(milliseconds: 2200);
+                  final phase =
+                      (_clock.elapsedMicros % period.inMicroseconds) /
+                      period.inMicroseconds;
+                  final breath = (1 - math.cos(2 * math.pi * phase)) / 2;
+                  return DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: color.withValues(alpha: .07 + .10 * breath),
+                          spreadRadius: AppSpace.sm * (.14 + .36 * breath),
+                        ),
+                      ],
+                    ),
+                    child: child,
+                  );
+                },
+              ),
+            ),
+    );
+  }
+}
+
+class _PreviewLessonWave extends CustomPainter {
+  _PreviewLessonWave(this.clock, Listenable tick, this.accent, this.track)
+    : super(repaint: tick);
+  final SteadyRepaintClock clock;
+  final Color accent, track;
+  final _wave = Path();
+  final _paint = Paint()
+    ..strokeCap = StrokeCap.round
+    ..style = PaintingStyle.stroke;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final period = AppMotion.wave.inMicroseconds;
+    final phase = (clock.elapsedMicros % period) / period;
+    final y = size.height / 2;
+    final end = size.width * .6;
+    double wave(double x) => y - 2.6 * math.sin(2 * math.pi * (x / 26 - phase));
+    _wave
+      ..reset()
+      ..moveTo(1.4, wave(1.4));
+    for (var x = 2.9; x < end; x += 1.5) {
+      _wave.lineTo(x, wave(x));
+    }
+    canvas.drawPath(
+      _wave,
+      _paint
+        ..color = accent
+        ..strokeWidth = 2.8,
+    );
+    canvas.drawLine(
+      Offset(end + 6, y),
+      Offset(size.width - 2, y),
+      _paint
+        ..color = track
+        ..strokeWidth = 3.5,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PreviewLessonWave old) =>
+      clock != old.clock || accent != old.accent || track != old.track;
+}
+
+class _SeatMotionPreview extends StatefulWidget {
+  const _SeatMotionPreview();
+
+  @override
+  State<_SeatMotionPreview> createState() => _SeatMotionPreviewState();
+}
+
+class _SeatMotionPreviewState extends State<_SeatMotionPreview> {
+  static const _days = ['今天', '明天'];
+  static const _seats = [
+    ('A01', '08:30–10:30'),
+    ('B12', '13:00–15:00'),
+    ('C08', '16:30–18:30'),
+  ];
+  int _day = 0;
+  int _seat = 0;
+  bool _visible = true;
+
+  void _toggle() => setState(() => _visible = !_visible);
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final (seat, time) = _seats[_seat];
+    final theme = Theme.of(context);
+    final summary = Column(
+      key: ValueKey((_day, seat)),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('二层北区 · $seat', style: theme.textTheme.titleMedium),
+        const SizedBox(height: AppSpace.xs),
+        Text(
+          '${_days[_day]} · $time · 2小时',
+          style: theme.textTheme.bodySmall?.copyWith(fontFeatures: tabularTime),
+        ),
+      ],
+    );
+    final capsule = AcrylicSurface(
+      key: const ValueKey('preview-seat-capsule'),
+      liquidGlass: true,
+      radius: AppRadius.card,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.lg),
+        child: Row(
+          children: [
+            Expanded(
+              child: reduced
+                  ? summary
+                  : AnimatedSwitcher(
+                      duration: AppMotion.popoverExit,
+                      switchInCurve: AppMotion.fluidCurve,
+                      switchOutCurve: AppMotion.fluidCurve,
+                      layoutBuilder: (current, previous) => Stack(
+                        alignment: AlignmentDirectional.centerStart,
+                        children: [
+                          for (final old in previous)
+                            ExcludeSemantics(child: old),
+                          ?current,
+                        ],
+                      ),
+                      child: summary,
+                    ),
+            ),
+            IconButton(
+              tooltip: '清除选择',
+              onPressed: _toggle,
+              icon: const AppIcon(AppIcons.close, size: AppControl.icon),
+            ),
+          ],
+        ),
+      ),
+    );
+    return _PreviewCanvas(
+      child: SizedBox.expand(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpace.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpace.lg,
+            children: [
+              _daySwitch(context, reduced),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  TextButton(
+                    onPressed: () {
+                      AppHaptics.selection();
+                      setState(() {
+                        _seat = (_seat + 1) % _seats.length;
+                        _visible = true;
+                      });
+                    },
+                    child: const Text('切换座位 A01 / B12 / C08'),
+                  ),
+                  TextButton(
+                    onPressed: _toggle,
+                    child: Text(_visible ? '隐藏胶囊' : '显示胶囊'),
+                  ),
+                ],
+              ),
+              if (reduced)
+                _visible ? capsule : const SizedBox.shrink()
+              else
+                AnimatedSwitcher(
+                  duration: AppMotion.contentEnter,
+                  reverseDuration: AppMotion.contentExit,
+                  switchInCurve: AppMotion.fluidCurve,
+                  switchOutCurve: AppMotion.fluidCurve,
+                  layoutBuilder: (current, previous) => Stack(
+                    alignment: Alignment.bottomCenter,
+                    children: [
+                      for (final old in previous)
+                        ExcludeSemantics(
+                          child: ExcludeFocus(child: IgnorePointer(child: old)),
+                        ),
+                      ?current,
+                    ],
+                  ),
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: BackdropSuspensionAnimation(
+                      animation: animation,
+                      child: SlideTransition(
+                        position: Tween(
+                          begin: const Offset(0, .14),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: ScaleTransition(
+                          scale: Tween(begin: .95, end: 1.0).animate(animation),
+                          alignment: Alignment.bottomCenter,
+                          child: child,
+                        ),
+                      ),
+                    ),
+                  ),
+                  child: _visible ? capsule : const SizedBox.shrink(),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _daySwitch(BuildContext context, bool reduced) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final contrast = MediaQuery.highContrastOf(context);
+    final radius = BorderRadius.circular(AppRadius.small - 2);
+    Widget day(int index) {
+      final selected = _day == index;
+      final style = theme.textTheme.bodyMedium!.copyWith(
+        color: selected
+            ? (contrast ? colors.onPrimary : colors.primary)
+            : colors.onSurfaceVariant,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+      );
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: selected,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: () {
+              if (selected) return;
+              AppHaptics.selection();
+              setState(() => _day = index);
+            },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: AppLayout.minTap),
+              child: Center(
+                child: reduced
+                    ? Text(_days[index], style: style)
+                    : AnimatedDefaultTextStyle(
+                        style: style,
+                        duration: AppMotion.segment,
+                        curve: AppMotion.fluidCurve,
+                        child: Text(_days[index]),
+                      ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Material(
+      color: colors.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.small),
+        side: BorderSide(
+          color: contrast ? colors.outline : colors.outlineVariant,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: AppSegmentIndicator(
+                selected: Directionality.of(context) == TextDirection.rtl
+                    ? 1 - _day
+                    : _day,
+                count: 2,
+                liquidGlass: false,
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  color: contrast
+                      ? colors.primary
+                      : colors.primaryContainer.withValues(alpha: .92),
+                ),
+              ),
+            ),
+            Row(children: [day(0), day(1)]),
+          ],
         ),
       ),
     );

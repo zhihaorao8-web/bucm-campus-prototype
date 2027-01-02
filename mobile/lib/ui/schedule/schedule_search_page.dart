@@ -6,6 +6,7 @@ import '../../design/app_tokens.dart';
 import '../../domain/schedule.dart';
 import '../common/app_controls.dart';
 import '../common/app_icons.dart';
+import '../common/app_motion_primitives.dart';
 import '../common/quiet_backdrop.dart';
 import '../shell/school_clock.dart';
 import 'course_widgets.dart';
@@ -269,6 +270,7 @@ class _ScheduleSearchPageState extends ConsumerState<ScheduleSearchPage> {
   }
 
   Widget _searchInput(ThemeData theme, String query) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
     final colors = theme.colorScheme;
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(AppRadius.input),
@@ -294,17 +296,39 @@ class _ScheduleSearchPageState extends ConsumerState<ScheduleSearchPage> {
           padding: EdgeInsets.all(AppSpace.md),
           child: AppIcon(AppIcons.search, size: AppControl.icon),
         ),
-        suffixIcon: query.isEmpty
-            ? null
-            : IconButton(
-                tooltip: '清空课程名',
-                icon: const AppIcon(AppIcons.close, size: AppControl.icon),
-                onPressed: () {
-                  _input.clear();
-                  _queryChanged();
-                  _focus.requestFocus();
-                },
-              ),
+        suffixIcon: AnimatedSwitcher(
+          duration: reduced ? Duration.zero : AppMotion.contentEnter,
+          reverseDuration: reduced ? Duration.zero : AppMotion.contentExit,
+          switchInCurve: AppMotion.fluidCurve,
+          switchOutCurve: AppMotion.fluidCurve,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: .85, end: 1).animate(animation),
+              child: child,
+            ),
+          ),
+          layoutBuilder: (current, previous) => Stack(
+            alignment: Alignment.center,
+            children: [
+              for (final old in previous)
+                ExcludeSemantics(child: IgnorePointer(child: old)),
+              current ?? const SizedBox.shrink(),
+            ],
+          ),
+          child: query.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: '清空课程名',
+                  icon: const AppIcon(AppIcons.close, size: AppControl.icon),
+                  onPressed: () {
+                    AppHaptics.selection();
+                    _input.clear();
+                    _queryChanged();
+                    _focus.requestFocus();
+                  },
+                ),
+        ),
       ),
     );
   }

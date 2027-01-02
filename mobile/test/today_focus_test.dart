@@ -40,6 +40,93 @@ Widget frame(Widget child, {bool large = false}) => ProviderScope(
   ),
 );
 void main() {
+  testWidgets(
+    'live halo follows visibility and accessibility without tickers',
+    (tester) async {
+      final lesson = event('13:30', '15:00');
+      final halo = find.byKey(const ValueKey('today-live-halo'));
+      final dot = find.byKey(const ValueKey('today-status-dot'));
+      Future<void> mount({
+        bool active = true,
+        bool reduced = false,
+        bool contrast = false,
+        bool visible = true,
+        bool ambient = true,
+      }) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              ambientMotionEnabledProvider.overrideWithValue(ambient),
+              appearanceRepositoryProvider.overrideWithValue(
+                MemoryAppearanceRepository(),
+              ),
+            ],
+            child: MaterialApp(
+              theme: appTheme(Brightness.light),
+              home: MediaQuery(
+                data: MediaQueryData(
+                  disableAnimations: reduced,
+                  highContrast: contrast,
+                ),
+                child: TickerMode(
+                  enabled: visible,
+                  child: MiuixThemeBridge(
+                    child: Scaffold(
+                      body: FocusCourseCard(
+                        event: lesson,
+                        // At the start of class the wave is still at zero.
+                        now: active
+                            ? lesson.start
+                            : lesson.start.subtract(const Duration(minutes: 1)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.getSize(dot), const Size.square(8));
+      }
+
+      Future<void> expectStatic() async {
+        expect(halo, findsNothing);
+        expect(tester.binding.transientCallbackCount, 0);
+        final frame = tester.binding.currentSystemFrameTimeStamp;
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(tester.binding.currentSystemFrameTimeStamp, frame);
+      }
+
+      await mount();
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.ancestor(of: halo, matching: find.byType(RepaintBoundary)).first,
+      );
+      final first = boundary.debugLayer!.firstChild;
+      await tester.pump(const Duration(milliseconds: 550));
+      expect(boundary.debugLayer!.firstChild, isNot(same(first)));
+      expect(tester.binding.transientCallbackCount, 0);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pumpAndSettle();
+      await expectStatic();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(halo, findsOneWidget);
+
+      await mount(contrast: true);
+      await expectStatic();
+      await mount(reduced: true);
+      await expectStatic();
+      await mount(visible: false);
+      await expectStatic();
+      await mount(ambient: false);
+      await expectStatic();
+      await mount(active: false);
+      await expectStatic();
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   test('progress and remaining time respect exact segment endpoints', () {
     final lesson = event('13:30', '15:00');
     expect(lessonProgress(lesson, DateTime(2026, 11, 13, 13)), 0);

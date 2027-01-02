@@ -10,6 +10,7 @@ import '../../application/appearance_controller.dart';
 import '../../design/app_tokens.dart';
 import '../../domain/library_seats.dart';
 import '../common/app_icons.dart';
+import '../common/app_motion_primitives.dart';
 import '../common/app_theme.dart';
 import '../common/course_surface.dart';
 import '../common/visual_policy.dart';
@@ -415,7 +416,39 @@ class LibrarySeatFloorMap extends StatefulWidget {
   State<LibrarySeatFloorMap> createState() => _LibrarySeatFloorMapState();
 }
 
-class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap> {
+class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap>
+    with SingleTickerProviderStateMixin {
+  late final _zoom = AnimationController(
+    vsync: this,
+    duration: AppMotion.segment,
+  )..addListener(_applyZoom);
+  final _matrix = Matrix4Tween();
+
+  void _applyZoom() {
+    _controller.value = _matrix.transform(
+      AppMotion.fluidCurve.transform(_zoom.value),
+    );
+  }
+
+  void _animateTo(Matrix4 target) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = target;
+      return;
+    }
+    _matrix
+      ..begin = _controller.value
+      ..end = target;
+    _zoom.forward(from: 0);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context) && _zoom.isAnimating) {
+      _zoom.value = 1;
+    }
+  }
+
   static const double _minScale = 1.0, _maxScale = 6.0;
   final TransformationController _controller = TransformationController();
   final _zoomControls = ValueNotifier((
@@ -443,6 +476,7 @@ class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap> {
 
   @override
   void dispose() {
+    _zoom.dispose();
     _controller.removeListener(_onMatrixChanged);
     _controller.dispose();
     _zoomControls.dispose();
@@ -504,7 +538,7 @@ class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap> {
   }
 
   void _zoomBy(double factor, Size viewport) {
-    final current = _controller.value;
+    final current = _zoom.isAnimating ? _matrix.end! : _controller.value;
     final currentScale = current.getMaxScaleOnAxis();
     final nextScale = (currentScale * factor).clamp(_minScale, _maxScale);
     final applied = nextScale / currentScale;
@@ -516,16 +550,17 @@ class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap> {
     final ty = fy - (fy - current.storage[13]) * applied;
     final minTx = viewport.width * (1 - nextScale);
     final minTy = viewport.height * (1 - nextScale);
-    _controller.value = Matrix4.diagonal3Values(nextScale, nextScale, 1)
-      ..setTranslationRaw(
+    _animateTo(
+      Matrix4.diagonal3Values(nextScale, nextScale, 1)..setTranslationRaw(
         tx.clamp(minTx, 0.0).toDouble(),
         ty.clamp(minTy, 0.0).toDouble(),
         0,
-      );
+      ),
+    );
   }
 
   void _resetZoom() {
-    _controller.value = Matrix4.identity();
+    _animateTo(Matrix4.identity());
   }
 
   @override
@@ -705,6 +740,7 @@ class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap> {
                       child: InteractiveViewer(
                         key: const ValueKey('library-floor-map-viewer'),
                         transformationController: _controller,
+                        onInteractionStart: (_) => _zoom.stop(),
                         minScale: _minScale,
                         maxScale: _maxScale,
                         clipBehavior: Clip.none,
@@ -783,6 +819,7 @@ class _LibrarySeatFloorMapState extends State<LibrarySeatFloorMap> {
     if (widget.busy) return;
     switch (status) {
       case LibrarySeatStatus.available:
+        if (widget.selectedSeatId != seat.id) AppHaptics.selection();
         widget.onSelectSeat(seat);
       case LibrarySeatStatus.partial:
         widget.onInspectPartial(seat);
@@ -1415,6 +1452,7 @@ class LibrarySeatGridRow extends StatelessWidget {
               ? null
               : () {
                   if (canSelect) {
+                    if (!selected) AppHaptics.selection();
                     onSelectSeat(seat);
                   } else if (status == LibrarySeatStatus.partial) {
                     onInspectPartial(seat);

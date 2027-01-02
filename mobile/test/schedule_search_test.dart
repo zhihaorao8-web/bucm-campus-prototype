@@ -1,5 +1,9 @@
 import 'package:campus_schedule/application/appearance_controller.dart';
+import 'package:campus_schedule/application/schedule_controller.dart';
+import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/domain/schedule.dart';
+import 'package:campus_schedule/platform/app_platform.dart';
+import 'package:campus_schedule/ui/shell/app_shell.dart';
 import 'package:campus_schedule/ui/classroom/classroom_course_page.dart';
 import 'package:campus_schedule/ui/schedule/course_widgets.dart';
 import 'package:campus_schedule/ui/schedule/schedule_search_page.dart';
@@ -9,13 +13,13 @@ import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
 import 'package:campus_schedule/ui/shell/school_clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/sample_course.dart';
 import 'support/memory_schedule_repository.dart';
 import 'support/memory_appearance.dart';
-import 'ui_test.dart' show app;
 
 final _searchButton = find.byKey(const ValueKey('course-search-button'));
 final _searchInput = find.byKey(const ValueKey('course-search-input'));
@@ -32,15 +36,50 @@ void _setViewport(WidgetTester tester, Size size) {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
+Widget _searchApp(
+  ScheduleData data, {
+  bool dark = false,
+  double scale = 1,
+  bool reduced = true,
+}) => ProviderScope(
+  overrides: [
+    ambientMotionEnabledProvider.overrideWithValue(false),
+    repositoryProvider.overrideWithValue(MemoryRepository(data)),
+    appearanceRepositoryProvider.overrideWithValue(
+      MemoryAppearanceRepository(),
+    ),
+    appInfoProvider.overrideWith(
+      (ref) async => const AppPlatformInfo(
+        version: 'test',
+        build: '7',
+        sdk: 36,
+        systemAccent: 0xff00897b,
+      ),
+    ),
+  ],
+  child: MaterialApp(
+    theme: appTheme(dark ? Brightness.dark : Brightness.light),
+    locale: const Locale('zh', 'CN'),
+    supportedLocales: const [Locale('zh', 'CN')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        textScaler: TextScaler.linear(scale),
+        disableAnimations: reduced,
+      ),
+      child: MiuixThemeBridge(child: child!),
+    ),
+    home: const AppShell(),
+  ),
+);
+
 Future<void> _openTimetable(
   WidgetTester tester,
   ScheduleData data, {
   bool dark = false,
   double scale = 1,
 }) async {
-  await tester.pumpWidget(
-    app(MemoryRepository(data), dark: dark, scale: scale, reduceMotion: true),
-  );
+  await tester.pumpWidget(_searchApp(data, dark: dark, scale: scale));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('tab-1')));
   await tester.pumpAndSettle();
@@ -58,6 +97,63 @@ Future<void> _search(WidgetTester tester, String query) async {
 }
 
 void main() {
+  for (final reduced in [false, true]) {
+    testWidgets(
+      'clear control fades, scales and restores focus (reduced=$reduced)',
+      (tester) async {
+        await tester.pumpWidget(
+          _searchApp(ScheduleData(courses: [sample()]), reduced: reduced),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('tab-1')));
+        await tester.pumpAndSettle();
+        await _openSearch(tester);
+        final clear = find.byTooltip('清空课程名');
+        expect(clear, findsNothing);
+        await tester.enterText(_searchInput, '合成');
+        await tester.pump();
+        double scale() => tester
+            .widget<ScaleTransition>(
+              find
+                  .ancestor(of: clear, matching: find.byType(ScaleTransition))
+                  .first,
+            )
+            .scale
+            .value;
+        double opacity() => tester
+            .widget<FadeTransition>(
+              find
+                  .ancestor(of: clear, matching: find.byType(FadeTransition))
+                  .first,
+            )
+            .opacity
+            .value;
+        expect(scale(), reduced ? 1 : .85);
+        if (!reduced) {
+          await tester.pump(AppMotion.contentEnter ~/ 3);
+          expect(scale(), allOf(greaterThan(.85), lessThan(1)));
+          expect(opacity(), allOf(greaterThan(0), lessThan(1)));
+          await tester.pump(AppMotion.contentEnter);
+        }
+        expect(opacity(), 1);
+        await tester.tap(clear);
+        await tester.pump();
+        final input = tester.widget<TextField>(_searchInput);
+        expect(input.controller!.text, isEmpty);
+        expect(input.focusNode!.hasFocus, isTrue);
+        if (!reduced) {
+          await tester.pump(AppMotion.contentExit ~/ 2);
+          expect(opacity(), allOf(greaterThan(0), lessThan(1)));
+          expect(clear.hitTestable(), findsNothing);
+          await tester.pump(AppMotion.contentExit);
+        }
+        await tester.pump();
+        expect(clear, findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
   testWidgets('search uses the same daily course cards and opens that date', (
     tester,
   ) async {
@@ -174,12 +270,7 @@ void main() {
           weeks: '1',
         ),
       ];
-      await tester.pumpWidget(
-        app(
-          MemoryRepository(ScheduleData(courses: courses)),
-          reduceMotion: true,
-        ),
-      );
+      await tester.pumpWidget(_searchApp(ScheduleData(courses: courses)));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('today-select-term')));
       await tester.pumpAndSettle();

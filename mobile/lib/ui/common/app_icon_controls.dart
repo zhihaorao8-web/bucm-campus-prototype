@@ -1,7 +1,11 @@
-import '../../design/app_tokens.dart';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_miuix/miuix.dart';
+
+import '../../design/app_tokens.dart';
 import 'app_icons.dart';
+import 'app_motion_primitives.dart';
 
 /// MIUIX row behavior with the same locally bundled chevron as the rest of UI.
 class AppArrowPreference extends StatelessWidget {
@@ -71,18 +75,32 @@ class AppExpansionTile extends StatefulWidget {
 
 class _AppExpansionTileState extends State<AppExpansionTile> {
   bool expanded = false;
+
   @override
-  Widget build(BuildContext context) => ExpansionTile(
-    title: widget.title,
-    tilePadding: widget.tilePadding,
-    onExpansionChanged: (value) => setState(() => expanded = value),
-    trailing: AnimatedRotation(
-      turns: expanded ? .5 : 0,
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : AppMotion.contentEnter,
-      child: const AppIcon(AppIcons.chevronDown),
-    ),
-    children: widget.children,
-  );
+  Widget build(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return ExpansionTile(
+      title: widget.title,
+      tilePadding: widget.tilePadding,
+      expansionAnimationStyle: reduced
+          ? AnimationStyle.noAnimation
+          : const AnimationStyle(
+              duration: AppMotion.segment,
+              curve: AppMotion.fluidCurve,
+            ),
+      onExpansionChanged: (value) {
+        AppHaptics.selection();
+        setState(() => expanded = value);
+      },
+      trailing: FluidSpringValue(
+        target: expanded ? math.pi : 0,
+        spring: AppMotion.snappySpring,
+        reducedMotion: reduced,
+        builder: (context, angle, child) =>
+            Transform.rotate(angle: angle, child: child),
+        child: const AppIcon(AppIcons.chevronDown),
+      ),
+      children: widget.children,
+    );
+  }
 }

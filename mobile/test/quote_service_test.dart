@@ -2,7 +2,9 @@ import 'dart:math' as math;
 import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/application/quote_service.dart';
 import 'package:campus_schedule/application/schedule_controller.dart';
+import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/domain/schedule.dart';
+import 'package:campus_schedule/ui/schedule/today_quote_banner.dart';
 import 'package:campus_schedule/ui/shell/app_shell.dart';
 import 'package:campus_schedule/ui/shell/school_clock.dart';
 import 'package:campus_schedule/ui/settings/appearance_page.dart';
@@ -14,7 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'support/memory_schedule_repository.dart';
 import 'support/memory_appearance.dart';
-import 'week_grid_test.dart' show weeklyPreviewData;
+import 'support/sample_course.dart';
 
 Future<ProviderContainer> _pumpQuoteHarness(
   WidgetTester tester, {
@@ -25,6 +27,7 @@ Future<ProviderContainer> _pumpQuoteHarness(
   bool dark = false,
   double scale = 1.0,
   bool highContrast = false,
+  bool reduced = false,
   DateTime? now,
 }) async {
   final container = ProviderContainer(
@@ -53,6 +56,7 @@ Future<ProviderContainer> _pumpQuoteHarness(
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(scale),
             highContrast: highContrast,
+            disableAnimations: reduced,
           ),
           child: MiuixThemeBridge(child: child!),
         ),
@@ -64,7 +68,73 @@ Future<ProviderContainer> _pumpQuoteHarness(
   return container;
 }
 
+class _AlternatingQuotes extends QuoteService {
+  @override
+  DailyQuote pickLocal({math.Random? random, String? excludeText}) =>
+      DailyQuote(text: excludeText == '短句' ? '第一行\n第二行' : '短句', source: '合成语录');
+}
+
 void main() {
+  for (final reduced in [false, true]) {
+    testWidgets('quote drifts and resizes both ways (reduced=$reduced)', (
+      tester,
+    ) async {
+      await _pumpQuoteHarness(
+        tester,
+        service: _AlternatingQuotes(),
+        appearanceRepo: MemoryAppearanceRepository(),
+        schedule: const ScheduleData(),
+        reduced: reduced,
+        home: const Scaffold(
+          body: SingleChildScrollView(child: TodayQuoteBanner()),
+        ),
+      );
+      final strip = find.byKey(const ValueKey('today-quote-strip'));
+      final size = find.descendant(
+        of: strip,
+        matching: find.byType(AnimatedSize),
+      );
+      expect(size, reduced ? findsNothing : findsOneWidget);
+      double height() => tester.getSize(strip).height;
+      final short = height();
+      for (final incoming in ['第一行\n第二行', '短句']) {
+        final start = height();
+        await tester.tap(find.byKey(const ValueKey('today-quote-refresh')));
+        await tester.pump();
+        expect(find.text(incoming), findsOneWidget);
+        if (!reduced) {
+          expect(height(), start);
+          final slide = find
+              .ancestor(
+                of: find.text(incoming),
+                matching: find.byType(SlideTransition),
+              )
+              .first;
+          Offset offset() =>
+              tester.widget<SlideTransition>(slide).position.value;
+          expect(offset(), const Offset(0, .08));
+          // Sample early, before the shrinking text reaches the button minimum.
+          await tester.pump();
+          await tester.pump(AppMotion.segment ~/ 8);
+          expect(offset().dy, allOf(greaterThan(0), lessThan(.08)));
+          final middle = height();
+          await tester.pumpAndSettle();
+          expect(offset(), Offset.zero);
+          expect(
+            middle,
+            allOf(
+              greaterThan(math.min(start, height())),
+              lessThan(math.max(start, height())),
+            ),
+          );
+        }
+        expect(height(), incoming == '短句' ? equals(short) : greaterThan(short));
+        await tester.pumpAndSettle();
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   test(
     'DailyQuote parses valid Hitokoto JSON and rejects invalid payloads',
     () {
@@ -165,7 +235,9 @@ void main() {
         },
       );
       final now = DateTime(2026, 10, 14, 9);
-      final schedule = weeklyPreviewData(now);
+      final schedule = ScheduleData(
+        courses: [sample(day: now.weekday, termStart: '2026-08-10')],
+      );
 
       for (final (width, dark, scale, highContrast) in [
         (390.0, false, 1.0, false),
@@ -290,7 +362,8 @@ void main() {
         appearanceRepo: MemoryAppearanceRepository(
           const AppearanceSettings(onlineQuotes: true),
         ),
-        schedule: weeklyPreviewData(DateTime.now()),
+        schedule: ScheduleData(courses: [sample()]),
+        now: DateTime(2026, 9, 7, 9),
         home: const AppShell(),
       );
       expect(onlineHits, greaterThanOrEqualTo(1));

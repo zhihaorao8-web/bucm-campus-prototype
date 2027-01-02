@@ -93,7 +93,22 @@ class LibrarySeatQueryPage extends StatefulWidget {
 enum _LibraryAuthPhase { none, reusing, loginRoute }
 
 class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  late final _section = AnimationController(
+    vsync: this,
+    duration: AppMotion.contentEnter,
+    value: 1,
+  );
+  late final _sectionOpacity = _section.drive(
+    CurveTween(curve: AppMotion.fluidCurve),
+  );
+
+  void _selectSection(bool bookings) {
+    if (_showBookings == bookings) return;
+    _showBookings = bookings;
+    if (!MediaQuery.disableAnimationsOf(context)) _section.forward(from: 0);
+  }
+
   static const int _gridSegmentSize = 80;
   static const String _defaultAuthReason = '登录后自动获取座位状态';
 
@@ -215,6 +230,9 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context) && _section.isAnimating) {
+      _section.value = 1;
+    }
     final isCurrent = ModalRoute.of(context)?.isCurrent == true;
     if (!isCurrent) {
       _foregroundSeq++;
@@ -257,6 +275,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
     widget.tabController?._detach(_tabRefreshCallback);
     _stopSessionListener();
     _searchController.dispose();
+    _section.dispose();
     _localScroll.dispose();
     _queries.dispose();
     super.dispose();
@@ -510,7 +529,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
   }) async {
     if (_busy) return;
     setState(() {
-      _showBookings = true;
+      _selectSection(true);
       _bookingBegin = query.begin;
       _bookingEnd = query.end;
       _bookingPage = query.page;
@@ -924,7 +943,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
 
   void _switch(bool bookings) {
     if (bookings == _showBookings || _busy) return;
-    setState(() => _showBookings = bookings);
+    setState(() => _selectSection(bookings));
     if (bookings) {
       unawaited(_loadBookings(_bookingPage));
     } else if (_level == LibrarySelectionLevel.areaSeats && _area != null) {
@@ -1640,18 +1659,22 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
               ],
               const SizedBox(height: AppSpace.md),
               if (_showBookings) ...[
-                LibraryBookingsControlsCard(
-                  begin: _bookingBegin,
-                  end: _bookingEnd,
-                  now: now,
-                  page: page,
-                  busy: _busy,
-                  loading: _queries.loading,
-                  onSelectRange: (b, e) => unawaited(_selectBookingRange(b, e)),
-                  onChooseCustomRange: _chooseBookingDates,
-                  onRefresh: () => unawaited(_loadBookings(_bookingPage)),
-                  onPageChanged: (nextPage) =>
-                      unawaited(_loadBookings(nextPage)),
+                FadeTransition(
+                  opacity: _sectionOpacity,
+                  child: LibraryBookingsControlsCard(
+                    begin: _bookingBegin,
+                    end: _bookingEnd,
+                    now: now,
+                    page: page,
+                    busy: _busy,
+                    loading: _queries.loading,
+                    onSelectRange: (b, e) =>
+                        unawaited(_selectBookingRange(b, e)),
+                    onChooseCustomRange: _chooseBookingDates,
+                    onRefresh: () => unawaited(_loadBookings(_bookingPage)),
+                    onPageChanged: (nextPage) =>
+                        unawaited(_loadBookings(nextPage)),
+                  ),
                 ),
                 if (_queries.cancellation != null) ...[
                   const SizedBox(height: AppSpace.md),
@@ -1709,11 +1732,14 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
                   ),
                   const SizedBox(height: AppSpace.sm),
                 ],
-                LibrarySpatialLevelTransition(
-                  level: _level.index,
-                  contentKey: spatialContentKey,
-                  focusAnchor: _activeZoneAnchor,
-                  child: buildSpatialSeatContent(),
+                FadeTransition(
+                  opacity: _sectionOpacity,
+                  child: LibrarySpatialLevelTransition(
+                    level: _level.index,
+                    contentKey: spatialContentKey,
+                    focusAnchor: _activeZoneAnchor,
+                    child: buildSpatialSeatContent(),
+                  ),
                 ),
               ],
             ],
@@ -1726,9 +1752,12 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
               right: insets.right,
               bottom: bottomInset,
             ),
-            sliver: SliverList.builder(
-              itemCount: bookingWidgets.length,
-              itemBuilder: (_, index) => bookingWidgets[index],
+            sliver: SliverFadeTransition(
+              opacity: _sectionOpacity,
+              sliver: SliverList.builder(
+                itemCount: bookingWidgets.length,
+                itemBuilder: (_, index) => bookingWidgets[index],
+              ),
             ),
           ),
       ],
@@ -1795,6 +1824,7 @@ class _LibrarySeatQueryPageState extends State<LibrarySeatQueryPage>
                         ),
                   child: showCapsule
                       ? LibrarySelectedSeatCapsule(
+                          key: const ValueKey('library-seat-capsule-shell'),
                           seat: selectedSeat,
                           start: start,
                           end: end,

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:campus_schedule/application/appearance_controller.dart';
 import 'package:campus_schedule/application/library_seat_queries.dart';
+import 'package:campus_schedule/application/schedule_controller.dart';
 import 'package:campus_schedule/config/network_policy.dart';
 import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/design/app_semantic_colors.dart';
@@ -14,6 +15,7 @@ import 'package:campus_schedule/domain/library_seat_projection.dart';
 import 'package:campus_schedule/domain/library_seats.dart';
 import 'package:campus_schedule/domain/schedule.dart';
 import 'package:campus_schedule/platform/campus_native_login.dart';
+import 'package:campus_schedule/platform/app_platform.dart';
 import 'package:campus_schedule/platform/library_seat_reader.dart';
 import 'package:campus_schedule/platform/session_epoch_guard.dart';
 import 'package:campus_schedule/application/school_session_controller.dart';
@@ -24,6 +26,7 @@ import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/platform/campus_login_navigation.dart';
 import 'package:campus_schedule/ui/auth/campus_login_page.dart';
 import 'package:campus_schedule/ui/common/course_surface.dart';
+import 'package:campus_schedule/ui/shell/app_shell.dart';
 import 'package:campus_schedule/ui/shell/glass_navigation.dart';
 import 'package:campus_schedule/ui/library/library_floor_overview.dart';
 import 'package:campus_schedule/ui/library/library_reservation_sheets.dart';
@@ -45,7 +48,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/memory_schedule_repository.dart';
 import 'support/campus_login_webview.dart';
 import 'support/memory_appearance.dart';
-import 'ui_test.dart' show app;
 
 class _LibraryHeadlessPlatform extends InAppWebViewPlatform {
   final views = <_LibraryHeadlessView>[];
@@ -525,6 +527,7 @@ Future<void> _tapFloorMapSeat(WidgetTester tester, String label) async {
 
 Widget _wrapSeatMap(
   LibrarySeatFloorMap map, {
+  bool disableAnimations = false,
   double width = 340,
   Brightness brightness = Brightness.light,
   bool highContrast = false,
@@ -537,6 +540,7 @@ Widget _wrapSeatMap(
     theme: appTheme(brightness),
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(
+        disableAnimations: disableAnimations,
         highContrast: highContrast,
         textScaler: TextScaler.linear(textScale),
       ),
@@ -1137,6 +1141,169 @@ void main() {
     }
   });
   final androidOnly = TargetPlatformVariant.only(TargetPlatform.android);
+
+  for (final reduced in [false, true]) {
+    testWidgets(
+      '3B booking section retains scroll keys and fades only when enabled $reduced',
+      variant: androidOnly,
+      (tester) async {
+        final reader = FakeLibrarySeatReader();
+        await tester.pumpWidget(
+          wrapLibraryPage(reader, disableAnimations: reduced),
+        );
+        await tester.pumpAndSettle();
+        const seats = PageStorageKey('library_seats');
+        const bookings = PageStorageKey('library_bookings');
+        expect(find.byKey(seats), findsOneWidget);
+        await tester.tap(find.text('我的预约'));
+        await tester.pump();
+        expect(find.byKey(seats), findsNothing);
+        expect(find.byKey(bookings), findsOneWidget);
+        final fade = find
+            .ancestor(
+              of: find.byType(LibraryBookingsControlsCard),
+              matching: find.byType(FadeTransition),
+            )
+            .first;
+        if (!reduced) await tester.pump(const Duration(milliseconds: 60));
+        expect(
+          tester.widget<FadeTransition>(fade).opacity.value,
+          reduced ? equals(1) : inExclusiveRange(0, 1),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.widget<FadeTransition>(fade).opacity.value, 1);
+        expect(reader.bookingReads, 1);
+        await tester.tap(find.text('选座'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(seats), findsOneWidget);
+        expect(find.byKey(bookings), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+
+    testWidgets(
+      '3B day slider and seat summary respect reduced motion $reduced',
+      variant: androidOnly,
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final reader = FakeLibrarySeatReader()
+          ..onSeats = (_, _) async => [
+            seat(id: '1', label: 'N001'),
+            seat(id: '2', label: 'N002'),
+          ];
+        await tester.pumpWidget(
+          wrapLibraryPage(
+            reader,
+            now: () => DateTime(2026, 10, 10, 9),
+            disableAnimations: reduced,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await enterLibraryArea(tester);
+        final indicator = find.byKey(const ValueKey('library-day-indicator'));
+        await reveal(tester, indicator);
+        final start = tester.getCenter(indicator).dx;
+        final end = tester.getCenter(find.text('明天')).dx;
+        expect(tester.getSize(indicator).height, greaterThanOrEqualTo(48));
+        expect(start, lessThan(end));
+        await tester.tap(find.text('明天'));
+        await tester.pump();
+        if (!reduced) {
+          await tester.pump(const Duration(milliseconds: 40));
+          expect(tester.getCenter(indicator).dx, inExclusiveRange(start, end));
+          await tester.pumpAndSettle();
+        }
+        expect(tester.getCenter(indicator).dx, closeTo(end, 1));
+        await reveal(tester, find.text('N001'));
+        await tester.tap(find.text('N001'));
+        await tester.pumpAndSettle();
+        final capsule = find.byKey(const ValueKey('library-selected-capsule'));
+        final shell = tester.element(capsule);
+        final action = tester.element(find.text('核对预约'));
+        await reveal(tester, find.text('N002'));
+        await tester.tap(find.text('N002'));
+        await tester.pump();
+        expect(tester.element(capsule), same(shell));
+        expect(tester.element(find.text('核对预约')), same(action));
+        Finder summary(String label) =>
+            find.descendant(of: capsule, matching: find.textContaining(label));
+        expect(summary('N002'), findsOneWidget);
+        expect(summary('N001'), reduced ? findsNothing : findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 161));
+        await tester.pump();
+        expect(summary('N001'), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+
+    testWidgets('3B map zoom, interrupt and fit reduced motion $reduced', (
+      tester,
+    ) async {
+      final items = [
+        (
+          seat(id: '1', label: 'N001', x: 10, y: 10),
+          LibrarySeatStatus.available,
+        ),
+        (
+          seat(id: '2', label: 'N002', x: 80, y: 70),
+          LibrarySeatStatus.available,
+        ),
+      ];
+      await tester.pumpWidget(
+        _wrapSeatMap(
+          LibrarySeatFloorMap(
+            allSeats: items,
+            visibleSeats: items,
+            selectedSeatId: null,
+            busy: false,
+            onSelectSeat: (_) {},
+            onInspectPartial: (_) {},
+            onUnavailableTap: (_, _) {},
+          ),
+          disableAnimations: reduced,
+        ),
+      );
+      final viewer = find.byKey(const ValueKey('library-floor-map-viewer'));
+      final controller = tester
+          .widget<InteractiveViewer>(viewer)
+          .transformationController!;
+      double scale() => controller.value.getMaxScaleOnAxis();
+      final zoomIn = find.byKey(const ValueKey('library-map-zoom-in'));
+      await tester.tap(zoomIn);
+      await tester.pump();
+      if (!reduced) {
+        await tester.pump(const Duration(milliseconds: 55));
+        expect(scale(), inExclusiveRange(1, 1.5));
+        await tester.pumpAndSettle();
+      }
+      expect(scale(), 1.5);
+      await tester.tap(find.byKey(const ValueKey('library-map-zoom-fit')));
+      await tester.pump();
+      if (!reduced) {
+        await tester.pump(const Duration(milliseconds: 55));
+        expect(scale(), inExclusiveRange(1, 1.5));
+        await tester.pumpAndSettle();
+      }
+      expect(controller.value, Matrix4.identity());
+      if (!reduced) {
+        await tester.tap(zoomIn);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 55));
+        final gesture = await tester.startGesture(tester.getCenter(viewer));
+        await gesture.moveBy(const Offset(-32, 0));
+        final interrupted = scale();
+        await tester.pump(AppMotion.segment);
+        expect(scale(), interrupted);
+        await gesture.up();
+      }
+      await tester.pumpAndSettle();
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+  }
+
   final messenger =
       TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
   setUp(() {
@@ -2774,13 +2941,33 @@ void main() {
         };
       final appearanceRepo = MemoryAppearanceRepository();
 
-      await tester.pumpWidget(
-        app(
-          MemoryRepository(const ScheduleData()),
-          libraryReader: reader,
-          appearanceRepository: appearanceRepo,
+      Widget shell() => ProviderScope(
+        overrides: [
+          ambientMotionEnabledProvider.overrideWithValue(false),
+          repositoryProvider.overrideWithValue(
+            MemoryRepository(const ScheduleData()),
+          ),
+          appearanceRepositoryProvider.overrideWithValue(appearanceRepo),
+          appInfoProvider.overrideWith(
+            (ref) async => const AppPlatformInfo(
+              version: 'test',
+              build: '7',
+              sdk: 36,
+              systemAccent: 0xff00897b,
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          theme: appTheme(Brightness.light),
+          locale: const Locale('zh', 'CN'),
+          supportedLocales: const [Locale('zh', 'CN')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          builder: (_, child) => MiuixThemeBridge(child: child!),
+          home: AppShell(libraryReader: reader),
         ),
       );
+
+      await tester.pumpWidget(shell());
       await tester.pumpAndSettle();
 
       expect(GlassNavigation.labels, ['今日', '课表', '更多']);
@@ -2854,13 +3041,7 @@ void main() {
 
       // Cold restart preserves pinned 4-slot dock and keeps library lazy until selected.
       await tester.pumpWidget(const SizedBox());
-      await tester.pumpWidget(
-        app(
-          MemoryRepository(const ScheduleData()),
-          libraryReader: reader,
-          appearanceRepository: appearanceRepo,
-        ),
-      );
+      await tester.pumpWidget(shell());
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('tab-3')), findsOneWidget);
       expect(

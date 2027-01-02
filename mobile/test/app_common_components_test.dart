@@ -1,6 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:campus_schedule/design/app_semantic_colors.dart';
+import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/ui/common/app_anchored_menu.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
+import 'package:campus_schedule/ui/common/app_icon_controls.dart';
 import 'package:campus_schedule/ui/common/app_icons.dart';
 import 'package:campus_schedule/ui/common/app_info_disclosure.dart';
 import 'package:campus_schedule/ui/common/app_inline_alert.dart';
@@ -39,6 +43,59 @@ Widget _frame(
 );
 
 void main() {
+  for (final reduced in [false, true]) {
+    testWidgets(
+      'expansion arrow settles with no active ticker (reduced=$reduced)',
+      (tester) async {
+        await tester.pumpWidget(
+          _frame(
+            MediaQuery(
+              data: MediaQueryData(disableAnimations: reduced),
+              child: const AppExpansionTile(
+                title: Text('展开'),
+                children: [Text('详情')],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final spring = find.byType(FluidSpringValue);
+        final rotation = find
+            .descendant(of: spring, matching: find.byType(Transform))
+            .first;
+        double cosine() =>
+            tester.widget<Transform>(rotation).transform.entry(0, 0);
+        final style = tester
+            .widget<ExpansionTile>(find.byType(ExpansionTile))
+            .expansionAnimationStyle!;
+        expect(style.duration, reduced ? Duration.zero : AppMotion.segment);
+        expect(
+          tester.widget<FluidSpringValue>(spring).spring,
+          AppMotion.snappySpring,
+        );
+        expect(cosine(), 1);
+        for (final expand in [true, false]) {
+          // Invoke the tile action without starting a separate Material tap ripple.
+          tester.widget<ListTile>(find.byType(ListTile)).onTap!();
+          await tester.pump();
+          expect(
+            tester.widget<FluidSpringValue>(spring).target,
+            expand ? math.pi : 0,
+          );
+          if (!reduced) {
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 70));
+            expect(cosine(), allOf(greaterThan(-1), lessThan(1)));
+            await tester.pumpAndSettle();
+          }
+          expect(cosine(), expand ? -1 : 1);
+          expect(tester.binding.transientCallbackCount, 0);
+          expect(find.text('详情'), expand ? findsOneWidget : findsNothing);
+        }
+      },
+    );
+  }
+
   testWidgets(
     'zero, missing and multiline values keep separate semantics at large sizes',
     (tester) async {

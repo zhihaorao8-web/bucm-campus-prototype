@@ -346,34 +346,50 @@ class LibrarySelectedSeatCapsule extends StatelessWidget {
       color: colors.onSurface,
       fontFeatures: tabularTime,
     );
+    final summary = Column(
+      key: ValueKey((seat.id, date, start, end)),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          area == null ? seat.label : '${area!.name} · ${seat.label}',
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontFeatures: tabularTime,
+          ),
+        ),
+        const SizedBox(height: AppSpace.xs),
+        Wrap(
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.xs,
+          children: [
+            Text(isoDate(date), style: detailStyle),
+            Text(
+              '${formatLibraryTime(start)}–${formatLibraryTime(end)}',
+              style: detailStyle,
+            ),
+            Text(duration, style: detailStyle),
+          ],
+        ),
+      ],
+    );
     final details = Row(
       children: [
         Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                area == null ? seat.label : '${area!.name} · ${seat.label}',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontFeatures: tabularTime,
-                ),
-              ),
-              const SizedBox(height: AppSpace.xs),
-              Wrap(
-                spacing: AppSpace.sm,
-                runSpacing: AppSpace.xs,
-                children: [
-                  Text(isoDate(date), style: detailStyle),
-                  Text(
-                    '${formatLibraryTime(start)}–${formatLibraryTime(end)}',
-                    style: detailStyle,
+          child: MediaQuery.disableAnimationsOf(context)
+              ? summary
+              : AnimatedSwitcher(
+                  duration: AppMotion.popoverExit,
+                  switchInCurve: AppMotion.fluidCurve,
+                  switchOutCurve: AppMotion.fluidCurve,
+                  layoutBuilder: (current, previous) => Stack(
+                    alignment: AlignmentDirectional.centerStart,
+                    children: [
+                      for (final old in previous) ExcludeSemantics(child: old),
+                      ?current,
+                    ],
                   ),
-                  Text(duration, style: detailStyle),
-                ],
-              ),
-            ],
-          ),
+                  child: summary,
+                ),
         ),
         IconButton(
           tooltip: '清除选择',

@@ -1258,6 +1258,18 @@ class _DownloadProgressCard extends StatelessWidget {
         phase == DownloadPhase.paused ||
         phase == DownloadPhase.ready;
 
+    Widget progressBar(double? value) => LinearProgressIndicator(
+      key: const ValueKey('update-sheet-progress-bar'),
+      minHeight: 6,
+      value: value,
+      color: phase == DownloadPhase.paused
+          ? (policy.highContrast ? colors.onSurface : colors.secondary)
+          : colors.primary,
+      backgroundColor: policy.highContrast
+          ? colors.surface
+          : colors.surfaceContainerLow,
+    );
+
     return DecoratedBox(
       decoration: BoxDecoration(
         color: background,
@@ -1301,21 +1313,16 @@ class _DownloadProgressCard extends StatelessWidget {
               ExcludeSemantics(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(AppSpace.xs),
-                  child: LinearProgressIndicator(
-                    key: const ValueKey('update-sheet-progress-bar'),
-                    minHeight: 6,
-                    value: indeterminateProgress
-                        ? (policy.reducedMotion ? 1.0 : null)
-                        : fraction,
-                    color: phase == DownloadPhase.paused
-                        ? (policy.highContrast
-                              ? colors.onSurface
-                              : colors.secondary)
-                        : colors.primary,
-                    backgroundColor: policy.highContrast
-                        ? colors.surface
-                        : colors.surfaceContainerLow,
-                  ),
+                  child: indeterminateProgress || fraction == null
+                      ? progressBar(policy.reducedMotion ? 1.0 : null)
+                      : TweenAnimationBuilder<double>(
+                          tween: Tween<double>(end: fraction),
+                          duration: policy.reducedMotion
+                              ? Duration.zero
+                              : AppMotion.contentEnter,
+                          curve: AppMotion.fluidCurve,
+                          builder: (context, value, _) => progressBar(value),
+                        ),
                 ),
               ),
             ],

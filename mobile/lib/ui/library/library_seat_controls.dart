@@ -6,7 +6,9 @@ import '../../design/app_tokens.dart';
 import '../../domain/library_seat_projection.dart';
 import '../../domain/library_seats.dart';
 import '../../domain/schedule.dart';
+import '../common/app_controls.dart';
 import '../common/app_icons.dart';
+import '../common/app_motion_primitives.dart';
 import '../common/app_theme.dart';
 import '../common/course_surface.dart';
 import 'library_floor_overview.dart';
@@ -151,61 +153,50 @@ class LibrarySeatControls extends StatelessWidget {
       );
     }
 
-    Widget daySegment({
-      required String label,
-      required bool selected,
-      required VoidCallback? onTap,
-    }) {
+    final dayRadius = BorderRadius.circular(AppRadius.small - 2);
+    Widget daySegment(String label, DateTime day) {
+      final selected = date == day;
+      final style = theme.textTheme.bodyMedium!.copyWith(
+        color: selected
+            ? (highContrast ? colors.onPrimary : colors.primary)
+            : colors.onSurfaceVariant,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+      );
       return Semantics(
         button: true,
         selected: selected,
         child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.small - 2),
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: reduced ? Duration.zero : AppMotion.segment,
-            curve: AppMotion.segmentCurve,
+          borderRadius: dayRadius,
+          onTap: busy
+              ? null
+              : () {
+                  if (!selected) AppHaptics.selection();
+                  unawaited(selectSeatDate(day));
+                },
+          child: Container(
             constraints: const BoxConstraints(
               minHeight: AppLayout.minTap,
               minWidth: 52,
             ),
             padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
-            decoration: BoxDecoration(
-              color: selected
-                  ? (highContrast
-                        ? colors.primary
-                        : colors.primaryContainer.withValues(alpha: 0.92))
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(AppRadius.small - 2),
-            ),
             alignment: Alignment.center,
-            child: Text(
-              label,
-              maxLines: 1,
-              softWrap: false,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: selected
-                    ? (highContrast ? colors.onPrimary : colors.primary)
-                    : colors.onSurfaceVariant,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-              ),
-            ),
+            child: reduced
+                ? Text(label, style: style)
+                : AnimatedDefaultTextStyle(
+                    duration: AppMotion.segment,
+                    curve: AppMotion.fluidCurve,
+                    style: style,
+                    child: Text(label),
+                  ),
           ),
         ),
       );
     }
 
     Widget buildDayQuickSwitch({required bool expanded}) {
-      final todayCell = daySegment(
-        label: '今天',
-        selected: date == today,
-        onTap: busy ? null : () => unawaited(selectSeatDate(today)),
-      );
-      final tomorrowCell = daySegment(
-        label: '明天',
-        selected: date == tomorrow,
-        onTap: busy ? null : () => unawaited(selectSeatDate(tomorrow)),
-      );
+      final todayCell = daySegment('今天', today);
+      final tomorrowCell = daySegment('明天', tomorrow);
+      final rtl = Directionality.of(context) == TextDirection.rtl;
       return Material(
         color: surfaceColor,
         shape: RoundedRectangleBorder(
@@ -215,16 +206,34 @@ class LibrarySeatControls extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: Padding(
           padding: const EdgeInsets.all(2),
-          child: Row(
-            mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: expanded
-                ? [
-                    Expanded(child: todayCell),
-                    const SizedBox(width: 2),
-                    Expanded(child: tomorrowCell),
-                  ]
-                : [todayCell, const SizedBox(width: 2), tomorrowCell],
+          child: Stack(
+            children: [
+              if (date == today || date == tomorrow)
+                Positioned.fill(
+                  child: AppSegmentIndicator(
+                    indicatorKey: const ValueKey('library-day-indicator'),
+                    selected: (date == today) != rtl ? 0 : 1,
+                    count: 2,
+                    liquidGlass: false,
+                    decoration: BoxDecoration(
+                      color: highContrast
+                          ? colors.primary
+                          : colors.primaryContainer.withValues(alpha: 0.92),
+                      borderRadius: dayRadius,
+                    ),
+                  ),
+                ),
+              Row(
+                mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: expanded
+                    ? [
+                        Expanded(child: todayCell),
+                        Expanded(child: tomorrowCell),
+                      ]
+                    : [todayCell, tomorrowCell],
+              ),
+            ],
           ),
         ),
       );

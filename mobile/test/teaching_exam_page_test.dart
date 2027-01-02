@@ -305,6 +305,92 @@ void _expectBorderlessAnchoredMenu(
 }
 
 void main() {
+  for (final reduced in [false, true]) {
+    testWidgets('3B exam handoff respects reduced motion $reduced', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      const term = '2026-2027-1';
+      final session = _FakeTeachingExamSession(
+        status: TeachingExamStatus.ready,
+        terms: const [term],
+        selectedTerm: term,
+      )..onQuery = (_) => gate.future;
+      await tester.pumpWidget(
+        _wrapPage(
+          TeachingExamPage(autoConnect: false, sessionFactory: () => session),
+          reduceMotion: reduced,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      final notice = find.byKey(const ValueKey('teaching-exam-ready-card'));
+      expect(notice, findsOneWidget);
+      final opacity = find.ancestor(
+        of: notice,
+        matching: find.byWidgetPredicate(
+          (w) => w is Opacity && w.alwaysIncludeSemantics,
+        ),
+      );
+      if (reduced) {
+        expect(opacity, findsNothing);
+        final controls = find.byKey(const ValueKey('teaching-exam-controls'));
+        expect(
+          find.ancestor(of: controls, matching: find.byType(AnimatedAlign)),
+          findsNothing,
+        );
+        for (final type in [AnimatedSize, AnimatedPadding]) {
+          expect(
+            find.descendant(of: controls, matching: find.byType(type)),
+            findsNothing,
+          );
+        }
+      } else {
+        expect(tester.widget<Opacity>(opacity).opacity, inExclusiveRange(0, 1));
+      }
+      await tester.pumpAndSettle();
+      expect(session.connectCalls, isEmpty);
+      expect(session.queryCalls, isEmpty);
+      await tester.tap(
+        find.byKey(const ValueKey('teaching-exam-query-button')),
+      );
+      await tester.pump();
+      expect(find.byType(AppSkeletonScope), findsOneWidget);
+      session.emit(
+        status: TeachingExamStatus.results,
+        selectedTerm: term,
+        records: _sampleExams,
+        sourceStatuses: const {
+          TeachingExamCategory.early: TeachingExamStatus.results,
+          TeachingExamCategory.finalExam: TeachingExamStatus.results,
+        },
+      );
+      gate.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(AppSkeletonScope), findsNothing);
+      final card = find.byKey(const ValueKey('teaching-exam-card-0'));
+      expect(card, findsOneWidget);
+      final fade = find.ancestor(
+        of: card,
+        matching: find.byType(SliverOpacity),
+      );
+      if (reduced) {
+        expect(fade, findsNothing);
+      } else {
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(
+          tester.widget<SliverOpacity>(fade).opacity,
+          inExclusiveRange(0, 1),
+        );
+        await tester.pump(AppMotion.contentEnter);
+        expect(tester.widget<SliverOpacity>(fade).opacity, 1);
+      }
+      expect(session.queryCalls, [term]);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets(
     'more entry shows 考试安排, prepares terms centered with zero auto query, disposes on pop and blocks demo mode',
     (tester) async {

@@ -1065,6 +1065,29 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
             (status == TeachingQueryStatus.unavailable ||
                 status == TeachingQueryStatus.unsupported ||
                 status == TeachingQueryStatus.empty));
+    Widget enter(Widget child, {bool sliver = false}) {
+      if (policy.reducedMotion) return child;
+      // Replace stale actions/results immediately. Only paint the new state.
+      return TweenAnimationBuilder<double>(
+        key: ValueKey(status),
+        tween: Tween(begin: 0, end: 1),
+        duration: AppMotion.contentEnter,
+        curve: AppMotion.fluidCurve,
+        child: child,
+        builder: (context, opacity, content) => sliver
+            ? SliverOpacity(
+                opacity: opacity,
+                alwaysIncludeSemantics: true,
+                sliver: content,
+              )
+            : Opacity(
+                opacity: opacity,
+                alwaysIncludeSemantics: true,
+                child: content,
+              ),
+      );
+    }
+
     final controlsAndStatus = Column(
       key: showFilter ? null : keys.controls,
       mainAxisSize: MainAxisSize.min,
@@ -1112,11 +1135,17 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
           ),
           const SizedBox(height: AppSpace.xs),
         ] else
-          ..._buildStatusAndOfficialWidgets(
-            context,
-            status: status,
-            custom: custom,
-            policy: policy,
+          enter(
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _buildStatusAndOfficialWidgets(
+                context,
+                status: status,
+                custom: custom,
+                policy: policy,
+              ),
+            ),
           ),
       ],
     );
@@ -1144,7 +1173,13 @@ class _TeachingQueryViewState<T, S extends TeachingQuerySession<T>>
       final content = SliverMainAxisGroup(
         slivers: [
           SliverToBoxAdapter(child: controlsAndStatus),
-          ...sliverResults.slivers,
+          if (useSliverQueryLoading || policy.reducedMotion)
+            ...sliverResults.slivers
+          else
+            enter(
+              SliverMainAxisGroup(slivers: sliverResults.slivers),
+              sliver: true,
+            ),
         ],
       );
       contentSliver = SliverLayoutBuilder(

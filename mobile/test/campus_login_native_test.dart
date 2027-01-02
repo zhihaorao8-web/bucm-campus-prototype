@@ -423,6 +423,118 @@ void main() {
     );
   });
 
+  for (final reduced in [false, true]) {
+    testWidgets(
+      '3B native SMS handoff keeps WebView hidden, reduced $reduced',
+      (tester) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            FakeAccessibilityFeatures(disableAnimations: reduced);
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+        final platform = _installWebPlatform();
+        _installChannelMocks();
+        final view = await _openPage(tester, platform, <bool>[]);
+        var challenge = false;
+        view.controller.executeAsync = (body, args) {
+          if (args['account'] != null) {
+            challenge = true;
+            return true;
+          }
+          return {'form': challenge ? 'sms' : 'password', 'error': 'none'};
+        };
+        view.visit(_teachingCas);
+        await tester.pumpAndSettle();
+        _expectWebHidden();
+        await _submitPassword(tester);
+        view.visit('https://cas.bucm.edu.cn/cas/login');
+        await tester.pump();
+        _expectWebHidden();
+        await tester.pump();
+        _expectWebHidden();
+        final switcher = find.byKey(
+          const ValueKey('campus-login-form-switcher'),
+        );
+        final sms = find.byKey(const ValueKey('campus-login-sms-form-0'));
+        const password = ValueKey('campus-login-password-form');
+        expect(sms, findsOneWidget);
+        expect(find.byKey(password, skipOffstage: false), findsNothing);
+        final fade = find.descendant(
+          of: switcher,
+          matching: find.ancestor(
+            of: sms,
+            matching: find.byType(FadeTransition),
+          ),
+        );
+        if (reduced) {
+          expect(
+            tester.widget<AnimatedSwitcher>(switcher).duration,
+            Duration.zero,
+          );
+          expect(fade, findsNothing);
+        } else {
+          await tester.pump(const Duration(milliseconds: 60));
+          _expectWebHidden();
+          expect(
+            tester.widget<FadeTransition>(fade).opacity.value,
+            inExclusiveRange(0, 1),
+          );
+        }
+        await tester.pumpAndSettle();
+        expect(find.byKey(password, skipOffstage: false), findsNothing);
+        _expectWebHidden();
+      },
+    );
+  }
+
+  testWidgets('3B delayed QR probe never exposes the web layer', (
+    tester,
+  ) async {
+    final platform = _installWebPlatform();
+    _installChannelMocks();
+    final view = await _openPage(tester, platform, <bool>[]);
+    final qr = Completer<Object?>();
+    var scanning = false;
+    view.controller.execute = (source) {
+      if (source.contains("querySelector('a#qrcode_login').click()")) {
+        scanning = true;
+        return true;
+      }
+      return source.contains("querySelector('a#password_login').click()");
+    };
+    view.controller.executeAsync = (_, _) =>
+        scanning ? qr.future : {'form': 'password', 'error': 'none'};
+    view.visit(_teachingCas);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, '企业微信扫码'));
+    await tester.pump();
+    await tester.pump();
+    _expectWebHidden();
+    expect(
+      find.byKey(
+        const ValueKey('campus-login-password-form'),
+        skipOffstage: false,
+      ),
+      findsNothing,
+    );
+    qr.complete({'form': 'qr', 'qrState': 'expired'});
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    _expectWebHidden();
+    final form = find.byKey(const ValueKey('campus-login-qr-form'));
+    final opacity = find.ancestor(
+      of: form,
+      matching: find.byWidgetPredicate(
+        (w) => w is Opacity && w.alwaysIncludeSemantics,
+      ),
+    );
+    expect(tester.widget<Opacity>(opacity).opacity, inExclusiveRange(0, 1));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Opacity>(opacity).opacity, 1);
+    _expectWebHidden();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   testWidgets('live CAS landing requires a ready catalog before returning', (
     tester,
   ) async {
