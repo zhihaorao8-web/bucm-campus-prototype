@@ -879,4 +879,316 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets(
+    'week caption mirrors flip direction for title and date range',
+    (tester) async {
+      await tester.pumpWidget(_weekMotionHarness());
+      await tester.pumpAndSettle();
+      final harness = tester.state<_WeekNavigationHarnessState>(
+        find.byType(_WeekNavigationHarness),
+      );
+      final settledTitleDx = tester.getTopLeft(find.text('第 10 周')).dx;
+      final settledRangeDx = tester.getTopLeft(find.text(harness.range)).dx;
+      expect(find.text('本周'), findsNothing);
+      final hidden = find.byKey(const ValueKey('week-current-hidden'));
+      expect(hidden, findsOneWidget);
+      expect(tester.getSize(hidden).width, 0);
+      expect(
+        find.byKey(const ValueKey('week-current-visibility')),
+        findsNothing,
+      );
+
+      // Advancing: the incoming caption enters from the right.
+      await tester.tap(find.byTooltip('下一周'));
+      await tester.pump();
+      final incomingRange = find.text(harness.range);
+      await tester.pump(const Duration(milliseconds: 40));
+      final incomingTitle = find.text('第 11 周');
+      final outgoingTitle = find.text('第 10 周');
+      expect(incomingTitle, findsOneWidget);
+      expect(outgoingTitle, findsOneWidget);
+      final incomingTitleMid = tester.getTopLeft(incomingTitle).dx;
+      final outgoingTitleMid = tester.getTopLeft(outgoingTitle).dx;
+      final incomingRangeMid = tester.getTopLeft(incomingRange).dx;
+      expect(outgoingTitleMid, lessThan(settledTitleDx));
+      await tester.pumpAndSettle();
+      expect(incomingRange, findsOneWidget);
+      expect(find.text('9/7–9/13'), findsNothing);
+      expect(
+        tester.getTopLeft(incomingTitle).dx,
+        closeTo(settledTitleDx, 0.5),
+      );
+      expect(incomingTitleMid, greaterThan(tester.getTopLeft(incomingTitle).dx));
+      expect(incomingRangeMid, greaterThan(tester.getTopLeft(incomingRange).dx));
+      expect(settledRangeDx, isNonZero);
+
+      // Going back: the incoming caption enters from the left.
+      final settledWeek11Dx = tester.getTopLeft(find.text('第 11 周')).dx;
+      await tester.tap(find.byTooltip('上一周'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      final backIncoming = find.text('第 10 周');
+      final backOutgoing = find.text('第 11 周');
+      expect(backIncoming, findsOneWidget);
+      expect(backOutgoing, findsOneWidget);
+      final backIncomingMid = tester.getTopLeft(backIncoming).dx;
+      final backOutgoingMid = tester.getTopLeft(backOutgoing).dx;
+      expect(backOutgoingMid, greaterThan(settledWeek11Dx));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text('第 10 周')).dx,
+        closeTo(settledTitleDx, 0.5),
+      );
+      expect(backIncomingMid, lessThan(tester.getTopLeft(backIncoming).dx));
+      expect(find.text('本周'), findsNothing);
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('current week button expands in and collapses out smoothly', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_weekMotionHarness());
+    await tester.pumpAndSettle();
+    final visibility = find.byKey(const ValueKey('week-current-visibility'));
+    final hidden = find.byKey(const ValueKey('week-current-hidden'));
+    expect(hidden, findsOneWidget);
+    expect(tester.getSize(hidden).width, 0);
+    expect(visibility, findsNothing);
+
+    double currentScale() => tester
+        .widget<Transform>(
+          find
+              .ancestor(
+                of: find.text('本周'),
+                matching: find.byType(Transform),
+              )
+              .first,
+        )
+        .transform
+        .storage[0];
+    double currentOpacity() => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.text('本周'),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+    bool currentIgnoresPointer() => tester
+        .widget<IgnorePointer>(
+          find
+              .ancestor(
+                of: find.text('本周'),
+                matching: find.byType(IgnorePointer),
+              )
+              .first,
+        )
+        .ignoring;
+
+    await tester.tap(find.byTooltip('下一周'));
+    await tester.pump();
+    expect(find.text('本周'), findsOneWidget);
+    expect(tester.getSize(visibility).width, closeTo(0, 0.5));
+    await tester.pump(const Duration(milliseconds: 60));
+    final midWidth = tester.getSize(visibility).width;
+    expect(midWidth, greaterThan(0));
+    final openingScale = currentScale();
+    expect(openingScale, greaterThan(0.86));
+    expect(openingScale, lessThan(1));
+    final openingOpacity = currentOpacity();
+    expect(openingOpacity, greaterThan(0));
+    expect(openingOpacity, lessThan(1));
+    expect(currentIgnoresPointer(), isFalse);
+    await tester.pumpAndSettle();
+    final openWidth = tester.getSize(visibility).width;
+    expect(openWidth, greaterThanOrEqualTo(48));
+    expect(midWidth, lessThan(openWidth));
+    expect(tester.getSize(find.text('本周')).height, greaterThan(0));
+    expect(currentScale(), closeTo(1, 1e-3));
+    expect(currentOpacity(), closeTo(1, 1e-3));
+
+    await tester.tap(find.text('本周'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.text('本周'), findsOneWidget, reason: 'outgoing collapses out');
+    expect(visibility, findsOneWidget);
+    final closingWidth = tester.getSize(visibility).width;
+    expect(closingWidth, greaterThan(0));
+    expect(closingWidth, lessThan(openWidth));
+    final closingScale = currentScale();
+    expect(closingScale, greaterThan(0.86));
+    expect(closingScale, lessThan(1));
+    final closingOpacity = currentOpacity();
+    expect(closingOpacity, greaterThan(0));
+    expect(closingOpacity, lessThan(1));
+    expect(currentIgnoresPointer(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('本周'), findsNothing);
+    expect(hidden, findsOneWidget);
+    expect(tester.getSize(hidden).width, 0);
+    expect(visibility, findsNothing);
+    expect(find.text('第 10 周'), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('week navigation switches instantly under reduced motion', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_weekMotionHarness(reduced: true));
+    await tester.pumpAndSettle();
+    final visibility = find.byKey(const ValueKey('week-current-visibility'));
+    final hidden = find.byKey(const ValueKey('week-current-hidden'));
+    expect(hidden, findsOneWidget);
+    expect(tester.getSize(hidden).width, 0);
+    expect(visibility, findsNothing);
+    await tester.tap(find.byTooltip('下一周'));
+    await tester.pump();
+    expect(find.text('第 10 周'), findsNothing);
+    expect(find.text('第 11 周'), findsOneWidget);
+    expect(find.text('本周'), findsOneWidget);
+    expect(tester.getSize(visibility).width, greaterThanOrEqualTo(48));
+
+    await tester.tap(find.text('本周'));
+    await tester.pump();
+    expect(find.text('第 11 周'), findsNothing);
+    expect(find.text('第 10 周'), findsOneWidget);
+    expect(find.text('本周'), findsNothing);
+    expect(hidden, findsOneWidget);
+    expect(tester.getSize(hidden).width, 0);
+    expect(visibility, findsNothing);
+    await tester.pumpAndSettle();
+    expect(tester.binding.transientCallbackCount, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('week flips and mode changes emit selection haptics', (
+    tester,
+  ) async {
+    final calls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    int selections() => calls
+        .where(
+          (call) =>
+              call.method == 'HapticFeedback.vibrate' &&
+              call.arguments == 'HapticFeedbackType.selectionClick',
+        )
+        .length;
+
+    await tester.pumpWidget(_weekMotionHarness());
+    await tester.pumpAndSettle();
+    final harness = tester.state<_WeekNavigationHarnessState>(
+      find.byType(_WeekNavigationHarness),
+    );
+
+    await tester.tap(find.byTooltip('下一周'));
+    await tester.pumpAndSettle();
+    expect(harness.week, 11);
+    expect(selections(), 1);
+
+    await tester.tap(find.byTooltip('上一周'));
+    await tester.pumpAndSettle();
+    expect(harness.week, 10);
+    expect(selections(), 2);
+
+    await tester.tap(find.byTooltip('下一周'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('本周'));
+    await tester.pumpAndSettle();
+    expect(harness.week, 10);
+    expect(selections(), 4);
+
+    await tester.drag(
+      find.byKey(const ValueKey('week-navigation')),
+      const Offset(-120, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(harness.week, 11);
+    expect(selections(), 5);
+
+    await tester.tap(find.text('日'));
+    await tester.pumpAndSettle();
+    expect(harness.daily, isTrue);
+    expect(selections(), 6);
+
+    await tester.tap(find.text('周'));
+    await tester.pumpAndSettle();
+    expect(harness.daily, isFalse);
+    expect(selections(), 7);
+
+    // Re-selecting the active view must not add another haptic.
+    await tester.tap(find.text('周'));
+    await tester.pumpAndSettle();
+    expect(harness.daily, isFalse);
+    expect(selections(), 7);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 }
+
+class _WeekNavigationHarness extends StatefulWidget {
+  const _WeekNavigationHarness();
+
+  @override
+  State<_WeekNavigationHarness> createState() =>
+      _WeekNavigationHarnessState();
+}
+
+class _WeekNavigationHarnessState extends State<_WeekNavigationHarness> {
+  static const _initialWeek = 10;
+  int week = _initialWeek;
+  bool daily = false;
+
+  String get range {
+    final start = DateTime(2026, 9, 7 + (week - 10) * 7);
+    final end = calendarAdd(start, 6);
+    return '${start.month}/${start.day}–${end.month}/${end.day}';
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 390,
+    child: WeekNavigation(
+      week: week,
+      range: range,
+      isCurrent: week == _initialWeek,
+      onCurrent: () => setState(() => week = _initialWeek),
+      onPrevious: week > 1 ? () => setState(() => week--) : null,
+      onNext: () => setState(() => week++),
+      modeSwitch: ScheduleModeSwitch(
+        daily: daily,
+        onChanged: (value) => setState(() => daily = value),
+      ),
+    ),
+  );
+}
+
+Widget _weekMotionHarness({bool reduced = false}) => ProviderScope(
+  overrides: [
+    currentAppearanceProvider.overrideWithValue(const AppearanceSettings()),
+  ],
+  child: MaterialApp(
+    theme: appTheme(Brightness.light),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+      child: MiuixThemeBridge(child: child!),
+    ),
+    home: const Scaffold(body: Center(child: _WeekNavigationHarness())),
+  ),
+);

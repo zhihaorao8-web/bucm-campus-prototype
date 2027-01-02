@@ -22,6 +22,90 @@ void expectInside(WidgetTester tester) {
 }
 
 void main() {
+  for (final reduced in [false, true]) {
+    testWidgets(
+      'a flick projects past center and settles without idle frames, reduced=$reduced',
+      (tester) async {
+        final h = ControlsHarness();
+        h.data.addAll({'playing': false, 'wanted': false});
+        await h.open(tester, reducedMotion: reduced);
+        await tester.fling(find.byKey(smallKey), const Offset(-240, -60), 1700);
+        await tester.pump();
+        if (!reduced) {
+          final released = window(tester);
+          expect(released.center.dx, greaterThan(450));
+          await tester.pump(const Duration(milliseconds: 60));
+          expect(window(tester).left, inExclusiveRange(12, released.left));
+          expectInside(tester);
+          // A delayed frame must not teleport to the edge or overshoot it.
+          final midFlight = window(tester).left;
+          await tester.pump(const Duration(seconds: 1));
+          expect(window(tester).left, inExclusiveRange(12, midFlight));
+          expectInside(tester);
+          await tester.pumpAndSettle();
+        }
+        expect(window(tester).left, closeTo(12, .01));
+        expectInside(tester);
+        expect(
+          h.systemCalls.where(
+            (c) => c.arguments == 'HapticFeedbackType.selectionClick',
+          ),
+          hasLength(1),
+        );
+        expect(tester.binding.transientCallbackCount, 0);
+        await h.close(tester);
+      },
+    );
+  }
+
+  testWidgets(
+    'press arrests edge snap, then accessibility moves remain exact 24dp steps',
+    (tester) async {
+      final h = ControlsHarness();
+      h.data.addAll({'playing': false, 'wanted': false});
+      await h.open(tester);
+      await tester.drag(find.byKey(smallKey), const Offset(-190, -120));
+      await tester.pump();
+      final free = window(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+      final caught = window(tester);
+      expect(caught.right, inExclusiveRange(free.right, 888));
+      final hand = await tester.startGesture(caught.center);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(window(tester), caught);
+      await hand.cancel();
+      await tester.pumpAndSettle();
+      for (final step in const {
+        '向左移动小窗': Offset(-24, 0),
+        '向上移动小窗': Offset(0, -24),
+        '向右移动小窗': Offset(24, 0),
+        '向下移动小窗': Offset(0, 24),
+      }.entries) {
+        final before = window(tester);
+        final node = tester.widget<Semantics>(
+          find.descendant(
+            of: find.byKey(smallKey),
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is Semantics && w.properties.customSemanticsActions != null,
+            ),
+          ),
+        );
+        node.properties.customSemanticsActions!.entries
+            .singleWhere((e) => e.key.label == step.key)
+            .value();
+        await tester.pumpAndSettle();
+        expect(
+          (window(tester).center - before.center - step.value).distance,
+          lessThan(.01),
+        );
+        expectInside(tester);
+      }
+      expect(tester.binding.transientCallbackCount, 0);
+      await h.close(tester);
+    },
+  );
+
   test(
     'geometry preserves preferences while clamping changed viewport and watermark bounds',
     () {
@@ -117,6 +201,12 @@ void main() {
       expectInside(tester);
       await h.capture(tester, 'small-window-enlarged');
       await pinch(2);
+      expect(
+        h.systemCalls.where(
+          (c) => c.arguments == 'HapticFeedbackType.selectionClick',
+        ),
+        isEmpty,
+      );
       expect(window(tester).width, closeTo(96, .01));
       expectInside(tester);
       expect(h.actions.where((v) => v == 'layout'), isEmpty);

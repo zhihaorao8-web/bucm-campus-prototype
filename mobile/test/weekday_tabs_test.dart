@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:campus_schedule/application/appearance_controller.dart';
@@ -212,4 +213,232 @@ void main() {
       );
     }
   }
+
+  testWidgets('weekday capsule spring redirects mid-flight without snapping', (
+    tester,
+  ) async {
+    final selections = <int>[];
+    await tester.pumpWidget(_tabsHarness(selections: selections));
+    await tester.pumpAndSettle();
+    final capsule = find.byKey(const ValueKey('weekday-selection'));
+    final day1 = tester.getCenter(find.byKey(const ValueKey('weekday-1'))).dx;
+    final day3 = tester.getCenter(find.byKey(const ValueKey('weekday-3'))).dx;
+    final day7 = tester.getCenter(find.byKey(const ValueKey('weekday-7'))).dx;
+    expect(tester.getCenter(capsule).dx, closeTo(day3, 0.1));
+    expect(day1, lessThan(day3));
+    expect(day3, lessThan(day7));
+
+    await tester.tap(find.byKey(const ValueKey('weekday-7')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    final mid = tester.getCenter(capsule).dx;
+    expect(mid, greaterThan(day3));
+    expect(mid, lessThan(day7));
+
+    // Tapping the opposite end keeps position and velocity instead of
+    // snapping to the old target or restarting from rest.
+    await tester.tap(find.byKey(const ValueKey('weekday-1')));
+    await tester.pump();
+    final retargeted = tester.getCenter(capsule).dx;
+    expect(retargeted, closeTo(mid, 0.01));
+    expect(retargeted, lessThan(day7));
+    await tester.pump(const Duration(milliseconds: 16));
+    final inherited = tester.getCenter(capsule).dx;
+    expect(inherited, greaterThan(retargeted));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(capsule).dx, closeTo(day1, 0.1));
+    expect(selections, [7, 1]);
+    expect(tester.binding.transientCallbackCount, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('weekday strip jumps instantly and idles with zero tickers when reduced', (
+    tester,
+  ) async {
+    final selections = <int>[];
+    await tester.pumpWidget(
+      _tabsHarness(reduced: true, selections: selections),
+    );
+    await tester.pumpAndSettle();
+    final capsule = find.byKey(const ValueKey('weekday-selection'));
+    final start = tester.getCenter(capsule).dx;
+    final day7 = tester.getCenter(find.byKey(const ValueKey('weekday-7'))).dx;
+    expect(tester.binding.transientCallbackCount, 0);
+
+    await tester.tap(find.byKey(const ValueKey('weekday-7')));
+    await tester.pump();
+    expect(tester.getCenter(capsule).dx, closeTo(day7, 0.1));
+    expect(tester.getCenter(capsule).dx, isNot(closeTo(start, 0.5)));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(capsule).dx, closeTo(day7, 0.1));
+    expect(tester.binding.transientCallbackCount, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('weekday capsule follows right-to-left directionality', (
+    tester,
+  ) async {
+    final selections = <int>[];
+    await tester.pumpWidget(
+      _tabsHarness(direction: TextDirection.rtl, selections: selections),
+    );
+    await tester.pumpAndSettle();
+    final capsule = find.byKey(const ValueKey('weekday-selection'));
+    final day1 = tester.getCenter(find.byKey(const ValueKey('weekday-1'))).dx;
+    final day3 = tester.getCenter(find.byKey(const ValueKey('weekday-3'))).dx;
+    final day7 = tester.getCenter(find.byKey(const ValueKey('weekday-7'))).dx;
+    expect(day1, greaterThan(day7));
+    expect(tester.getCenter(capsule).dx, closeTo(day3, 0.1));
+
+    await tester.tap(find.byKey(const ValueKey('weekday-7')));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(capsule).dx, closeTo(day7, 0.1));
+    await tester.tap(find.byKey(const ValueKey('weekday-1')));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(capsule).dx, closeTo(day1, 0.1));
+    expect(selections, [7, 1]);
+    expect(tester.binding.transientCallbackCount, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('weekday colors and dots interpolate during selection', (
+    tester,
+  ) async {
+    final selections = <int>[];
+    await tester.pumpWidget(
+      _tabsHarness(initialDay: 3, selections: selections),
+    );
+    await tester.pumpAndSettle();
+    final colors = Theme.of(
+      tester.element(find.byType(WeekdayTabs)),
+    ).colorScheme;
+    final initialWeekday = _weekdayColor(tester, '周一');
+    final initialNumber = _weekdayColor(tester, '30');
+    final initialDot = _dotColor(tester, 1);
+    expect(initialWeekday, colors.onSurfaceVariant);
+    expect(initialNumber, colors.onSurface);
+    expect(initialDot, colors.onSurfaceVariant);
+
+    await tester.tap(find.byKey(const ValueKey('weekday-1')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    final midWeekday = _weekdayColor(tester, '周一');
+    final midNumber = _weekdayColor(tester, '30');
+    final midDot = _dotColor(tester, 1);
+    expect(midWeekday, isNot(initialWeekday));
+    expect(midWeekday, isNot(colors.onPrimary));
+    expect(midNumber, isNot(initialNumber));
+    expect(midNumber, isNot(colors.onPrimary));
+    expect(midDot, isNot(initialDot));
+    expect(midDot, isNot(colors.onPrimary));
+
+    await tester.pumpAndSettle();
+    expect(_weekdayColor(tester, '周一'), colors.onPrimary);
+    expect(_weekdayColor(tester, '30'), colors.onPrimary);
+    expect(_dotColor(tester, 1), colors.onPrimary);
+    expect(tester.binding.transientCallbackCount, 0);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('weekday tap emits selection haptic only for a new day', (
+    tester,
+  ) async {
+    final calls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    int selections() => calls
+        .where(
+          (call) =>
+              call.method == 'HapticFeedback.vibrate' &&
+              call.arguments == 'HapticFeedbackType.selectionClick',
+        )
+        .length;
+
+    final selected = <int>[];
+    await tester.pumpWidget(_tabsHarness(selections: selected));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('weekday-3')));
+    await tester.pumpAndSettle();
+    expect(selected, [3]);
+    expect(selections(), 0);
+
+    await tester.tap(find.byKey(const ValueKey('weekday-5')));
+    await tester.pumpAndSettle();
+    expect(selected, [3, 5]);
+    expect(selections(), 1);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+}
+
+Widget _tabsHarness({
+  int initialDay = 3,
+  bool reduced = false,
+  TextDirection direction = TextDirection.ltr,
+  List<int>? selections,
+}) {
+  var day = initialDay;
+  return ProviderScope(
+    overrides: [
+      currentAppearanceProvider.overrideWithValue(const AppearanceSettings()),
+    ],
+    child: MaterialApp(
+      theme: appTheme(Brightness.light),
+      home: MediaQuery(
+        data: MediaQueryData(disableAnimations: reduced),
+        child: Directionality(
+          textDirection: direction,
+          child: MiuixThemeBridge(
+            child: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 364,
+                  child: StatefulBuilder(
+                    builder: (context, setState) => WeekdayTabs(
+                      monday: DateTime(2026, 11, 30),
+                      day: day,
+                      courseDays: const {1, 3},
+                      onSelected: (value) {
+                        selections?.add(value);
+                        setState(() => day = value);
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+Color _weekdayColor(WidgetTester tester, String label) => tester
+    .renderObject<RenderParagraph>(find.text(label))
+    .text
+    .style!
+    .color!;
+
+Color _dotColor(WidgetTester tester, int day) {
+  final box = tester.widget<DecoratedBox>(
+    find
+        .descendant(
+          of: find.byKey(ValueKey('weekday-dot-$day')),
+          matching: find.byType(DecoratedBox),
+        )
+        .first,
+  );
+  return (box.decoration as BoxDecoration).color!;
 }

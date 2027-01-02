@@ -5,6 +5,106 @@ import 'classroom_controls_test.dart' show ControlsHarness;
 
 void main() {
   testWidgets(
+    'enabling reduced motion mid-exit removes controls and cancels the old deadline',
+    (tester) async {
+      final h = ControlsHarness();
+      await h.open(tester);
+      final back = find.byTooltip('返回竖屏');
+      await tester.tapAt(const Offset(100, 120));
+      await tester.pump(const Duration(milliseconds: 2820));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(back, findsOneWidget);
+      expect(back.hitTestable(), findsNothing);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      await tester.pump();
+      expect(back, findsNothing);
+      await tester.tapAt(const Offset(100, 120));
+      await tester.pump();
+      expect(back.hitTestable(), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(back.hitTestable(), findsOneWidget);
+      await h.close(tester);
+    },
+  );
+
+  for (final reduced in [false, true]) {
+    testWidgets(
+      'fullscreen fades inside idle deadline and reveals in place, reduced=$reduced',
+      (tester) async {
+        final h = ControlsHarness();
+        await h.open(tester, reducedMotion: reduced);
+        final back = find.byTooltip('返回竖屏');
+        final menu = find.byTooltip('切换画面');
+        final panel = find.byKey(const ValueKey('fullscreen-controls-panel'));
+        final top = tester.getTopLeft(back).dy;
+        final bottom = tester.getBottomLeft(panel).dy;
+        double opacity() => tester
+            .widget<FadeTransition>(
+              find
+                  .ancestor(of: back, matching: find.byType(FadeTransition))
+                  .first,
+            )
+            .opacity
+            .value;
+        await tester.tapAt(const Offset(100, 120));
+        await tester.pump(const Duration(milliseconds: 2820));
+        await tester.pump(const Duration(milliseconds: 60));
+        if (reduced) {
+          expect(opacity(), 1);
+          expect(tester.getTopLeft(back).dy, top);
+        } else {
+          expect(opacity(), inExclusiveRange(0, 1));
+          expect(tester.getTopLeft(back).dy, inExclusiveRange(top - 9, top));
+          expect(
+            tester.getBottomLeft(panel).dy,
+            inExclusiveRange(bottom, bottom + 9),
+          );
+          for (final control in [back, menu, find.byType(Slider)]) {
+            expect(control.hitTestable(), findsNothing);
+            expect(
+              find.ancestor(
+                of: control,
+                matching: find.byWidgetPredicate(
+                  (w) => w is ExcludeFocus && w.excluding,
+                ),
+              ),
+              findsWidgets,
+            );
+            expect(
+              find.ancestor(
+                of: control,
+                matching: find.byWidgetPredicate(
+                  (w) => w is ExcludeSemantics && w.excluding,
+                ),
+              ),
+              findsWidgets,
+            );
+          }
+        }
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(back, findsNothing);
+        expect(menu, findsNothing);
+        expect(panel, findsNothing);
+        await tester.tapAt(const Offset(100, 120));
+        await tester.pump();
+        expect(opacity(), reduced ? 1 : 0);
+        await tester.pump(const Duration(milliseconds: 60));
+        if (!reduced) expect(opacity(), inExclusiveRange(0, 1));
+        await tester.pump(const Duration(milliseconds: 160));
+        expect(opacity(), 1);
+        expect(tester.getTopLeft(back).dy, top);
+        expect(tester.getBottomLeft(panel).dy, bottom);
+        expect(menu.hitTestable(), findsOneWidget);
+        await h.close(tester);
+      },
+    );
+  }
+
+  testWidgets(
     'small dark landscape drawer stays within half width with fixed completion and barrier/back dismissal',
     (tester) async {
       final h = ControlsHarness();

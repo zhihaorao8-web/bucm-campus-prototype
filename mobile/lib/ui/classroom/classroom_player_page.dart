@@ -62,13 +62,18 @@ class ClassroomPlayerPage extends StatefulWidget {
 }
 
 class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   bool fullscreen = false;
   bool changingFullscreen = false;
   bool controlsVisible = true, menuOpen = false;
   bool foreground = true, accessibleNavigation = false;
   int pointersDown = 0;
   Timer? controlsTimer;
+  static const _idleDelay = Duration(seconds: 3);
+  static const _fadeOut = AppMotion.contentEnter;
+  late final _controlOpacity = AnimationController(vsync: this, value: 1);
+  bool _fadingOut = false;
+  bool _reducedMotion = false;
   double? dragging;
   int? draggingDuration;
   String? lastSmall;
@@ -270,7 +275,17 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
       entryAnimation?.addStatusListener(entryStatusChanged);
     }
     accessibleNavigation = MediaQuery.accessibleNavigationOf(context);
-    updateControls();
+    _reducedMotion = MediaQuery.disableAnimationsOf(context);
+    if (_reducedMotion) {
+      if (_fadingOut) {
+        controlsTimer?.cancel();
+        controlsTimer = null;
+        controlsVisible = false;
+        _fadingOut = false;
+      }
+      _controlOpacity.value = controlsVisible ? 1 : 0;
+    }
+    _syncControls();
   }
 
   bool get canHideControls =>
@@ -291,24 +306,58 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
 
   void updateControls({bool interacted = false, bool rebuild = false}) {
     if (!mounted) return;
+    if (_syncControls(interacted: interacted) || rebuild) setState(() {});
+  }
+
+  // Dependency changes already schedule a build. Only event handlers need
+  // to request another one when the controls become visible.
+  bool _syncControls({bool interacted = false}) {
+    var revealed = false;
     if (interacted || !canHideControls) {
       controlsTimer?.cancel();
       controlsTimer = null;
-      if (!controlsVisible) {
+      if (!controlsVisible || _fadingOut) {
         controlsVisible = true;
-        rebuild = true;
+        _fadingOut = false;
+        if (_reducedMotion || !fullscreen) {
+          _controlOpacity.value = 1;
+        } else {
+          _controlOpacity.animateTo(
+            1,
+            duration: AppMotion.segment,
+            curve: AppMotion.fluidCurve,
+          );
+        }
+        revealed = true;
       }
     }
     // Periodic native position updates must not restart the idle deadline.
     if (canHideControls && controlsVisible && controlsTimer == null) {
-      controlsTimer = Timer(const Duration(seconds: 3), () {
-        controlsTimer = null;
-        if (mounted && canHideControls) {
-          setState(() => controlsVisible = false);
+      // Finish the fade at the original idle deadline, even on a missed frame.
+      controlsTimer = Timer(_idleDelay - _fadeOut, () {
+        controlsTimer = Timer(_fadeOut, _hideControls);
+        if (!_reducedMotion && canHideControls) {
+          setState(() => _fadingOut = true);
+          _controlOpacity.animateBack(
+            0,
+            duration: _fadeOut,
+            curve: AppMotion.fluidCurve,
+          );
         }
       });
     }
-    if (rebuild) setState(() {});
+    return revealed;
+  }
+
+  void _hideControls() {
+    controlsTimer?.cancel();
+    controlsTimer = null;
+    if (!mounted || !canHideControls) return;
+    _controlOpacity.value = 0;
+    setState(() {
+      controlsVisible = false;
+      _fadingOut = false;
+    });
   }
 
   void setMenuOpen(bool value) {
@@ -355,6 +404,7 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
   void dispose() {
     entryAnimation?.removeStatusListener(entryStatusChanged);
     controlsTimer?.cancel();
+    _controlOpacity.dispose();
     WidgetsBinding.instance.removeObserver(this);
     player.removeListener(changed);
     progress?.removeListener(progressChanged);
@@ -1116,6 +1166,33 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
     );
   }
 
+  Widget _movingControl({required Widget child, bool bottom = false}) {
+    return IgnorePointer(
+      ignoring: _fadingOut,
+      child: ExcludeFocus(
+        excluding: _fadingOut,
+        child: ExcludeSemantics(
+          excluding: _fadingOut,
+          child: FadeTransition(
+            opacity: _controlOpacity,
+            alwaysIncludeSemantics: true,
+            child: AnimatedBuilder(
+              animation: _controlOpacity,
+              child: child,
+              builder: (_, control) => Transform.translate(
+                offset: Offset(
+                  0,
+                  (bottom ? 8 : -8) * (1 - _controlOpacity.value),
+                ),
+                child: control,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget fullscreenBody() => LayoutBuilder(
     builder: (context, constraints) {
       final panelLimit = math.min(160.0, constraints.maxHeight * .45);
@@ -1151,24 +1228,28 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
             Positioned(
               left: 8,
               top: 8,
-              child: IconButton(
-                tooltip: '返回竖屏',
-                color: Colors.white,
-                style: IconButton.styleFrom(backgroundColor: Colors.black54),
-                onPressed: changingFullscreen ? null : toggleFullscreen,
-                icon: const AppIcon(AppIcons.arrowBack),
+              child: _movingControl(
+                child: IconButton(
+                  tooltip: '返回竖屏',
+                  color: Colors.white,
+                  style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                  onPressed: changingFullscreen ? null : toggleFullscreen,
+                  icon: const AppIcon(AppIcons.arrowBack),
+                ),
               ),
             ),
             Positioned(
               right: 8,
               top: 8,
-              child: IconButton(
-                tooltip: '切换画面',
-                color: Colors.white,
-                onPressed: showViewDrawer,
-                icon: const AppIcon(
-                  AppIcons.videoSettings,
-                  shadows: [Shadow(color: Colors.black87, blurRadius: 4)],
+              child: _movingControl(
+                child: IconButton(
+                  tooltip: '切换画面',
+                  color: Colors.white,
+                  onPressed: showViewDrawer,
+                  icon: const AppIcon(
+                    AppIcons.videoSettings,
+                    shadows: [Shadow(color: Colors.black87, blurRadius: 4)],
+                  ),
                 ),
               ),
             ),
@@ -1176,48 +1257,58 @@ class _ClassroomPlayerPageState extends State<ClassroomPlayerPage>
               left: 0,
               right: 0,
               bottom: 0,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: panelLimit),
-                child: Theme(
-                  data: overlayTheme,
-                  child: DecoratedBox(
-                    key: const ValueKey('fullscreen-live-scrim'),
-                    decoration: player.state.live
-                        ? BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Colors.transparent,
-                                Colors.black.withValues(
-                                  alpha: highContrast ? .86 : .72,
-                                ),
-                              ],
-                            ),
-                          )
-                        : const BoxDecoration(),
-                    child: Material(
-                      key: const ValueKey('fullscreen-transparent-controls'),
-                      type: MaterialType.transparency,
-                      child: DefaultTextStyle.merge(
-                        style: const TextStyle(
-                          color: Colors.white,
-                          shadows: [
-                            Shadow(color: Colors.black87, blurRadius: 4),
-                          ],
-                        ),
-                        child: SliderTheme(
-                          data: SliderTheme.of(context).copyWith(
-                            overlayColor: Colors.transparent,
-                            trackHeight: 3,
-                            activeTrackColor: overlayTheme.colorScheme.primary,
-                            inactiveTrackColor: Colors.white54,
-                            thumbColor: Colors.white,
+              child: _movingControl(
+                bottom: true,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: panelLimit),
+                  child: Theme(
+                    data: overlayTheme,
+                    child: DecoratedBox(
+                      key: const ValueKey('fullscreen-live-scrim'),
+                      decoration: player.state.live
+                          ? BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.transparent,
+                                  Colors.black.withValues(
+                                    alpha: highContrast ? .86 : .72,
+                                  ),
+                                ],
+                              ),
+                            )
+                          : const BoxDecoration(),
+                      child: Material(
+                        key: const ValueKey('fullscreen-transparent-controls'),
+                        type: MaterialType.transparency,
+                        child: DefaultTextStyle.merge(
+                          style: const TextStyle(
+                            color: Colors.white,
+                            shadows: [
+                              Shadow(color: Colors.black87, blurRadius: 4),
+                            ],
                           ),
-                          child: Builder(
-                            builder: (overlayContext) => SingleChildScrollView(
-                              key: const ValueKey('fullscreen-controls-panel'),
-                              child: controls(overlayContext, overlay: true),
+                          child: SliderTheme(
+                            data: SliderTheme.of(context).copyWith(
+                              overlayColor: Colors.transparent,
+                              trackHeight: 3,
+                              activeTrackColor:
+                                  overlayTheme.colorScheme.primary,
+                              inactiveTrackColor: Colors.white54,
+                              thumbColor: Colors.white,
+                            ),
+                            child: Builder(
+                              builder: (overlayContext) =>
+                                  SingleChildScrollView(
+                                    key: const ValueKey(
+                                      'fullscreen-controls-panel',
+                                    ),
+                                    child: controls(
+                                      overlayContext,
+                                      overlay: true,
+                                    ),
+                                  ),
                             ),
                           ),
                         ),

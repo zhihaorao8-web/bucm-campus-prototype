@@ -5,6 +5,10 @@ import 'package:campus_schedule/application/classroom_connection_status.dart';
 import 'package:campus_schedule/data/classroom_library.dart';
 import 'package:campus_schedule/design/app_tokens.dart';
 import 'package:campus_schedule/domain/classroom.dart';
+import 'package:campus_schedule/domain/classroom_live.dart';
+import 'package:campus_schedule/ui/classroom/classroom_live_panel.dart';
+import 'package:campus_schedule/ui/classroom/classroom_native_view.dart';
+import 'package:campus_schedule/ui/classroom/classroom_recording_skeleton.dart';
 import 'package:campus_schedule/ui/common/app_controls.dart';
 import 'package:campus_schedule/ui/common/app_theme.dart';
 import 'package:campus_schedule/ui/classroom/classroom_connection_card.dart';
@@ -13,14 +17,235 @@ import 'package:campus_schedule/ui/common/app_section_switch.dart';
 import 'package:campus_schedule/ui/common/course_surface.dart';
 import 'package:campus_schedule/ui/common/liquid_glass_surface.dart';
 import 'package:campus_schedule/ui/common/quiet_backdrop.dart';
+import 'package:campus_schedule/ui/common/visual_policy.dart'
+    show BackdropSuspensionScope;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'support/memory_appearance.dart';
+import 'support/sample_course.dart';
+
+final _course = sample(name: '中医基础理论', teacher: '陈老师', place: '教学楼 203');
+
+RecordingPage _recordingPage() => RecordingPage.fromJson({
+  'course': {
+    'id': 'rec1',
+    'name': _course.name,
+    'teacher': _course.teacher,
+    'code': '',
+    'group': '中医一班',
+    'semester': _course.semester,
+  },
+  'page': 1,
+  'pageSize': 10,
+  'total': 1,
+  'records': [
+    {
+      'id': 'video',
+      'label': '第7周 · 08:30–10:00',
+      'place': '教学楼 203',
+      'date': '2026-10-19',
+      'published': true,
+    },
+  ],
+});
+
+Future<void> _showClassroom(
+  WidgetTester tester,
+  ScrollController scroll, {
+  bool reduced = false,
+  bool loading = false,
+  bool live = false,
+}) => tester.pumpWidget(
+  appearanceScope(
+    MaterialApp(
+      theme: appTheme(Brightness.light),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+        child: MiuixThemeBridge(child: child!),
+      ),
+      home: ClassroomNativeView(
+        localCourse: _course,
+        catalog: null,
+        transitionTag: null,
+        date: null,
+        onDetails: () {},
+        scroll: scroll,
+        section: live ? 1 : 0,
+        onSection: (_) {},
+        livePanel: ClassroomLivePanel(
+          phase: ClassroomLivePhase.idle,
+          synthetic: false,
+          onRefresh: () {},
+          onWatch: null,
+          onSignIn: null,
+          onOpenCourseCenter: null,
+          onCancel: null,
+        ),
+        synthetic: false,
+        busy: loading,
+        loading: loading,
+        recordings: loading ? null : _recordingPage(),
+        connectionStatus: ClassroomConnectionStatus(
+          loading
+              ? ClassroomConnectionPhase.reading
+              : ClassroomConnectionPhase.updated,
+        ),
+        message: null,
+        openSchoolPage: () {},
+        archive: null,
+        refreshRecordings: () {},
+        retryCurrent: () {},
+        changeCourse: () {},
+        collecting: false,
+        sourceIndex: 1,
+        matchCount: 1,
+        timelinePage: 1,
+        lessonPage: 1,
+        onTimelinePage: (_) {},
+        onLessonPage: (_) {},
+        playNative: (_, {String? sourceCourseId, GlobalKey? button}) {},
+        changePage: (_) {},
+        showSemesterSelector: () {},
+        connect: () {},
+      ),
+    ),
+  ),
+);
+
+double _panelOpacity(WidgetTester tester, Finder panel) => tester
+    .widget<Opacity>(
+      find.ancestor(of: panel, matching: find.byType(Opacity)).first,
+    )
+    .opacity;
 
 void main() {
+  testWidgets(
+    'reversing after 50ms retains the outgoing live layer and resumes blur at rest',
+    (tester) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      final recording = find.byType(ClassroomConnectionCard);
+      final live = find.byType(ClassroomLivePanel);
+      bool suspended(Finder panel) => tester
+          .widget<BackdropSuspensionScope>(
+            find
+                .ancestor(
+                  of: panel,
+                  matching: find.byType(BackdropSuspensionScope),
+                )
+                .first,
+          )
+          .suspended;
+      await _showClassroom(tester, scroll);
+      final origin = tester.getTopLeft(recording);
+      expect(suspended(recording), isFalse);
+      await _showClassroom(tester, scroll, live: true);
+      await tester.pump(const Duration(milliseconds: 50));
+      final liveAlpha = _panelOpacity(tester, live);
+      final recordedAlpha = _panelOpacity(tester, recording);
+      final liveOffset = tester.getTopLeft(live);
+      final recordedOffset = tester.getTopLeft(recording);
+      expect(liveAlpha, inExclusiveRange(0, 1));
+      expect(recordedAlpha, inExclusiveRange(0, 1));
+      await _showClassroom(tester, scroll);
+      expect(_panelOpacity(tester, recording), recordedAlpha);
+      expect(_panelOpacity(tester, live), liveAlpha);
+      expect(tester.getTopLeft(recording), recordedOffset);
+      expect(tester.getTopLeft(live), liveOffset);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(suspended(live), isTrue);
+      expect(suspended(recording), isTrue);
+      expect(live.hitTestable(), findsNothing);
+      expect(_panelOpacity(tester, live), inExclusiveRange(0, liveAlpha));
+      expect(
+        _panelOpacity(tester, recording),
+        inExclusiveRange(recordedAlpha, 1),
+      );
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(live, findsNothing);
+      expect(suspended(recording), isTrue);
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(_panelOpacity(tester, recording), 1);
+      expect(tester.getTopLeft(recording), origin);
+      // Flutter completes the simulation on the first tick past its duration.
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(suspended(recording), isFalse);
+      expect(live, findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final reduced in [false, true]) {
+    testWidgets(
+      'directory crossfade and mirrored classroom panels isolate outgoing content, reduced=$reduced',
+      (tester) async {
+        final scroll = ScrollController();
+        addTearDown(scroll.dispose);
+        final skeleton = find.byType(ClassroomRecordingSkeleton);
+        final recording = find.byType(ClassroomConnectionCard);
+        final live = find.byType(ClassroomLivePanel);
+        void expectIsolated(Finder old) {
+          expect(old.hitTestable(), findsNothing);
+          for (final predicate in <WidgetPredicate>[
+            (w) => w is IgnorePointer && w.ignoring,
+            (w) => w is ExcludeFocus && w.excluding,
+            (w) => w is ExcludeSemantics && w.excluding,
+            (w) => w is TickerMode && !w.enabled,
+          ]) {
+            expect(
+              find.ancestor(
+                of: old,
+                matching: find.byWidgetPredicate(predicate),
+              ),
+              findsWidgets,
+            );
+          }
+        }
+
+        await _showClassroom(tester, scroll, loading: true, reduced: reduced);
+        final loadingLabel = find.semantics.byLabel('正在读取录播目录');
+        expect(loadingLabel, findsOne);
+        await _showClassroom(tester, scroll, reduced: reduced);
+        expect(loadingLabel, findsNothing);
+        if (!reduced) {
+          await tester.pump(const Duration(milliseconds: 60));
+          expectIsolated(skeleton);
+          expect(
+            _panelOpacity(tester, skeleton) + _panelOpacity(tester, recording),
+            closeTo(1, .001),
+          );
+          expect(_panelOpacity(tester, recording), inExclusiveRange(0, 1));
+          await tester.pump(const Duration(milliseconds: 120));
+        }
+        expect(skeleton, findsNothing);
+        final left = tester.getTopLeft(recording).dx;
+        await _showClassroom(tester, scroll, live: true, reduced: reduced);
+        expect(tester.getTopLeft(live).dx, left + (reduced ? 0 : 14));
+        if (!reduced) {
+          await tester.pump(const Duration(milliseconds: 50));
+          expectIsolated(recording);
+          expect(tester.getTopLeft(recording).dx, lessThan(left));
+          expect(_panelOpacity(tester, live), inExclusiveRange(0, 1));
+          await tester.pump(const Duration(milliseconds: 90));
+        }
+        expect(recording, findsNothing);
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(tester.getTopLeft(live).dx, left);
+        await _showClassroom(tester, scroll, reduced: reduced);
+        expect(tester.getTopLeft(recording).dx, left - (reduced ? 0 : 14));
+        if (!reduced) {
+          expectIsolated(live);
+          await tester.pump(const Duration(milliseconds: 200));
+        }
+        expect(live, findsNothing);
+        expect(_panelOpacity(tester, recording), 1);
+      },
+    );
+  }
+
   testWidgets(
     'shared actions keep 48dp targets and recovery access while busy',
     (tester) async {

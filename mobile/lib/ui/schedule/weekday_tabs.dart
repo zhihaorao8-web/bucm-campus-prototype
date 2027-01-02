@@ -7,6 +7,7 @@ import '../../design/app_tokens.dart';
 import '../../domain/schedule.dart';
 import '../common/acrylic_surface.dart';
 import '../common/app_header_layout.dart';
+import '../common/app_motion_primitives.dart';
 import '../common/app_theme.dart';
 
 class WeekdayTabs extends StatefulWidget {
@@ -65,9 +66,10 @@ class _WeekdayTabsState extends State<WeekdayTabs> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : AppMotion.segment;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final scrollDuration = reduced ? Duration.zero : AppMotion.segment;
+    final contentDuration = reduced ? Duration.zero : AppMotion.contentEnter;
+    final direction = Directionality.of(context);
     final weekdayStyle = theme.textTheme.labelMedium!.copyWith(
       fontSize: AppType.smallLabel,
       height: 1.4,
@@ -107,32 +109,49 @@ class _WeekdayTabsState extends State<WeekdayTabs> {
                 );
             final viewport = constraints.maxWidth - gutter * 2;
             final width = math.max(minWidth, viewport / weekdays.length);
-            _revealSelected(width, viewport, duration);
+            final totalWidth = width * weekdays.length;
+            final capsuleWidth = width - 6;
+            _revealSelected(width, viewport, scrollDuration);
             return SingleChildScrollView(
               key: const ValueKey('weekday-tabs'),
               padding: EdgeInsets.symmetric(horizontal: gutter),
               controller: _scroll,
               scrollDirection: Axis.horizontal,
               child: SizedBox(
-                width: width * weekdays.length,
+                width: totalWidth,
                 height: height,
                 child: Stack(
                   children: [
-                    AnimatedPositionedDirectional(
-                      start: (widget.day - 1) * width + 3,
-                      width: width - 6,
-                      top: 0,
-                      bottom: 0,
-                      duration: duration,
-                      curve: AppMotion.segmentCurve,
-                      child: DecoratedBox(
-                        key: const ValueKey('weekday-selection'),
-                        decoration: BoxDecoration(
-                          color: colors.primary,
-                          borderRadius: BorderRadius.circular(
-                            AppRadius.section,
-                          ),
-                        ),
+                    Positioned.fill(
+                      child: FluidSpringValue(
+                        target: (widget.day - 1).toDouble(),
+                        spring: AppMotion.fluidSpring,
+                        reducedMotion: reduced,
+                        builder: (context, index, _) {
+                          final start = index * width + 3;
+                          final left = direction == TextDirection.rtl
+                              ? totalWidth - start - capsuleWidth
+                              : start;
+                          return Align(
+                            alignment: Alignment.centerLeft,
+                            child: Transform.translate(
+                              offset: Offset(left, 0),
+                              child: SizedBox(
+                                width: capsuleWidth,
+                                height: height,
+                                child: DecoratedBox(
+                                  key: const ValueKey('weekday-selection'),
+                                  decoration: BoxDecoration(
+                                    color: colors.primary,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.section,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ),
                     Row(
@@ -140,7 +159,13 @@ class _WeekdayTabsState extends State<WeekdayTabs> {
                       children: [
                         for (var i = 1; i <= weekdays.length; i++)
                           Expanded(
-                            child: _day(i, colors, weekdayStyle, numberStyle),
+                            child: _day(
+                              i,
+                              colors,
+                              weekdayStyle,
+                              numberStyle,
+                              contentDuration,
+                            ),
                           ),
                       ],
                     ),
@@ -159,6 +184,7 @@ class _WeekdayTabsState extends State<WeekdayTabs> {
     ColorScheme colors,
     TextStyle weekday,
     TextStyle number,
+    Duration contentDuration,
   ) {
     final selected = day == widget.day;
     final date = calendarAdd(widget.monday, day - 1);
@@ -171,27 +197,40 @@ class _WeekdayTabsState extends State<WeekdayTabs> {
       inMutuallyExclusiveGroup: true,
       label: '$label，${shortDate(date)}，${hasCourse ? '有课' : '无课'}',
       child: MiuixPressable(
-        onPressed: () => widget.onSelected(day),
+        onPressed: () {
+          if (!selected) AppHaptics.selection();
+          widget.onSelected(day);
+        },
         borderRadius: BorderRadius.circular(AppRadius.section),
         child: ExcludeSemantics(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(label, maxLines: 1, style: weekday.copyWith(color: muted)),
+              AnimatedDefaultTextStyle(
+                duration: contentDuration,
+                curve: AppMotion.fluidCurve,
+                style: weekday.copyWith(color: muted),
+                child: Text(label, maxLines: 1),
+              ),
               const SizedBox(height: AppSpace.xs),
-              Text(
-                '${date.day}',
-                maxLines: 1,
+              AnimatedDefaultTextStyle(
+                duration: contentDuration,
+                curve: AppMotion.fluidCurve,
                 style: number.copyWith(
                   color: selected ? colors.onPrimary : colors.onSurface,
                 ),
+                child: Text('${date.day}', maxLines: 1),
               ),
               const SizedBox(height: AppSpace.xs),
               SizedBox.square(
                 dimension: AppSpace.xs,
                 child: hasCourse
-                    ? DecoratedBox(
+                    ? AnimatedContainer(
                         key: ValueKey('weekday-dot-$day'),
+                        duration: contentDuration,
+                        curve: AppMotion.fluidCurve,
+                        width: AppSpace.xs,
+                        height: AppSpace.xs,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: muted,

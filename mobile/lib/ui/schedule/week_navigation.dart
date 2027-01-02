@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/appearance_controller.dart';
 import '../common/app_header_layout.dart';
 import '../common/app_icons.dart';
+import '../common/app_motion_primitives.dart';
 import '../common/app_theme.dart';
 import '../common/visual_policy.dart';
 
@@ -86,7 +87,10 @@ class ScheduleModeSwitch extends ConsumerWidget {
                     selected: value == daily,
                     label: '$label视图',
                     child: MiuixPressable(
-                      onPressed: () => onChanged(value),
+                      onPressed: () {
+                        if (value != daily) AppHaptics.selection();
+                        onChanged(value);
+                      },
                       borderRadius: BorderRadius.circular(radius),
                       child: Center(
                         child: Text(
@@ -136,6 +140,34 @@ class WeekNavigation extends StatefulWidget {
 
 class _WeekNavigationState extends State<WeekNavigation> {
   double drag = 0;
+  int? _lastWeek;
+  double _direction = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastWeek = widget.week;
+  }
+
+  @override
+  void didUpdateWidget(covariant WeekNavigation oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final previous = _lastWeek ?? oldWidget.week;
+    if (widget.week != previous) {
+      _direction = widget.week > previous ? 1 : -1;
+      _lastWeek = widget.week;
+    }
+  }
+
+  void _flip(VoidCallback? callback) {
+    if (callback == null) return;
+    AppHaptics.selection();
+    callback();
+  }
+
+  VoidCallback? _haptic(VoidCallback? callback) =>
+      callback == null ? null : () => _flip(callback);
+
   @override
   Widget build(BuildContext context) {
     final motion = !MediaQuery.disableAnimationsOf(context);
@@ -151,41 +183,44 @@ class _WeekNavigationState extends State<WeekNavigation> {
       color: colors.onSurfaceVariant,
       fontFeatures: tabularTime,
     );
-    final label = AnimatedSwitcher(
-      duration: motion ? AppMotion.segment : Duration.zero,
-      transitionBuilder: (child, animation) => FadeTransition(
-        opacity: animation,
-        child: SlideTransition(
-          position: Tween(
-            begin: const Offset(0, .2),
-            end: Offset.zero,
-          ).animate(animation),
-          child: child,
-        ),
-      ),
-      child: Text(
-        '第 ${widget.week} 周',
-        key: ValueKey(widget.week),
-        maxLines: 1,
-        style: titleStyle,
-      ),
-    );
     // Use the same box for every week so even a scaled-down caption has
     // constant height. Digits use tabular figures and weeks run from 1 to 30.
     final captionWidth = math.max(
       AppHeaderLayout.measureText(context, '第 28 周', titleStyle).width,
       AppHeaderLayout.measureText(context, '12/28–01/03', rangeStyle).width,
     );
+    Widget weekTransition(Widget child, Animation<double> animation) {
+      final incoming = child.key == ValueKey(widget.week);
+      final slide = Offset((incoming ? _direction : -_direction) * .18, 0);
+      return FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween(begin: slide, end: Offset.zero).animate(animation),
+          child: child,
+        ),
+      );
+    }
+
     final caption = FittedBox(
       fit: BoxFit.scaleDown,
       child: SizedBox(
         width: captionWidth,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            label,
-            Text(widget.range, style: rangeStyle, maxLines: 1),
-          ],
+        child: AnimatedSwitcher(
+          duration: motion ? AppMotion.segment : Duration.zero,
+          switchInCurve: AppMotion.fluidCurve,
+          switchOutCurve: AppMotion.fluidCurve,
+          transitionBuilder: weekTransition,
+          child: SizedBox(
+            key: ValueKey(widget.week),
+            width: captionWidth,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('第 ${widget.week} 周', maxLines: 1, style: titleStyle),
+                Text(widget.range, style: rangeStyle, maxLines: 1),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -203,8 +238,54 @@ class _WeekNavigationState extends State<WeekNavigation> {
         minimumSize: const Size.square(AppLayout.minTap),
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
       ),
-      onPressed: widget.onCurrent,
+      onPressed: () {
+        AppHaptics.selection();
+        widget.onCurrent();
+      },
       child: const Text('本周'),
+    );
+    final currentVisibility = FluidSpringValue(
+      target: widget.isCurrent ? 0 : 1,
+      spring: AppMotion.fluidSpring,
+      reducedMotion: !motion,
+      builder: (context, value, _) {
+        final t = value.clamp(0.0, 1.0);
+        if (t <= 0.001 && widget.isCurrent) {
+          return const SizedBox(
+            key: ValueKey('week-current-hidden'),
+            width: 0,
+            height: AppLayout.minTap,
+          );
+        }
+        return SizedBox(
+          key: const ValueKey('week-current-visibility'),
+          width: currentWidth * t,
+          height: AppLayout.minTap,
+          child: ClipRect(
+            child: OverflowBox(
+              minWidth: currentWidth,
+              maxWidth: currentWidth,
+              alignment: Alignment.center,
+              child: IgnorePointer(
+                ignoring: widget.isCurrent,
+                child: ExcludeFocus(
+                  excluding: widget.isCurrent,
+                  child: ExcludeSemantics(
+                    excluding: widget.isCurrent,
+                    child: Opacity(
+                      opacity: t,
+                      child: Transform.scale(
+                        scale: 0.86 + 0.14 * t,
+                        child: current,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
     Widget navigation({required bool inline}) => GestureDetector(
       key: const ValueKey('week-navigation'),
@@ -215,22 +296,21 @@ class _WeekNavigationState extends State<WeekNavigation> {
         final velocity = details.primaryVelocity ?? 0;
         if (drag.abs() > 40 || velocity.abs() > 450) {
           final direction = drag.abs() > 12 ? drag : velocity;
-          (direction < 0 ? widget.onNext : widget.onPrevious)?.call();
+          _flip(direction < 0 ? widget.onNext : widget.onPrevious);
         }
       },
       child: Row(
         children: [
           IconButton(
             tooltip: '上一周',
-            onPressed: widget.onPrevious,
+            onPressed: _haptic(widget.onPrevious),
             icon: const AppIcon(AppIcons.chevronLeft),
           ),
           Expanded(child: caption),
-          if (inline && !widget.isCurrent)
-            SizedBox(width: currentWidth, child: current),
+          if (inline) currentVisibility,
           IconButton(
             tooltip: '下一周',
-            onPressed: widget.onNext,
+            onPressed: _haptic(widget.onNext),
             icon: const AppIcon(AppIcons.chevronRight),
           ),
         ],
@@ -247,7 +327,7 @@ class _WeekNavigationState extends State<WeekNavigation> {
               navigation(inline: false),
               Row(
                 children: [
-                  if (!widget.isCurrent) current,
+                  currentVisibility,
                   const Spacer(),
                   modeSwitch,
                 ],

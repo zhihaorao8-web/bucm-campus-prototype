@@ -6,10 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../application/appearance_controller.dart';
 import '../../design/app_tokens.dart';
+import '../../domain/schedule.dart';
+import '../classroom/classroom_small_window.dart';
 import '../common/app_anchored_menu.dart';
 import '../common/app_controls.dart';
 import '../common/app_icons.dart';
 import '../common/app_info_disclosure.dart';
+import '../common/app_motion_primitives.dart';
 import '../common/app_route_selector.dart';
 import '../common/app_section_switch.dart';
 import '../common/app_sheet_header.dart';
@@ -17,6 +20,8 @@ import '../common/app_theme.dart';
 import '../common/course_interaction.dart';
 import '../common/course_surface.dart';
 import '../schedule/week_navigation.dart';
+import '../schedule/weekday_tabs.dart';
+import '../shell/dock_pin_button.dart';
 import '../shell/glass_navigation.dart';
 
 /// Shared in-memory appearance repository for isolated widget previews.
@@ -133,6 +138,12 @@ Widget anchoredPopoverPreview() => const _AnchoredPopoverPreview();
 
 @AppMotionPreview(name: '按钮与卡片按压回弹', size: Size(390, 320))
 Widget pressableSpringPreview() => const _PressableSpringPreview();
+
+@AppMotionPreview(name: '阶段2：图钉、周次与星期条', size: Size(390, 380))
+Widget stage2ScheduleMotionPreview() => const _Stage2ScheduleMotionPreview();
+
+@AppMotionPreview(name: '阶段2：小窗 PiP 边角吸附', size: Size(390, 320))
+Widget stage2SmallWindowPreview() => const _Stage2SmallWindowPreview();
 
 class _PreviewCanvas extends StatelessWidget {
   const _PreviewCanvas({required this.child});
@@ -515,6 +526,393 @@ class _PressableSpringPreviewState extends State<_PressableSpringPreview> {
               ],
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Stage2ScheduleMotionPreview extends ConsumerStatefulWidget {
+  const _Stage2ScheduleMotionPreview();
+
+  @override
+  ConsumerState<_Stage2ScheduleMotionPreview> createState() =>
+      _Stage2ScheduleMotionPreviewState();
+}
+
+class _Stage2ScheduleMotionPreviewState
+    extends ConsumerState<_Stage2ScheduleMotionPreview> {
+  static const int _currentWeek = 10;
+  static const int _maximumWeek = 30;
+  static const Set<int> _courseDays = {1, 2, 4, 5};
+  static final DateTime _termStart = DateTime(2026, 9, 7);
+
+  int _week = _currentWeek;
+  int _day = 1;
+  bool _daily = false;
+
+  DateTime get _monday => calendarAdd(_termStart, (_week - 1) * 7);
+
+  String get _range {
+    final monday = _monday;
+    final sunday = calendarAdd(monday, 6);
+    return '${monday.month}/${monday.day}–${sunday.month}/${sunday.day}';
+  }
+
+  String get _weekHint => _week == _currentWeek
+      ? '当前为本周（第 $_currentWeek 周），「本周」按钮已收起'
+      : '第 $_week 周 · 点「本周」经 FluidSpringValue 展开并回归';
+
+  Widget _pinRow(BuildContext context, bool pinned) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Row(
+      children: [
+        const DockPinButton(PinnedDockFeature.library),
+        const SizedBox(width: AppSpace.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                pinned ? '底栏已固定「图书馆」' : '固定「图书馆」到底栏',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '点击图钉：0.55↔0 rad 旋转 · 0.88→1.0 脉冲 · 底色与图标色渐变',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final settings = ref.watch(appearanceProvider).asData?.value;
+    final pinned = settings?.pinnedDockFeature == PinnedDockFeature.library;
+    final selectedDate = calendarAdd(_monday, _day - 1);
+    final hasCourse = _courseDays.contains(_day);
+    return _PreviewCanvas(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            _pinRow(context, pinned),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                WeekNavigation(
+                  week: _week,
+                  range: _range,
+                  isCurrent: _week == _currentWeek,
+                  onPrevious: _week > 1
+                      ? () => setState(() => _week--)
+                      : null,
+                  onNext: _week < _maximumWeek
+                      ? () => setState(() => _week++)
+                      : null,
+                  onCurrent: () => setState(() => _week = _currentWeek),
+                  modeSwitch: ScheduleModeSwitch(
+                    daily: _daily,
+                    onChanged: (value) => setState(() => _daily = value),
+                  ),
+                ),
+                const SizedBox(height: AppSpace.xs),
+                Text(
+                  _weekHint,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '已选 周${weekdays[_day - 1]} · ${selectedDate.month}/${selectedDate.day} · ${hasCourse ? '有课' : '无课'}（圆点标记有课日）',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                WeekdayTabs(
+                  day: _day,
+                  onSelected: (day) => setState(() => _day = day),
+                  monday: _monday,
+                  courseDays: _courseDays,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Stage2SmallWindowPreview extends StatefulWidget {
+  const _Stage2SmallWindowPreview();
+
+  @override
+  State<_Stage2SmallWindowPreview> createState() =>
+      _Stage2SmallWindowPreviewState();
+}
+
+class _Stage2SmallWindowPreviewState
+    extends State<_Stage2SmallWindowPreview> {
+  static const double _initialWidthFraction = .42;
+
+  late final ClassroomSmallWindowPlacement _placement;
+  bool _smallOpen = true;
+  bool _swapped = false;
+  int _windowGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _placement = ClassroomSmallWindowPlacement()
+      ..widthFraction = _initialWidthFraction;
+  }
+
+  String get _mainLabel => _swapped ? '教师画面' : '课件画面';
+
+  String get _smallLabel => _swapped ? '课件画面' : '教师画面';
+
+  void _swap() {
+    AppHaptics.selection();
+    setState(() => _swapped = !_swapped);
+  }
+
+  void _close() {
+    setState(() => _smallOpen = false);
+  }
+
+  void _restore() {
+    setState(() {
+      _smallOpen = true;
+      _windowGeneration++;
+    });
+  }
+
+  void _resetPlacement() {
+    setState(() {
+      _placement
+        ..alignment = const Offset(1, 1)
+        ..widthFraction = _initialWidthFraction;
+      _windowGeneration++;
+    });
+  }
+
+  void _onInteraction() {
+    AppHaptics.selection();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return _PreviewCanvas(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.lg,
+          vertical: AppSpace.md,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              '16:9 深色课堂画布 · 点小窗交换主/小画面 · 双指缩放 · 右上角关闭',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final viewport = Size(
+                  constraints.maxWidth,
+                  constraints.maxWidth * 9 / 16,
+                );
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  child: SizedBox(
+                    width: viewport.width,
+                    height: viewport.height,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        _ClassroomCanvasPlaceholder(
+                          label: '主画面 · $_mainLabel',
+                          swapped: _swapped,
+                        ),
+                        if (_smallOpen)
+                          ClassroomSmallWindow(
+                            key: ValueKey(
+                              'stage2-small-window-$_windowGeneration',
+                            ),
+                            placement: _placement,
+                            viewport: viewport,
+                            reservedTop: 12,
+                            label: _smallLabel,
+                            picture: _SmallWindowPlaceholder(
+                              label: _smallLabel,
+                              swapped: _swapped,
+                            ),
+                            onSwap: _swap,
+                            onClose: _close,
+                            onInteraction: _onInteraction,
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _smallOpen
+                        ? '单指拖动松手经 120ms 速度投射吸附安全边角 · 可随时打断'
+                        : '小窗已关闭',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: _smallOpen
+                          ? colors.onSurfaceVariant
+                          : colors.primary,
+                      fontWeight: _smallOpen ? null : FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                if (_smallOpen)
+                  TextButton.icon(
+                    onPressed: _resetPlacement,
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(0, AppLayout.minTap),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.sm,
+                      ),
+                    ),
+                    icon: const AppIcon(AppIcons.refresh, size: 18),
+                    label: const Text('重置位置'),
+                  )
+                else
+                  AppActionButton(
+                    label: '恢复小窗',
+                    icon: AppIcons.pictureInPicture,
+                    prominent: true,
+                    onPressed: _restore,
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ClassroomCanvasPlaceholder extends StatelessWidget {
+  const _ClassroomCanvasPlaceholder({
+    required this.label,
+    required this.swapped,
+  });
+
+  final String label;
+  final bool swapped;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: swapped
+              ? const [
+                  Color(0xFF0B1220),
+                  Color(0xFF152238),
+                  Color(0xFF223C4A),
+                ]
+              : const [
+                  Color(0xFF0B1220),
+                  Color(0xFF13263A),
+                  Color(0xFF1B3D55),
+                ],
+        ),
+      ),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 22),
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: Color(0xD9FFFFFF),
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              letterSpacing: .4,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SmallWindowPlaceholder extends StatelessWidget {
+  const _SmallWindowPlaceholder({
+    required this.label,
+    required this.swapped,
+  });
+
+  final String label;
+  final bool swapped;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = swapped
+        ? const [Color(0xFF4A3A78), Color(0xFF8E72C7), Color(0xFFE3B4D6)]
+        : const [Color(0xFF1F5F74), Color(0xFF3D8FA3), Color(0xFF9AD9E0)];
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: colors,
+        ),
+      ),
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              shadows: [Shadow(color: Colors.black45, blurRadius: 4)],
+            ),
+          ),
         ),
       ),
     );

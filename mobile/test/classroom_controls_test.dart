@@ -22,6 +22,7 @@ class ControlsHarness {
     Size size = const Size(900, 600),
     double textScale = 1,
     bool fullscreen = true,
+    bool reducedMotion = false,
     Brightness brightness = Brightness.light,
   }) async {
     if (const bool.fromEnvironment('CAPTURE_PREVIEW')) {
@@ -92,6 +93,8 @@ class ControlsHarness {
             builder: (_, value, _) => MediaQuery(
               data: MediaQuery.of(context).copyWith(
                 accessibleNavigation: value,
+                disableAnimations:
+                    reducedMotion || MediaQuery.disableAnimationsOf(context),
                 textScaler: TextScaler.linear(textScale),
               ),
               child: child!,
