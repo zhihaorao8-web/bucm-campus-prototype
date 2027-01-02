@@ -1,11 +1,9 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
-import '../config/storage_policy.dart';
 import '../design/app_palette.dart';
-import 'local_files.dart';
+
+export 'appearance_repository_web.dart'
+    if (dart.library.io) 'appearance_repository_io.dart';
 
 enum PinnedDockFeature { none, library, exam, grade, fitness }
 
@@ -196,31 +194,4 @@ class AppearanceSettings {
 abstract interface class AppearanceRepository {
   Future<AppearanceSettings> load();
   Future<void> save(AppearanceSettings value);
-}
-
-class FileAppearanceRepository implements AppearanceRepository {
-  FileAppearanceRepository({this.directory});
-  final Directory? directory;
-  Future<File> _file() =>
-      applicationFile(StoragePolicy.appearanceFile, directory: directory);
-
-  @override
-  Future<AppearanceSettings> load() async {
-    final file = await _file();
-    if (!await file.exists()) return const AppearanceSettings();
-    return AppearanceSettings.fromJson(
-      (await readBoundedJson(
-            file,
-            maxBytes: StoragePolicy.appearanceBytes,
-            tooLargeMessage: '外观设置文件过大',
-          ))
-          as Map<String, dynamic>,
-    );
-  }
-
-  @override
-  Future<void> save(AppearanceSettings value) async {
-    final file = await _file();
-    await writeAtomicText(file, jsonEncode(value.toJson()));
-  }
 }

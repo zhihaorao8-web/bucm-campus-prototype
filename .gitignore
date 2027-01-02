@@ -36,6 +36,7 @@ __pycache__/
 
 # Flutter generated caches and Android local configuration
 **/.dart_tool/
+**/.widget_preview/
 **/.flutter-plugins*
 **/build/
 **/local.properties

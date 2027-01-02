@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:path_provider/path_provider.dart';
 
 import '../config/storage_policy.dart';
+export 'serial_task_queue.dart';
 
 /// Resolve existing app-private file names. Repositories still own their schema,
 /// backup policy and write queue; this helper never enumerates user data.
@@ -266,20 +267,5 @@ Future<Uint8List?> _readJsonBytes(
     return bytes;
   } finally {
     await input.close();
-  }
-}
-
-/// Run writes in call order. An operation's failure reaches its caller, and
-/// the next operation still runs.
-class SerialTaskQueue {
-  Future<void> _tail = Future.value();
-
-  /// Wait for the operations queued at the time this future is obtained.
-  Future<void> get pending => _tail;
-
-  Future<void> run(Future<void> Function() task) {
-    final operation = _tail.then((_) => task());
-    _tail = operation.then<void>((_) {}, onError: (Object _, StackTrace _) {});
-    return operation;
   }
 }
