@@ -3,14 +3,14 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/showcase/readme-hero-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="docs/showcase/readme-hero-light.svg" />
-  <img src="docs/showcase/readme-hero-light.svg" width="100%" alt="小杏er v0.68 预发布 — 面向北京中医药大学的非官方 Flutter Android 校园应用" />
+  <img src="docs/showcase/readme-hero-light.svg" width="100%" alt="小杏er v0.7 预发布 — 面向北京中医药大学的非官方 Flutter Android 校园应用" />
 </picture>
 
 <br />
 
 <p>
-  <a href="https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.68"><img src="https://img.shields.io/badge/Release-v0.68%20Pre--release-B65B3A?style=flat-square" alt="Release v0.68 Pre-release" /></a>
-  <a href="https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.68"><img src="https://img.shields.io/badge/CNB%20国内源-v0.68-257A54?style=flat-square" alt="CNB 国内源 v0.68" /></a>
+  <a href="https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.7"><img src="https://img.shields.io/badge/Release-v0.7%20Pre--release-B65B3A?style=flat-square" alt="Release v0.7 Pre-release" /></a>
+  <a href="https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.7"><img src="https://img.shields.io/badge/CNB%20国内源-v0.7-257A54?style=flat-square" alt="CNB 国内源 v0.7" /></a>
   <img src="https://img.shields.io/badge/Platform-Android%208.0%2B-3482FF?style=flat-square" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/Flutter-3.47.9-3B6FA8?style=flat-square" alt="Flutter 3.47.9" />
   <img src="https://img.shields.io/badge/Privacy-零凭据记录%20·%20仅合成样本-5C6168?style=flat-square" alt="Privacy 零凭据记录 · 仅合成样本" />
@@ -29,10 +29,10 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/showcase/readme-highlights-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="docs/showcase/readme-highlights-light.svg" />
-  <img src="docs/showcase/readme-highlights-light.svg" width="100%" alt="小杏er v0.68 预发布版本与历史实测性能指标摘要" />
+  <img src="docs/showcase/readme-highlights-light.svg" width="100%" alt="小杏er v0.7 预发布版本与历史实测性能指标摘要" />
 </picture>
 
-<sub>当前公开预发布为 v0.68（版本码 28）；右侧性能指标源自 v0.63 隔离 Release 真机合成对照（Android 17 / 120 Hz）与 v0.66 Android 16 模拟器合成双流媒体测试，不代表 0.68 实测，完整对照条件与物理真机待验边界见<a href="#安全与验证边界">安全与验证边界</a>。</sub>
+<sub>当前公开预发布为 v0.7（版本码 29）；右侧性能指标源自 v0.63 隔离 Release 真机合成对照（Android 17 / 120 Hz）与 v0.66 Android 16 模拟器合成双流媒体测试，不代表 0.7 实测，完整对照条件与物理真机待验边界见<a href="#安全与验证边界">安全与验证边界</a>。</sub>
 
 </div>
 
@@ -187,13 +187,14 @@
 
 ## 开发进度与演进
 
-**小杏er 0.68（版本码 28）** 于 2026-12-30 公开预发布。详见[版本说明](docs/releases/0.68.md)和[发布验证](docs/STATUS.md#068-发布验证)。
+**小杏er 0.7（版本码 29）** 于 2027-01-02 公开预发布。详见[版本说明](docs/releases/0.7.md)和[发布验证](docs/STATUS.md#07-发布验证)。
 
 ### 版本与里程碑演进
 
 | 阶段 / 版本 | 主要交付与合入线索 | 验证与当前状态 |
 |---|---|---|
-| **v0.68（最新公开预发布）** | [校园登录优化 V2](docs/releases/0.68.md) 已随 [PR #47](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/47) 合入。改进图书馆会话复用、录播恢复和前台补登保护 | 冻结源码 `aed895c` 的[候选 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52701649752)、全量宿主、离线模拟器隔离测试、本地双包核验及同类型 0.67 覆盖升级通过；真机登录、短信切换、关闭重开及自然失效恢复按用户要求暂缓。详见[验证范围](docs/STATUS.md#068-候选验证) |
+| **v0.7（最新公开预发布）** | [今日、课表与更多改版，加载提示和布局修复](docs/releases/0.7.md) | [候选 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/53251529915)、双包核验、隔离模拟器升级和双源清单验签通过 |
+| **v0.68** | [校园登录优化 V2](docs/releases/0.68.md) 已随 [PR #47](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/47) 合入。改进图书馆会话复用、录播恢复和前台补登保护 | 冻结源码 `aed895c` 的[候选 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52701649752)、全量宿主、离线模拟器隔离测试、本地双包核验及同类型 0.67 覆盖升级通过；真机登录、短信切换、关闭重开及自然失效恢复按用户要求暂缓。详见[验证范围](docs/STATUS.md#068-候选验证) |
 | **v0.67** | [直播会话恢复、四节点支持和播放器改进](docs/releases/0.67.md) | [PR #45](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/45) 已合入，GitHub 与 CNB 双源发布，双通道更新清单已验签 |
 | **v0.66** | 课堂直播四阶段优化（[PR #38](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/38) · [PR #39](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/39)）：窗口与录播分离、课程中心复用与失败分类、单路重试与小窗补位、Media3 事件驱动状态同步 | 已合入 `main` 并双源预发布；宿主全量、14 项模拟器 Media3 合成测试及 0.65→0.66 升级验证通过；物理真机实播待校方开播后验 |
 | **v0.65 & CNB 更新体系** | Android 应用内更新 U1–U5（[PR #36](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/36) · [PR #37](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/37)）：P-256 离线验签清单、前台检查、HTTP 206 断点续传与退后台恢复、授权后二次确认安装 | 已合入 `main`；GitHub 归档，CNB 正式清单随 0.65 启用序号 2；模拟器双通道升级与暂停恢复通过 |
@@ -205,28 +206,28 @@
 
 > [!NOTE]
 > **持续待验与未开放范围**
-> - **独立待验**：校园登录 V2 现场与日常观察（本轮 0.68 候选按用户要求暂缓真机登录、短信切换、关闭重开及自然失效恢复，另含直连扫码与手机号真机实测）、活跃校方直播物理真机整版实播、图书馆物理真机提交/取消、完整 TalkBack 与系统预测返回、以及正式生产签名建立（跟踪清单见 [DEVELOPMENT_PLAN](docs/DEVELOPMENT_PLAN.md#独立待验与待确认事项)）。
+> - **独立待验**：校园登录 V2 现场与日常观察（0.68 候选按用户要求暂缓真机登录、短信切换、关闭重开及自然失效恢复，另含直连扫码与手机号真机实测）、活跃校方直播物理真机整版实播、图书馆物理真机提交/取消、完整 TalkBack 与系统预测返回、以及正式生产签名建立（跟踪清单见 [DEVELOPMENT_PLAN](docs/DEVELOPMENT_PLAN.md#独立待验与待确认事项)）。
 > - **当前未开放**：WebVPN 直播、校方观看记录上报、线上互动、图书馆其他业务、课程提醒、社区、视频离线下载、后台播放及 iOS / Windows 交付。
 
 ---
 
 ## 下载安装
 
-**小杏er 0.68（版本码 28）** 适用于 Android 8.0 及以上（API 26+）。0.65 至 0.67 用户可直接在[应用内检查更新](#应用内更新)。
+**小杏er 0.7（版本码 29）** 适用于 Android 8.0 及以上（API 26+）。0.65 至 0.68 用户可直接在[应用内检查更新](#应用内更新)。
 
 | 安装包类型 | 适用场景 | 大小 | CNB 国内直连（推荐） | GitHub 归档 |
 |---|---|---|---|---|
-| **正常版（release）** | 日常使用，关闭测试诊断与测试入口 | ~68.2 MiB | [CNB 下载 0.68 正常版](https://cnb.cool/xiaoxinger/releases/-/releases/download/v0.68/campus-schedule-0.68-android-release.apk) | [GitHub 下载 0.68 正常版](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.68/campus-schedule-0.68-android-release.apk) |
-| **测试版（debug）** | 问题排查，内置可复制、可清空的白名单内存诊断 | ~176.5 MiB | [CNB 下载 0.68 测试版](https://cnb.cool/xiaoxinger/releases/-/releases/download/v0.68/campus-schedule-0.68-android-debug.apk) | [GitHub 下载 0.68 测试版](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.68/campus-schedule-0.68-android-debug.apk) |
+| **正常版（release）** | 日常使用，关闭测试诊断与测试入口 | ~68.6 MiB | [CNB 下载 0.7 正常版](https://cnb.cool/xiaoxinger/releases/-/releases/download/v0.7/campus-schedule-0.7-android-release.apk) | [GitHub 下载 0.7 正常版](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.7/campus-schedule-0.7-android-release.apk) |
+| **测试版（debug）** | 问题排查，内置可复制、可清空的白名单内存诊断 | ~176.6 MiB | [CNB 下载 0.7 测试版](https://cnb.cool/xiaoxinger/releases/-/releases/download/v0.7/campus-schedule-0.7-android-debug.apk) | [GitHub 下载 0.7 测试版](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/download/v0.7/campus-schedule-0.7-android-debug.apk) |
 
-[CNB 发布页](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.68) · [GitHub 发布页与 SHA-256 校验文件](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.68) · [0.68 详细版本说明](docs/releases/0.68.md) · [完整变更记录](CHANGELOG.md)
+[CNB 发布页](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.7) · [GitHub 发布页与 SHA-256 校验文件](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.7) · [0.7 详细版本说明](docs/releases/0.7.md) · [完整变更记录](CHANGELOG.md)
 
 > [!TIP]
 > 两包均启用录播目录直取，包名（`cn.bucm.campus_schedule`）与兼容开发签名相同。手动安装可在同签名的两种构建间切换，应用内更新仅推荐同类型版本；早期 Java 原型使用不同包名。
 
 ### 应用内更新
 
-1. **首次升级**。0.65 至 0.67 用户可直接在应用内检查更新。使用 0.64 或更早版本时，请从上方 CNB 或 GitHub 下载同类型的 0.68 APK，直接覆盖安装，无需卸载。普通开发包与 CI 预览包未启用正式更新。
+1. **首次升级**。0.65 至 0.68 用户可直接在应用内检查更新。使用 0.64 或更早版本时，请从上方 CNB 或 GitHub 下载同类型的 0.7 APK，直接覆盖安装，无需卸载。普通开发包与 CI 预览包未启用正式更新。
 2. **检查版本**。打开「应用设置 → 项目信息 → 检查更新」。应用在前台默认每 24 小时至多自动检查一次。关闭自动检查后仍可手动检查。「稍后提醒」仅本次运行有效，跳过版本后可在同页恢复提醒。
 3. **下载更新**。发现新版后查看说明，点「下载更新」。切到后台会暂停，回到前台可从「项目信息」继续下载。也可选「前往浏览器下载」。
 4. **确认安装**。校验通过后点「确认安装」。如 Android 要求授权，点「前往系统授权」，允许小杏er安装未知应用，返回后再次确认。取消系统安装后可以重试或清理安装包。
@@ -260,7 +261,7 @@ flowchart LR
 | **图书馆三级空间选座** | L1/L2 仅同源只读拉取 `/ic-web/seatMenu` 构建楼层与专绘示意图；进入 L3 后按需加载座位并按 `1.72:1` 校方画布比例映射（缺坐标自动回落可搜网格）；`LibrarySeatQueries` 将预约/取消确认绑定到当前会话与查询，中断后只读查单不自动重发写操作。 |
 | **本科教务与原生校园认证** | `TeachingQueryView` 复用双线路顶栏胶囊、结果请求绑定与按视口构建；直连原生登录支持密码、短信、扫码与手机号，`CampusLoginCoordinator` 同时只允许一个登录流程。`CampusLoginRecovery` 限定前台补登范围。退出清理支持部分失败复核与重试。 |
 | **Glisse 底栏与两轮性能优化** | `GlassNavigation` 与 `AppLiquidGlass` 管理单 Pass 静止外壳、闭式阻尼弹簧 `liftedLens` 与 `BackdropSuspensionScope` 转场暂停；第二轮优化采用 1/4 离屏背景贴图与 33 ms 共享脉冲、Worker Isolate 大档案处理、角标内存索引及首用前主线程 WebView 守卫。 |
-| **CNB 双源更新与架构治理** | `UpdateManifestVerifier` 与客户端更新模块实现 P-256 离线签名校验、环境/构建隔离、HTTP 206 断点续传及安装前双重核验；AO-1–AO-7 拆解原生通道并建立 `flutter_sources.py` 资源一致性检验。 |
+| **CNB 双源与应用内更新** | 0.7 两份 APK 分段回读及序号 6 清单验签通过。两种构建均通过隔离模拟器同类型覆盖升级，详见[发布验证](docs/STATUS.md#07-发布验证) | 物理真机线上升级、弱网与多运营商长链实测 |
 
 设计改动须先查[项目架构设计规范](docs/ARCHITECTURE_STANDARDS.md)与[架构与复用索引](docs/ARCHITECTURE.md)；专项协议见[校园登录指南](docs/CAMPUS_LOGIN.md)、[课堂协议与恢复](docs/CLASSROOM.md)、[播放器与来源](docs/PLAYER.md)、[图书馆协议与维护](docs/LIBRARY.md)和[界面与交互规范](DESIGN.md)。
 
@@ -284,12 +285,12 @@ flowchart LR
 | **本科教务查询** | 模拟器与真机完成校园网直连及学校 WebVPN 双线验收，全部学期课程成绩 47 条与校方逐字段核对 | 非空期末考试、真实多页课程成绩分页、有值体测单项及补测/免测样本 |
 | **轻新课堂录播与直播** | 录播校园直连、WebVPN 回跳、真机听音与完整课时已通过；直播修复通过 16 项模拟器媒体测试，合入前有模拟器校方实播记录和用户真机测试反馈 | 0.67 发布包完整课时实播、断网恢复与自然下播；录播水印组合、门户直连回跳、自然失效恢复与跨天自然观察 |
 | **图书馆座位预约** | 模拟器真实校园会话下通过原生提交、非空查单、原生取消、L1–L3 三级空间示意图、双视图与退出会话清理 | 物理真机提交、查单与取消 |
-| **CNB 双源与应用内更新** | 0.68 两份 APK 完整分段回读、序号 5 清单验签通过。模拟器正常版从 0.67 应用内暂停、续传并覆盖安装 0.68，两种构建的同类型离线覆盖升级均通过 | 物理真机线上升级、弱网与多运营商长链实测 |
+| **CNB 双源与应用内更新** | 0.7 两份 APK 分段回读及序号 6 清单验签通过。两种构建均通过隔离模拟器同类型覆盖升级，详见[发布验证](docs/STATUS.md#07-发布验证) | 物理真机线上升级、弱网与多运营商长链实测 |
 | **两轮性能优化** | Android 17 真机 120 Hz 隔离 Release 合成对照：稳态背景 GPU 均频 827–1,004 → 192–196 MHz，冷启动总 PSS 223.54 → 171.39 MiB，固定底栏 400 条成绩滚动 Raster p95 8.80 → 7.32 ms | 60/90 Hz 同档切周与滚动复核、Phase 1C 动态背景视觉连续性目检、长时温升与首次打开真实学校页面 |
 | **Glisse 液态玻璃底栏** | LG-1–LG-4 均获审核通过；`25102RKBEC`（Android 17 / 120 Hz Impeller Vulkan）配对合成实测视觉评分 94/100，`Pixel_8_API_36` 上 LG-4 合成视觉评分 95/100 | 更多机型与刷新率组合独立验证 |
 | **界面与无障碍** | 柔光亚克力、B1 艺术标题、`28B-1` 图标、`0.41.1` 转场黑块修复及窄屏/2.0× 大字/高对比合成预览持续覆盖 | 更多真机 Vulkan 样本、完整 TalkBack 朗读、系统预测返回预览与取消 |
 
-精确源码 SHA、CI 运行记录、双包摘要与各阶段详细对照数据见 [STATUS](docs/STATUS.md)、[0.68 候选验证](docs/STATUS.md#068-候选验证)、[0.68 发布说明](docs/releases/0.68.md)、[0.68 发布验证](docs/STATUS.md#068-发布验证)、[第二轮真机对照](docs/archive/STATUS_0.61_0.64.md#性能优化第二轮真机合并验收)、[0.67 发布说明](docs/releases/0.67.md) 与 [当前开发进度](docs/DEVELOPMENT_PLAN.md)。
+精确源码 SHA、CI 运行记录、双包摘要与各阶段详细对照数据见 [STATUS](docs/STATUS.md)、[0.7 发布说明](docs/releases/0.7.md)、[0.7 发布验证](docs/STATUS.md#07-发布验证)、[第二轮真机对照](docs/archive/STATUS_0.61_0.64.md#性能优化第二轮真机合并验收)、[0.67 发布说明](docs/releases/0.67.md) 与 [当前开发进度](docs/DEVELOPMENT_PLAN.md)。
 
 ---
 
