@@ -43,6 +43,29 @@ Widget _frame(
 );
 
 void main() {
+  test('FluidSpring skips subpixel tail frames and lands exactly', () {
+    final spring = FluidSpring(0);
+    final fine = FluidSpring(
+      0,
+      positionTolerance: 1e-4,
+      velocityTolerance: 1e-3,
+    );
+    for (final motion in [spring, fine]) {
+      motion.animateTo(1, AppMotion.fluidSpring);
+    }
+    for (var frame = 0; frame < 120 && spring.active; frame++) {
+      spring.advance(1 / 60);
+      fine.advance(1 / 60);
+    }
+    expect(fine.active, isTrue);
+    expect((fine.value - 1).abs(), lessThan(5e-4));
+    expect(fine.velocity.abs(), lessThan(5e-3));
+    expect(spring.active, isFalse);
+    expect(spring.value, 1);
+    expect(spring.velocity, 0);
+    expect(spring.advance(1 / 60), isFalse);
+  });
+
   for (final reduced in [false, true]) {
     testWidgets(
       'expansion arrow settles with no active ticker (reduced=$reduced)',

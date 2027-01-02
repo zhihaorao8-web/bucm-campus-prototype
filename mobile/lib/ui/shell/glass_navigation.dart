@@ -35,11 +35,18 @@ class GlassNavigation extends ConsumerStatefulWidget {
     super.key,
     required this.selected,
     required this.onSelect,
-    this.position,
+    double? position,
+    this.positionListenable,
+    this.positionResolver,
     this.items,
-  });
+  }) : assert((positionListenable == null) == (positionResolver == null)),
+       assert(position == null || positionResolver == null),
+       _position = position;
   final int selected;
-  final double? position;
+  final double? _position;
+  final Listenable? positionListenable;
+  final ValueGetter<double>? positionResolver;
+  double? get position => positionResolver?.call() ?? _position;
   final ValueChanged<int> onSelect;
   final List<GlassNavigationItem>? items;
 
@@ -107,7 +114,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   static const _lensBorderRadius = BorderRadius.all(
     Radius.circular(AppLiquidGlass.dockLensRadius),
   );
-  static const _heldReleaseBloomSeconds = 0.06;
+  static const _heldReleaseBloomSeconds = 0.0;
   static final _holdSwitchSeconds =
       AppLiquidGlass.dockHoldSwitchDelay.inMicroseconds / 1e6;
 
@@ -155,6 +162,15 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   bool get _interactive => _motionEnabled && _trackWidth > 0;
   double get _clampedLift => _liftSpring.value.clamp(0.0, 1.0);
   bool get _lifted => _clampedLift > AppLiquidGlass.dockLiftedActiveThreshold;
+  // Fade the last trace of optics and restore the resting fill together.
+  double get _visibleLift {
+    const cutoff = AppLiquidGlass.dockLiftedActiveThreshold;
+    final lift = _clampedLift;
+    return lift * ((lift - cutoff) / cutoff).clamp(0.0, 1.0);
+  }
+
+  bool get _hasPosition =>
+      widget.positionListenable != null || widget.position != null;
   bool get _manipulating =>
       _pressing || _dragging || _lifted || _tapBloomActive;
 
@@ -176,6 +192,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
       spring: AppLiquidGlass.dockSlideSpring,
     );
     _ticker = createTicker(_onTick);
+    widget.positionListenable?.addListener(_onPositionChanged);
     _appearanceSubscription = ref.listenManual<AppearanceSettings>(
       currentAppearanceProvider,
       (_, next) {
@@ -193,12 +210,17 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   @override
   void didUpdateWidget(covariant GlassNavigation oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.positionListenable != widget.positionListenable) {
+      oldWidget.positionListenable?.removeListener(_onPositionChanged);
+      widget.positionListenable?.addListener(_onPositionChanged);
+    }
     _syncFromState(ref.read(currentAppearanceProvider), notify: false);
     if (!_interactive) _updatePreview(null);
   }
 
   @override
   void dispose() {
+    widget.positionListenable?.removeListener(_onPositionChanged);
     _appearanceSubscription.close();
     _ticker.dispose();
     _lensMotion.dispose();
@@ -262,7 +284,9 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   }
 
   void _pressShell(int pointer) {
-    if (!_shellPressEnabled || _shellPointer != null) return;
+    if (!_shellPressEnabled || _shellPointer != null || _dragging || _lifted) {
+      return;
+    }
     _shellPointer = pointer;
     _springTo(
       _shellScaleSpring,
@@ -296,13 +320,26 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     var xMoved = _xSpring.advance(dt);
     var liftMoved = _liftSpring.advance(dt);
     final shellMoved = _shellScaleSpring.advance(dt);
+    if ((_dragging || _lifted) && _shellScaleSpring.target != 1) {
+      _releaseShell();
+    }
+    if (liftMoved && _liftSpring.target == 0 && !_lifted) {
+      _liftSpring.snap(0);
+      // The pager now owns the resting indicator. Its hidden twin can stop.
+      if (_hasPosition && !_manipulating) _xSpring.snap(_externalCurrent);
+    }
     if (_tapBloomActive) {
       _tapBloomRemaining = math.max(0.0, _tapBloomRemaining - dt);
       if (_tapBloomRemaining <= 0 &&
           (_liftSpring.value >= _activeProfile.peakThreshold ||
               !_liftSpring.active)) {
         _clearTapBloom();
-        _liftSpring.animateTo(0, _activeProfile.liftDownSpring);
+        _liftSpring.animateTo(
+          0,
+          _holdSnapped
+              ? AppLiquidGlass.dockDragLiftDownSpring
+              : _activeProfile.liftDownSpring,
+        );
         liftMoved = true;
       }
     }
@@ -322,6 +359,15 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     if (xMoved || liftMoved) _lensMotion.value++;
     if (liftMoved) _liftMotion.value++;
     if (shellMoved) _shellScaleMotion.value++;
+  }
+
+  void _onPositionChanged() {
+    final current = _currentFor(_count);
+    if (_externalCurrent == current) return;
+    _externalCurrent = current;
+    // The local spring owns the lens during bloom. Only page scrubbing
+    // needs an extra repaint, never a rebuild of the dock or its tabs.
+    if (!_manipulating) _snap(_xSpring, current);
   }
 
   void _syncFromState(AppearanceSettings settings, {bool notify = true}) {
@@ -358,9 +404,9 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
       return;
     }
     if (_pressing || _dragging || _tapBloomActive) return;
-    if (widget.position != null && !_lifted) {
+    if (_hasPosition && !_lifted) {
       _snap(_xSpring, current, notify: notify);
-    } else if (widget.position == null && selectionMoved) {
+    } else if (!_hasPosition && selectionMoved) {
       _springTo(
         _xSpring,
         current,
@@ -404,7 +450,7 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
 
   void _onPointerDown(PointerDownEvent event) {
     if (!_interactive || _activePointer != null) return;
-    if (widget.position != null && !_manipulating) {
+    if (_hasPosition && !_manipulating) {
       _snap(_xSpring, _externalCurrent);
     }
     _clearTapBloom();
@@ -433,12 +479,11 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     final position = event.localPosition;
     if (_pressing && !_withinTrackHeight(position.dy)) {
       // The horizontal recognizer can still win after the tab tap rejects.
-      _pressing = false;
-      _dragging = false;
+      _clearPointer();
       _releaseShell(event.pointer);
       _clearTapBloom();
       _suppressNextPress = true;
-      _updatePreview(null);
+      _endPressSuppression();
       _settle(_externalCurrent);
       return;
     }
@@ -449,7 +494,12 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
       _trackHeight > 0 && dy >= -24 && dy <= _trackHeight + 24;
 
   void _onPointerUp(PointerUpEvent event) {
-    if (!_interactive || event.pointer != _activePointer) return;
+    if (event.pointer != _activePointer) return;
+    if (!_interactive) {
+      _clearPointer();
+      _suppressNextPress = false;
+      return;
+    }
     _activePointer = null;
     _pressing = false;
     _updatePreview(null);
@@ -485,9 +535,15 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     } else {
       AppHaptics.selection();
     }
+    if (_holdSnapped && _liftSpring.value >= profile.peakThreshold) {
+      // Hold/drag already exposed the lifted lens; drop cleanly with no extra hold.
+      _clearTapBloom();
+      _springTo(_xSpring, _dragPosition, profile.slideSpring);
+      _springTo(_liftSpring, 0, AppLiquidGlass.dockDragLiftDownSpring);
+      return;
+    }
     _tapBloomActive = true;
-    _tapBloomRemaining = _holdSnapped &&
-            _liftSpring.value >= profile.peakThreshold
+    _tapBloomRemaining = _holdSnapped
         ? _heldReleaseBloomSeconds
         : profile.bloomHold.inMicroseconds / 1e6;
     _springTo(_xSpring, _dragPosition, profile.slideSpring);
@@ -530,7 +586,10 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     _clearTapBloom();
     _activeProfile = AppLiquidGlass.dockAdjacentProfile;
     AppHaptics.light();
-    _settle(target.toDouble());
+    _settle(
+      target.toDouble(),
+      liftDownSpring: AppLiquidGlass.dockDragLiftDownSpring,
+    );
     widget.onSelect(target);
     _endPressSuppression();
   }
@@ -540,17 +599,23 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   }
 
   void _cancelInteraction() {
+    final fromHoldOrDrag = _dragging || _holdSnapped;
     _clearPointer();
     _clearTapBloom();
     _activeProfile = AppLiquidGlass.dockAdjacentProfile;
-    _settle(_externalCurrent);
+    _settle(
+      _externalCurrent,
+      liftDownSpring: fromHoldOrDrag
+          ? AppLiquidGlass.dockDragLiftDownSpring
+          : null,
+    );
     _endPressSuppression();
   }
 
-  void _settle(double position) {
+  void _settle(double position, {SpringDescription? liftDownSpring}) {
     _clearTapBloom();
     _springTo(_xSpring, position, _activeProfile.slideSpring);
-    _springTo(_liftSpring, 0, _activeProfile.liftDownSpring);
+    _springTo(_liftSpring, 0, liftDownSpring ?? _activeProfile.liftDownSpring);
   }
 
   void _endPressSuppression() {
@@ -628,30 +693,12 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
   }
 
   Widget _pointerHighlight(BorderRadius corners) => IgnorePointer(
-    child: ExcludeSemantics(
-      child: AnimatedBuilder(
-        animation: _highlightMotion,
-        builder: (context, _) {
-          if (!_lifted) return const SizedBox.shrink();
-          final lift = _clampedLift;
-          return ClipRRect(
-            borderRadius: corners,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: Alignment(2 * _pointerFractionX.value - 1, 0),
-                  colors: [
-                    Colors.white.withValues(alpha: .09 * lift),
-                    Colors.white.withValues(alpha: .045 * lift),
-                    Colors.transparent,
-                  ],
-                  stops: const [0, .6, 1],
-                ),
-              ),
-              child: const SizedBox.expand(),
-            ),
-          );
-        },
+    child: CustomPaint(
+      painter: _DockHighlightPainter(
+        corners: corners,
+        fraction: _pointerFractionX,
+        lift: () => _visibleLift,
+        repaint: _highlightMotion,
       ),
     ),
   );
@@ -689,6 +736,19 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     );
   }
 
+  late final _lightShadow = _shadowPainter(false);
+  late final _darkShadow = _shadowPainter(true);
+
+  _OuterRRectShadowPainter _shadowPainter(bool dark) =>
+      _OuterRRectShadowPainter(
+        shadows: AppLiquidGlass.liftedLensShadows(dark, 1),
+        lift: () => _visibleLift,
+        repaint: _liftMotion,
+      );
+
+  static double _step(double value, double step) =>
+      (value / step).roundToDouble() * step;
+
   Widget _liftedLens({
     required bool dark,
     required double lift,
@@ -702,21 +762,32 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
             .clamp(0.0, 1.0);
     final stretchX = profile.velocityStretchMaxX * speedFactor * lift;
     final squashY = profile.velocitySquashMaxY * speedFactor * lift;
-    final width =
-        slotWidth +
-        (AppLiquidGlass.liftedLensGrowX + profile.extraGrowX) * lift +
-        stretchX;
-    final height =
-        trackHeight + AppLiquidGlass.liftedLensGrowY * lift - squashY;
+    // The shader cache compares both optical inputs and the global origin.
+    // Quantize the center separately so changes in width never move it.
+    const geometry = AppLiquidGlass.dockLensGeometryStep;
+    final center = _step((position + .5) * slotWidth, geometry);
+    final width = _step(
+      slotWidth +
+          (AppLiquidGlass.liftedLensGrowX + profile.extraGrowX) * lift +
+          stretchX,
+      geometry,
+    );
+    final height = _step(
+      trackHeight + AppLiquidGlass.liftedLensGrowY * lift - squashY,
+      geometry,
+    );
     final radius = height / 2;
     final corners = BorderRadius.circular(radius);
     const threshold = AppLiquidGlass.dockLiftedUnderThreshold;
-    final under = ((lift - threshold) / (1 - threshold)).clamp(0.0, 1.0);
+    const step = AppLiquidGlass.dockLensOpticalStep;
+    final fill = _step(lift, step);
+    final under = ((fill - threshold) / (1 - threshold)).clamp(0.0, 1.0);
     final opticalMultiplier =
         1.0 + profile.opticalBoost * lift * (0.45 + 0.55 * speedFactor);
+    final power = _step(lift * opticalMultiplier, step);
     const tint = AppLiquidGlass.liftedLensTint;
     return Positioned(
-      left: (position + .5) * slotWidth - width / 2,
+      left: center - width / 2,
       top: (trackHeight - height) / 2,
       width: width,
       height: height,
@@ -724,44 +795,31 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
         child: ExcludeSemantics(
           child: CustomPaint(
             key: const ValueKey('dock-lifted-lens'),
-            painter: _OuterRRectShadowPainter(
-              radius: radius,
-              shadows: AppLiquidGlass.liftedLensShadows(dark, lift),
-            ),
+            painter: dark ? _darkShadow : _lightShadow,
             child: LiquidGlassSurface(
               blurKey: const ValueKey('dock-lifted-lens-blur'),
               radius: radius,
               blur: AppLiquidGlass.dockLensBlur,
               edgeDepth: AppLiquidGlass.liftedLensEdgeDepth,
-              refraction:
-                  AppLiquidGlass.liftedLensRefraction *
-                  lift *
-                  opticalMultiplier,
-              dispersion:
-                  AppLiquidGlass.liftedLensDispersion *
-                  lift *
-                  opticalMultiplier,
-              saturation: 1 + .15 * lift * opticalMultiplier,
+              refraction: AppLiquidGlass.liftedLensRefraction * power,
+              dispersion: AppLiquidGlass.liftedLensDispersion * power,
+              saturation: 1 + .15 * power,
               gain: 1,
               tint: tint.withValues(alpha: tint.a * under),
               rimLineWidth: AppLiquidGlass.rimLineWidth,
-              rimShine: (AppLiquidGlass.liftedLensRimShine(dark) *
-                      lift *
-                      opticalMultiplier)
-                  .clamp(0.0, 1.0),
+              rimShine: (AppLiquidGlass.liftedLensRimShine(dark) * power).clamp(
+                0.0,
+                1.0,
+              ),
               rimGlowWidth: AppLiquidGlass.rimGlowWidth,
               rimStyle: LiquidGlassRimStyle.liftedLens,
-              zoom:
-                  1 +
-                  (AppLiquidGlass.liftedLensZoom - 1) *
-                      lift *
-                      opticalMultiplier,
+              zoom: 1 + (AppLiquidGlass.liftedLensZoom - 1) * power,
               child: DecoratedBox(
                 position: DecorationPosition.foreground,
                 decoration: BoxDecoration(
                   borderRadius: corners,
                   border: Border.all(
-                    color: AppLiquidGlass.liftedLensBorder(dark, lift),
+                    color: AppLiquidGlass.liftedLensBorder(dark, fill),
                     width: AppLiquidGlass.liftedLensBorderWidth,
                   ),
                 ),
@@ -855,7 +913,6 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     );
 
     void onPressed() {
-      if (_suppressNextPress) return;
       if (_lifted) {
         _springTo(_xSpring, index.toDouble(), _activeProfile.slideSpring);
       }
@@ -865,7 +922,11 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
     return liftedGlass
         ? _DockGlassTabTarget(
             key: key,
-            onPressed: onPressed,
+            onActivate: onPressed,
+            onTap: () {
+              // A cancelled pointer must never suppress keyboard activation.
+              if (!_suppressNextPress) onPressed();
+            },
             borderRadius: _lensBorderRadius,
             child: content,
           )
@@ -877,6 +938,10 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
             child: content,
           );
   }
+
+  double get _lensPosition => _manipulating || !_hasPosition
+      ? _xSpring.value.clamp(0.0, (_count - 1).toDouble())
+      : _externalCurrent;
 
   Widget _track({
     required int count,
@@ -909,33 +974,45 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
             animation: _lensMotion,
             child: tabs,
             builder: (context, child) {
-              final position = _manipulating || widget.position == null
-                  ? _xSpring.value.clamp(0.0, (count - 1).toDouble())
-                  : _externalCurrent;
-              final lift = _clampedLift;
+              final position = _lensPosition;
+              final lift = _visibleLift;
               return Stack(
+                fit: StackFit.expand,
                 clipBehavior: Clip.none,
                 children: [
-                  Positioned(
-                    left: position * slotWidth,
-                    top: 0,
-                    width: slotWidth,
-                    height: trackHeight,
-                    child: IgnorePointer(
-                      child: ExcludeSemantics(
-                        child: _restingSelection(
-                          glass: glass,
-                          dark: dark,
-                          highContrast: policy.highContrast,
-                          colors: colors,
-                          lift: lift,
+                  ValueListenableBuilder<int>(
+                    valueListenable: _shellScaleMotion,
+                    builder: (context, _, scaledChild) => Transform.scale(
+                      key: const ValueKey('dock-shell-scale'),
+                      scale: _shellScaleSpring.value,
+                      transformHitTests: false,
+                      child: scaledChild,
+                    ),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Positioned(
+                          left: position * slotWidth,
+                          top: 0,
+                          width: slotWidth,
+                          height: trackHeight,
+                          child: IgnorePointer(
+                            child: ExcludeSemantics(
+                              child: _restingSelection(
+                                glass: glass,
+                                dark: dark,
+                                highContrast: policy.highContrast,
+                                colors: colors,
+                                lift: lift,
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
+                        child!,
+                      ],
                     ),
                   ),
-                  child!,
-                  // Keep both backdrop samples independent and the lens above
-                  // the foreground while it is lifted.
+                  // Neither backdrop sampler inherits the press transform.
                   if (glass && !policy.reducedMotion && _lifted)
                     _liftedLens(
                       dark: dark,
@@ -985,95 +1062,84 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
         onPointerCancel: floating && !policy.reducedMotion
             ? (event) => _releaseShell(event.pointer)
             : null,
-        child: ValueListenableBuilder<int>(
-          valueListenable: _shellScaleMotion,
-          builder: (context, _, child) => Transform.scale(
-            key: const ValueKey('dock-shell-scale'),
-            scale: floating && !policy.reducedMotion
-                ? _shellScaleSpring.value
-                : 1.0,
-            child: child,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            floating ? AppSpace.xl : 0,
+            floating ? AppSpace.md : 0,
+            floating ? AppSpace.xl : 0,
+            0,
           ),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              floating ? AppSpace.xl : 0,
-              floating ? AppSpace.md : 0,
-              floating ? AppSpace.xl : 0,
-              0,
-            ),
-            child: Center(
-              heightFactor: 1,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: floating ? 400 : double.infinity,
-                ),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: corners,
-                    boxShadow: [
-                      if (floating && !opaque) ...[
-                        if (!dark)
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: .06),
-                            blurRadius: 3,
-                            offset: const Offset(0, 1),
-                          ),
-                        BoxShadow(
-                          color: Colors.black.withValues(
-                            alpha: dark ? .32 : .10,
-                          ),
-                          blurRadius: 24,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
-                    ],
-                  ),
-                  child: Stack(
-                    fit: StackFit.passthrough,
-                    clipBehavior: Clip.none,
-                    children: [
-                      Positioned.fill(
-                        child: _dockShell(
-                          glass: glass,
-                          dark: dark,
-                          opaque: opaque,
-                          radius: radius,
-                        ),
-                      ),
-                      if (liftedGlass)
-                        Positioned.fill(child: _pointerHighlight(corners)),
-                      SizedBox(
-                        height: height,
-                        child: Padding(
-                          padding: const EdgeInsets.all(
-                            AppLiquidGlass.dockInnerInset,
-                          ),
-                          child: _track(
-                            count: count,
-                            glass: glass,
-                            dark: dark,
-                            policy: policy,
-                            colors: theme.colorScheme,
-                            tabs: TickerMode(
-                              enabled: !policy.reducedMotion,
-                              child: ValueListenableBuilder<int?>(
-                                valueListenable: _previewIndex,
-                                builder: (context, previewSelected, _) =>
-                                    _tabRow(
-                                      activeItems,
-                                      theme,
-                                      safeSelected,
-                                      liftedGlass: liftedGlass,
-                                      previewSelected: previewSelected,
-                                    ),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: floating ? 400 : double.infinity,
+              ),
+              child: Stack(
+                fit: StackFit.passthrough,
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: corners,
+                        boxShadow: [
+                          if (floating && !opaque) ...[
+                            if (!dark)
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: .06),
+                                blurRadius: 3,
+                                offset: const Offset(0, 1),
                               ),
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: dark ? .32 : .10,
+                              ),
+                              blurRadius: 24,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
+                        ],
+                      ),
+                      child: _dockShell(
+                        glass: glass,
+                        dark: dark,
+                        opaque: opaque,
+                        radius: radius,
+                      ),
+                    ),
+                  ),
+                  if (liftedGlass)
+                    Positioned.fill(child: _pointerHighlight(corners)),
+                  SizedBox(
+                    height: height,
+                    child: Padding(
+                      padding: const EdgeInsets.all(
+                        AppLiquidGlass.dockInnerInset,
+                      ),
+                      child: _track(
+                        count: count,
+                        glass: glass,
+                        dark: dark,
+                        policy: policy,
+                        colors: theme.colorScheme,
+                        tabs: TickerMode(
+                          enabled: !policy.reducedMotion,
+                          child: ValueListenableBuilder<int?>(
+                            valueListenable: _previewIndex,
+                            builder: (context, previewSelected, _) => _tabRow(
+                              activeItems,
+                              theme,
+                              safeSelected,
+                              liftedGlass: liftedGlass,
+                              previewSelected: previewSelected,
                             ),
                           ),
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
           ),
@@ -1086,12 +1152,14 @@ class _GlassNavigationState extends ConsumerState<GlassNavigation>
 class _DockGlassTabTarget extends StatefulWidget {
   const _DockGlassTabTarget({
     super.key,
-    required this.onPressed,
+    required this.onActivate,
+    required this.onTap,
     required this.borderRadius,
     required this.child,
   });
 
-  final VoidCallback? onPressed;
+  final VoidCallback onActivate;
+  final VoidCallback onTap;
   final BorderRadius borderRadius;
   final Widget child;
 
@@ -1104,9 +1172,7 @@ class _DockGlassTabTargetState extends State<_DockGlassTabTarget> {
 
   @override
   Widget build(BuildContext context) {
-    final onPressed = widget.onPressed;
     return FocusableActionDetector(
-      enabled: onPressed != null,
       shortcuts: const {
         SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
         SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
@@ -1115,19 +1181,17 @@ class _DockGlassTabTargetState extends State<_DockGlassTabTarget> {
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(
           onInvoke: (_) {
-            onPressed?.call();
+            widget.onActivate();
             return null;
           },
         ),
       },
       onShowFocusHighlight: (focused) => setState(() => _focused = focused),
       child: MouseRegion(
-        cursor: onPressed != null
-            ? SystemMouseCursors.click
-            : MouseCursor.defer,
+        cursor: SystemMouseCursors.click,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: onPressed,
+          onTap: widget.onTap,
           child: DecoratedBox(
             position: DecorationPosition.foreground,
             decoration: _focused
@@ -1148,34 +1212,104 @@ class _DockGlassTabTargetState extends State<_DockGlassTabTarget> {
   }
 }
 
-class _OuterRRectShadowPainter extends CustomPainter {
-  const _OuterRRectShadowPainter({required this.radius, required this.shadows});
+class _DockHighlightPainter extends CustomPainter {
+  _DockHighlightPainter({
+    required this.corners,
+    required this.fraction,
+    required this.lift,
+    required super.repaint,
+  });
 
-  final double radius;
-  final List<BoxShadow> shadows;
+  static const _quantizeSteps = 32.0;
+
+  final BorderRadius corners;
+  final ValueNotifier<double> fraction;
+  final ValueGetter<double> lift;
+  final _paint = Paint();
+  Size? _cachedSize;
+  double? _cachedFraction;
+  double? _cachedIntensity;
+  ui.Shader? _cachedShader;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (shadows.isEmpty) return;
+    final rawIntensity = lift();
+    if (rawIntensity <= 0) return;
+    final intensity =
+        (rawIntensity * _quantizeSteps).roundToDouble() / _quantizeSteps;
+    if (intensity <= 0) return;
+    final quantizedFraction =
+        (fraction.value.clamp(0.0, 1.0) * _quantizeSteps).roundToDouble() /
+        _quantizeSteps;
     final rect = Offset.zero & size;
-    final inner = RRect.fromRectAndRadius(rect, Radius.circular(radius));
-    final mask = Path()
+    if (_cachedShader == null ||
+        _cachedSize != size ||
+        _cachedFraction != quantizedFraction ||
+        _cachedIntensity != intensity) {
+      _cachedSize = size;
+      _cachedFraction = quantizedFraction;
+      _cachedIntensity = intensity;
+      _cachedShader = RadialGradient(
+        center: Alignment(2 * quantizedFraction - 1, 0),
+        colors: [
+          Colors.white.withValues(alpha: .09 * intensity),
+          Colors.white.withValues(alpha: .045 * intensity),
+          Colors.transparent,
+        ],
+        stops: const [0, .6, 1],
+      ).createShader(rect);
+      _paint.shader = _cachedShader;
+    }
+    canvas.drawRRect(corners.toRRect(rect), _paint);
+  }
+
+  @override
+  bool shouldRepaint(_DockHighlightPainter oldDelegate) =>
+      corners != oldDelegate.corners || fraction != oldDelegate.fraction;
+}
+
+class _OuterRRectShadowPainter extends CustomPainter {
+  _OuterRRectShadowPainter({
+    required this.shadows,
+    required this.lift,
+    required super.repaint,
+  }) : _paints = [for (final shadow in shadows) shadow.toPaint()];
+
+  final List<BoxShadow> shadows;
+  final ValueGetter<double> lift;
+  final List<Paint> _paints;
+  final _path = Path();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final intensity = lift();
+    if (intensity == 0) return;
+    final rect = Offset.zero & size;
+    final inner = RRect.fromRectAndRadius(
+      rect,
+      Radius.circular(size.height / 2),
+    );
+    _path
+      ..reset()
       ..fillType = PathFillType.evenOdd
       ..addRect(rect.inflate(64))
       ..addRRect(inner);
     canvas.save();
-    canvas.clipPath(mask);
-    for (final shadow in shadows) {
+    canvas.clipPath(_path);
+    for (var i = 0; i < shadows.length; i++) {
+      final shadow = shadows[i];
       final spread = shadow.spreadRadius;
       final target = spread == 0
           ? inner.shift(shadow.offset)
           : inner.inflate(spread).shift(shadow.offset);
-      canvas.drawRRect(target, shadow.toPaint());
+      final paint = _paints[i]
+        ..color = shadow.color.withValues(alpha: shadow.color.a * intensity);
+      canvas.drawRRect(target, paint);
     }
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _OuterRRectShadowPainter oldDelegate) =>
-      radius != oldDelegate.radius || !listEquals(shadows, oldDelegate.shadows);
+  bool shouldRepaint(_OuterRRectShadowPainter oldDelegate) =>
+      !listEquals(shadows, oldDelegate.shadows);
 }

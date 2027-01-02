@@ -154,6 +154,9 @@ class _AppAnchoredMenuRoute<T> extends PopupRoute<T> {
         headerTitle: headerTitle,
         options: options,
         selected: selected,
+        // Fade the card surface/foreground from inside Material rather than
+        // wrapping the elevated shadow in an outer FadeTransition layer.
+        revealAnimation: reducedMotion ? null : animation,
       ),
     );
 
@@ -162,6 +165,7 @@ class _AppAnchoredMenuRoute<T> extends PopupRoute<T> {
         animation: animation,
         scaleAlignment: scaleAlignment,
         openBelow: openBelow,
+        fade: false,
         child: menu,
       );
     }
@@ -182,35 +186,40 @@ Alignment _anchoredScaleAlignment({
   return Alignment(horizontalFraction, openBelow ? -1.0 : 1.0);
 }
 
+CurvedAnimation _anchoredFadeAnimation(Animation<double> parent) =>
+    CurvedAnimation(
+      parent: parent,
+      curve: const Interval(0.0, 0.72, curve: Curves.easeOut),
+      reverseCurve: Curves.easeIn,
+    );
+
 Widget _buildAnchoredPopoverTransition({
   required Animation<double> animation,
   required Alignment scaleAlignment,
   required bool openBelow,
   required Widget child,
+  bool fade = true,
 }) {
   final curved = CurvedAnimation(
     parent: animation,
     curve: AppMotion.fluidCurve,
     reverseCurve: Curves.easeInCubic,
   );
-  final fade = CurvedAnimation(
-    parent: animation,
-    curve: const Interval(0.0, 0.72, curve: Curves.easeOut),
-    reverseCurve: Curves.easeIn,
-  );
-  return FadeTransition(
-    opacity: fade,
-    child: SlideTransition(
-      position: Tween<Offset>(
-        begin: Offset(0, openBelow ? -0.035 : 0.035),
-        end: Offset.zero,
-      ).animate(curved),
-      child: ScaleTransition(
-        scale: Tween<double>(begin: 0.90, end: 1.0).animate(curved),
-        alignment: scaleAlignment,
-        child: child,
-      ),
+  final transformed = SlideTransition(
+    position: Tween<Offset>(
+      begin: Offset(0, openBelow ? -0.035 : 0.035),
+      end: Offset.zero,
+    ).animate(curved),
+    child: ScaleTransition(
+      scale: Tween<double>(begin: 0.90, end: 1.0).animate(curved),
+      alignment: scaleAlignment,
+      child: child,
     ),
+  );
+  if (!fade) return transformed;
+  return FadeTransition(
+    opacity: _anchoredFadeAnimation(animation),
+    child: transformed,
   );
 }
 
@@ -405,12 +414,14 @@ class _AppAnchoredMenuBody<T> extends ConsumerStatefulWidget {
     required this.headerTitle,
     required this.options,
     required this.selected,
+    this.revealAnimation,
   });
 
   final Key? menuKey;
   final String? headerTitle;
   final List<AppMenuOption<T>> options;
   final T? selected;
+  final Animation<double>? revealAnimation;
 
   @override
   ConsumerState<_AppAnchoredMenuBody<T>> createState() =>
@@ -421,6 +432,7 @@ class _AppAnchoredMenuBodyState<T>
     extends ConsumerState<_AppAnchoredMenuBody<T>> {
   final GlobalKey _selectedItemKey = GlobalKey();
   final ScrollController _scrollController = ScrollController();
+  CurvedAnimation? _fade;
 
   int get _selectedIndex =>
       widget.options.indexWhere((option) => option.value == widget.selected);
@@ -428,6 +440,8 @@ class _AppAnchoredMenuBodyState<T>
   @override
   void initState() {
     super.initState();
+    final reveal = widget.revealAnimation;
+    if (reveal != null) _fade = _anchoredFadeAnimation(reveal);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final selectedContext = _selectedItemKey.currentContext;
@@ -442,7 +456,22 @@ class _AppAnchoredMenuBodyState<T>
   }
 
   @override
+  void didUpdateWidget(covariant _AppAnchoredMenuBody<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.revealAnimation != widget.revealAnimation) {
+      final previous = _fade;
+      final reveal = widget.revealAnimation;
+      _fade = reveal == null ? null : _anchoredFadeAnimation(reveal);
+      if (previous != null) {
+        // Let the previous AnimatedBuilder detach before disposal.
+        WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    _fade?.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -464,97 +493,129 @@ class _AppAnchoredMenuBodyState<T>
         ? colors.surface
         : colors.surfaceContainerHigh.withValues(alpha: dark ? 0.96 : 0.98);
 
+    final baseElevation = highContrast ? 2.0 : 10.0;
+    final shadowColor = Colors.black.withValues(alpha: dark ? 0.45 : 0.16);
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadius.section),
+    );
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.headerTitle != null) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.lg,
+              vertical: AppSpace.sm,
+            ),
+            child: Text(
+              widget.headerTitle!,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: highContrast
+                    ? colors.onSurface
+                    : colors.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Divider(
+            height: 1,
+            thickness: 0.5,
+            color: highContrast ? colors.outline : colors.outlineVariant,
+          ),
+        ],
+        Flexible(
+          child: Scrollbar(
+            controller: _scrollController,
+            thumbVisibility: widget.options.length > 6,
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              padding: const EdgeInsets.all(AppSpace.xs),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < widget.options.length; i++)
+                    _AppMenuItemTile<T>(
+                      itemContainerKey: i == selectedIndex
+                          ? _selectedItemKey
+                          : null,
+                      option: widget.options[i],
+                      selected: i == selectedIndex,
+                      autofocus: i == autofocusIndex,
+                      highContrast: highContrast,
+                      onTap: () {
+                        AppHaptics.selection();
+                        Navigator.of(context).pop(widget.options[i].value);
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+    final fade = _fade;
+    final Widget surface = fade == null
+        ? Material(
+            key: widget.menuKey,
+            color: surfaceColor,
+            elevation: baseElevation,
+            shadowColor: shadowColor,
+            shape: shape,
+            clipBehavior: Clip.antiAlias,
+            child: content,
+          )
+        : AnimatedBuilder(
+            animation: fade,
+            builder: (context, child) {
+              final t = fade.value.clamp(0.0, 1.0);
+              final settled = t >= 0.99;
+              return Material(
+                key: widget.menuKey,
+                // Avoid per-frame shadow blur recomputation during open/close
+                // and skip the foreground Opacity layer once settled.
+                color: settled
+                    ? surfaceColor
+                    : surfaceColor.withValues(alpha: surfaceColor.a * t),
+                elevation: settled ? baseElevation : 0.0,
+                shadowColor: settled ? shadowColor : Colors.transparent,
+                shape: shape,
+                clipBehavior: Clip.antiAlias,
+                child: settled
+                    ? child!
+                    : (t <= 0.01
+                          ? const SizedBox.shrink()
+                          : Opacity(opacity: t, child: child!)),
+              );
+            },
+            child: content,
+          );
+
     return Semantics(
       scopesRoute: true,
       namesRoute: true,
       explicitChildNodes: true,
       label: widget.headerTitle,
-      child: FocusTraversalGroup(
-        policy: WidgetOrderTraversalPolicy(),
-        child: CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.escape): () =>
-                Navigator.of(context).maybePop(),
-            const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
-                FocusScope.of(context).nextFocus(),
-            const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
-                FocusScope.of(context).previousFocus(),
-          },
-          child: Material(
-            key: widget.menuKey,
-            color: surfaceColor,
-            elevation: highContrast ? 2 : 10,
-            shadowColor: Colors.black.withValues(alpha: dark ? 0.45 : 0.16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.section),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (widget.headerTitle != null) ...[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpace.lg,
-                      vertical: AppSpace.sm,
-                    ),
-                    child: Text(
-                      widget.headerTitle!,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: highContrast
-                            ? colors.onSurface
-                            : colors.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  Divider(
-                    height: 1,
-                    thickness: 0.5,
-                    color: highContrast
-                        ? colors.outline
-                        : colors.outlineVariant,
-                  ),
-                ],
-                Flexible(
-                  child: Scrollbar(
-                    controller: _scrollController,
-                    thumbVisibility: widget.options.length > 6,
-                    child: SingleChildScrollView(
-                      controller: _scrollController,
-                      padding: const EdgeInsets.all(AppSpace.xs),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (var i = 0; i < widget.options.length; i++)
-                            _AppMenuItemTile<T>(
-                              itemContainerKey: i == selectedIndex
-                                  ? _selectedItemKey
-                                  : null,
-                              option: widget.options[i],
-                              selected: i == selectedIndex,
-                              autofocus: i == autofocusIndex,
-                              highContrast: highContrast,
-                              onTap: () {
-                                AppHaptics.selection();
-                                Navigator.of(context).pop(
-                                  widget.options[i].value,
-                                );
-                              },
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+      child: RepaintBoundary(
+        child: FocusTraversalGroup(
+          policy: WidgetOrderTraversalPolicy(),
+          child: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.escape): () =>
+                  Navigator.of(context).maybePop(),
+              const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+                  FocusScope.of(context).nextFocus(),
+              const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+                  FocusScope.of(context).previousFocus(),
+            },
+            child: surface,
           ),
         ),
       ),
     );
+
   }
 }
 

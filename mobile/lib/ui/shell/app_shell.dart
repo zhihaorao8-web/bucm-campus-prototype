@@ -858,14 +858,12 @@ class _AppShellState extends ConsumerState<AppShell>
               ),
             );
           },
-          bottomBar: AnimatedBuilder(
-            animation: navigation,
-            builder: (context, _) => GlassNavigation(
-              items: navItems,
-              selected: currentIndex,
-              position: _resolvedNavigationPosition(currentIndex),
-              onSelect: (index) => selectDestination(destinations[index]),
-            ),
+          bottomBar: GlassNavigation(
+            items: navItems,
+            selected: currentIndex,
+            positionListenable: navigation,
+            positionResolver: () => _resolvedNavigationPosition(currentIndex),
+            onSelect: (index) => selectDestination(destinations[index]),
           ),
         ),
       ),

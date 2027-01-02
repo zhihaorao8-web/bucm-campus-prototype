@@ -44,12 +44,27 @@ class _CoursePressableState extends State<CoursePressable>
   FluidSpring? _spring;
   Ticker? _ticker;
   Duration _lastElapsed = Duration.zero;
-  ValueNotifier<int>? _tick;
+  final ValueNotifier<int> _tick = ValueNotifier<int>(0);
+  late BorderRadius _borderRadius;
+
+  @override
+  void initState() {
+    super.initState();
+    _borderRadius = BorderRadius.circular(widget.radius);
+  }
+
+  @override
+  void didUpdateWidget(covariant CoursePressable oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.radius != widget.radius) {
+      _borderRadius = BorderRadius.circular(widget.radius);
+    }
+  }
 
   @override
   void dispose() {
     _ticker?.dispose();
-    _tick?.dispose();
+    _tick.dispose();
     super.dispose();
   }
 
@@ -72,7 +87,7 @@ class _CoursePressableState extends State<CoursePressable>
     _lastElapsed = elapsed;
     final moved = spring.advance(dt);
     if (!spring.active) _stopTicker();
-    if (moved) _tick?.value++;
+    if (moved) _tick.value++;
   }
 
   void _press(PointerDownEvent event) {
@@ -80,18 +95,13 @@ class _CoursePressableState extends State<CoursePressable>
     _pointer = event.pointer;
     _origin = event.position;
     if (MediaQuery.disableAnimationsOf(context)) return;
-    if (_spring == null) {
-      setState(() {
-        _spring = FluidSpring(
-          0,
-          spring: _pressDownSpring,
-          positionTolerance: 2e-4,
-          velocityTolerance: 2e-3,
-        );
-        _tick = ValueNotifier<int>(0);
-      });
-    }
-    if (_spring!.animateTo(1, _pressDownSpring)) _ensureTicking();
+    final spring = _spring ??= FluidSpring(
+      0,
+      spring: _pressDownSpring,
+      positionTolerance: 2e-4,
+      velocityTolerance: 2e-3,
+    );
+    if (spring.animateTo(1, _pressDownSpring)) _ensureTicking();
   }
 
   void _release() {
@@ -101,7 +111,7 @@ class _CoursePressableState extends State<CoursePressable>
     if (MediaQuery.disableAnimationsOf(context)) {
       spring.snap(0);
       _stopTicker();
-      _tick?.value++;
+      _tick.value++;
       return;
     }
     if (spring.animateTo(0, AppMotion.snappySpring)) _ensureTicking();
@@ -113,27 +123,32 @@ class _CoursePressableState extends State<CoursePressable>
 
   @override
   Widget build(BuildContext context) {
-    final spring = _spring;
-    final tick = _tick;
     final highlight = (_hovered ? .06 : 0.0) + (_focused ? .08 : 0.0);
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final theme = Theme.of(context);
+    final overlayColor = theme.brightness == Brightness.dark
+        ? Colors.white
+        : theme.colorScheme.primary;
+    final borderRadius = _borderRadius;
+    final minScale = widget.dense ? .99 : .98;
 
     Widget feedback(Widget child, double scale, double alpha) {
-      final theme = Theme.of(context);
-      final overlayColor = theme.brightness == Brightness.dark
-          ? Colors.white
-          : theme.colorScheme.primary;
       return Transform.scale(
         scale: scale,
         child: Stack(
           fit: StackFit.passthrough,
           children: [
             child,
+            // At rest (progress == 0 && highlight == 0) the overlay is skipped
+            // entirely instead of rebuilding a transparent DecoratedBox. The
+            // surrounding Transform/Stack stay mounted so the child subtree
+            // keeps its element identity throughout a gesture.
             if (alpha > 0)
               Positioned.fill(
                 child: IgnorePointer(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(widget.radius),
+                      borderRadius: borderRadius,
                       color: overlayColor.withValues(alpha: alpha),
                     ),
                   ),
@@ -144,22 +159,6 @@ class _CoursePressableState extends State<CoursePressable>
       );
     }
 
-    Widget content = widget.child;
-    if (spring != null &&
-        tick != null &&
-        !MediaQuery.disableAnimationsOf(context)) {
-      content = ValueListenableBuilder<int>(
-        valueListenable: tick,
-        child: widget.child,
-        builder: (context, _, child) {
-          final progress = spring.value.clamp(0.0, 1.0);
-          final scale = ui.lerpDouble(1.0, widget.dense ? .99 : .98, progress)!;
-          return feedback(child!, scale, highlight + .10 * progress);
-        },
-      );
-    } else if (highlight > 0) {
-      content = feedback(widget.child, 1, highlight);
-    }
     return Semantics(
       button: true,
       enabled: true,
@@ -197,7 +196,21 @@ class _CoursePressableState extends State<CoursePressable>
             excludeFromSemantics: true,
             onTapCancel: _release,
             onTap: widget.onPressed,
-            child: content,
+            // Always keep the ValueListenableBuilder/Transform/Stack mounted
+            // so creating the spring on pointer down never reparents or
+            // remounts the child (taps, Hero identity and ink stay stable).
+            child: ValueListenableBuilder<int>(
+              valueListenable: _tick,
+              builder: (context, _, child) {
+                final progress = reduced
+                    ? 0.0
+                    : (_spring?.value ?? 0.0).clamp(0.0, 1.0).toDouble();
+                final scale = ui.lerpDouble(1.0, minScale, progress)!;
+                final alpha = highlight + .10 * progress;
+                return feedback(child!, scale, alpha);
+              },
+              child: widget.child,
+            ),
           ),
         ),
       ),

@@ -17,8 +17,8 @@ class FluidSpring {
     this.value, {
     this.spring = AppMotion.fluidSpring,
     this.maxVelocity = 40.0,
-    this.positionTolerance = 1e-4,
-    this.velocityTolerance = 1e-3,
+    this.positionTolerance = 5e-4,
+    this.velocityTolerance = 5e-3,
   }) : target = value;
 
   double value;

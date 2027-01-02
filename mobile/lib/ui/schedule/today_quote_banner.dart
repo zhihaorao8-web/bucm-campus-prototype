@@ -19,6 +19,12 @@ class TodayQuoteBanner extends ConsumerStatefulWidget {
 }
 
 class _TodayQuoteBannerState extends ConsumerState<TodayQuoteBanner> {
+  // Reused for every switcher transition instead of allocating a new tween.
+  static final _quoteSlide = Tween<Offset>(
+    begin: const Offset(0, .08),
+    end: Offset.zero,
+  );
+
   late DailyQuote quote;
   bool loading = false;
   int requestTicket = 0;
@@ -118,7 +124,10 @@ class _TodayQuoteBannerState extends ConsumerState<TodayQuoteBanner> {
             child: Row(
               children: [
                 Expanded(
-                  child: Container(
+                  // Isolate quote crossfades and height changes from the Today
+                  // list so sibling course cards are not repainted.
+                  child: RepaintBoundary(
+                    child: Container(
                     constraints: const BoxConstraints(minHeight: 44),
                     alignment: AlignmentDirectional.centerStart,
                     padding: const EdgeInsetsDirectional.only(start: 14),
@@ -190,6 +199,7 @@ class _TodayQuoteBannerState extends ConsumerState<TodayQuoteBanner> {
                         ],
                       ),
                     ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: AppSpace.md),
@@ -227,10 +237,7 @@ class _TodayQuoteBannerState extends ConsumerState<TodayQuoteBanner> {
       transitionBuilder: (child, animation) => FadeTransition(
         opacity: animation,
         child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0, .08),
-            end: Offset.zero,
-          ).animate(animation),
+          position: _quoteSlide.animate(animation),
           child: child,
         ),
       ),

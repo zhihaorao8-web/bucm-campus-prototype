@@ -109,70 +109,62 @@ class _DockPinButtonState extends ConsumerState<DockPinButton>
     final enabled = !_saving && settings != null;
     final rotationKey = ValueKey('dock-pin-rotation-${widget.feature.name}');
     final pulseKey = ValueKey('dock-pin-pulse-${widget.feature.name}');
+    final foregroundTarget = pinned
+        ? colors.onPrimaryContainer
+        : colors.onSurfaceVariant;
+    final backgroundTarget = pinned
+        ? colors.primaryContainer
+        : colors.primaryContainer.withValues(alpha: 0);
 
-    Widget glyph(double angle) {
-      final pulse = ValueListenableBuilder<int>(
-        valueListenable: _pulseTick,
-        child: const AppIcon(AppIcons.pin),
-        builder: (context, _, child) => Transform.scale(
-          key: pulseKey,
-          scale: reduced ? 1 : _pulse.value,
-          child: Transform.rotate(
-            key: rotationKey,
-            angle: angle,
-            child: child,
-          ),
-        ),
-      );
-      return pulse;
-    }
-
-    return FluidSpringValue(
+    // Keep IconButton, its ButtonStyle and the glyph color animation static
+    // while the rotation spring ticks: FluidSpringValue only rebuilds the
+    // Transform.rotate wrapper around the already-built glyph subtree.
+    final Widget glyph = FluidSpringValue(
       target: pinned ? DockPinButton.pinnedAngle : DockPinButton.unpinnedAngle,
       spring: AppMotion.snappySpring,
       reducedMotion: reduced,
-      builder: (context, angle, _) {
-        final progress = reduced
-            ? (pinned ? 1.0 : 0.0)
-            : (1 -
-                      angle /
-                          (DockPinButton.unpinnedAngle -
-                              DockPinButton.pinnedAngle))
-                  .clamp(0.0, 1.0);
-        final background = progress <= 0
-            ? null
-            : progress >= 1
-            ? colors.primaryContainer
-            : Color.lerp(
-                colors.primaryContainer.withValues(alpha: 0),
-                colors.primaryContainer,
-                progress,
-              );
-        final foreground = progress <= 0
-            ? colors.onSurfaceVariant
-            : progress >= 1
-            ? colors.onPrimaryContainer
-            : Color.lerp(
-                colors.onSurfaceVariant,
-                colors.onPrimaryContainer,
-                progress,
-              )!;
-        final icon = glyph(angle);
-        return IconButton(
-          key: ValueKey('dock-pin-${widget.feature.name}'),
-          tooltip: pinned ? '从底栏移除' : '固定到底栏',
-          isSelected: pinned,
-          style: IconButton.styleFrom(
-            minimumSize: const Size.square(AppLayout.minTap),
-            tapTargetSize: MaterialTapTargetSize.padded,
-            backgroundColor: background,
-            foregroundColor: foreground,
-          ),
-          onPressed: enabled ? () => _onPressed(pinned) : null,
-          icon: icon,
-          selectedIcon: glyph(angle),
-        );
-      },
+      builder: (context, angle, child) => Transform.rotate(
+        key: rotationKey,
+        angle: angle,
+        child: child,
+      ),
+      child: ValueListenableBuilder<int>(
+        valueListenable: _pulseTick,
+        builder: (context, _, child) => Transform.scale(
+          key: pulseKey,
+          scale: reduced ? 1 : _pulse.value,
+          child: child,
+        ),
+        child: TweenAnimationBuilder<Color?>(
+          tween: ColorTween(end: foregroundTarget),
+          duration: reduced ? Duration.zero : AppMotion.segment,
+          curve: AppMotion.fluidCurve,
+          builder: (context, color, _) =>
+              AppIcon(AppIcons.pin, color: color ?? foregroundTarget),
+        ),
+      ),
+    );
+
+    return AnimatedContainer(
+      duration: reduced ? Duration.zero : AppMotion.segment,
+      curve: AppMotion.fluidCurve,
+      decoration: BoxDecoration(
+        color: backgroundTarget,
+        shape: BoxShape.circle,
+      ),
+      child: IconButton(
+        key: ValueKey('dock-pin-${widget.feature.name}'),
+        tooltip: pinned ? '从底栏移除' : '固定到底栏',
+        isSelected: pinned,
+        style: IconButton.styleFrom(
+          minimumSize: const Size.square(AppLayout.minTap),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          foregroundColor: foregroundTarget,
+        ),
+        onPressed: enabled ? () => _onPressed(pinned) : null,
+        icon: glyph,
+      ),
     );
   }
+
 }

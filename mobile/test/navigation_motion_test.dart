@@ -441,6 +441,18 @@ void main() {
       final swipePosition = tester.widget<GlassNavigation>(dock).position!;
       expect(swipePosition, greaterThan(.1));
       expect(swipePosition, lessThan(.5));
+      final dockWidget = tester.widget<GlassNavigation>(dock);
+      final firstTab = find.byKey(const ValueKey('tab-0'));
+      final tabWidget = tester.widget<Semantics>(firstTab);
+      final shell = find.byKey(const ValueKey('dock-blur'));
+      final shellWidget = tester.widget<BackdropFilter>(shell);
+      final beforeStep = tester.getCenter(lens).dx;
+      await gesture.moveBy(const Offset(-16, 0));
+      await tester.pump();
+      expect(tester.getCenter(lens).dx, greaterThan(beforeStep));
+      expect(tester.widget<GlassNavigation>(dock), same(dockWidget));
+      expect(tester.widget<Semantics>(firstTab), same(tabWidget));
+      expect(tester.widget<BackdropFilter>(shell), same(shellWidget));
       expect(
         tester.getCenter(lens).dx,
         greaterThan(tester.getCenter(find.byKey(const ValueKey('tab-0'))).dx),
@@ -1847,6 +1859,10 @@ void main() {
       expect(focusDecoration.borderRadius, isNotNull);
       expect(focusDecoration.border, isNotNull);
       expect(focusDecoration.color, isNull);
+      final verticalExit = await tester.startGesture(tester.getCenter(today));
+      await verticalExit.moveBy(const Offset(0, -100));
+      await verticalExit.up();
+      // Activate before another frame can clear any pending pointer state.
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -1883,6 +1899,16 @@ void main() {
       expect(earlySurface.zoom, greaterThan(1.0));
       expect(earlySurface.refraction, greaterThan(0.0));
       expect(earlySurface.rimShine, greaterThan(0.0));
+      final power =
+          earlySurface.refraction / AppLiquidGlass.liftedLensRefraction;
+      expect(power % AppLiquidGlass.dockLensOpticalStep, 0);
+      expect(
+        earlySurface.zoom,
+        1 + (AppLiquidGlass.liftedLensZoom - 1) * power,
+      );
+      final size = tester.getSize(liftedLens);
+      expect(size.width % AppLiquidGlass.dockLensGeometryStep, 0);
+      expect(size.height % AppLiquidGlass.dockLensGeometryStep, 0);
 
       // Lens remains visibly blooming past 180ms after a quick tap before melting down.
       await tester.pump(const Duration(milliseconds: 120));
@@ -1890,6 +1916,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(liftedLens, findsOneWidget);
 
+      // The optical layer should be gone before the slowest spring tails.
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(liftedLens, findsNothing);
+      final rest =
+          tester.widget<DecoratedBox>(restingLens).decoration as BoxDecoration;
+      expect(rest.color, AppLiquidGlass.dockRestingSelection(false));
       await tester.pumpAndSettle();
       expect(harness.selected, 2);
       expect(harness.selectCalls, [2]);
@@ -1978,15 +2012,30 @@ void main() {
   );
 
   testWidgets(
-    'floating dock body applies subtler press scale than buttons and stays static under reduced motion',
+    'only the floating dock foreground scales and both glass matrices stay stable',
     (tester) async {
-      for (final reduced in [false, true]) {
+      for (final (floating, reduced) in const [
+        (true, false),
+        (true, true),
+        (false, false),
+      ]) {
         await _pumpStandaloneDock(
           tester,
           dark: false,
+          settings: AppearanceSettings(floating: floating),
           disableAnimations: reduced,
         );
         final shellScale = find.byKey(const ValueKey('dock-shell-scale'));
+        final shell = find.byKey(const ValueKey('dock-blur'));
+        final shellRect = tester.getRect(shell);
+        expect(
+          find.descendant(
+            of: shellScale,
+            matching: find.byKey(const ValueKey('tab-0')),
+          ),
+          findsOneWidget,
+        );
+        expect(find.ancestor(of: shell, matching: shellScale), findsNothing);
         expect(
           tester.widget<Transform>(shellScale).transform.storage[0],
           closeTo(1.0, 1e-4),
@@ -2001,13 +2050,58 @@ void main() {
             .widget<Transform>(shellScale)
             .transform
             .storage[0];
-        if (reduced) {
-          expect(pressedScale, closeTo(1.0, 1e-4));
-          expect(tester.binding.transientCallbackCount, 0);
+        expect(tester.getRect(shell), shellRect);
+        expect(
+          find.descendant(
+            of: shellScale,
+            matching: find.byType(BackdropFilter),
+          ),
+          findsNothing,
+        );
+        if (reduced || !floating) {
+          expect(pressedScale, 1);
+          // Non-floating MiuixPressable retains its own overlay animation.
+          if (reduced) expect(tester.binding.transientCallbackCount, 0);
+          for (var frame = 0; frame < 4; frame++) {
+            await tester.pump(const Duration(milliseconds: 40));
+            expect(
+              tester.widget<Transform>(shellScale).transform.storage[0],
+              1,
+            );
+            expect(
+              find.byKey(const ValueKey('dock-lifted-lens')),
+              findsNothing,
+            );
+          }
         } else {
+          expect(
+            find.byKey(const ValueKey('dock-lifted-lens')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: shellScale,
+              matching: find.byKey(const ValueKey('dock-lens')),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: shellScale,
+              matching: find.byType(LiquidGlassSurface),
+            ),
+            findsNothing,
+          );
           // Clearly gentler than AppActionButton's 0.975 press scale.
           expect(pressedScale, lessThan(0.999));
           expect(pressedScale, greaterThan(0.985));
+          // Once the lifted lens takes over during hold, the foreground relaxes
+          // back to 1.0 so no non-identity TransformLayer lingers.
+          await tester.pumpAndSettle();
+          expect(
+            tester.widget<Transform>(shellScale).transform.storage[0],
+            closeTo(1.0, 1e-3),
+          );
         }
 
         await gesture.up();
@@ -2106,6 +2200,10 @@ void main() {
       }
       expect(tester.getCenter(liftedLens).dx, closeTo(tab2Center.dx, 3));
 
+      await tester.pumpAndSettle();
+      final scale = find.byKey(const ValueKey('dock-shell-scale'));
+      expect(tester.widget<Transform>(scale).transform.storage[0], 1);
+      expect(liftedLens, findsOneWidget);
       await gesture.up();
       await tester.pumpAndSettle();
       expect(harness.selectCalls, [2]);

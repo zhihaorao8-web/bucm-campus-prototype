@@ -970,16 +970,15 @@ void main() {
         )
         .transform
         .storage[0];
-    double currentOpacity() => tester
-        .widget<Opacity>(
-          find
-              .ancestor(
-                of: find.text('本周'),
-                matching: find.byType(Opacity),
-              )
-              .first,
-        )
-        .opacity;
+    double currentOpacity() {
+      final layers = find.ancestor(
+        of: find.text('本周'),
+        matching: find.byType(Opacity),
+      );
+      // Stable endpoints skip the Opacity layer entirely.
+      if (layers.evaluate().isEmpty) return 1;
+      return tester.widget<Opacity>(layers.first).opacity;
+    }
     bool currentIgnoresPointer() => tester
         .widget<IgnorePointer>(
           find
@@ -1011,6 +1010,13 @@ void main() {
     expect(midWidth, lessThan(openWidth));
     expect(tester.getSize(find.text('本周')).height, greaterThan(0));
     expect(currentScale(), closeTo(1, 1e-3));
+    expect(
+      find.ancestor(
+        of: find.text('本周'),
+        matching: find.byType(Opacity),
+      ),
+      findsNothing,
+    );
     expect(currentOpacity(), closeTo(1, 1e-3));
 
     await tester.tap(find.text('本周'));

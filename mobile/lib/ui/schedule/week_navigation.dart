@@ -201,8 +201,9 @@ class _WeekNavigationState extends State<WeekNavigation> {
       );
     }
 
-    final caption = FittedBox(
-      fit: BoxFit.scaleDown,
+    final caption = RepaintBoundary(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
       child: SizedBox(
         width: captionWidth,
         child: AnimatedSwitcher(
@@ -222,6 +223,7 @@ class _WeekNavigationState extends State<WeekNavigation> {
             ),
           ),
         ),
+      ),
       ),
     );
     final buttonStyle = Theme.of(context).textTheme.labelLarge!;
@@ -248,7 +250,7 @@ class _WeekNavigationState extends State<WeekNavigation> {
       target: widget.isCurrent ? 0 : 1,
       spring: AppMotion.fluidSpring,
       reducedMotion: !motion,
-      builder: (context, value, _) {
+      builder: (context, value, child) {
         final t = value.clamp(0.0, 1.0);
         if (t <= 0.001 && widget.isCurrent) {
           return const SizedBox(
@@ -272,13 +274,18 @@ class _WeekNavigationState extends State<WeekNavigation> {
                   excluding: widget.isCurrent,
                   child: ExcludeSemantics(
                     excluding: widget.isCurrent,
-                    child: Opacity(
-                      opacity: t,
-                      child: Transform.scale(
-                        scale: 0.86 + 0.14 * t,
-                        child: current,
-                      ),
-                    ),
+                    child: (t <= 0.001 || t >= 0.999)
+                        ? Transform.scale(
+                            scale: 0.86 + 0.14 * t,
+                            child: child,
+                          )
+                        : Opacity(
+                            opacity: t,
+                            child: Transform.scale(
+                              scale: 0.86 + 0.14 * t,
+                              child: child,
+                            ),
+                          ),
                   ),
                 ),
               ),
@@ -286,6 +293,9 @@ class _WeekNavigationState extends State<WeekNavigation> {
           ),
         );
       },
+      // Pass the button as the cached child so the spring only rebuilds the
+      // lightweight layout/opacity shell instead of the full TextButton.
+      child: current,
     );
     Widget navigation({required bool inline}) => GestureDetector(
       key: const ValueKey('week-navigation'),
@@ -316,6 +326,8 @@ class _WeekNavigationState extends State<WeekNavigation> {
         ],
       ),
     );
+    // Avoid wrapping ScheduleModeSwitch's LiquidGlassSurface in a
+    // RepaintBoundary; the pure foreground caption stays isolated above.
     return LayoutBuilder(
       builder: (context, constraints) {
         // Reserve the return action even on the current week.

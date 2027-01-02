@@ -306,8 +306,8 @@ abstract final class AppLiquidGlass {
   );
   static const dockLiftSpring = SpringDescription(
     mass: 1,
-    stiffness: 260,
-    damping: 30.0,
+    stiffness: 420,
+    damping: 39.5,
   );
   static const dockDragSlideSpring = SpringDescription(
     mass: 1,
@@ -319,11 +319,16 @@ abstract final class AppLiquidGlass {
     stiffness: 520,
     damping: 39.5,
   );
-  static const dockTapBloomHold = Duration(milliseconds: 140);
+  static const dockDragLiftDownSpring = SpringDescription(
+    mass: 1,
+    stiffness: 640,
+    damping: 46.0,
+  );
+  static const dockTapBloomHold = Duration(milliseconds: 95);
   static const dockTapBloomPeakThreshold = 0.86;
   static const dockHoldSwitchDelay = Duration(milliseconds: 45);
   static const dockVelocityStretchReference = 12.0;
-  /// Subtle press compression for the floating dock shell itself, intentionally
+  /// Subtle press compression for the floating dock foreground, intentionally
   /// gentler than [AppPressableScale]'s default 0.975 button press.
   static const dockPressScale = 0.992;
   static const dockPressDownSpring = SpringDescription(
@@ -332,15 +337,18 @@ abstract final class AppLiquidGlass {
     damping: 56.0,
   );
   static const dockLiftedUnderThreshold = 0.35;
-  static const dockLiftedActiveThreshold = 0.01;
+  static const dockLiftedActiveThreshold = 0.07;
+  // Keep the sample origin and size stable below a quarter logical pixel.
+  static const dockLensGeometryStep = .25;
+  static const dockLensOpticalStep = 1 / 64;
 
   /// Tier 0: re-tapping the active tab — brief, subtle droplet breath in place.
   static const dockSameTabProfile = DockTransitionProfile(
     slideSpring: SpringDescription(mass: 1, stiffness: 520, damping: 40.0),
     liftUpSpring: SpringDescription(mass: 1, stiffness: 560, damping: 42.0),
-    liftDownSpring: SpringDescription(mass: 1, stiffness: 360, damping: 35.0),
+    liftDownSpring: SpringDescription(mass: 1, stiffness: 460, damping: 41.5),
     pageDuration: AppMotion.navigation,
-    bloomHold: Duration(milliseconds: 90),
+    bloomHold: Duration(milliseconds: 55),
     liftTarget: 0.72,
     peakThreshold: 0.62,
     extraGrowX: 0.0,
@@ -360,8 +368,8 @@ abstract final class AppLiquidGlass {
     liftTarget: 1.0,
     peakThreshold: dockTapBloomPeakThreshold,
     extraGrowX: 0.0,
-    velocityStretchMaxX: 7.0,
-    velocitySquashMaxY: 1.5,
+    velocityStretchMaxX: 5.0,
+    velocitySquashMaxY: 1.0,
     opticalBoost: 0.0,
     strongHaptic: false,
   );
@@ -371,15 +379,15 @@ abstract final class AppLiquidGlass {
   static const dockLeapProfile = DockTransitionProfile(
     slideSpring: SpringDescription(mass: 1, stiffness: 330, damping: 30.0),
     liftUpSpring: SpringDescription(mass: 1, stiffness: 560, damping: 39.0),
-    liftDownSpring: SpringDescription(mass: 1, stiffness: 220, damping: 27.5),
+    liftDownSpring: SpringDescription(mass: 1, stiffness: 400, damping: 38.5),
     pageDuration: Duration(milliseconds: 320),
-    bloomHold: Duration(milliseconds: 205),
+    bloomHold: Duration(milliseconds: 125),
     liftTarget: 1.0,
     peakThreshold: 0.90,
-    extraGrowX: 6.0,
-    velocityStretchMaxX: 15.0,
-    velocitySquashMaxY: 2.6,
-    opticalBoost: 0.18,
+    extraGrowX: 3.0,
+    velocityStretchMaxX: 8.0,
+    velocitySquashMaxY: 1.6,
+    opticalBoost: 0.14,
     strongHaptic: true,
   );
 
@@ -388,15 +396,15 @@ abstract final class AppLiquidGlass {
   static const dockCrossBarProfile = DockTransitionProfile(
     slideSpring: SpringDescription(mass: 1, stiffness: 280, damping: 27.4),
     liftUpSpring: SpringDescription(mass: 1, stiffness: 580, damping: 39.0),
-    liftDownSpring: SpringDescription(mass: 1, stiffness: 205, damping: 26.5),
+    liftDownSpring: SpringDescription(mass: 1, stiffness: 380, damping: 37.5),
     pageDuration: Duration(milliseconds: 360),
-    bloomHold: Duration(milliseconds: 255),
+    bloomHold: Duration(milliseconds: 145),
     liftTarget: 1.0,
     peakThreshold: 0.92,
-    extraGrowX: 10.0,
-    velocityStretchMaxX: 20.0,
-    velocitySquashMaxY: 3.2,
-    opticalBoost: 0.26,
+    extraGrowX: 5.0,
+    velocityStretchMaxX: 10.0,
+    velocitySquashMaxY: 2.0,
+    opticalBoost: 0.20,
     strongHaptic: true,
   );
 

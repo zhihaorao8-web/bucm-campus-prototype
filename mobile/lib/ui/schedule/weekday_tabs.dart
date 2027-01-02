@@ -94,6 +94,14 @@ class _WeekdayTabsState extends State<WeekdayTabs> {
       68.0,
       weekdaySize.height + numberSize.height + AppSpace.xl,
     );
+    // These depend only on the theme/build, never on the spring frame.
+    final sectionRadius = BorderRadius.circular(AppRadius.section);
+    final capsuleDecoration = BoxDecoration(
+      color: colors.primary,
+      borderRadius: sectionRadius,
+    );
+    // Avoid wrapping AcrylicSurface (BackdropFilter) in a RepaintBoundary;
+    // only isolate the pure foreground sliding capsule below.
     return AcrylicSurface(
       radius: AppRadius.card,
       blurKey: const ValueKey('weekday-acrylic-blur'),
@@ -112,6 +120,14 @@ class _WeekdayTabsState extends State<WeekdayTabs> {
             final totalWidth = width * weekdays.length;
             final capsuleWidth = width - 6;
             _revealSelected(width, viewport, scrollDuration);
+            final capsule = SizedBox(
+              width: capsuleWidth,
+              height: height,
+              child: DecoratedBox(
+                key: const ValueKey('weekday-selection'),
+                decoration: capsuleDecoration,
+              ),
+            );
             return SingleChildScrollView(
               key: const ValueKey('weekday-tabs'),
               padding: EdgeInsets.symmetric(horizontal: gutter),
@@ -123,35 +139,28 @@ class _WeekdayTabsState extends State<WeekdayTabs> {
                 child: Stack(
                   children: [
                     Positioned.fill(
-                      child: FluidSpringValue(
-                        target: (widget.day - 1).toDouble(),
-                        spring: AppMotion.fluidSpring,
-                        reducedMotion: reduced,
-                        builder: (context, index, _) {
-                          final start = index * width + 3;
-                          final left = direction == TextDirection.rtl
-                              ? totalWidth - start - capsuleWidth
-                              : start;
-                          return Align(
-                            alignment: Alignment.centerLeft,
-                            child: Transform.translate(
-                              offset: Offset(left, 0),
-                              child: SizedBox(
-                                width: capsuleWidth,
-                                height: height,
-                                child: DecoratedBox(
-                                  key: const ValueKey('weekday-selection'),
-                                  decoration: BoxDecoration(
-                                    color: colors.primary,
-                                    borderRadius: BorderRadius.circular(
-                                      AppRadius.section,
-                                    ),
-                                  ),
-                                ),
+                      // Only the moving capsule repaints during selection;
+                      // the acrylic layer and day labels stay cached.
+                      child: RepaintBoundary(
+                        child: FluidSpringValue(
+                          target: (widget.day - 1).toDouble(),
+                          spring: AppMotion.fluidSpring,
+                          reducedMotion: reduced,
+                          builder: (context, index, child) {
+                            final start = index * width + 3;
+                            final left = direction == TextDirection.rtl
+                                ? totalWidth - start - capsuleWidth
+                                : start;
+                            return Align(
+                              alignment: Alignment.centerLeft,
+                              child: Transform.translate(
+                                offset: Offset(left, 0),
+                                child: child,
                               ),
-                            ),
-                          );
-                        },
+                            );
+                          },
+                          child: capsule,
+                        ),
                       ),
                     ),
                     Row(
@@ -165,6 +174,7 @@ class _WeekdayTabsState extends State<WeekdayTabs> {
                               weekdayStyle,
                               numberStyle,
                               contentDuration,
+                              sectionRadius,
                             ),
                           ),
                       ],
@@ -173,10 +183,10 @@ class _WeekdayTabsState extends State<WeekdayTabs> {
                 ),
               ),
             );
-          },
-        ),
-      ),
-    );
+              },
+            ),
+          ),
+        );
   }
 
   Widget _day(
@@ -185,6 +195,7 @@ class _WeekdayTabsState extends State<WeekdayTabs> {
     TextStyle weekday,
     TextStyle number,
     Duration contentDuration,
+    BorderRadius sectionRadius,
   ) {
     final selected = day == widget.day;
     final date = calendarAdd(widget.monday, day - 1);
@@ -201,7 +212,7 @@ class _WeekdayTabsState extends State<WeekdayTabs> {
           if (!selected) AppHaptics.selection();
           widget.onSelected(day);
         },
-        borderRadius: BorderRadius.circular(AppRadius.section),
+        borderRadius: sectionRadius,
         child: ExcludeSemantics(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
