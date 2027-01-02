@@ -8,6 +8,8 @@
 
 在 `0d9ecbd` 上移除课表页学期入口，复验上述三组及 `artistic_title`、`schedule_search`、`ui`、`navigation_motion`，合计 92 项通过，宿主不支持着色器滤镜，跳过 1 项 Impeller 检查。覆盖今日切换学期后找课、返回再进入、刷新入口与窄屏布局。8 个改动 Dart 文件静态分析通过。中文字体合成预览核对 369dp 浅色第 9、10 周及 360dp 深色、320dp 深色双倍字号长日期和日视图。未实测修复后真机、TalkBack；当前客户端未提供 Stitch Loop 仓库巡检。
 
+修复提交 `a42e86f` 的[分支质量检查](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/53171993340)通过。正常版 0.68（28）预览 APK 已核对源码标识、签名、三个 ABI、84 项资源和完整性，SHA-256 为 `5002e5e5e5f9545661eda64fbcd81e19b61a4bf69654b19b3391b057897fa57d`。用户已审核通过，未单独记录真机测试结果。合入前仅补充文档，主线检查以 PR #59 合并提交为准。
+
 ## 课表与设置界面合入
 
 2027-01-02，`main` 基线 `08ea15f`，界面提交截至 `9143c19`，含周表、日表、更多与账号卡、外观设置、材质 02 和项目信息 04。提交范围通过 `git diff --check`。最近一次本地选测已覆盖 85 个 Flutter 文件，见[项目信息验证](#项目信息-04)。本次收口只更新进度、验证与交接，执行 `python scripts/check.py --module docs`。PR 检查验证最终分支头，主线集成结果另看合并提交的 `quality`。真机性能、TalkBack 和真实学校验证仍待补，不涉及版本、标签或发布。
