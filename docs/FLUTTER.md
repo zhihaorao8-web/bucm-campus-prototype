@@ -14,7 +14,7 @@ mobile/lib/
   design/            固定配色、尺寸、动效、视觉降级策略与背景主题令牌
   domain/            课程、教学周、分段授课、日历展开、图书馆领域计算与教务查询模型
   platform/          学校接入接口、受限WebView模板、会话代次守卫与HTTPS域名校验
-  ui/                按域归档的 8 个子目录：common/、shell/、schedule/、classroom/、library/、teaching/、auth/、settings/
+  ui/                按域归档的 8 个业务子目录（common/、shell/、schedule/、classroom/、library/、teaching/、auth/、settings/）及原生预览目录 previews/
 mobile/shaders/      8 个液态玻璃与多背景主题片段着色器（.frag）
 mobile/android/      Android宿主、过渡XLS适配器、Keystore凭据桥接与Media3原生播放组
 ```
@@ -138,6 +138,28 @@ flutter drive --no-pub -d <指定模拟器> --driver=test_driver/integration_tes
 方法通道测试会读写 Keystore 合成凭据并使用禁网 WebView，必须在无个人数据和校园账密的隔离模拟器上运行。可选的 `ISOLATED_LOGOUT_TEST=true` 还会连续退出两次，清除该安装的凭据、Cookie 和 WebStorage，仅限全新专用模拟器。命令及覆盖范围见[分层测试](TESTING.md#分层与触发条件)。
 
 可选预览测试 `flutter test test/preview_capture_test.dart --dart-define=CAPTURE_PREVIEW=true` 使用本机 Windows 中文字体和 SDK 图标字体渲染合成 PNG 到 `dist/flutter-preview/`，默认在普通测试与 CI 跳过，不会捕获真实学校页面。
+
+### 组件与动效实时预览（`flutter widget-preview`）
+
+后续动效调优及公共/业务 UI 组件的交互预览统一在 Flutter 3.47 原生 `flutter widget-preview` 中维护和验证：
+
+- **预览入口与规范**：集中放在 `mobile/lib/ui/previews/`（动效与基础控件预览入口为 [motion_previews.dart](../mobile/lib/ui/previews/motion_previews.dart)），使用 `package:flutter/widget_previews.dart` 的 `@Preview` / `AppMotionPreview`（默认自动生成浅色与深色双预览），并通过 `appPreviewWrapper` 注入内存态 `AppearanceRepository` 与 `_PreviewPackageAssetBundle`（将 `assets/...` 离线图标路径映射至 `packages/campus_schedule/assets/...`，不改动生产代码）。
+- **启动命令（`pwsh`）**：
+
+```powershell
+$env:FLUTTER_STORAGE_BASE_URL = 'https://storage.flutter-io.cn'
+$env:PUB_HOSTED_URL = 'https://pub.flutter-io.cn'
+$env:PUB_CACHE = 'C:\studentsAPP\build\pub-cache'
+Set-Location mobile
+flutter widget-preview start
+# 若仅需后台服务链接（不自动弹浏览器），改为：
+flutter widget-preview start --web-server
+```
+
+- **Web 兼容与边界**：
+  - 预览编译缓存位于被 `.gitignore` 忽略的 `mobile/.widget_preview/`，严禁提交。
+  - 被预览的公共 UI 与状态层须保持对 Flutter Web 友好（避免直接或传递依赖 `dart:io` / 原生插件，参考 `appearance_repository_{io,web}.dart` 的条件导出）；所有预览仅使用合成数据，不访问学校接口。
+  - `flutter widget-preview` 运行在浏览器 Web 环境，用于快速实时热重载验证弹簧曲线、时长节奏、缩放/锚定浮层、深浅色与交互状态；涉及 `liquid_glass.frag` 真实 Impeller 折射色散光学效果、硬件触觉反馈（`AppHaptics`）与 120Hz 性能时，仍须在 Android 模拟器或物理真机补充实测。
 
 插件调试事件日志已关闭，避免导航URL或网页消息进入日志；不启用WebView调试，不记录密码、验证码、Cookie或令牌。学校会话仅由本机WebView管理，保留会话与额外导出会话文件是不同操作。
 

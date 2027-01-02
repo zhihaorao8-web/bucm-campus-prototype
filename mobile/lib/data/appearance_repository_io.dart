@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../config/storage_policy.dart';
-import 'appearance_repository.dart';
+import 'appearance_settings.dart';
 import 'local_files.dart';
 
 class FileAppearanceRepository implements AppearanceRepository {

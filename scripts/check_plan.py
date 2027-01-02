@@ -285,10 +285,14 @@ def _check_dart_libraries(graph):
                 entry = target.removeprefix('mobile/test/').removesuffix('_test.dart')
                 if entry not in _TEST_IMPORTS.get(key, '').split():
                     raise ValueError(f'New test entry import: {name} -> {target}. Use test/support/.')
+            if (target.startswith('mobile/lib/ui/previews/')
+                    and not name.startswith(('mobile/lib/ui/previews/', 'mobile/test/'))):
+                raise ValueError(f'Production code must not import widget previews: {name} -> {target}')
             if name.startswith('mobile/lib/ui/') and target.startswith('mobile/lib/ui/'):
                 src = name.removeprefix('mobile/lib/ui/').removesuffix('.dart')
                 dst = target.removeprefix('mobile/lib/ui/').removesuffix('.dart')
-                if (dst.split('/')[0] not in ('common', src.split('/')[0])
+                if (src.split('/')[0] != 'previews'
+                        and dst.split('/')[0] not in ('common', src.split('/')[0])
                         and dst not in _UI_IMPORTS.get(src, '').split()):
                     raise ValueError(f'New cross-feature UI import: {name} -> {target}')
 

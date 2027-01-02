@@ -1,4 +1,4 @@
-import 'appearance_repository.dart';
+import 'appearance_settings.dart';
 
 /// In-memory fallback used on web targets such as `flutter widget-preview`
 /// where `dart:io` is unavailable.
