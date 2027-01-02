@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 132" width="1200" height="132" role="img" aria-label="小杏er v0.68 预发布版本与历史实测性能指标摘要">
-  <title>小杏er v0.68 预发布版本与历史实测性能指标摘要</title>
-  <desc>当前公开预发布为小杏er v0.68（版本码 28）；右侧展示 v0.63 真机合成性能指标与 v0.66 模拟器直播同步指标。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 132" width="1200" height="132" role="img" aria-label="小杏er v0.7 预发布版本与历史实测性能指标摘要">
+  <title>小杏er v0.7 预发布版本与历史实测性能指标摘要</title>
+  <desc>当前公开预发布为小杏er v0.7（版本码 29）；右侧展示 v0.63 真机合成性能指标与 v0.66 模拟器直播同步指标。</desc>
   <defs>
     <linearGradient id="cardBg1" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#1E1715" />
@@ -24,8 +24,8 @@
     <rect x="8" y="8" width="287" height="116" rx="20" fill="url(#cardBg1)" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="1" />
     <rect x="30" y="24" width="22" height="4" rx="2" fill="#E08663" />
     <text x="60" y="29.5" font-size="10.5" font-weight="600" letter-spacing="1.0" fill="#B8988C">RELEASE</text>
-    <text x="30" y="68" font-size="30" font-weight="700" fill="#F4F6FA">v0.68</text>
-    <text x="30" y="92" font-size="12.5" font-weight="600" fill="#DCE2EC">最新公开预发布 · code 28</text>
+    <text x="30" y="68" font-size="30" font-weight="700" fill="#F4F6FA">v0.7</text>
+    <text x="30" y="92" font-size="12.5" font-weight="600" fill="#DCE2EC">最新公开预发布 · code 29</text>
     <text x="30" y="110" font-size="11" font-weight="400" fill="#95A0B0">CNB + GitHub 双源 · P-256 签名更新</text>
 
     <rect x="307" y="8" width="287" height="116" rx="20" fill="url(#cardBg2)" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="1" />

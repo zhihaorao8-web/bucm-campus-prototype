@@ -2,6 +2,10 @@
 
 更新：2027-01-02。本页仅维护当前基线、进行中/待审核阶段与独立待验事项。已合入历史阶段见[历史开发归档](archive/DEVELOPMENT_PLAN_HISTORY.md)，近期验证证据见[STATUS](STATUS.md)，全部历史索引见[归档总索引](archive/INDEX.md)，发布记录见[Releases](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases)，生效规则见[PROJECT_BRIEF](PROJECT_BRIEF.md)。
 
+## 0.7 发布
+
+[小杏er 0.7](releases/0.7.md) 已公开预发布。GitHub、CNB 双包和两条序号 6 更新清单已核验。见[验证记录](STATUS.md#07-发布验证)。
+
 ## 课表换周与学期入口
 
 基于 `0c795c6` 已修复换周引起的日期折行与布局跳动，移除课表顶栏和正文的学期选择。保留今日选学期和学期内找课。[合成验证](STATUS.md#课表换周与学期入口)通过。用户已审核通过并授权通过 [PR #59](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/59) 合入 `main`，不涉及发布。
@@ -123,7 +127,7 @@ P1、P2、P4.1 基础及 N/O、T5b、T9b 冻结，P3 仅补日常验收。P4.1-P
 
 ## 当前基线
 
-- **最新公开发布**为 Android 预发布 **小杏er `0.68 / code28`**（`v0.68@aed895c`，Flutter `0.68.0+28`）。本版改进图书馆会话复用、录播恢复和前台补登保护。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.68) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.68) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/52701649752)
+- **最新公开发布**为 Android 预发布 **小杏er `0.7 / code29`**（`v0.7@37dd5f1`，Flutter `0.7.0+29`）。本版更新今日、课表与更多，改进加载提示及大字显示。[GitHub](https://github.com/zhihaorao8-web/bucm-campus-prototype/releases/tag/v0.7) · [CNB](https://cnb.cool/xiaoxinger/releases/-/releases/tag/v0.7) · [精确提交 CI](https://github.com/zhihaorao8-web/bucm-campus-prototype/actions/runs/53251529915)
 - **0.67 后主线已合入**：[PR #47](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/47)（`main@897a766`，校园登录优化 V2 S1–S3 集成与[登录指南](CAMPUS_LOGIN.md)）、[PR #48](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/48)（`main@c34ce36`，[直播故障定位](CLASSROOM.md#直播故障定位)）、[PR #49](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/49)（`main@b413998`，模块维护文档校准与[文档管理规范](DOCUMENTATION_STANDARDS.md)）、[PR #50](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/50)（`main@a79be8f`，[0.64 直播诊断包证据归档](archive/STATUS_0.64_live.md)）。
 - **课堂直播四阶段优化**已通过 [PR #38](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/38) 合入 `main@827c945`，随 [0.66 预发布](releases/0.66.md)交付。
 - **0.64 的主线起点**为 `main@a44b0fc`，已合入 Glisse 液态玻璃底栏及轻新课堂直播。[PR #31](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/31) · [PR #32](https://github.com/zhihaorao8-web/bucm-campus-prototype/pull/32)
